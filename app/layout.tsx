@@ -15,6 +15,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: { default: "Atlas Wings", template: "%s · Atlas Wings" },
   description: "Atlas Wings back office",
+  // Private back office: keep it out of search engines.
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
