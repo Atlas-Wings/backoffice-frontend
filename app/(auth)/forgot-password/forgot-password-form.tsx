@@ -65,7 +65,7 @@ export function ForgotPasswordForm() {
               spellCheck={false}
               placeholder="name@atlaswings.ma"
               required
-              disabled={pending}
+              readOnly={pending}
             />
           </Field>
           <Button type="submit" size="lg" className="w-full" disabled={pending}>

@@ -7,8 +7,20 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { PasswordInput } from "@/components/auth/password-input";
 import { AuthHeader, Field, LINK_BUTTON, Notice } from "@/components/auth/auth-ui";
 import { api, ApiError, errorMessage } from "@/lib/api";
-import { PASSWORD_MIN_LENGTH } from "@/lib/auth-types";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth-types";
 import { cn } from "@/lib/utils";
+
+/** Text for each `reasons` code of a weak_password answer. */
+const REASON_TEXTS: Record<string, string> = {
+  too_short: `It is too short. Use at least ${PASSWORD_MIN_LENGTH} characters.`,
+  too_long: `It is too long. Use at most ${PASSWORD_MAX_LENGTH} characters.`,
+  too_common: "It is too common and easy to guess.",
+  same_as_email: "It must not be your email.",
+};
+
+function reasonText(code: string): string {
+  return REASON_TEXTS[code] ?? "It does not follow the password rules.";
+}
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [invalid, setInvalid] = useState(!token);
@@ -47,9 +59,10 @@ function PasswordForm({ token, onInvalid }: { token: string; onInvalid: () => vo
       if (err instanceof ApiError && err.code === "invalid_or_expired_token") {
         onInvalid();
       } else if (err instanceof ApiError && err.code === "weak_password") {
-        const list = Array.isArray(err.data?.reasons) ? err.data.reasons.map(String) : [];
-        setError("This password is too weak.");
-        setReasons(list);
+        // The token still works after a 422: the user just tries another password.
+        const codes = Array.isArray(err.data?.reasons) ? err.data.reasons.map(String) : [];
+        setError("Please choose another password.");
+        setReasons(codes.map(reasonText));
       } else {
         setError(errorMessage(err));
       }
@@ -85,7 +98,7 @@ function PasswordForm({ token, onInvalid }: { token: string; onInvalid: () => vo
             onChange={(e) => setPassword(e.target.value)}
             aria-invalid={touched && tooShort}
             aria-describedby="password-note"
-            disabled={pending}
+            readOnly={pending}
           />
         </Field>
         <Field
@@ -100,7 +113,7 @@ function PasswordForm({ token, onInvalid }: { token: string; onInvalid: () => vo
             onChange={(e) => setConfirm(e.target.value)}
             aria-invalid={touched && mismatch}
             aria-describedby={touched && mismatch ? "confirm-note" : undefined}
-            disabled={pending}
+            readOnly={pending}
           />
         </Field>
         <Button type="submit" size="lg" className="w-full" disabled={pending}>

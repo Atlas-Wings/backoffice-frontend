@@ -50,9 +50,10 @@ export function errorMessage(err: unknown): string {
 /** Longest wait for one API answer before we show an error. */
 const REQUEST_TIMEOUT_MS = 20_000;
 
-// CSRF, same as Spine (Spring Security cookie token): the backend sets a
+// CSRF (confirmed by the backend, same as Spine): the backend sets a
 // readable XSRF-TOKEN cookie, and every POST/PUT/PATCH/DELETE sends it back
 // in the X-XSRF-TOKEN header. GET /api/auth/csrf gives a fresh cookie.
+// Login and logout change the token, so it is read again before every call.
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
 
@@ -132,8 +133,8 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
   let res = await send(false);
   let error = res.ok ? null : await readError(res);
 
-  // Old or missing CSRF token (403): get a new one and try ONE more time.
-  if (error && needsCsrf && (error.code === "csrf_invalid" || error.status === 403)) {
+  // Old or missing CSRF token: get a new one and try ONE more time.
+  if (error?.code === "csrf_invalid" && needsCsrf) {
     res = await send(true);
     error = res.ok ? null : await readError(res);
   }

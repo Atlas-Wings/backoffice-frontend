@@ -20,6 +20,8 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   // A ref, not only state: two fast taps must never send two logins.
+  // Fields are readOnly (not disabled) while sending, so they keep the focus
+  // and Enter works again right after an error.
   const sending = useRef(false);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -62,7 +64,7 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
             spellCheck={false}
             placeholder="name@atlaswings.ma"
             required
-            disabled={pending}
+            readOnly={pending}
           />
         </Field>
         <Field
@@ -79,7 +81,7 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
             name="password"
             autoComplete="current-password"
             required
-            disabled={pending}
+            readOnly={pending}
           />
         </Field>
         <Button type="submit" size="lg" className="w-full" disabled={pending}>

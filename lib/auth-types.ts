@@ -22,7 +22,7 @@ export function roleLabel(role: string): string {
 
 // Name of the HttpOnly session cookie the backend sets on login. proxy.ts only
 // checks that it exists; the real check is GET /api/auth/me on the server.
-// Default "SESSION" (Spring Session); the Backend department confirms it.
+// "SESSION" (Spring Session, HttpOnly, SameSite=Lax, path /), confirmed by the backend.
 export const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME ?? "SESSION";
 
 // Public pages: only for people NOT logged in (proxy.ts and the (auth) layout
@@ -41,5 +41,6 @@ export function safeNextPath(value: string | null | undefined): string {
   return value;
 }
 
-/** Shortest password the backend accepts. The backend is the judge; this is only a hint. */
+/** Password length the backend accepts. The backend is the judge; these are only hints. */
 export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;
