@@ -1,9 +1,8 @@
-import { Button } from "@/components/ui/button"
-
 export default function Home() {
   return (
-    <div className="flex min-h-svh items-center justify-center">
-      <Button>Click me</Button>
-    </div>
+    <main className="flex min-h-svh flex-col items-center justify-center gap-2 p-6 text-center">
+      <h1 className="text-2xl font-semibold">Atlas Wings back office</h1>
+      <p className="text-muted-foreground">Coming soon</p>
+    </main>
   )
 }
