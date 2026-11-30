@@ -47,6 +47,7 @@ export default async function UserPage({ params, searchParams }: PageProps<"/use
     ...(user.invitedBy ? [["Invited by", user.invitedBy.displayName || "—"] as [string, string]] : []),
     [user.status === "INVITED" ? "Invited" : "Joined", formatDateTime(user.activatedAt ?? user.invitedAt ?? user.createdAt)],
     ["Last login", formatDateTime(user.lastLoginAt)],
+    ["Two-factor", `${user.twoFactorEnabled ? "On" : "Off"}${user.twoFactorRequired ? " · required" : ""}`],
   ];
 
   return (
@@ -69,7 +70,12 @@ export default async function UserPage({ params, searchParams }: PageProps<"/use
           </div>
         ))}
       </dl>
-      <UserActions user={user} canManage={canManage(me, user)} canChangeRole={canChangeRole(me, user)} />
+      <UserActions
+        user={user}
+        canManage={canManage(me, user)}
+        canChangeRole={canChangeRole(me, user)}
+        canManageTwoFactor={me.role === "OWNER"}
+      />
     </div>
   );
 }

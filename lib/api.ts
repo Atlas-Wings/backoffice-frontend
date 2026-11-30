@@ -35,6 +35,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   user_not_found: "This user no longer exists.",
   not_pending: "This invite was already accepted or cancelled.",
   invalid_fleet_type: "Choose if this fleet user is a driver or a car.",
+  // Two-factor
+  invalid_code: "That code is not right. Check your app and try again.",
+  two_factor_pending: "Please finish the two-factor step first.",
+  wrong_step: "This step is not needed now. Please log in again.",
+  setup_missing: "Start the set-up again.",
+  already_enabled: "Two-factor is already on.",
+  not_enabled: "Two-factor is not on for this account.",
+  two_factor_required: "The owner requires two-factor for your account, so you can't turn it off.",
   network_error: "Can't reach the server. Check your connection.",
   timeout: "The server did not answer in time. Please try again.",
 };
@@ -148,7 +156,8 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
 
   if (error) {
     // Login answers 401 for a wrong password: that is not "session ended".
-    if (error.code === "unauthorized") goToLogin();
+    // A half-done 2FA login: back to the login page to finish it.
+    if (error.code === "unauthorized" || error.code === "two_factor_pending") goToLogin();
     throw error;
   }
 

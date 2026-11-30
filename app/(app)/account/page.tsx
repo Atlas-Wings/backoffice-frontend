@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { fleetTypeLabel, roleLabel } from "@/lib/auth-types";
 import { PageHeader } from "@/components/app/page-ui";
 import { LogoutButtons } from "@/components/auth/logout-buttons";
+import { TwoFactorSettings } from "@/components/app/two-factor-settings";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -26,6 +27,9 @@ export default async function AccountPage() {
           </div>
         ))}
       </dl>
+      <div className="mb-8">
+        <TwoFactorSettings enabled={Boolean(user.twoFactorEnabled)} required={Boolean(user.twoFactorRequired)} />
+      </div>
       <LogoutButtons />
     </>
   );

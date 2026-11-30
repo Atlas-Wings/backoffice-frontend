@@ -11,17 +11,20 @@ import { api, errorMessage } from "@/lib/api";
 import { fleetTypeLabel, roleLabel } from "@/lib/auth-types";
 import { userName, type UserSummary } from "@/lib/users";
 
-type Dialog = null | "cancel" | "disable" | "enable" | "role";
+type Dialog = null | "cancel" | "disable" | "enable" | "role" | "reset2fa";
 
 /** Buttons on a user's page. Only the ones my role may use are shown; the backend checks again. */
 export function UserActions({
   user,
   canManage,
   canChangeRole,
+  canManageTwoFactor,
 }: {
   user: UserSummary;
   canManage: boolean;
   canChangeRole: boolean;
+  /** Owner only: "2FA required" for anyone (self too), "Reset 2FA" for anyone but the Owner. */
+  canManageTwoFactor: boolean;
 }) {
   const router = useRouter();
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -29,9 +32,30 @@ export function UserActions({
   const [resending, setResending] = useState(false);
   const [role, setRole] = useState(user.role === "FLEET" ? "FLEET" : "MANAGER");
   const [fleetType, setFleetType] = useState(user.fleetType ?? "DRIVER");
+  const [savingRequired, setSavingRequired] = useState(false);
   const name = userName(user);
 
-  if (!canManage && !canChangeRole) return null;
+  if (!canManage && !canChangeRole && !canManageTwoFactor) return null;
+
+  async function setRequired(required: boolean) {
+    if (savingRequired) return;
+    setSavingRequired(true);
+    setNote(null);
+    try {
+      await api(`/users/${user.id}/two-factor`, { method: "PUT", body: { required } });
+      setNote({
+        tone: "success",
+        text: required
+          ? `${name} must use two-factor from the next login.`
+          : `Two-factor is now optional for ${name}.`,
+      });
+      router.refresh();
+    } catch (err) {
+      setNote({ tone: "danger", text: errorMessage(err) });
+    } finally {
+      setSavingRequired(false);
+    }
+  }
 
   const open = (next: Dialog) => () => {
     setNote(null);
@@ -119,6 +143,46 @@ export function UserActions({
         </div>
       )}
 
+      {canManageTwoFactor && (
+        <div className="space-y-3 rounded-xl border p-4">
+          <h3 className="font-medium">Two-factor login</h3>
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
+            <span className="text-sm">
+              Required
+              <span className="block text-muted-foreground">They must use an authenticator app to log in.</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={Boolean(user.twoFactorRequired)}
+              onChange={(e) => setRequired(e.target.checked)}
+              disabled={savingRequired}
+              aria-label="Two-factor required"
+              className="size-5 shrink-0 accent-primary"
+            />
+          </label>
+          {user.role !== "OWNER" && user.twoFactorEnabled && (
+            <Button variant="outline" size="lg" onClick={open("reset2fa")} className="max-sm:w-full">
+              Reset two-factor
+            </Button>
+          )}
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={dialog === "reset2fa"}
+        onOpenChange={close}
+        title={`Reset ${name}'s two-factor?`}
+        description="Use this when they lost their phone. They are logged out, and set up the app again at the next login (if two-factor is required)."
+        confirmLabel="Reset two-factor"
+        pendingLabel="Resetting…"
+        destructive
+        onConfirm={async () => {
+          await api(`/users/${user.id}/two-factor/reset`, { method: "POST" });
+          setNote({ tone: "success", text: `Two-factor is reset for ${name}.` });
+          router.refresh();
+        }}
+      />
       <ConfirmDialog
         open={dialog === "cancel"}
         onOpenChange={close}

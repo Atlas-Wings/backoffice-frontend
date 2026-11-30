@@ -26,7 +26,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // No session cookie: no need to ask the backend.
   if (!(await cookies()).has(SESSION_COOKIE_NAME)) return null;
   const res = await backendGet("/auth/me");
-  if (res.status === 401) return null;
+  // 401: no session. 403 two_factor_pending: password OK but the 2FA step is
+  // not done; that is not a login yet (the login page finishes it).
+  if (res.status === 401 || res.status === 403) return null;
   if (!res.ok) throw new Error(`Session check failed (${res.status})`);
   const user = (await res.json()) as CurrentUser;
   return {
@@ -35,6 +37,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     role: user.role,
     displayName: user.displayName ?? null,
     fleetType: user.fleetType ?? null,
+    twoFactorRequired: Boolean(user.twoFactorRequired),
+    twoFactorEnabled: Boolean(user.twoFactorEnabled),
   };
 });
 

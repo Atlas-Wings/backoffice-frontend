@@ -13,7 +13,16 @@ export type CurrentUser = {
   role: Role | string;
   displayName?: string | null;
   fleetType?: FleetType | string | null;
+  twoFactorRequired?: boolean;
+  twoFactorEnabled?: boolean;
 };
+
+/** What login and accept-invite answer: the user (done), or the 2FA step still to do. */
+export type LoginAnswer = CurrentUser | { status: "2fa_required" | "2fa_setup_required" };
+
+export function twoFactorStep(answer: LoginAnswer | undefined): "2fa_required" | "2fa_setup_required" | null {
+  return answer && "status" in answer ? answer.status : null;
+}
 
 const ROLE_LABELS: Record<string, string> = {
   OWNER: "Owner",

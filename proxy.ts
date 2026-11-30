@@ -4,7 +4,8 @@ import { isPublicPath, SESSION_COOKIE_NAME } from "@/lib/auth-types";
 
 const BACKEND_URL = process.env.BACKEND_URL?.trim().replace(/\/+$/, "");
 
-type Session = "valid" | "expired" | "unknown";
+// "pending": password OK but the 2FA step is not done (the backend answers 403).
+type Session = "valid" | "expired" | "pending" | "unknown";
 
 /** Ask the backend if the session cookie is still valid. */
 async function session(request: NextRequest): Promise<Session> {
@@ -17,6 +18,7 @@ async function session(request: NextRequest): Promise<Session> {
     });
     if (res.ok) return "valid";
     if (res.status === 401) return "expired";
+    if (res.status === 403) return "pending";
   } catch {
     // Backend down: let the page decide.
   }
@@ -57,11 +59,14 @@ export async function proxy(request: NextRequest) {
 
   // Cookie there but the session may be over (idle 12 h, max 7 days): check
   // now, so the redirect happens before anything renders.
-  if ((await session(request)) === "expired") {
+  const status = await session(request);
+  if (status === "expired") {
     const response = toLogin();
     response.cookies.delete(SESSION_COOKIE_NAME);
     return response;
   }
+  // Half-done 2FA login: finish it on the login page (keep the cookie).
+  if (status === "pending") return toLogin();
 
   // Pass the wanted path on, so the server layout can send the user back
   // here after login if the session turns out to be expired.
