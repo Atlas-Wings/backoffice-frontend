@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CarFront, CircleUser, House, Users, type LucideIcon } from "lucide-react";
+import { CarFront, CircleUser, House, ScrollText, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type NavItem = { href: string; label: string; icon: LucideIcon };
@@ -15,6 +15,7 @@ function navItems(role: string): NavItem[] {
     return [
       { href: "/", label: "Home", icon: House },
       { href: "/users", label: "Users", icon: Users },
+      { href: "/action-log", label: "Action log", icon: ScrollText },
       account,
     ];
   }

@@ -4,10 +4,13 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireRole, serverGet } from "@/lib/auth";
 import { fleetTypeLabel, roleLabel } from "@/lib/auth-types";
-import { canChangeRole, canManage, formatDateTime, statusLabel, userName, type UserSummary } from "@/lib/users";
+import { canChangeRole, canManage, formatDateTime, statusLabel, toPage, userName, type UserSummary } from "@/lib/users";
 import { AccessDenied, LoadError, PageHeader } from "@/components/app/page-ui";
 import { UserBadges } from "@/components/app/user-badges";
 import { Notice } from "@/components/auth/auth-ui";
+import { AuditList } from "@/components/app/audit-list";
+import { buttonVariants } from "@/components/ui/button";
+import type { AuditEntry } from "@/lib/audit";
 import { UserActions } from "./user-actions";
 
 export const metadata: Metadata = { title: "User" };
@@ -26,7 +29,11 @@ export default async function UserPage({ params, searchParams }: PageProps<"/use
   const me = await requireRole(["OWNER", "MANAGER"]);
   const { id } = await params;
   const { invited } = await searchParams;
-  const result = await serverGet<UserSummary>(`/users/${encodeURIComponent(id)}`);
+  const [result, events] = await Promise.all([
+    serverGet<UserSummary>(`/users/${encodeURIComponent(id)}`),
+    // Their recent actions (done by them or to them). A Manager only gets operations.
+    serverGet<Parameters<typeof toPage<AuditEntry>>[0]>(`/audit?userId=${encodeURIComponent(id)}&size=5`),
+  ]);
 
   if (!result.ok) {
     if (result.status === 404) notFound();
@@ -76,6 +83,23 @@ export default async function UserPage({ params, searchParams }: PageProps<"/use
         canChangeRole={canChangeRole(me, user)}
         canManageTwoFactor={me.role === "OWNER"}
       />
+      {events.ok && (
+        <section aria-labelledby="recent-title" className="mt-10 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="recent-title" className="text-lg font-semibold">
+              Recent actions
+            </h2>
+            <Link href={`/action-log?userId=${user.id}`} className={buttonVariants({ variant: "ghost" })}>
+              See all
+            </Link>
+          </div>
+          {toPage(events.data).items.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No actions to show.</p>
+          ) : (
+            <AuditList entries={toPage(events.data).items} names={{ [user.id]: userName(user) }} compact />
+          )}
+        </section>
+      )}
     </div>
   );
 }
