@@ -30,6 +30,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_or_expired_token: "This link has expired or was already used.",
   weak_password: "This password is too weak.",
   validation_error: "Some information is not valid. Please check and try again.",
+  // Users
+  email_taken: "This email already has an account.",
+  user_not_found: "This user no longer exists.",
+  not_pending: "This invite was already accepted or cancelled.",
+  invalid_fleet_type: "Choose if this fleet user is a driver or a car.",
   network_error: "Can't reach the server. Check your connection.",
   timeout: "The server did not answer in time. Please try again.",
 };
@@ -37,6 +42,8 @@ const ERROR_MESSAGES: Record<string, string> = {
 const STATUS_MESSAGES: Record<number, string> = {
   401: ERROR_MESSAGES.unauthorized,
   403: ERROR_MESSAGES.forbidden,
+  404: "We could not find this. It may have been removed.",
+  409: "This was changed in the meantime. Reload the page and try again.",
   429: ERROR_MESSAGES.too_many_attempts,
 };
 

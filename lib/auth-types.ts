@@ -3,11 +3,16 @@
 /** The three kinds of users. Unknown values from the backend are shown as they are. */
 export type Role = "OWNER" | "MANAGER" | "FLEET";
 
+/** Fleet users are drivers or cars. */
+export type FleetType = "DRIVER" | "CAR";
+
 /** GET /api/auth/me and POST /api/auth/login answer this. */
 export type CurrentUser = {
   id: string;
   email: string;
   role: Role | string;
+  displayName?: string | null;
+  fleetType?: FleetType | string | null;
 };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -20,6 +25,22 @@ export function roleLabel(role: string): string {
   return ROLE_LABELS[role] ?? role;
 }
 
+const FLEET_TYPE_LABELS: Record<string, string> = { DRIVER: "Driver", CAR: "Car" };
+
+export function fleetTypeLabel(type: string): string {
+  return FLEET_TYPE_LABELS[type] ?? type;
+}
+
+/** Owner and Manager use the office screens (users, action log). */
+export function isOffice(role: string): boolean {
+  return role === "OWNER" || role === "MANAGER";
+}
+
+/** Where each role lands after login: Fleet has its own small app. */
+export function homePath(role: string): string {
+  return role === "FLEET" ? "/trips" : "/";
+}
+
 // Name of the HttpOnly session cookie the backend sets on login. proxy.ts only
 // checks that it exists; the real check is GET /api/auth/me on the server.
 // "SESSION" (Spring Session, HttpOnly, SameSite=Lax, path /), confirmed by the backend.
@@ -27,7 +48,7 @@ export const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME ?? "SESSION";
 
 // Public pages: only for people NOT logged in (proxy.ts and the (auth) layout
 // send a logged-in user to "/"). Everything else needs a session.
-export const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password"];
+export const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/accept-invite"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
