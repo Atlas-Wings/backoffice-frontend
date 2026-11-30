@@ -23,4 +23,5 @@ npm run build
 
 ## Environment
 
-- `BACKEND_URL`: address of the backend API (`backoffice-backend`). Not used yet.
+- `BACKEND_URL`: address of the backend API (`backoffice-backend`): `http://localhost:8080` locally, `https://api.atlaswings.ma` in production.
+- The app forwards every `/api/*` call to `BACKEND_URL`, so the browser only talks to this site. Without it, `/api/*` returns 404.
