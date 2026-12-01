@@ -1,13 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./templates.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  /* Settings › General › Font (data-font on <html>). */
+  --font-sans: var(--aw-font);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -35,6 +37,17 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-primary-soft: var(--primary-soft);
+  /* Settings › General › Text size: the text only, never the spacing. */
+  --text-xs: calc(0.75rem * var(--aw-text-scale));
+  --text-sm: calc(0.875rem * var(--aw-text-scale));
+  --text-base: calc(1rem * var(--aw-text-scale));
+  --text-lg: calc(1.125rem * var(--aw-text-scale));
+  --text-xl: calc(1.25rem * var(--aw-text-scale));
+  --text-2xl: calc(1.5rem * var(--aw-text-scale));
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -73,13 +86,16 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
+  /* Sidebar: soft light grey around a white page panel (owner reference). */
+  --sidebar: oklch(0.968 0.001 286);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.925 0.002 286);
   --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-border: oklch(0.885 0.003 286);
+  /* Sub-list guide line: solid (no alpha), so its joins never look darker. */
+  --nav-line: oklch(0.885 0.003 286);
   --sidebar-ring: oklch(0.708 0 0);
 }
 
@@ -114,6 +130,7 @@
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
+  --nav-line: oklch(0.32 0 0);
   --sidebar-ring: oklch(0.556 0 0);
 }
 
@@ -137,3 +154,313 @@
     font-size: max(16px, 1rem);
   }
 }
+
+/* People who ask their device for less motion: no sliding or fading (the
+   sidebar, sub-lists and dialogs jump straight to their end state). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* ---------- Sidebar user card: glass (design/card/SPEC.md, style B) ---------- */
+:root {
+  --aw-glass-fill-1: rgba(255, 255, 255, 0.62);
+  --aw-glass-fill-2: rgba(255, 255, 255, 0.3);
+  --aw-glass-border: rgba(255, 255, 255, 0.75);
+  --aw-glass-edge-1: rgba(255, 255, 255, 1); /* highlight, bright corners */
+  --aw-glass-edge-2: rgba(255, 255, 255, 0.15); /* highlight, faded middle */
+  --aw-glass-inner-top: rgba(255, 255, 255, 0.95);
+  --aw-glass-inner-bottom: rgba(0, 0, 0, 0.04);
+  --aw-glass-ring: rgba(0, 0, 0, 0.06); /* outer hairline, plain sidebar */
+  --aw-glass-shadow: 0 10px 28px -12px rgba(24, 24, 27, 0.28), 0 1px 2px rgba(24, 24, 27, 0.06);
+  --aw-glass-sheen: 0.55;
+  --aw-glass-solid: #ffffff; /* fallback */
+  --aw-logo-tile-bg: #0a0a0a;
+  --aw-logo-tile-fg: #ffffff;
+}
+.dark {
+  --aw-glass-fill-1: rgba(255, 255, 255, 0.12);
+  --aw-glass-fill-2: rgba(255, 255, 255, 0.04);
+  --aw-glass-border: rgba(255, 255, 255, 0.1);
+  --aw-glass-edge-1: rgba(255, 255, 255, 0.55);
+  --aw-glass-edge-2: rgba(255, 255, 255, 0.04);
+  --aw-glass-inner-top: rgba(255, 255, 255, 0.18);
+  --aw-glass-inner-bottom: rgba(0, 0, 0, 0.25);
+  --aw-glass-ring: rgba(0, 0, 0, 0.5);
+  --aw-glass-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --aw-glass-sheen: 0.18;
+  --aw-glass-solid: #232326;
+  --aw-logo-tile-bg: #fafafa;
+  --aw-logo-tile-fg: #0a0a0a;
+}
+
+/* 4 layers: gradient fill, backdrop blur, hairline border + gradient highlight, top sheen. */
+.aw-glass {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(145deg, var(--aw-glass-fill-1), var(--aw-glass-fill-2));
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--aw-glass-border);
+  box-shadow:
+    0 0 0 1px var(--aw-glass-ring),
+    inset 0 1px 0 var(--aw-glass-inner-top),
+    inset 0 -1px 0 var(--aw-glass-inner-bottom),
+    var(--aw-glass-shadow);
+}
+/* Edge highlight: gradient border, bright at top-left and bottom-right. */
+.aw-glass::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(
+    135deg,
+    var(--aw-glass-edge-1) 0%,
+    var(--aw-glass-edge-2) 40%,
+    var(--aw-glass-edge-2) 65%,
+    var(--aw-glass-edge-1) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+/* Sheen on the top half. */
+.aw-glass::after {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 50% 1px;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: calc(var(--aw-glass-r) - 1px) calc(var(--aw-glass-r) - 1px) 40% 40% /
+    calc(var(--aw-glass-r) - 1px) calc(var(--aw-glass-r) - 1px) 12px 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
+  opacity: var(--aw-glass-sheen);
+}
+/* No see-through where the browser can't blur, or the user asks for less transparency. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .aw-glass {
+    background: var(--aw-glass-solid);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .aw-glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--aw-glass-solid);
+  }
+  .aw-glass::after {
+    display: none;
+  }
+}
+
+/* ---------- Settings › General: appearance preferences ----------
+   design/general/SPEC.md, SPEC-templates.md, SPEC-v3.md. The <head> script puts
+   data-* attributes on <html> before paint; these rules do the rest. */
+
+/* Atlas (default template) for the preview tiles only: today's :root / .dark. */
+[data-template="atlas"],
+.dark [data-template="atlas"][data-mode="light"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --border: oklch(0.922 0 0);
+  --sidebar: oklch(0.968 0.001 286);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+}
+.dark [data-template="atlas"],
+[data-template="atlas"][data-mode="dark"] {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --sidebar: oklch(0.205 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+}
+
+/* Accent colour: overrides the template's --primary (accent "auto" = no attribute).
+   After templates.css, at the same specificity, so it wins. */
+:root[data-accent="graphite"] { --primary: #18181b; --primary-foreground: #ffffff; }
+:root[data-accent="graphite"].dark { --primary: #fafafa; --primary-foreground: #0a0a0a; }
+:root[data-accent="blue"] { --primary: #2563eb; --primary-foreground: #ffffff; }
+:root[data-accent="blue"].dark { --primary: #4f8cff; --primary-foreground: #06122b; }
+:root[data-accent="teal"] { --primary: #0f766e; --primary-foreground: #ffffff; }
+:root[data-accent="teal"].dark { --primary: #2dd4bf; --primary-foreground: #042f2c; }
+:root[data-accent="green"] { --primary: #15803d; --primary-foreground: #ffffff; }
+:root[data-accent="green"].dark { --primary: #4ade80; --primary-foreground: #052e16; }
+:root[data-accent="saffron"] { --primary: #b45309; --primary-foreground: #ffffff; }
+:root[data-accent="saffron"].dark { --primary: #fbbf24; --primary-foreground: #291703; }
+:root[data-accent="terracotta"] { --primary: #c2410c; --primary-foreground: #ffffff; }
+:root[data-accent="terracotta"].dark { --primary: #fb7a45; --primary-foreground: #2a0d02; }
+:root[data-accent="rose"] { --primary: #e11d48; --primary-foreground: #ffffff; }
+:root[data-accent="rose"].dark { --primary: #fb7190; --primary-foreground: #2b0510; }
+:root[data-accent="violet"] { --primary: #7c3aed; --primary-foreground: #ffffff; }
+:root[data-accent="violet"].dark { --primary: #a78bfa; --primary-foreground: #1a0b3a; }
+:root[data-accent="sky"] { --primary: #0369a1; --primary-foreground: #ffffff; }
+:root[data-accent="sky"].dark { --primary: #38bdf8; --primary-foreground: #082f49; }
+:root[data-accent="indigo"] { --primary: #4f46e5; --primary-foreground: #ffffff; }
+:root[data-accent="indigo"].dark { --primary: #818cf8; --primary-foreground: #1e1b4b; }
+:root[data-accent="cyan"] { --primary: #0e7490; --primary-foreground: #ffffff; }
+:root[data-accent="cyan"].dark { --primary: #22d3ee; --primary-foreground: #083344; }
+:root[data-accent="emerald"] { --primary: #047857; --primary-foreground: #ffffff; }
+:root[data-accent="emerald"].dark { --primary: #34d399; --primary-foreground: #022c22; }
+:root[data-accent="lime"] { --primary: #4d7c0f; --primary-foreground: #ffffff; }
+:root[data-accent="lime"].dark { --primary: #a3e635; --primary-foreground: #1a2e05; }
+:root[data-accent="sand"] { --primary: #8a5a2b; --primary-foreground: #ffffff; }
+:root[data-accent="sand"].dark { --primary: #d6a56a; --primary-foreground: #2a1806; }
+:root[data-accent="pink"] { --primary: #be185d; --primary-foreground: #ffffff; }
+:root[data-accent="pink"].dark { --primary: #f472b6; --primary-foreground: #3b0720; }
+:root[data-accent="slate"] { --primary: #475569; --primary-foreground: #ffffff; }
+:root[data-accent="slate"].dark { --primary: #94a3b8; --primary-foreground: #0f172a; }
+:root[data-accent="amber"] { --primary: #a16207; --primary-foreground: #ffffff; }
+:root[data-accent="amber"].dark { --primary: #facc15; --primary-foreground: #2a2002; }
+:root[data-accent="coral"] { --primary: #c2364a; --primary-foreground: #ffffff; }
+:root[data-accent="coral"].dark { --primary: #ff8a7a; --primary-foreground: #33100b; }
+:root[data-accent="mint"] { --primary: #0b7a68; --primary-foreground: #ffffff; }
+:root[data-accent="mint"].dark { --primary: #6ee7c7; --primary-foreground: #05302a; }
+:root[data-accent="plum"] { --primary: #86198f; --primary-foreground: #ffffff; }
+:root[data-accent="plum"].dark { --primary: #e879f9; --primary-foreground: #3b0a3f; }
+:root[data-accent="olive"] { --primary: #5c6b1f; --primary-foreground: #ffffff; }
+:root[data-accent="olive"].dark { --primary: #b8c46a; --primary-foreground: #1f240a; }
+
+/* The brand colour is --primary (from the template or the accent). --brand stays
+   as its alias for the code that already uses it. */
+:root {
+  --brand: var(--primary);
+  --brand-foreground: var(--primary-foreground);
+  /* Active menu item, chips. */
+  --brand-soft: color-mix(in oklab, var(--primary) 10%, transparent);
+  --primary-soft: var(--brand-soft);
+}
+:root.dark {
+  --brand-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+}
+/* Atlas, or any picked accent: ring and menu colours follow --primary. A template
+   with accent "auto" keeps its own. Doubled attribute = above the template's
+   dark rule. */
+:root:not([data-template]),
+:root[data-accent][data-accent] {
+  --ring: color-mix(in oklab, var(--primary) 45%, transparent);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--ring);
+}
+
+/* Shape: every shadcn radius comes from --radius. Controls use --radius-control
+   (Pill makes them fully round). The glass card follows --radius. */
+:root {
+  --radius-pill: 9999px;
+  --radius-control: calc(var(--radius) * 0.8);
+  --aw-glass-r-open: calc(var(--radius) * 1.8);
+  --aw-glass-r-closed: calc(var(--radius) * 1.6);
+}
+[data-shape="soft"] { --radius: 0.375rem; }
+[data-shape="medium"] { --radius: 0.5rem; }
+[data-shape="smooth"] { --radius: 0.875rem; }
+[data-shape="pill"] { --radius-control: 9999px; }
+/* Smooth: squircle corners where the browser knows corner-shape (no effect elsewhere). */
+@supports (corner-shape: squircle) {
+  [data-shape="smooth"] :where(*) { corner-shape: squircle; }
+}
+/* Pill: buttons, fields, selects, menu items, badges and chips are fully round. */
+[data-shape="pill"] :is(
+    [data-slot="button"],
+    [data-slot="input"],
+    [data-slot="native-select"],
+    [data-slot="badge"],
+    [data-sidebar="menu-button"],
+    [data-sidebar="menu-sub-button"],
+    [data-aw-control]
+  ) {
+  border-radius: var(--radius-control);
+}
+
+/* Pill: the switch track is fully round too (its knob follows: corner − 2px). */
+[data-shape="pill"] [data-slot="switch"] { --sw-r: 9px; }
+
+/* Font (next/font variables on <html>, lib/fonts.ts; Mono stays Geist Mono). */
+:root { --aw-font: var(--font-geist-sans); }
+[data-font="dm-sans"] { --aw-font: var(--font-dm-sans); }
+[data-font="manrope"] { --aw-font: var(--font-manrope); }
+[data-font="poppins"] { --aw-font: var(--font-poppins); }
+[data-font="montserrat"] { --aw-font: var(--font-montserrat); }
+[data-font="outfit"] { --aw-font: var(--font-outfit); }
+[data-font="figtree"] { --aw-font: var(--font-figtree); }
+[data-font="space-grotesk"] { --aw-font: var(--font-space-grotesk); }
+
+/*
+ * Scrollbars, whole app (owner): thin, no track colour, no arrow buttons, a
+ * sharp thumb in the theme's border colour (darker on hover). Light + dark
+ * follow the tokens. Chrome / Edge read ::-webkit-scrollbar; Firefox reads
+ * scrollbar-color (only given to Firefox: in Chrome it would turn the
+ * ::-webkit-scrollbar rules off).
+ */
+:root { --aw-scroll-thumb: color-mix(in oklab, var(--muted-foreground) 45%, var(--border)); }
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { background: var(--aw-scroll-thumb); border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
+@supports (-moz-appearance: none) {
+  * { scrollbar-width: thin; scrollbar-color: var(--aw-scroll-thumb) transparent; }
+}
+
+/* Text size: 13 / 14 / 16px body (the html font-size never changes). */
+:root { --aw-text-scale: 1; }
+[data-text-size="sm"] { --aw-text-scale: 0.9286; }
+[data-text-size="lg"] { --aw-text-scale: 1.1429; }
+
+/* Density. */
+:root { --aw-item-h: 2.25rem; --aw-row-py: 1.125rem; --aw-cell-py: 0.75rem; --aw-section-gap: 2.25rem; }
+[data-density="compact"] { --aw-item-h: 1.875rem; --aw-row-py: 0.8125rem; --aw-cell-py: 0.5rem; --aw-section-gap: 1.75rem; }
+
+/* Reduce motion (switch in General; the device setting is handled above too). */
+@media (prefers-reduced-motion: reduce) { :root { --aw-motion: 0; } }
+[data-reduce-motion="true"] { --aw-motion: 0; }
+:root:where([data-reduce-motion="true"]) *,
+:root:where([data-reduce-motion="true"]) *::before,
+:root:where([data-reduce-motion="true"]) *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Sticky table headers: <html data-sticky-headers="on" | "off"> (on by default).
+   Header cells stay at the top of the scroll area; rows scroll under them. The
+   colour is solid (tables sit on cards); a table on the page background can set
+   --aw-sticky-head-bg. The bottom line is a shadow, so it moves with the cell.
+   A table under the sticky top bar sets --aw-sticky-top on its wrapper. */
+:root[data-sticky-headers="on"] thead th {
+  position: sticky;
+  top: var(--aw-sticky-top, 0px);
+  z-index: 2;
+  background-color: var(--aw-sticky-head-bg, var(--card));
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+/* Active item marker: <html data-marker="on" | "off"> (off by default). The sidebar
+   draws the line itself (components/app/shell-style.ts, MARKER). */

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { IconDanger, IconSuccess } from "@/components/app/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -25,10 +25,10 @@ export function Notice({ tone, children }: { tone: "danger" | "success"; childre
       role={tone === "danger" ? "alert" : "status"}
       className={cn(
         "px-3 py-2.5",
-        tone === "success" && "border-emerald-600/30 text-emerald-700 dark:text-emerald-400"
+        tone === "success" && "border-primary/35 bg-primary-soft text-foreground *:[svg]:text-primary"
       )}
     >
-      {tone === "danger" ? <CircleAlert aria-hidden /> : <CircleCheck aria-hidden />}
+      {tone === "danger" ? <IconDanger /> : <IconSuccess />}
       <AlertDescription className={cn("text-current", tone === "danger" && "text-destructive")}>
         {children}
       </AlertDescription>

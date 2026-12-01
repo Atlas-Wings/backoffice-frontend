@@ -39,6 +39,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     fleetType: user.fleetType ?? null,
     twoFactorRequired: Boolean(user.twoFactorRequired),
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
+    // Appearance (Settings › General); normalizePrefs checks it before use.
+    preferences: user.preferences,
   };
 });
 

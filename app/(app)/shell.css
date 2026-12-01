@@ -1,0 +1,68 @@
+/*
+ * App shell (Frontend 1): the user card follows the theme
+ * tokens, so they change with the accent, the template and dark mode.
+ * The .aw-glass layers themselves are in globals.css; only their colours are set here.
+ */
+
+/*
+ * Inset (desktop): the rounded panel clips, and its child .aw-main-scroll
+ * scrolls inside it. The scrollbar runs the full height of the panel; at the
+ * very top and bottom the panel's rounded corner (any Shape, squircle too)
+ * cuts the thumb, so it is never drawn over the curve. The scrollbar's look
+ * stays the app-wide rule in globals.css.
+ */
+@media (min-width: 48rem) {
+  [data-aw-style="inset"] ~ [data-slot="sidebar-inset"] {
+    overflow: hidden;
+    isolation: isolate;
+  }
+  [data-aw-style="inset"] ~ [data-slot="sidebar-inset"] > .aw-main-scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Logo tile: the accent (or the template's own primary). */
+[data-slot="sidebar"] {
+  --aw-logo-tile-bg: var(--primary);
+  --aw-logo-tile-fg: var(--primary-foreground);
+}
+
+/* User card, light: a card-coloured glass on the sidebar. */
+[data-slot="sidebar"] .aw-glass {
+  --aw-glass-fill-1: color-mix(in oklab, var(--card) 78%, transparent);
+  --aw-glass-fill-2: color-mix(in oklab, var(--card) 40%, transparent);
+  --aw-glass-border: color-mix(in oklab, var(--sidebar-border) 55%, var(--card));
+  --aw-glass-edge-1: var(--card);
+  --aw-glass-edge-2: color-mix(in oklab, var(--card) 15%, transparent);
+  --aw-glass-inner-top: color-mix(in oklab, var(--card) 95%, transparent);
+  --aw-glass-inner-bottom: color-mix(in oklab, var(--sidebar-foreground) 4%, transparent);
+  --aw-glass-ring: color-mix(in oklab, var(--sidebar-foreground) 6%, transparent);
+  --aw-glass-solid: var(--card);
+}
+
+/* Dark: tinted from the sidebar's own accent colour, light edges from its text colour. */
+.dark [data-slot="sidebar"] .aw-glass {
+  --aw-glass-fill-1: color-mix(in oklab, var(--sidebar-accent) 90%, transparent);
+  --aw-glass-fill-2: color-mix(in oklab, var(--sidebar-accent) 40%, transparent);
+  --aw-glass-border: color-mix(in oklab, var(--sidebar-foreground) 10%, transparent);
+  --aw-glass-edge-1: color-mix(in oklab, var(--sidebar-foreground) 45%, transparent);
+  --aw-glass-edge-2: color-mix(in oklab, var(--sidebar-foreground) 4%, transparent);
+  --aw-glass-inner-top: color-mix(in oklab, var(--sidebar-foreground) 15%, transparent);
+  --aw-glass-inner-bottom: rgb(0 0 0 / 0.25);
+  --aw-glass-ring: rgb(0 0 0 / 0.5);
+  --aw-glass-solid: var(--sidebar-accent);
+}
+
+/*
+ * Shape Smooth: the squircle rule in globals.css (":where(*)") does not reach
+ * pseudo-elements, so the card's gradient edge (::before) and top sheen (::after)
+ * kept a round corner over the squircle border: two lines at each corner.
+ * Give them the same squircle, so the card shows one edge like the other shapes.
+ */
+@supports (corner-shape: squircle) {
+  [data-shape="smooth"] .aw-glass::before,
+  [data-shape="smooth"] .aw-glass::after {
+    corner-shape: squircle;
+  }
+}

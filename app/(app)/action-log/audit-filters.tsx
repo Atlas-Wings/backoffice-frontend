@@ -2,7 +2,7 @@
 
 import Form from "next/form";
 import Link from "next/link";
-import { SlidersHorizontal } from "lucide-react";
+import { IconFilter } from "@/components/app/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,15 +33,15 @@ export function AuditFiltersForm({
 
   return (
     // Folded by default so the list shows first on a phone; open while filters are on.
-    <details open={active} className="group mb-4 rounded-xl border">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        <SlidersHorizontal aria-hidden className="size-4" />
+    <details open={active} className="group mb-[calc(var(--aw-row-py)-2px)] rounded-xl border">
+      <summary className="flex min-h-11 md:min-h-[calc(var(--aw-item-h)+0.5rem)] cursor-pointer list-none items-center gap-2 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <IconFilter className="size-4" />
         Filters
         {active && <span className="text-muted-foreground">({activeCount} on)</span>}
         <span className="ml-auto text-muted-foreground group-open:hidden">Show</span>
         <span className="ml-auto hidden text-muted-foreground group-open:inline">Hide</span>
       </summary>
-      <Form action="/action-log" replace scroll={false} className="space-y-3 border-t p-4">
+      <Form action="/action-log" replace scroll={false} className="space-y-3 border-t p-[calc(var(--aw-row-py)-2px)]">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor="f-user">Person (did it or was changed)</Label>
@@ -95,7 +95,7 @@ export function AuditFiltersForm({
             Apply
           </Button>
           {active && (
-            <Link href="/action-log" className={buttonVariants({ variant: "ghost" })}>
+            <Link data-aw-control href="/action-log" className={buttonVariants({ variant: "ghost" })}>
               Clear filters
             </Link>
           )}

@@ -15,6 +15,8 @@ export type CurrentUser = {
   fleetType?: FleetType | string | null;
   twoFactorRequired?: boolean;
   twoFactorEnabled?: boolean;
+  /** Appearance settings (Settings › General); checked with normalizePrefs before use. */
+  preferences?: unknown;
 };
 
 /** What login and accept-invite answer: the user (done), or the 2FA step still to do. */
@@ -47,7 +49,7 @@ export function isOffice(role: string): boolean {
 
 /** Where each role lands after login: Fleet has its own small app. */
 export function homePath(role: string): string {
-  return role === "FLEET" ? "/trips" : "/";
+  return role === "FLEET" ? "/trips" : "/dashboard";
 }
 
 // Name of the HttpOnly session cookie the backend sets on login. proxy.ts only

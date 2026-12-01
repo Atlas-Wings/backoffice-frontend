@@ -1,16 +1,8 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { InlineScript, ThemeSync } from "@/components/app/theme-sync";
+import { FONT_VARIABLES } from "@/lib/fonts";
+import { PREFS_SCRIPT } from "@/lib/preferences";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: { default: "Atlas Wings", template: "%s · Atlas Wings" },
@@ -19,13 +11,24 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// The look (theme, accent, shape, font, text size, density, motion) is set on
+// <html> by an inline script in <head>, before paint, so nothing flashes (also
+// on the login page). The layout stays static. suppressHydrationWarning: that
+// script changes <html> before React.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${FONT_VARIABLES} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <head>
+        <InlineScript html={PREFS_SCRIPT} />
+      </head>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <ThemeSync />
+      </body>
     </html>
   );
 }

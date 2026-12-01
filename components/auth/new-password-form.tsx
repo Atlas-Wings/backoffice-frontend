@@ -128,11 +128,11 @@ export function InvalidLink({ text, newLink }: { text: string; newLink?: { href:
       <Notice tone="danger">{text}</Notice>
       <div className="space-y-3">
         {newLink && (
-          <Link href={newLink.href} className={cn(buttonVariants(), LINK_BUTTON)}>
+          <Link data-aw-control href={newLink.href} className={cn(buttonVariants(), LINK_BUTTON)}>
             {newLink.label}
           </Link>
         )}
-        <Link href="/login" className={cn(buttonVariants({ variant: "outline" }), LINK_BUTTON)}>
+        <Link data-aw-control href="/login" className={cn(buttonVariants({ variant: "outline" }), LINK_BUTTON)}>
           Back to log in
         </Link>
       </div>

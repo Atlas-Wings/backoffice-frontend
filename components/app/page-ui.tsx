@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CloudOff, Inbox, ShieldX } from "lucide-react";
+import { IconAccessDenied, IconEmpty, IconLoadError } from "@/components/app/icons";
 
 /** Page title, one line under it, and an optional button on the right. */
 export function PageHeader({
@@ -24,7 +24,7 @@ export function PageHeader({
 
 /** Centered icon, title, text and an optional action (lists with nothing in them). */
 export function EmptyState({
-  icon = <Inbox aria-hidden />,
+  icon = <IconEmpty />,
   title,
   text,
   action,
@@ -52,7 +52,7 @@ export function EmptyState({
 export function AccessDenied() {
   return (
     <EmptyState
-      icon={<ShieldX aria-hidden />}
+      icon={<IconAccessDenied />}
       title="You can't open this page"
       text="Your role does not allow it. Ask the owner if you need access."
     />
@@ -63,7 +63,7 @@ export function AccessDenied() {
 export function LoadError() {
   return (
     <EmptyState
-      icon={<CloudOff aria-hidden />}
+      icon={<IconLoadError />}
       title="Can't load this right now"
       text="Please reload the page in a moment."
     />

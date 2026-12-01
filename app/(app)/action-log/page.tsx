@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ScrollText } from "lucide-react";
+import { IconActionLog } from "@/components/app/icons";
 import { requireRole, serverGet } from "@/lib/auth";
 import { casablancaDayStart, type AuditEntry } from "@/lib/audit";
 import { toPage, userName, type UserSummary } from "@/lib/users";
@@ -85,7 +85,7 @@ export default async function ActionLogPage({ searchParams }: PageProps<"/action
       />
       {list.items.length === 0 ? (
         <EmptyState
-          icon={<ScrollText aria-hidden />}
+          icon={<IconActionLog />}
           title={filtered ? "No action matches" : "No actions yet"}
           text={
             filtered
@@ -106,7 +106,7 @@ export default async function ActionLogPage({ searchParams }: PageProps<"/action
       {list.totalPages > 1 && (
         <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-3">
           {page > 1 ? (
-            <Link href={pageLink(page - 1)} className={buttonVariants({ variant: "outline" })}>
+            <Link data-aw-control href={pageLink(page - 1)} className={buttonVariants({ variant: "outline" })}>
               Newer
             </Link>
           ) : (
@@ -116,7 +116,7 @@ export default async function ActionLogPage({ searchParams }: PageProps<"/action
             Page {page} of {list.totalPages}
           </span>
           {page < list.totalPages ? (
-            <Link href={pageLink(page + 1)} className={buttonVariants({ variant: "outline" })}>
+            <Link data-aw-control href={pageLink(page + 1)} className={buttonVariants({ variant: "outline" })}>
               Older
             </Link>
           ) : (

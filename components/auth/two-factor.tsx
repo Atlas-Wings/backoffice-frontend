@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, Download } from "lucide-react";
+import { IconCopy, IconDownload, IconSuccess } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AuthHeader, Field, Notice } from "@/components/auth/auth-ui";
@@ -285,7 +285,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         }
       }}
     >
-      {copied ? <Check aria-hidden data-icon="inline-start" /> : <Copy aria-hidden data-icon="inline-start" />}
+      {copied ? <IconSuccess /> : <IconCopy />}
       {copied ? "Copied" : label}
     </Button>
   );
@@ -322,7 +322,7 @@ export function BackupCodes({ codes, onDone, doneLabel = "Continue" }: { codes: 
       <div className="grid grid-cols-2 gap-3">
         <CopyButton text={text} label="Copy all" />
         <Button type="button" variant="outline" size="lg" onClick={download}>
-          <Download aria-hidden data-icon="inline-start" />
+          <IconDownload />
           Download
         </Button>
       </div>

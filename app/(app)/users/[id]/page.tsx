@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
+import { IconChevronLeft } from "@/components/app/icons";
 import { requireRole, serverGet } from "@/lib/auth";
 import { fleetTypeLabel, roleLabel } from "@/lib/auth-types";
 import { canChangeRole, canManage, formatDateTime, statusLabel, toPage, userName, type UserSummary } from "@/lib/users";
@@ -18,9 +18,9 @@ export const metadata: Metadata = { title: "User" };
 const back = (
   <Link
     href="/users"
-    className="-ml-1 mb-2 inline-flex h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground md:h-8"
+    className="-ml-1 mb-2 inline-flex h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground md:hidden"
   >
-    <ChevronLeft aria-hidden className="size-4" />
+    <IconChevronLeft className="size-4" />
     Users
   </Link>
 );
@@ -69,9 +69,9 @@ export default async function UserPage({ params, searchParams }: PageProps<"/use
           <Notice tone="success">Invite sent to {user.email}.</Notice>
         </div>
       )}
-      <dl className="mb-8 divide-y rounded-xl border">
+      <dl className="mb-[calc(var(--aw-section-gap)-4px)] divide-y rounded-xl border">
         {rows.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-3">
+          <div key={label} className="flex items-baseline justify-between gap-4 px-4 py-(--aw-cell-py)">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className="min-w-0 text-right font-medium break-words">{value}</dd>
           </div>
@@ -84,12 +84,12 @@ export default async function UserPage({ params, searchParams }: PageProps<"/use
         canManageTwoFactor={me.role === "OWNER"}
       />
       {events.ok && (
-        <section aria-labelledby="recent-title" className="mt-10 space-y-4">
+        <section aria-labelledby="recent-title" className="mt-[calc(var(--aw-section-gap)+4px)] space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h2 id="recent-title" className="text-lg font-semibold">
               Recent actions
             </h2>
-            <Link href={`/action-log?userId=${user.id}`} className={buttonVariants({ variant: "ghost" })}>
+            <Link data-aw-control href={`/action-log?userId=${user.id}`} className={buttonVariants({ variant: "ghost" })}>
               See all
             </Link>
           </div>

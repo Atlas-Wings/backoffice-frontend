@@ -1,4 +1,5 @@
-import { ArrowRight } from "lucide-react";
+import { IconArrowRight } from "@/components/app/icons";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import {
   actionLabel,
@@ -36,7 +37,7 @@ function Changes({ entry }: { entry: AuditEntry }) {
           <span className="text-muted-foreground">{change.label}:</span>
           {change.from !== null && <span className="line-through decoration-muted-foreground/60">{change.from}</span>}
           {change.from !== null && change.to !== null && (
-            <ArrowRight aria-label="changed to" className="size-3.5 text-muted-foreground" />
+            <IconArrowRight aria-label="changed to" className="size-3.5 text-muted-foreground" />
           )}
           {change.to !== null && <span className="font-medium">{change.to}</span>}
         </li>
@@ -50,9 +51,9 @@ export function AuditList({ entries, names, compact = false }: { entries: AuditE
   return (
     <>
       {/* Phones (and the short list on a user's page): one card per action. */}
-      <ul className={compact ? "space-y-3" : "space-y-3 md:hidden"}>
+      <ul className={compact ? "space-y-(--aw-cell-py)" : "space-y-(--aw-cell-py) md:hidden"}>
         {entries.map((entry) => (
-          <li key={entry.id} className="space-y-2 rounded-xl border p-4 text-sm">
+          <li key={entry.id} className="space-y-2 rounded-xl border p-[calc(var(--aw-row-py)-2px)] text-sm">
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">{actionLabel(entry.action)}</p>
               <Badge variant="outline">{categoryLabel(entry.category)}</Badge>
@@ -89,34 +90,42 @@ export function AuditList({ entries, names, compact = false }: { entries: AuditE
 
       {/* Desktop: a table. */}
       {!compact && (
-        <div className="hidden overflow-x-auto rounded-xl border md:block">
+        <div
+          className={cn(
+            // overflow-clip (not auto): it rounds the corners without making a scroll
+            // box, so the sticky header cells stick to the page, under the top bar.
+            "hidden overflow-clip rounded-xl border md:block",
+            "[--aw-sticky-top:4rem] [:root:has([data-aw-style=lined])_&]:[--aw-sticky-top:52px]",
+            "[--aw-sticky-head-bg:color-mix(in_oklab,var(--muted)_50%,var(--card))]"
+          )}
+        >
           <table className="w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">When</th>
-                <th scope="col" className="px-3 py-2 font-medium">Who</th>
-                <th scope="col" className="px-3 py-2 font-medium">What</th>
-                <th scope="col" className="px-3 py-2 font-medium">Target</th>
-                <th scope="col" className="px-3 py-2 font-medium">Change</th>
-                <th scope="col" className="px-3 py-2 font-medium">IP · Device</th>
+                <th scope="col" className="px-3 py-[calc(var(--aw-cell-py)-4px)] font-medium">When</th>
+                <th scope="col" className="px-3 py-[calc(var(--aw-cell-py)-4px)] font-medium">Who</th>
+                <th scope="col" className="px-3 py-[calc(var(--aw-cell-py)-4px)] font-medium">What</th>
+                <th scope="col" className="px-3 py-[calc(var(--aw-cell-py)-4px)] font-medium">Target</th>
+                <th scope="col" className="px-3 py-[calc(var(--aw-cell-py)-4px)] font-medium">Change</th>
+                <th scope="col" className="px-3 py-[calc(var(--aw-cell-py)-4px)] font-medium">IP · Device</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {entries.map((entry) => (
                 <tr key={entry.id} className="align-top">
-                  <td className="px-3 py-2 whitespace-nowrap">
+                  <td className="px-3 py-(--aw-cell-py) whitespace-nowrap">
                     <time dateTime={entry.at}>{formatAt(entry.at)}</time>
                   </td>
-                  <td className="px-3 py-2">{actorName(entry)}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-(--aw-cell-py)">{actorName(entry)}</td>
+                  <td className="px-3 py-(--aw-cell-py)">
                     {actionLabel(entry.action)}
                     <span className="block text-xs text-muted-foreground">{categoryLabel(entry.category)}</span>
                   </td>
-                  <td className="px-3 py-2">{targetName(entry, names)}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-(--aw-cell-py)">{targetName(entry, names)}</td>
+                  <td className="px-3 py-(--aw-cell-py)">
                     <Changes entry={entry} />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-(--aw-cell-py)">
                     <span className="block">{ipText(entry)}</span>
                     <span className="block text-xs text-muted-foreground">{deviceName(entry.userAgent)}</span>
                   </td>

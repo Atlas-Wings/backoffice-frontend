@@ -112,7 +112,7 @@ export function UserActions({
       )}
 
       {canChangeRole && user.status !== "INVITED" && (
-        <div className="space-y-3 rounded-xl border p-4">
+        <div className="space-y-3 rounded-xl border p-[calc(var(--aw-row-py)-2px)]">
           <h3 className="font-medium">Change role</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
@@ -144,7 +144,7 @@ export function UserActions({
       )}
 
       {canManageTwoFactor && (
-        <div className="space-y-3 rounded-xl border p-4">
+        <div className="space-y-3 rounded-xl border p-[calc(var(--aw-row-py)-2px)]">
           <h3 className="font-medium">Two-factor login</h3>
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
             <span className="text-sm">

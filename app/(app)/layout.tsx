@@ -1,9 +1,15 @@
-import Link from "next/link";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { safeNextPath } from "@/lib/auth-types";
-import { userName } from "@/lib/users";
-import { BottomNav, TopNav } from "@/components/app/app-nav";
+import { NAV_OPEN_COOKIE } from "@/lib/nav";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppSidebar } from "@/components/app/app-sidebar";
+import { AppTopBar } from "@/components/app/app-topbar";
+import { PreferencesProvider } from "@/components/app/preferences-provider";
+import { InlineScript } from "@/components/app/theme-sync";
+import { normalizePrefs, prefsFixScript } from "@/lib/preferences";
+import "./shell.css";
 
 // Private pages must wait for the session check: nothing may show before we
 // know who the user is. So this layout blocks on the server (no <Suspense>
@@ -13,28 +19,47 @@ export const instant = false;
 // Second guard (proxy.ts is the first): ask the backend (GET /api/auth/me).
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser(safeNextPath((await headers()).get("x-aw-path")));
-  // Fleet uses phones only: a narrow, minimal app.
-  const width = user.role === "FLEET" ? "max-w-md" : "max-w-5xl";
+  const jar = await cookies();
+  // Desktop: open or folded to icons, as the user left it (cookie set by the sidebar).
+  const sidebarOpen = jar.get("sidebar_state")?.value !== "false";
+  // The sub-list the user left open (Users, Settings…), so the first paint matches.
+  const savedOpen = jar.get(NAV_OPEN_COOKIE)?.value ?? null;
+  // Pages fill the content panel (owner), left-aligned with the top bar's
+  // padding so the title lines up with the breadcrumb. Fleet uses phones
+  // only: a narrow page, still on the left. Forms keep their own max width.
+  const width = user.role === "FLEET" ? "max-w-md" : "";
+  // Appearance settings come with the session check (GET /api/auth/me): no extra call.
+  const prefs = normalizePrefs(user.preferences);
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
-        <div className={`mx-auto flex h-14 w-full ${width} items-center justify-between gap-4 px-4`}>
-          <Link href="/" className="text-base font-semibold tracking-tight">
-            Atlas Wings
-          </Link>
-          <TopNav role={user.role} />
-          <Link
-            href="/account"
-            className="hidden max-w-48 truncate text-sm text-muted-foreground hover:text-foreground md:block"
-          >
-            {userName(user)}
-          </Link>
-        </div>
-      </header>
-      {/* pb-24 on phones: room for the bottom tab bar. */}
-      <main className={`mx-auto w-full ${width} flex-1 px-4 pt-6 pb-24 md:pb-10`}>{children}</main>
-      <BottomNav role={user.role} />
-    </div>
+    <PreferencesProvider initial={prefs}>
+      {/* Server truth before the menu paints (new device, change made elsewhere). */}
+      <InlineScript html={prefsFixScript(prefs)} />
+      <TooltipProvider>
+        <SidebarProvider
+          defaultOpen={sidebarOpen}
+          className={
+            // Inset (desktop): the page never scrolls; the white panel keeps its
+            // 8px frame top and bottom and scrolls inside (the top bar stays on top).
+            "md:has-data-[aw-style=inset]:h-svh md:has-data-[aw-style=inset]:overflow-hidden"
+          }
+        >
+          <AppSidebar user={user} savedOpen={savedOpen} />
+          {/*
+            Desktop, by sidebar style: Inset = a white rounded panel on the grey
+            background; Flush = the page touches the menu; Floating = the menu is
+            a card with the page's own colour.
+          */}
+          <SidebarInset className="min-w-0 md:peer-data-[aw-style=inset]:h-[calc(100svh-1rem)] md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:border-sidebar-border/60">
+            {/* Inset: this child scrolls inside the rounded panel, which clips it (shell.css). Other styles: the window scrolls. */}
+            <div className="aw-main-scroll flex min-h-0 flex-1 flex-col">
+              <AppTopBar role={user.role} />
+              {/* No space under the page (owner): it ends at the panel's bottom edge (phones: above the home bar). */}
+              <div className={`w-full ${width} flex-1 px-4 pt-6 pb-[env(safe-area-inset-bottom)] md:px-6 md:pt-2`}>{children}</div>
+            </div>
+          </SidebarInset>
+        </SidebarProvider>
+      </TooltipProvider>
+    </PreferencesProvider>
   );
 }

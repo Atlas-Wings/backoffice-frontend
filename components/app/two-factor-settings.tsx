@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShieldCheck, ShieldOff } from "lucide-react";
+import { IconSecurity, IconShieldOff } from "@/components/app/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,7 @@ export function TwoFactorSettings({ enabled, required }: { enabled: boolean; req
   return (
     <section aria-labelledby="twofa-title" className="space-y-4 rounded-xl border p-4">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 text-muted-foreground [&_svg]:size-5">{enabled ? <ShieldCheck aria-hidden /> : <ShieldOff aria-hidden />}</span>
+        <span className="mt-0.5 text-muted-foreground [&_svg]:size-5">{enabled ? <IconSecurity /> : <IconShieldOff />}</span>
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id="twofa-title" className="flex flex-wrap items-center gap-2 font-semibold">
             Two-factor login

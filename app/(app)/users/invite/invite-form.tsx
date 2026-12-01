@@ -105,6 +105,7 @@ export function InviteForm({ roles }: { roles: Role[] }) {
             ].map((option, index) => (
               <label
                 key={option.value}
+                data-aw-control
                 className="flex h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-checked:border-ring has-checked:bg-muted md:h-9"
               >
                 <input
@@ -125,7 +126,7 @@ export function InviteForm({ roles }: { roles: Role[] }) {
         <Button type="submit" size="lg" className="sm:w-auto" disabled={pending}>
           {pending ? "Sending invite…" : "Send invite"}
         </Button>
-        <Link href="/users" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "max-md:min-h-11")}>
+        <Link data-aw-control href="/users" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "max-md:min-h-11")}>
           Cancel
         </Link>
       </div>

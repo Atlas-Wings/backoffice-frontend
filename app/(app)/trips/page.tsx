@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CarFront } from "lucide-react";
+import { IconTrips } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
 import { EmptyState, PageHeader } from "@/components/app/page-ui";
 
@@ -12,7 +12,7 @@ export default async function TripsPage() {
     <>
       <PageHeader title="My trips" />
       <EmptyState
-        icon={<CarFront aria-hidden />}
+        icon={<IconTrips />}
         title="No trips yet"
         text="Your trips will show here when the office gives you one."
       />

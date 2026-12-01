@@ -38,7 +38,7 @@ export function ForgotPasswordForm() {
   }
 
   const back = (
-    <Link href="/login" className={cn(buttonVariants({ variant: "outline" }), LINK_BUTTON)}>
+    <Link data-aw-control href="/login" className={cn(buttonVariants({ variant: "outline" }), LINK_BUTTON)}>
       Back to log in
     </Link>
   );

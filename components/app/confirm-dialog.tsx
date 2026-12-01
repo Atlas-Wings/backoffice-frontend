@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -8,6 +8,7 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
+  AlertDialogMedia,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,9 @@ import { Notice } from "@/components/auth/auth-ui";
 import { errorMessage } from "@/lib/api";
 
 /**
- * "Are you sure?" before an action. Stays open with "…" while it runs, and
- * shows the error inside if it fails.
+ * "Are you sure?" before an action. Cancel gets the first focus (Enter or a
+ * stray tap never confirms). Stays open with "…" while it runs, and shows the
+ * error inside if it fails.
  */
 export function ConfirmDialog({
   open,
@@ -27,6 +29,7 @@ export function ConfirmDialog({
   pendingLabel,
   cancelLabel = "Cancel",
   destructive = false,
+  icon,
   onConfirm,
   children,
 }: {
@@ -39,11 +42,14 @@ export function ConfirmDialog({
   /** Say what stays, when "Cancel" would be unclear (e.g. "Keep invite"). */
   cancelLabel?: string;
   destructive?: boolean;
+  /** Small icon above the title (e.g. log out). */
+  icon?: ReactNode;
   onConfirm: () => Promise<void>;
   children?: ReactNode;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   async function confirm() {
     if (pending) return;
@@ -68,15 +74,20 @@ export function ConfirmDialog({
         onOpenChange(next);
       }}
     >
-      <AlertDialogContent className="max-w-[calc(100vw-2rem)]">
+      <AlertDialogContent className="max-w-[calc(100vw-2rem)]" initialFocus={cancelRef}>
         <AlertDialogHeader>
+          {icon && (
+            <AlertDialogMedia className={destructive ? "bg-destructive/10 text-destructive" : undefined}>{icon}</AlertDialogMedia>
+          )}
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         {children}
         {error && <Notice tone="danger">{error}</Notice>}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
+          <AlertDialogCancel ref={cancelRef} disabled={pending}>
+            {cancelLabel}
+          </AlertDialogCancel>
           <Button variant={destructive ? "destructive" : "default"} onClick={confirm} disabled={pending}>
             {pending ? pendingLabel : confirmLabel}
           </Button>
