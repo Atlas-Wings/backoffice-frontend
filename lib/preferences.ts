@@ -1,0 +1,193 @@
+// Appearance preferences (Settings › General), saved to the account:
+// GET / PUT /api/me/preferences (backend AppearancePreferences.java). The first
+// value of each list is the default. A copy lives in the `aw_prefs` cookie so
+// the <head> script can paint the right look before React (no flash).
+// design/general/SPEC.md, SPEC-templates.md, SPEC-v3.md.
+
+export const PREF_CHOICES = {
+  theme: ["system", "light", "dark"],
+  template: [
+    "atlas",
+    "claude",
+    "supabase",
+    "modern-minimal",
+    "violet-bloom",
+    "ocean-breeze",
+    "sunset-horizon",
+    "nature",
+    "mocha-mousse",
+    "solar-dusk",
+    "sage-garden",
+  ],
+  // "auto" = the template's own colour.
+  accent: [
+    "auto",
+    "graphite",
+    "blue",
+    "teal",
+    "green",
+    "saffron",
+    "terracotta",
+    "rose",
+    "violet",
+    "sky",
+    "indigo",
+    "cyan",
+    "emerald",
+    "lime",
+    "sand",
+    "pink",
+    "slate",
+    "amber",
+    "coral",
+    "mint",
+    "plum",
+    "olive",
+  ],
+  shape: ["rounded", "soft", "medium", "smooth", "pill"],
+  sidebar: ["inset", "flush", "floating", "lined"],
+  font: [
+    "geist",
+    "dm-sans",
+    "manrope",
+    "poppins",
+    "montserrat",
+    "outfit",
+    "figtree",
+    "space-grotesk",
+  ],
+  textSize: ["md", "sm", "lg"],
+  density: ["comfortable", "compact"],
+} as const;
+
+/** Old values that were renamed: a saved "sharp" shape is now "soft". */
+const RENAMED: Partial<Record<PrefKey, Record<string, string>>> = { shape: { sharp: "soft" } };
+
+/** The server's field set: 3 = templates, more choices, no icon choice, marker off by default;
+ * 4 = menu on hover, sticky table headers, tooltips. */
+export const PREF_VERSION = 4;
+
+type Choices = typeof PREF_CHOICES;
+export type PrefKey = keyof Choices;
+export type Preferences = {
+  version: number;
+  reduceMotion: boolean;
+  /** A thin line on the left of the open page in the menu (off by default). */
+  activeMarker: boolean;
+  /** A folded menu opens while the mouse is on it (off by default). */
+  menuOpenOnHover: boolean;
+  /** Table column titles stay on top while the table scrolls (on by default). */
+  stickyHeaders: boolean;
+  /** Small hints on icons and buttons (on by default). */
+  showTooltips: boolean;
+} & { [K in PrefKey]: Choices[K][number] };
+
+export const DEFAULT_PREFS: Preferences = {
+  version: PREF_VERSION,
+  theme: "system",
+  template: "atlas",
+  accent: "auto",
+  shape: "rounded",
+  sidebar: "inset",
+  font: "geist",
+  textSize: "md",
+  density: "comfortable",
+  reduceMotion: false,
+  activeMarker: false,
+  menuOpenOnHover: false,
+  stickyHeaders: true,
+  showTooltips: true,
+};
+
+/** Cookie mirror read by the <head> script (not HttpOnly on purpose). */
+export const PREFS_COOKIE = "aw_prefs";
+/** Other tabs of this browser apply a change at once. */
+export const PREFS_CHANNEL = "aw_prefs";
+/** Legacy per-browser theme (before preferences were saved to the account). */
+export const LEGACY_THEME_KEY = "aw_theme";
+
+/** Any input → a valid object: unknown or missing values become the default. */
+export function normalizePrefs(raw: unknown): Preferences {
+  const source = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {
+    version: PREF_VERSION,
+    reduceMotion: source.reduceMotion === true,
+    activeMarker: source.activeMarker === true,
+    // A missing field is the default: two of these are on by default.
+    menuOpenOnHover: source.menuOpenOnHover === true,
+    stickyHeaders: source.stickyHeaders !== false,
+    showTooltips: source.showTooltips !== false,
+  };
+  for (const key of Object.keys(PREF_CHOICES) as PrefKey[]) {
+    const allowed = PREF_CHOICES[key] as readonly string[];
+    let value = source[key];
+    if (typeof value === "string") value = RENAMED[key]?.[value] ?? value;
+    out[key] = typeof value === "string" && allowed.includes(value) ? value : allowed[0];
+  }
+  return out as Preferences;
+}
+
+/** The PUT body: the full object (the server keeps the icon set fixed, so it is left out). */
+export function toRequest(prefs: Preferences): Record<string, unknown> {
+  return { ...prefs, version: PREF_VERSION };
+}
+
+/**
+ * Puts the preferences on <html>: the "dark" class (+ color-scheme for native
+ * parts) and one data-* attribute per setting; globals.css does the rest. The
+ * same code exists as text in APPLY_JS for the scripts that run before React.
+ * Template "atlas" and accent "auto" need no CSS, so they leave their attribute
+ * off. The switches (marker, menu hover, sticky headers, tooltips) are always
+ * "on" or "off" (CSS and components read them).
+ */
+export function applyPrefs(prefs: Preferences) {
+  const html = document.documentElement;
+  const dark =
+    prefs.theme === "dark" || (prefs.theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  html.classList.toggle("dark", dark);
+  html.style.colorScheme = dark ? "dark" : "light";
+  const attrs: Record<string, string | null> = {
+    "data-theme-choice": prefs.theme,
+    "data-template": prefs.template === "atlas" ? null : prefs.template,
+    "data-accent": prefs.accent === "auto" ? null : prefs.accent,
+    "data-shape": prefs.shape,
+    "data-font": prefs.font,
+    "data-text-size": prefs.textSize,
+    "data-density": prefs.density,
+    "data-reduce-motion": prefs.reduceMotion ? "true" : null,
+    "data-marker": prefs.activeMarker ? "on" : "off",
+    "data-menu-hover": prefs.menuOpenOnHover ? "on" : "off",
+    "data-sticky-headers": prefs.stickyHeaders ? "on" : "off",
+    "data-tooltips": prefs.showTooltips ? "on" : "off",
+  };
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === null) html.removeAttribute(name);
+    else html.setAttribute(name, value);
+  }
+}
+
+export function writePrefsCookie(prefs: Preferences) {
+  document.cookie = `${PREFS_COOKIE}=${encodeURIComponent(JSON.stringify(prefs))}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
+}
+
+// ---- The same logic as plain text, for inline scripts (run before paint) ----
+
+const APPLY_JS = `function(p){var e=document.documentElement,d=p.theme==="dark"||(p.theme!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var a={"data-theme-choice":p.theme,"data-template":p.template==="atlas"?null:p.template,"data-accent":p.accent==="auto"?null:p.accent,"data-shape":p.shape,"data-font":p.font,"data-text-size":p.textSize,"data-density":p.density,"data-reduce-motion":p.reduceMotion?"true":null,"data-marker":p.activeMarker?"on":"off","data-menu-hover":p.menuOpenOnHover?"on":"off","data-sticky-headers":p.stickyHeaders?"on":"off","data-tooltips":p.showTooltips?"on":"off"};for(var k in a){if(a[k]===null)e.removeAttribute(k);else e.setAttribute(k,a[k]);}}`;
+
+const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}return o;}`;
+
+/**
+ * <head> of every page (login too): the cookie copy, else the old per-browser
+ * theme, else the defaults. Every value is checked against the allow-lists.
+ */
+export const PREFS_SCRIPT = `(function(){try{var a=${APPLY_JS},n=${NORMALIZE_JS},r=null,m=document.cookie.match(/(?:^|; )${PREFS_COOKIE}=([^;]*)/);if(m){try{r=JSON.parse(decodeURIComponent(m[1]));}catch(x){}}if(!r){var t=null;try{t=localStorage.getItem("${LEGACY_THEME_KEY}");}catch(x){}r={theme:t==="light"||t==="dark"?t:"system"};}a(n(r));}catch(x){}})();`;
+
+/**
+ * First child of the app layout: re-applies the account's values (server
+ * truth) before the menu paints, when the cookie is missing or stale (a new
+ * device, or a change made on another one). Values are normalized first, so
+ * only allow-listed words reach the script.
+ */
+export function prefsFixScript(prefs: Preferences): string {
+  return `(function(){try{(${APPLY_JS})(${JSON.stringify(normalizePrefs(prefs))});}catch(x){}})();`;
+}
