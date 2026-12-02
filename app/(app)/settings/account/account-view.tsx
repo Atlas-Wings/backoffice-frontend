@@ -305,7 +305,7 @@ function Activity({
         </span>
       </div>
 
-      <div className="relative flex items-start gap-10 pt-4 max-md:block">
+      <div className="relative flex items-start justify-center gap-6 pt-4 max-md:block">
         <div className={cn("relative flex-none", error && "invisible")}>
           <div className="max-md:hidden">
             <Grid cells={cells} year={year} bones={bones} />
@@ -353,7 +353,7 @@ function Legend({ before, className }: { before: boolean; className?: string }) 
     </span>
   );
   return (
-    <div className={cn("ml-auto flex flex-col gap-2 pt-0.5 text-[11.5px] text-muted-foreground max-md:mt-1 max-md:ml-0 max-md:flex-row max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5", className)}>
+    <div className={cn("flex flex-col gap-2 pt-0.5 text-[11.5px] text-muted-foreground max-md:mt-1 max-md:flex-row max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5", className)}>
       {item("ok", "Signed in")}
       {item("failed", "Only failed tries")}
       {item("none", "No sign-in")}
