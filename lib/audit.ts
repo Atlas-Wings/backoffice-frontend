@@ -48,6 +48,7 @@ export const ACTIONS: Record<string, string> = {
   USER_ENABLED: "Enabled a user",
   ROLE_CHANGED: "Changed a role",
   TWO_FACTOR_REQUIRED_CHANGED: "Changed “two-factor required”",
+  PASSWORD_RESET_ALLOWED_CHANGED: "Changed “forgot password allowed”",
   TWO_FACTOR_RESET: "Reset two-factor",
   OWNER_CREATED: "Created the owner account",
 };
@@ -70,6 +71,7 @@ const FIELD_LABELS: Record<string, string> = {
   email: "Email",
   displayName: "Name",
   reason: "Reason",
+  allowed: "Forgot password",
 };
 
 const REASONS: Record<string, string> = {
@@ -89,7 +91,7 @@ function valueText(key: string, value: unknown): string {
   return String(value);
 }
 
-export type Change = { label: string; from: string | null; to: string | null };
+export type Change = { key: string; label: string; from: string | null; to: string | null };
 
 /** Old → new as readable lines. Only fields that changed (or appeared / went away). */
 export function changes(entry: AuditEntry): Change[] {
@@ -102,12 +104,25 @@ export function changes(entry: AuditEntry): Change[] {
     const hasNew = key in after;
     if (hasOld && hasNew && JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
     out.push({
+      key,
       label: FIELD_LABELS[key] ?? key,
       from: hasOld && entry.oldValue ? valueText(key, before[key]) : null,
       to: hasNew && entry.newValue ? valueText(key, after[key]) : null,
     });
   }
   return out;
+}
+
+/** Every field of the entry (row details): changed or not, before and after as text. */
+export function allFields(entry: AuditEntry): Change[] {
+  const before = entry.oldValue ?? {};
+  const after = entry.newValue ?? {};
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].map((key) => ({
+    key,
+    label: FIELD_LABELS[key] ?? key,
+    from: key in before ? valueText(key, before[key]) : null,
+    to: key in after ? valueText(key, after[key]) : null,
+  }));
 }
 
 /** "Chrome on Android", "Safari on iPhone", "Script" — short and good enough to spot a strange device. */

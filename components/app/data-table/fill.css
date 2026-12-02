@@ -1,0 +1,28 @@
+/*
+ * Fill pages (the standard table, Coming soon): while a page that renders
+ * [data-aw-fill] is really shown, <html data-aw-fill-on> is set (FillPage) and
+ * the page area gets the exact height left under the top bar, down to the
+ * bottom of the content panel. The window and the panel do not scroll; only
+ * the table rows scroll, inside the card.
+ *
+ * Not a plain :has([data-aw-fill]): Next keeps visited pages mounted but hidden
+ * (React Activity), so a hidden fill page would lock scrolling on every other
+ * page. The flag is set by an effect, which cleans up when the page hides.
+ * Frontend 1 (shell) may move these rules into app/(app)/shell.css.
+ */
+:root[data-aw-fill-on] [data-slot="sidebar-wrapper"] {
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
+}
+:root[data-aw-fill-on] [data-slot="sidebar-inset"] {
+  min-height: 0;
+}
+:root[data-aw-fill-on] .aw-main-scroll {
+  overflow: hidden !important;
+}
+:root[data-aw-fill-on] .aw-main-scroll > :has(> [data-aw-fill]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}

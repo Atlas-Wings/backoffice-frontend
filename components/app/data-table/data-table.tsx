@@ -1,0 +1,740 @@
+"use client";
+
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
+import { IconChevronRight } from "@/components/app/icons";
+import { usePrefs } from "@/components/app/preferences-provider";
+import { Tip } from "@/components/app/tip";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { ColumnsMenu } from "./columns-menu";
+import { TableTip } from "./table-tip";
+import { IconComfortable, IconCompact, IconKeyboard, IconLock, IconSortDown } from "./dt-icons";
+import { moveTo, sameOrder } from "./order";
+import { Bone, GripDots, Kbd } from "./parts";
+import { TableToast, type ToastData } from "./toast";
+import type { CellContext, DataTableColumn, Density } from "./types";
+import { useTablePrefs } from "./use-table-prefs";
+
+export type DataTableProps<T> = {
+  /** Saved settings key: "action-log", "users", "bookings"… */
+  tableId: string;
+  /** Accessible name of the table. */
+  label: string;
+  columns: DataTableColumn<T>[];
+  /** null = loading: skeleton rows with the real row height. */
+  rows: T[] | null;
+  rowKey: (row: T) => string;
+  /** Skeleton count = the page size (loader rule). */
+  skeletonRows: number;
+  /** Empty, no results or error: shown under the real header instead of rows. */
+  message?: ReactNode;
+  /** Adds the pinned ▸ column; the panel opens under the row. */
+  renderDetails?: (row: T) => ReactNode;
+  /** A click anywhere on the row (not on a button or link) opens / closes its details. */
+  rowClickOpens?: boolean;
+  /** Pinned right column (48px): the row's ⋯ menu. */
+  renderRowActions?: (row: T) => ReactNode;
+  /** Extra classes for a row, e.g. faded disabled users. Use rowFaded for the standard 55% fade. */
+  rowFaded?: (row: T) => boolean;
+  /** A soft accent tint, e.g. a row that was just added. */
+  rowTint?: (row: T) => boolean;
+  /** Header click on a sortable column. The page sorts (server side) and passes `sort` back. */
+  onSort?: (columnId: string) => void;
+  /**
+   * A row to open once, from an incoming link (?open=… / #e-…). The page then
+   * removes it from the URL; the opened row lives in local state only.
+   */
+  defaultOpen?: string | null;
+  /** Toolbar, left: filter chips. */
+  filters?: ReactNode;
+  /** Toolbar, right end: the place for Export (not shown in v1). */
+  actions?: ReactNode;
+  /** Under the rows, inside the card: the pager. */
+  footer?: ReactNode;
+  /** Fixed row heights in px. Standard: 44 / 34. */
+  rowHeight?: { comfortable: number; compact: number };
+  className?: string;
+};
+
+type DragGeo = { id: string; left: number; right: number; mid: number };
+type Drag = {
+  id: string;
+  pointerId: number;
+  startX: number;
+  active: boolean;
+  grabDX: number;
+  geo: DragGeo[];
+  width: number;
+  height: number;
+};
+type DragView = { id: string; x: number; insert: number; geo: DragGeo[]; grabDX: number; width: number; height: number };
+
+
+function reduceMotion() {
+  return (
+    document.documentElement.getAttribute("data-reduce-motion") === "true" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/**
+ * The standard table (design/tables/SPEC.md + action-log/SPEC.md §3–4):
+ * column separators, drag-to-reorder headers (mouse, touch and keyboard),
+ * Columns menu, saved order, sticky header, both densities with fixed row
+ * heights, expandable rows, loading / empty / no-results / error states.
+ * Desktop only (≥ 768px): on phones the page shows cards instead.
+ */
+export function DataTable<T>({
+  tableId,
+  label,
+  columns,
+  rows,
+  rowKey,
+  skeletonRows,
+  message,
+  renderDetails,
+  rowClickOpens,
+  renderRowActions,
+  rowFaded,
+  rowTint,
+  onSort,
+  defaultOpen,
+  filters,
+  actions,
+  footer,
+  rowHeight = { comfortable: 44, compact: 34 },
+  className,
+}: DataTableProps<T>) {
+  const defaultOrder = columns.map((c) => c.id);
+  const byId = new Map(columns.map((c) => [c.id, c]));
+  // Order, hidden columns and density: this browser only (localStorage). `ready` is false
+  // until it is read (server render, hydration): the table content waits, so nothing jumps.
+  const { ready, order, hidden, density: savedDensity, update, reset } = useTablePrefs(tableId, defaultOrder);
+  const visible = order.filter((id) => !hidden.includes(id) && byId.has(id));
+  const visibleCols = visible.map((id) => byId.get(id)!);
+  const custom = !sameOrder(order, defaultOrder);
+
+  // Density: starts from Settings › General; the toolbar button switches it for this table.
+  const { prefs } = usePrefs();
+  const density: Density = savedDensity ?? prefs.density;
+  const compact = density === "compact";
+  const ctx: CellContext = { compact };
+
+  // One opened row at a time, in local state only (never in the URL or history).
+  const [openKey, setOpenKey] = useState<string | null>(defaultOpen ?? null);
+  // An incoming link opens its row once (React's "adjust state while rendering").
+  const [linkSeen, setLinkSeen] = useState<string | null>(defaultOpen ?? null);
+  if (defaultOpen && defaultOpen !== linkSeen) {
+    setLinkSeen(defaultOpen);
+    setOpenKey(defaultOpen);
+  }
+  // Leaving the page closes it: Next keeps left pages alive (hidden), and the
+  // browser's back-forward cache may restore this page; both come back closed.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => e.persisted && setOpenKey(null);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      window.removeEventListener("pageshow", onShow);
+      setOpenKey(null);
+      // A still-fresh incoming link reopens its row once when the page shows again.
+      setLinkSeen(null);
+    };
+  }, []);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const [justMoved, setJustMoved] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ id: string; from: string[] } | null>(null);
+  const [drag, setDrag] = useState<DragView | null>(null);
+
+  const cardRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const thRefs = useRef(new Map<string, HTMLTableCellElement>());
+  const gripRefs = useRef(new Map<string, HTMLButtonElement>());
+  const dragRef = useRef<Drag | null>(null);
+  const flipRef = useRef<Map<string, number> | null>(null);
+  const refocusRef = useRef<string | null>(null);
+  const toastSeq = useRef(0);
+
+  const closeToast = useCallback(() => setToast(null), []);
+  const name = (id: string) => byId.get(id)?.label ?? id;
+
+  // ---------- moving columns (shared by drag, keyboard and Undo) ----------
+
+  /** Remember where every header is, so the move can slide (150 ms). */
+  const rememberPositions = () => {
+    const map = new Map<string, number>();
+    thRefs.current.forEach((th, id) => map.set(id, th.getBoundingClientRect().left));
+    flipRef.current = map;
+  };
+
+  useLayoutEffect(() => {
+    if (refocusRef.current) {
+      gripRefs.current.get(refocusRef.current)?.focus();
+      refocusRef.current = null;
+    }
+    const before = flipRef.current;
+    flipRef.current = null;
+    const table = tableRef.current;
+    if (!before || !table || reduceMotion()) return;
+    const moved: HTMLElement[] = [];
+    before.forEach((left, id) => {
+      const th = thRefs.current.get(id);
+      if (!th) return;
+      const dx = left - th.getBoundingClientRect().left;
+      if (Math.abs(dx) < 1) return;
+      table.querySelectorAll<HTMLElement>(`[data-col="${CSS.escape(id)}"]`).forEach((el) => {
+        el.style.transition = "none";
+        el.style.transform = `translateX(${dx}px)`;
+        moved.push(el);
+      });
+    });
+    if (!moved.length) return;
+    const frame = requestAnimationFrame(() =>
+      moved.forEach((el) => {
+        el.style.transition = "transform 150ms ease-out";
+        el.style.transform = "";
+      })
+    );
+    const done = setTimeout(() => moved.forEach((el) => (el.style.transition = "")), 220);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(done);
+    };
+  }, [order]);
+
+  useEffect(() => {
+    if (!justMoved) return;
+    const t = setTimeout(() => setJustMoved(null), 2000);
+    return () => clearTimeout(t);
+  }, [justMoved]);
+
+  /** After a finished move: highlight 2 s + "Saved for you. Undo". */
+  const finishMove = (id: string, next: string[], before: string[], saved: Promise<boolean>) => {
+    const vis = next.filter((v) => !hidden.includes(v));
+    const index = vis.indexOf(id);
+    const where = index === 0 ? <>before <b>{name(vis[1])}</b></> : <>after <b>{name(vis[index - 1])}</b></>;
+    const toastId = ++toastSeq.current;
+    setJustMoved(id);
+    setToast({
+      id: toastId,
+      text: <>Moved <b>{name(id)}</b> {where}. Saved for you.</>,
+      undo: () => {
+        rememberPositions();
+        void update({ order: before });
+        setAnnouncement(`Move undone. ${name(id)} column back to position ${before.filter((v) => !hidden.includes(v)).indexOf(id) + 1}.`);
+      },
+    });
+    void saved.then((ok) => {
+      if (ok) return;
+      setToast((t) =>
+        t?.id === toastId ? { ...t, text: <>Moved <b>{name(id)}</b> {where}. Could not save it: it stays for this visit only.</> } : t
+      );
+    });
+  };
+
+  // ---------- drag with the mouse / pen / finger ----------
+
+  const insertAt = (d: { id: string; geo: DragGeo[] }, x: number) =>
+    d.geo.filter((g) => g.id !== d.id && g.mid < x).length;
+
+  const onHeaderPointerDown = (id: string) => (event: PointerEvent<HTMLTableCellElement>) => {
+    if (event.button !== 0 || picked) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("a, input, button:not([data-grip])")) return;
+    const card = cardRef.current?.getBoundingClientRect();
+    const th = thRefs.current.get(id)?.getBoundingClientRect();
+    if (!card || !th) return;
+    dragRef.current = {
+      id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      active: false,
+      grabDX: event.clientX - th.left,
+      geo: [],
+      width: th.width,
+      // The drop line runs from the header to the bottom of the visible rows.
+      height: (scrollRef.current?.offsetTop ?? 0) + (scrollRef.current?.clientHeight ?? 0),
+    };
+  };
+
+  useEffect(() => {
+    const cancel = () => {
+      dragRef.current = null;
+      setDrag(null);
+      document.body.style.removeProperty("user-select");
+      document.body.style.removeProperty("cursor");
+    };
+    const onMove = (event: globalThis.PointerEvent) => {
+      const d = dragRef.current;
+      if (!d || event.pointerId !== d.pointerId) return;
+      const card = cardRef.current?.getBoundingClientRect();
+      if (!card) return;
+      if (!d.active) {
+        if (Math.abs(event.clientX - d.startX) < 4) return;
+        d.active = true;
+        document.body.style.userSelect = "none";
+        document.body.style.cursor = "grabbing";
+      }
+      event.preventDefault();
+      const x = event.clientX - card.left;
+      // Near the left / right edge of a wide table: scroll sideways.
+      const box = scrollRef.current;
+      if (box && box.scrollWidth > box.clientWidth) {
+        if (x < 40) box.scrollLeft -= 16;
+        else if (x > card.width - 40) box.scrollLeft += 16;
+      }
+      d.geo = visible.map((id) => {
+        const r = thRefs.current.get(id)!.getBoundingClientRect();
+        return { id, left: r.left - card.left, right: r.right - card.left, mid: r.left - card.left + r.width / 2 };
+      });
+      setDrag({ id: d.id, x, insert: insertAt(d, x), geo: d.geo, grabDX: d.grabDX, width: d.width, height: d.height });
+    };
+    const onUp = (event: globalThis.PointerEvent) => {
+      const d = dragRef.current;
+      if (!d || event.pointerId !== d.pointerId) return;
+      const card = cardRef.current?.getBoundingClientRect();
+      if (d.active && card) {
+        const next = moveTo(order, visible, d.id, insertAt(d, event.clientX - card.left));
+        if (!sameOrder(next, order)) {
+          const before = order;
+          rememberPositions();
+          finishMove(d.id, next, before, update({ order: next }));
+        }
+      }
+      cancel();
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape" && dragRef.current?.active) {
+        event.preventDefault();
+        cancel();
+        setAnnouncement("Move cancelled.");
+      }
+    };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onKey);
+    };
+  });
+
+  // ---------- keyboard: Space pick up, ← → Home End move, Space drop, Esc cancel ----------
+
+  const onGripKey = (id: string) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    const n = visible.length;
+    const pos = visible.indexOf(id) + 1;
+    const key = event.key;
+    if (!picked) {
+      if (key === " " || key === "Enter") {
+        event.preventDefault();
+        setPicked({ id, from: order });
+        setAnnouncement(
+          `${name(id)} column, picked up. Position ${pos} of ${n}. Press left or right arrow to move, space to drop, escape to cancel.`
+        );
+      }
+      return;
+    }
+    if (picked.id !== id) return;
+    const target =
+      key === "ArrowLeft" ? pos - 2 : key === "ArrowRight" ? pos : key === "Home" ? 0 : key === "End" ? n - 1 : null;
+    if (target !== null) {
+      event.preventDefault();
+      if (target < 0 || target >= n || target === pos - 1) return;
+      const next = moveTo(order, visible, id, target);
+      const nextVisible = next.filter((v) => !hidden.includes(v));
+      const at = nextVisible.indexOf(id);
+      rememberPositions();
+      refocusRef.current = id;
+      void update({ order: next });
+      setAnnouncement(
+        `${name(id)} column. Moved to position ${at + 1} of ${n}, ${at === 0 ? `before ${name(nextVisible[1])}` : `after ${name(nextVisible[at - 1])}`}.`
+      );
+    } else if (key === " " || key === "Enter") {
+      event.preventDefault();
+      setPicked(null);
+      setAnnouncement(`${name(id)} column dropped. Position ${pos} of ${n}.`);
+      if (!sameOrder(order, picked.from)) finishMove(id, order, picked.from, update({ order }));
+    } else if (key === "Escape") {
+      event.preventDefault();
+      const back = picked.from.filter((v) => !hidden.includes(v)).indexOf(id) + 1;
+      rememberPositions();
+      refocusRef.current = id;
+      void update({ order: picked.from });
+      setPicked(null);
+      setAnnouncement(`Move cancelled. ${name(id)} column back to position ${back} of ${n}.`);
+    } else if (key === "Tab") {
+      setPicked(null);
+    }
+  };
+
+  // ---------- rendering ----------
+
+  const rowH = compact ? rowHeight.compact : rowHeight.comfortable;
+  const cardStyle = {
+    "--dt-row": `${rowH}px`,
+    "--dt-head": compact ? "32px" : "36px",
+  } as CSSProperties;
+
+  const cellState = (id: string, head: boolean) =>
+    cn(
+      drag?.id === id &&
+        "bg-[image:repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_oklab,var(--foreground)_5%,transparent)_6px_7px)] *:opacity-30",
+      drag?.id === id && head && "outline outline-1 -outline-offset-1 outline-primary",
+      picked?.id === id &&
+        (head
+          ? "text-foreground [--aw-sticky-head-bg:color-mix(in_oklab,var(--primary)_14%,var(--card))] before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary"
+          : "bg-primary/5"),
+      picked?.id === id && "border-x border-x-primary",
+      justMoved === id &&
+        !picked &&
+        (head
+          ? "text-foreground [--aw-sticky-head-bg:color-mix(in_oklab,var(--primary)_10%,var(--card))] before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary"
+          : "bg-primary/8")
+    );
+
+  const colSpan = visible.length + (renderDetails ? 1 : 0) + (renderRowActions ? 1 : 0);
+  /** Opening a row closes the one that was open. */
+  const toggle = (key: string) => setOpenKey(openKey === key ? null : key);
+  const PIN_TH = "h-(--dt-head) bg-(--aw-sticky-head-bg) p-0 text-center shadow-[inset_0_-1px_0_var(--border)]";
+  const lockHead = (
+    <TableTip label="Pinned: cannot move" side="bottom">
+      <span className="inline-grid place-items-center text-muted-foreground/60" aria-hidden>
+        <IconLock className="size-3" />
+      </span>
+    </TableTip>
+  );
+  const others = drag ? drag.geo.filter((g) => g.id !== drag.id) : [];
+  const lineX = drag
+    ? drag.insert === 0
+      ? (others[0]?.left ?? 0)
+      : (others[drag.insert - 1]?.right ?? 0)
+    : 0;
+
+  return (
+    <div className={cn("min-h-0 flex-1 flex-col max-md:hidden md:flex", className)}>
+      {/* Toolbar */}
+      <div className="mb-2.5 flex min-h-[34px] flex-wrap items-center gap-1.5">
+        {filters}
+        <div className="ml-auto flex items-center gap-1.5">
+          {ready && custom && (
+            <span className="mr-1 inline-flex items-center gap-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+              <i className="size-1.5 rounded-full bg-primary" aria-hidden />
+              Custom column order
+            </span>
+          )}
+          <Tip label={compact ? "Comfortable rows" : "Compact rows"}>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={compact ? "Show comfortable rows" : "Show compact rows"}
+              onClick={() => void update({ density: compact ? "comfortable" : "compact" })}
+            >
+              {compact ? <IconCompact /> : <IconComfortable />}
+            </Button>
+          </Tip>
+          <ColumnsMenu
+            columns={columns}
+            pinned={[...(renderDetails ? ["Details arrow"] : []), ...(renderRowActions ? ["Row actions"] : [])]}
+            order={order}
+            hidden={hidden}
+            defaultOrder={defaultOrder}
+            onOrder={(next) => void update({ order: next })}
+            onHidden={(next) => void update({ hidden: next })}
+            onReset={reset}
+          />
+          {actions}
+        </div>
+      </div>
+
+      {picked && (
+        <div className="mb-2.5 flex flex-wrap items-center gap-3.5 rounded-(--radius) bg-muted px-3 py-1.5 text-xs text-muted-foreground" aria-hidden>
+          <IconKeyboard className="size-3.5" />
+          <span className="inline-flex items-center gap-1"><Kbd>Space</Kbd> pick up</span>
+          <span className="inline-flex items-center gap-1"><Kbd>←</Kbd><Kbd>→</Kbd> move</span>
+          <span className="inline-flex items-center gap-1"><Kbd>Space</Kbd> drop</span>
+          <span className="inline-flex items-center gap-1"><Kbd>Esc</Kbd> cancel</span>
+        </div>
+      )}
+
+      {/*
+        Card: fills the rest of the page height (FillPage). Only the rows scroll,
+        inside it, under the sticky header; the pager stays at the bottom.
+      */}
+      <div
+        ref={cardRef}
+        data-density={density}
+        style={cardStyle}
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card",
+          // Until this browser's saved order is read, the table is laid out but not shown (no column jump).
+          !ready && "[&_table]:invisible [&_[data-dt-message]]:invisible",
+          "[--aw-sticky-head-bg:color-mix(in_oklab,var(--muted)_70%,var(--card))] [--dt-sep:color-mix(in_oklab,var(--border)_85%,transparent)]"
+        )}
+      >
+        <div ref={scrollRef} className="-mb-px flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain [--aw-sticky-top:0px]">
+        <table
+          ref={tableRef}
+          aria-busy={rows === null || undefined}
+          className={cn(
+            "w-full min-w-[920px] table-fixed border-separate border-spacing-0 text-left text-[length:calc(12.5px*var(--aw-text-scale))]",
+            // 1px column separators, header and body.
+            "[&_tr>*+*]:border-l [&_tr>*+*]:border-l-(--dt-sep)",
+            // With rows, the table is at least as tall as the card: the filler row
+            // below the last row carries the column lines down to the pager.
+            !message && "h-full"
+          )}
+        >
+          <caption className="sr-only">{label}</caption>
+          <colgroup>
+            {renderDetails && <col style={{ width: 40 }} />}
+            {visibleCols.map((c) => (
+              <col key={c.id} style={c.width ? { width: c.width } : undefined} />
+            ))}
+            {renderRowActions && <col style={{ width: 48 }} />}
+          </colgroup>
+          <thead>
+            <tr>
+              {renderDetails && (
+                <th scope="col" className={cn(PIN_TH, "w-10")}>
+                  <span className="sr-only">Details</span>
+                  {lockHead}
+                </th>
+              )}
+              {visibleCols.map((c, i) => (
+                <th
+                  key={c.id}
+                  ref={(el) => {
+                    if (el) thRefs.current.set(c.id, el);
+                    else thRefs.current.delete(c.id);
+                  }}
+                  scope="col"
+                  data-col={c.id}
+                  aria-sort={c.sort}
+                  onPointerDown={onHeaderPointerDown(c.id)}
+                  className={cn(
+                    "group/th relative h-(--dt-head) touch-pan-y bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] font-medium whitespace-nowrap text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] select-none",
+                    "hover:text-foreground hover:[--aw-sticky-head-bg:var(--muted)]",
+                    c.sort && "font-semibold text-foreground",
+                    cellState(c.id, true)
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-1">
+                    <button
+                      ref={(el) => {
+                        if (el) gripRefs.current.set(c.id, el);
+                        else gripRefs.current.delete(c.id);
+                      }}
+                      type="button"
+                      data-grip
+                      aria-roledescription="sortable column"
+                      aria-label={`Move column ${c.label}. Position ${i + 1} of ${visible.length}.`}
+                      aria-pressed={picked?.id === c.id}
+                      onKeyDown={onGripKey(c.id)}
+                      onBlur={() => {
+                        // Moving re-orders the DOM and may blur the grip: only a real Tab-away drops.
+                        if (picked?.id === c.id && !refocusRef.current) setTimeout(() => {
+                          if (document.activeElement !== gripRefs.current.get(c.id)) setPicked(null);
+                        }, 0);
+                      }}
+                      className={cn(
+                        "grid h-[22px] w-4 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] text-muted-foreground opacity-35 outline-none transition-[opacity,background-color] duration-100",
+                        "group-hover/th:opacity-80 hover:bg-foreground/10 hover:text-foreground hover:opacity-100 pointer-coarse:opacity-70",
+                        "focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                        (picked?.id === c.id || drag?.id === c.id) && "text-primary opacity-100"
+                      )}
+                    >
+                      <GripDots />
+                    </button>
+                    {c.sortable && onSort ? (
+                      <button
+                        type="button"
+                        onClick={() => onSort(c.id)}
+                        aria-label={`Sort by ${c.label}${c.sort ? (c.sort === "ascending" ? ", now A to Z" : ", now Z to A") : ""}`}
+                        className="group/sort flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <span className="truncate">{c.label}</span>
+                        {c.sort ? (
+                          <IconSortDown linear className={cn("size-3", c.sort === "ascending" && "rotate-180")} />
+                        ) : (
+                          <IconSortDown linear className="size-3 opacity-0 group-hover/th:opacity-50 group-focus-visible/sort:opacity-50" />
+                        )}
+                      </button>
+                    ) : (
+                      <>
+                        <span className="truncate">{c.label}</span>
+                        {c.sort && <IconSortDown linear className={cn("size-3", c.sort === "ascending" && "rotate-180")} />}
+                      </>
+                    )}
+                  </span>
+                </th>
+              ))}
+              {renderRowActions && (
+                <th scope="col" className={cn(PIN_TH, "w-12")}>
+                  <span className="sr-only">Actions</span>
+                  {lockHead}
+                </th>
+              )}
+            </tr>
+          </thead>
+          {!message && (
+            <tbody>
+              {rows === null
+                ? Array.from({ length: skeletonRows }, (_, i) => (
+                    <tr key={i}>
+                      {renderDetails && (
+                        <td className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
+                          <Bone w={14} h={14} className="mx-auto" />
+                        </td>
+                      )}
+                      {visibleCols.map((c) => (
+                        <td key={c.id} data-col={c.id} className="h-(--dt-row) overflow-hidden border-b border-b-border/60 px-3 align-middle">
+                          {c.skeleton?.(i, ctx) ?? <Bone w={`${55 + ((i * 17) % 35)}%`} />}
+                        </td>
+                      ))}
+                      {renderRowActions && (
+                        <td className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
+                          <Bone w={16} h={4} r={2} className="mx-auto" />
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                : rows.map((row) => {
+                    const key = rowKey(row);
+                    const isOpen = openKey === key;
+                    const detailsId = `dt-${tableId}-${key}`;
+                    return (
+                      <Fragment key={key}>
+                        <tr
+                          id={`e-${key}`}
+                          onClick={
+                            rowClickOpens && renderDetails
+                              ? (event) => {
+                                  const t = event.target as HTMLElement;
+                                  // Buttons, links, menus and text selection keep their own job.
+                                  if (t.closest("button, a, input, [role=menu], [role=menuitem]") || window.getSelection()?.toString()) return;
+                                  toggle(key);
+                                }
+                              : undefined
+                          }
+                          className={cn(
+                            "group/row",
+                            rowClickOpens && renderDetails && "cursor-pointer",
+                            isOpen ? "[&>td]:bg-muted/55" : "hover:[&>td]:bg-muted/40",
+                            rowFaded?.(row) && "[&>td:not([data-pin])>*]:opacity-55",
+                            rowTint?.(row) && "[&>td]:bg-primary-soft [&>td]:transition-colors [&>td]:duration-700"
+                          )}
+                        >
+                          {renderDetails && (
+                            <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
+                              <TableTip label={isOpen ? "Hide details" : "Show details"}>
+                                <button
+                                  type="button"
+                                  aria-expanded={isOpen}
+                                  aria-controls={isOpen ? detailsId : undefined}
+                                  aria-label={isOpen ? "Hide details" : "Show details"}
+                                  onClick={() => toggle(key)}
+                                  className={cn(
+                                    "inline-grid size-6 place-items-center rounded-[calc(var(--radius-control)*0.8)] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11",
+                                    isOpen && "bg-muted text-foreground"
+                                  )}
+                                >
+                                  <IconChevronRight className={cn("size-3.5 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} />
+                                </button>
+                              </TableTip>
+                            </td>
+                          )}
+                          {visibleCols.map((c) => (
+                            <td
+                              key={c.id}
+                              data-col={c.id}
+                              className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 align-middle", cellState(c.id, false))}
+                            >
+                              {c.cell(row, ctx)}
+                            </td>
+                          ))}
+                          {renderRowActions && (
+                            <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
+                              {renderRowActions(row)}
+                            </td>
+                          )}
+                        </tr>
+                        {isOpen && renderDetails && (
+                          <tr id={detailsId}>
+                            <td colSpan={colSpan} className="border-b bg-muted/55 p-0">
+                              {renderDetails(row)}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+              {/* Filler: takes the free space under the last row, so the column lines reach the pager. */}
+              {/* height 100%: the table gives its free space to this row only, never to an opened details row. */}
+              <tr aria-hidden style={{ height: "100%" }}>
+                {renderDetails && <td className="p-0" />}
+                {visibleCols.map((c) => (
+                  <td key={c.id} data-col={c.id} className={cn("p-0", cellState(c.id, false))} />
+                ))}
+                {renderRowActions && <td className="p-0" />}
+              </tr>
+            </tbody>
+          )}
+        </table>
+        {message && <div data-dt-message className="flex flex-1 items-center justify-center">{message}</div>}
+        </div>
+        {footer}
+
+        {/* Drag: drop line + tip + the lifted ghost of the column. */}
+        {drag && (
+          <>
+            <span aria-hidden className="pointer-events-none absolute top-0 z-20 w-0.5 rounded-[1px] bg-primary" style={{ left: lineX - 1, height: drag.height }}>
+              <i className="absolute -top-px -left-[3px] size-2 rounded-full bg-primary shadow-[0_0_0_2px_var(--card)]" />
+              <i className="absolute -bottom-px -left-[3px] size-2 rounded-full bg-primary shadow-[0_0_0_2px_var(--card)]" />
+            </span>
+            {others.length > 0 && (
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-[calc(var(--dt-head)+6px)] z-40 inline-flex h-[22px] items-center gap-1 rounded-md bg-foreground px-2 text-[length:calc(11px*var(--aw-text-scale))] whitespace-nowrap text-background shadow-lg"
+                style={{ left: lineX + 10 }}
+              >
+                Drop here · {drag.insert === 0 ? "before" : "after"} <b className="font-semibold">{name(drag.insert === 0 ? others[0].id : others[drag.insert - 1].id)}</b>
+              </span>
+            )}
+            {/* The ghost: only the header cell being moved, lifted (no rows). No tilt with Reduce motion. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute top-1.5 z-30 flex h-(--dt-head) -rotate-2 cursor-grabbing items-center gap-1 overflow-hidden rounded-[calc(var(--radius)*0.9)] border border-primary bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] font-semibold whitespace-nowrap text-foreground shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45),0_0_0_4px_var(--ring)] motion-reduce:rotate-0 [:root[data-reduce-motion=true]_&]:rotate-0"
+              style={{ left: drag.x - drag.grabDX, width: drag.width }}
+            >
+              <span className="grid h-[22px] w-4 shrink-0 place-items-center text-primary">
+                <GripDots />
+              </span>
+              <span className="truncate">{name(drag.id)}</span>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div aria-live="polite" aria-atomic className="sr-only">
+        {announcement}
+      </div>
+      <TableToast toast={toast} onClose={closeToast} />
+    </div>
+  );
+}
