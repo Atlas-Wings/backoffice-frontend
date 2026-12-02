@@ -55,6 +55,30 @@
 }
 
 /*
+ * Other templates (atlas has no data-template, so it keeps the look above): many
+ * make --card the same as the sidebar, or --sidebar-accent a strong colour
+ * (Sunset Horizon, Mocha Mousse, Solar Dusk…), so the card disappeared or turned
+ * orange. Build it from --sidebar and --sidebar-foreground instead, which every
+ * template defines and which always contrast: a fill a little away from the
+ * sidebar and a border that is always seen. The card's text follows the same
+ * colour. Only styles with a card (Inset, Flush, Floating); Lined has none.
+ */
+[data-template] [data-slot="sidebar"] .aw-glass {
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --aw-glass-fill-1: color-mix(in oklab, color-mix(in oklab, var(--card) 60%, white) 88%, transparent);
+  --aw-glass-fill-2: color-mix(in oklab, color-mix(in oklab, var(--card) 60%, white) 60%, transparent);
+  --aw-glass-border: color-mix(in oklab, var(--sidebar-foreground) 14%, var(--sidebar));
+  --aw-glass-solid: color-mix(in oklab, var(--card) 60%, white);
+}
+.dark [data-template] [data-slot="sidebar"] .aw-glass,
+[data-template].dark [data-slot="sidebar"] .aw-glass {
+  --aw-glass-fill-1: color-mix(in oklab, var(--sidebar-foreground) 11%, var(--sidebar));
+  --aw-glass-fill-2: color-mix(in oklab, var(--sidebar-foreground) 6%, var(--sidebar));
+  --aw-glass-border: color-mix(in oklab, var(--sidebar-foreground) 16%, var(--sidebar));
+  --aw-glass-solid: color-mix(in oklab, var(--sidebar-foreground) 9%, var(--sidebar));
+}
+
+/*
  * Shape Smooth: the squircle rule in globals.css (":where(*)") does not reach
  * pseudo-elements, so the card's gradient edge (::before) and top sheen (::after)
  * kept a round corner over the squircle border: two lines at each corner.
@@ -65,4 +89,12 @@
   [data-shape="smooth"] .aw-glass::after {
     corner-shape: squircle;
   }
+}
+
+/*
+ * A full-screen error page shown inside the shell (a page not found, no access):
+ * the Inset panel's isolation would keep it under the sidebar, so drop it then.
+ */
+[data-aw-style] ~ [data-slot="sidebar-inset"]:has([data-aw-error]) {
+  isolation: auto;
 }

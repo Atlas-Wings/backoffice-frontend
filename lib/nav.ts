@@ -75,17 +75,10 @@ const NAV: NavCategory[] = [
         id: "users",
         label: "Users",
         icon: IconUsers,
-        children: [
-          {
-            id: "users-all",
-            label: "All users",
-            href: "/users",
-            isDefault: true,
-            // The invite form and a user's own page.
-            match: [/^\/users\/invite$/, /^\/users\/(?!invitations$)[^/]+$/],
-          },
-          { id: "users-invitations", label: "Invitations", href: "/users/invitations" },
-        ],
+        // A plain link (owner): invitations are in the Users table now.
+        href: "/users",
+        // The invite form and a user's own page.
+        match: [/^\/users\/invite$/, /^\/users\/(?!invitations$)[^/]+$/],
       },
       { id: "action-log", label: "Action log", icon: IconActionLog, href: "/action-log" },
     ],
@@ -159,7 +152,7 @@ function extraCrumb(pathname: string): string | null {
 
 export type Crumb = { label: string; href?: string };
 
-/** "Workspace › Users › Invitations" or "Settings › General" (links where they lead somewhere). */
+/** "Workspace › Users › User" or "Settings › General" (links where they lead somewhere). */
 export function breadcrumbs(pathname: string, role: string): Crumb[] {
   const place = activePlace(pathname, role);
   if (!place) return [{ label: extraCrumb(pathname) ?? "Page" }];

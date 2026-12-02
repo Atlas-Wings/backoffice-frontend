@@ -81,7 +81,7 @@ function saveOpen(id: string | null) {
 /** Left menu: user card on top, the role's categories, and help / settings / log out at the bottom. */
 export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: string | null }) {
   const pathname = usePathname();
-  const { isMobile, setOpenMobile, state, peeking } = useSidebar();
+  const { isMobile, setOpen, setOpenMobile, state, peeking } = useSidebar();
   // Settings › General › Sidebar (Inset, Flush, Floating, Lined), live.
   const { prefs } = usePrefs();
   const look = shellStyle(prefs.sidebar);
@@ -209,13 +209,19 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
         render={<SidebarMenuItem />}
       >
         {flyout ? (
-          // Folded to icons (owner): no menu at all, just the name in a tooltip
-          // on the right; a click goes to the first sub-link (Users → All users).
+          // Folded to icons: the name in a tooltip. A click (or Enter / Space)
+          // does not leave the page (owner): it opens the menu with this group
+          // open, so the user picks a sub-page. The menu then stays open.
+          // Already open on hover: only the group opens.
           <SidebarMenuButton
             className={ITEM}
             isActive={childActive}
             tooltip={tip(item.label)}
-            render={<Link href={item.children[0].href} />}
+            aria-expanded={false}
+            onClick={() => {
+              setOpenId(item.id);
+              if (!peeking) setOpen(true);
+            }}
           >
             <item.icon strong={childActive} />
             <span>{item.label}</span>

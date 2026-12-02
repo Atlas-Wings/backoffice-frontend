@@ -6,6 +6,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar } from "@/components/app/app-sidebar";
 import { AppTopBar } from "@/components/app/app-topbar";
+import { ErrorGate } from "@/components/app/error-gate";
 import { PreferencesProvider } from "@/components/app/preferences-provider";
 import { InlineScript } from "@/components/app/theme-sync";
 import { normalizePrefs, prefsFixScript } from "@/lib/preferences";
@@ -60,6 +61,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </SidebarInset>
         </SidebarProvider>
       </TooltipProvider>
+      {/* Session ended, too many tries, maintenance, offline: a full-screen page (lib/fatal.ts). */}
+      <ErrorGate />
     </PreferencesProvider>
   );
 }
