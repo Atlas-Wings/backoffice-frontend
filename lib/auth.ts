@@ -3,7 +3,7 @@
 // user is, and the backend is the real guard for every call.
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { forbidden, redirect } from "next/navigation";
 import { SESSION_COOKIE_NAME, type CurrentUser } from "./auth-types";
 
 const BACKEND_URL = process.env.BACKEND_URL?.trim().replace(/\/+$/, "");
@@ -53,10 +53,10 @@ export async function requireUser(nextPath = "/"): Promise<CurrentUser> {
   return user;
 }
 
-/** The logged-in user if their role may see this page; "Page not found" otherwise. */
+/** The logged-in user if their role may see this page; "No access" (403, app/forbidden.tsx) otherwise. */
 export async function requireRole(roles: string[]): Promise<CurrentUser> {
   const user = await requireUser();
-  if (!roles.includes(user.role)) notFound();
+  if (!roles.includes(user.role)) forbidden();
   return user;
 }
 

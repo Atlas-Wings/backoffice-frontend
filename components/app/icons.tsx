@@ -74,6 +74,16 @@ const ICONS = {
   Sun: { icon: Isx.Sun1 },
   Moon: { icon: Isx.Moon },
   Monitor: { icon: Isx.Monitor },
+  // Full-screen error pages and "Coming soon" (design/error-pages, design/coming-soon).
+  NotFound: { icon: Isx.Signpost },
+  NoAccess: { icon: Isx.Lock1 },
+  Offline: { icon: Isx.WifiSquare },
+  Maintenance: { icon: Isx.LampOn },
+  Timer: { icon: Isx.Timer },
+  ComingSoon: { icon: Isx.BoxTime },
+  Refresh: { icon: Isx.Refresh },
+  Home: { icon: Isx.Home2 },
+  Login: { icon: Isx.LoginCurve },
 } satisfies Record<string, IconDef>;
 
 export type IconId = keyof typeof ICONS;
@@ -152,3 +162,14 @@ export const IconDownload = make("Download");
 export const IconSun = make("Sun");
 export const IconMoon = make("Moon");
 export const IconMonitor = make("Monitor");
+
+// Error pages / Coming soon
+export const IconNotFound = make("NotFound");
+export const IconNoAccess = make("NoAccess");
+export const IconOffline = make("Offline");
+export const IconMaintenance = make("Maintenance");
+export const IconTimer = make("Timer");
+export const IconComingSoon = make("ComingSoon");
+export const IconRefresh = make("Refresh");
+export const IconHome = make("Home");
+export const IconLogin = make("Login");

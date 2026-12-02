@@ -5,6 +5,7 @@
 // special-case the codes that change the flow (locked, weak_password, ...).
 
 import { isPublicPath } from "./auth-types";
+import { raiseFatal, retryAfterSeconds } from "./fatal";
 
 export class ApiError extends Error {
   constructor(
@@ -93,7 +94,7 @@ async function csrfToken(forceRefresh = false): Promise<string> {
 }
 
 /** Session is gone on a protected page: go to login and come back after. */
-function goToLogin() {
+export function goToLogin() {
   const { pathname, search } = window.location;
   if (isPublicPath(pathname)) return;
   const wanted = pathname + search;
@@ -141,6 +142,8 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
       if (err instanceof DOMException && err.name === "TimeoutError") {
         throw new ApiError(0, "timeout", ERROR_MESSAGES.timeout);
       }
+      // No internet at all: the full-screen "No internet" page (it retries by itself).
+      if (!navigator.onLine) raiseFatal({ kind: "offline" });
       throw new ApiError(0, "network_error", ERROR_MESSAGES.network_error);
     }
   }
@@ -155,9 +158,21 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
   }
 
   if (error) {
-    // Login answers 401 for a wrong password: that is not "session ended".
+    // Login answers 401 for a wrong password (invalid_credentials): that is not "session ended".
+    // Session ended inside the app: the full-screen "Your session ended" page
+    // (its button goes to /login?next=…); where no app page shows it, straight to login.
+    if (error.code === "unauthorized" && !raiseFatal({ kind: "401" })) goToLogin();
     // A half-done 2FA login: back to the login page to finish it.
-    if (error.code === "unauthorized" || error.code === "two_factor_pending") goToLogin();
+    if (error.code === "two_factor_pending") goToLogin();
+    // Whole-app pages (design/error-pages §5): too many calls, with the wait from
+    // Retry-After; the server in maintenance (503 "maintenance", optional backAt).
+    if (res.status === 429) {
+      raiseFatal({ kind: "429", retryAfterSeconds: retryAfterSeconds(res.headers.get("Retry-After"), error.data) });
+    }
+    if (res.status === 503 && error.code === "maintenance") {
+      const backAt = error.data?.backAt;
+      raiseFatal({ kind: "maintenance", backAt: typeof backAt === "string" ? backAt : undefined });
+    }
     throw error;
   }
 

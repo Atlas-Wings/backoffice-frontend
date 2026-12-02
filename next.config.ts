@@ -6,6 +6,8 @@ const BACKEND_URL = process.env.BACKEND_URL?.trim().replace(/\/+$/, "");
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
+    // forbidden() → app/forbidden.tsx ("No access", 403) for a page this role may not see.
+    authInterrupts: true,
   },
   cacheComponents: true,
   partialPrefetching: true,
