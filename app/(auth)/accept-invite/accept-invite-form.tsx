@@ -33,6 +33,7 @@ export function AcceptInviteForm({ token, check }: { token: string; check: Invit
     return (
       <TwoFactorStep
         step={step}
+        email={check.kind === "ready" ? check.email : null}
         onDone={(user) => window.location.assign(homePath(user?.role ?? ""))}
         // The invite is used now: the person logs in with the new password.
         // Full page load on purpose: it drops the half-done login state.

@@ -59,7 +59,8 @@ export const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME ?? "SESSION";
 
 // Public pages: only for people NOT logged in (proxy.ts and the (auth) layout
 // send a logged-in user to "/"). Everything else needs a session.
-export const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/accept-invite"];
+// /setup-two-factor: the half-done login (password OK, 2FA set-up still to do) must reach it.
+export const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/accept-invite", "/setup-two-factor"];
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

@@ -155,13 +155,13 @@ export function userColumns(me: { id: string; role: string }, sort: Sort, say: (
     },
     {
       id: "tfa",
-      label: "Two-factor required",
-      width: "178px",
+      label: "Two-factor",
+      width: "208px",
       cell: (u) =>
         isInvite(uiStatus(u)) ? (
           <span className="text-muted-foreground">—</span>
         ) : (
-          <TwoFactorSwitch key={`${u.id}:${u.twoFactorRequired}`} user={u} canEdit={me.role === "OWNER"} say={say} />
+          <TwoFactorSwitch key={`${u.id}:${u.twoFactorRequired}:${u.twoFactorEnabled}`} user={u} me={me} say={say} />
         ),
       skeleton: () => <Bone w={36} h={18} r={6} />,
     },

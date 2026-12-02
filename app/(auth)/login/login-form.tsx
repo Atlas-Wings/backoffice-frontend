@@ -24,6 +24,7 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
   // Password OK but the backend wants a 2FA code (or the 2FA set-up) first.
   const [step, setStep] = useState<"2fa_required" | "2fa_setup_required" | null>(null);
   const [restarted, setRestarted] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
   // A ref, not only state: two fast taps must never send two logins.
   // Fields are readOnly (not disabled) while sending, so they keep the focus
   // and Enter works again right after an error.
@@ -34,6 +35,7 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
     if (sending.current) return;
     sending.current = true;
     const form = new FormData(event.currentTarget);
+    setEmail(String(form.get("email")).trim());
     setPending(true);
     setError(null);
     try {
@@ -61,6 +63,8 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
     return (
       <TwoFactorStep
         step={step}
+        next={next}
+        email={email}
         // Full page load so the server guards see the finished session.
         onDone={() => window.location.assign(next)}
         onRestart={() => {

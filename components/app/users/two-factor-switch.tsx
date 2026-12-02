@@ -3,10 +3,11 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
+import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { api, errorMessage } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { userName, type UserSummary } from "@/lib/users";
 import { cn } from "@/lib/utils";
 
@@ -106,22 +107,65 @@ function SettingSwitch({
   );
 }
 
-/** "Two-factor required" (table column). Owner toggles it, own row too; Managers read-only. */
-export function TwoFactorSwitch({ user, canEdit, say }: { user: UserSummary; canEdit: boolean; say: (text: string) => void }) {
+/**
+ * The "Two-factor" column (users v4 §1, option B): only the Owner turns it on or
+ * off for other users. ON logs them out now and their next login is the setup
+ * screen; OFF lets them keep working until they log out. Both ask first. The
+ * Owner's own row is locked (Settings › Security); Managers only see it.
+ */
+export function TwoFactorSwitch({ user, me, say }: { user: UserSummary; me: { id: string; role: string }; say: (text: string) => void }) {
+  const router = useRouter();
   const name = userName(user);
+  const [value, setValue] = useState(Boolean(user.twoFactorRequired));
+  const [asking, setAsking] = useState<boolean | null>(null);
+  const locked =
+    me.role !== "OWNER"
+      ? "Only the Owner can change this"
+      : user.id === me.id
+        ? "Change yours on Settings › Security"
+        : user.status === "DISABLED"
+          ? "This user is disabled"
+          : null;
+  // Required but not set up yet: only "not set up" (owner), no prefix, no icon.
+  const status = !value ? "Off" : user.twoFactorEnabled ? "On" : "not set up";
+  const sw = (
+    <span className="inline-flex">
+      <Switch checked={value} disabled={Boolean(locked)} aria-label={`Two-factor for ${name}`} onCheckedChange={(next) => setAsking(next)} />
+    </span>
+  );
   return (
-    <SettingSwitch
-      value={Boolean(user.twoFactorRequired)}
-      label={`Two-factor required for ${name}`}
-      lockedReason={!canEdit ? "Only the Owner can change this" : user.status === "DISABLED" ? "This user is disabled" : null}
-      confirmTitle={`Turn off two-factor for ${name}?`}
-      confirmText="They can log in with only a password. Their account is less safe."
-      save={(required) => api(`/users/${user.id}/two-factor`, { method: "PUT", body: { required } })}
-      onText={`${name} must use two-factor from the next login.`}
-      offText={`Two-factor is now optional for ${name}.`}
-      note={(on) => (on && !user.twoFactorEnabled ? "not set up" : null)}
-      say={say}
-    />
+    <span className="inline-flex min-w-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
+      {locked ? <Tip label={locked}>{sw}</Tip> : sw}
+      <span className="flex min-w-0 items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+        <span className="truncate">{status}</span>
+      </span>
+      {asking !== null && (
+        <ConfirmDialog
+          open
+          onOpenChange={(o) => !o && setAsking(null)}
+          title={asking ? `Turn on two-factor for ${name}?` : `Turn off two-factor for ${name}?`}
+          description={
+            asking
+              ? "They are logged out now. At their next login, they must set it up before they can do anything else."
+              : "From their next login, they will use only a password."
+          }
+          confirmLabel={asking ? "Turn on" : "Turn off"}
+          pendingLabel={asking ? "Turning on…" : "Turning off…"}
+          destructive={!asking}
+          onConfirm={async () => {
+            const on = asking;
+            try {
+              await api(`/users/${user.id}/two-factor`, { method: "PUT", body: { required: on } });
+            } catch {
+              throw new ApiError(0, "save_failed", "Could not save. Try again.");
+            }
+            setValue(on);
+            say(on ? `Two-factor is on for ${name}. They set it up at their next login.` : `Two-factor is off for ${name}.`);
+            router.refresh();
+          }}
+        />
+      )}
+    </span>
   );
 }
 
