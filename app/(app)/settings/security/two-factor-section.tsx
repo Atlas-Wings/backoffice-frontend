@@ -9,10 +9,12 @@ import { api, ApiError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { LockNote, NOTE_LINE, PANEL, Row, Section } from "../general/parts";
 import { OtpInput } from "./otp-input";
-import { COPY, ROW_BUTTON, TwoFactorStatus } from "./security-parts";
+import { COPY, ROW_BUTTON, TwoFactorStatus, twoFactorHelp } from "./security-parts";
 
-// Settings › Security › Two-factor login (design/security/SPEC.md §1). Same calls
-// as before: /auth/2fa/setup, /confirm, /backup-codes ({password, code}), /disable.
+// Settings › Security › Two-factor login (design/users/v4/SPEC.md §3, option B).
+// Only the Owner turns two-factor on or off: the Owner has full control of their own
+// (/auth/2fa/setup, /confirm, /disable {password, code}); other users see the status
+// with a lock. Everyone with two-factor on can make new backup codes ({password, code}).
 
 type SetupInfo = { secret: string; otpauthUri: string; qrCode: string };
 type Mode =
@@ -33,7 +35,7 @@ function twoFactorError(err: unknown): string {
 /** "ABCD EFGH IJKL …": easier to type from a phone into another phone. */
 const groupKey = (secret: string) => secret.replace(/(.{4})/g, "$1 ").trim();
 
-export function TwoFactorSection({ enabled, required }: { enabled: boolean; required: boolean }) {
+export function TwoFactorSection({ enabled, owner }: { enabled: boolean; owner: boolean }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
   const [note, setNote] = useState<string | null>(null);
@@ -60,10 +62,8 @@ export function TwoFactorSection({ enabled, required }: { enabled: boolean; requ
     }
     if (mode.kind === "code" && mode.action === "disable" && where === "twoFactor") {
       return (
-        <CodePanel
-          action="disable"
+        <DisablePanel
           onCancel={idle}
-          onCodes={(list) => setMode({ kind: "codes", list, fresh: false })}
           onDisabled={() => {
             idle();
             setNote("Two-factor is off.");
@@ -86,17 +86,18 @@ export function TwoFactorSection({ enabled, required }: { enabled: boolean; requ
     return null;
   };
 
-  const busy = mode.kind === "setup" || (mode.kind === "code" && mode.action === "disable");
+  // While a panel or the new codes show, the row's own button hides (shot 23).
+  const busy = mode.kind === "setup" || mode.kind === "codes" || (mode.kind === "code" && mode.action === "disable");
   return (
     <Section id="two-factor" title="Two-factor login" aside={<TwoFactorStatus on={enabled} />}>
-      <Row label={COPY.twoFactor.label} help={enabled ? COPY.twoFactor.helpOn : COPY.twoFactor.helpOff} below={panel("twoFactor")}>
-        {busy ? null : !enabled ? (
+      <Row label={COPY.twoFactor.label} help={twoFactorHelp(enabled, owner)} below={panel("twoFactor")}>
+        {!owner ? (
+          <LockNote text={enabled ? COPY.twoFactor.lockOn : COPY.twoFactor.lockOff} />
+        ) : busy ? null : !enabled ? (
           <Button onClick={() => go({ kind: "setup" })} className={ROW_BUTTON}>
             <IconSecurity />
             {COPY.twoFactor.turnOn}
           </Button>
-        ) : required ? (
-          <LockNote text={COPY.twoFactor.required} />
         ) : (
           <Button variant="outline" onClick={() => go({ kind: "code", action: "disable" })} className={cn(ROW_BUTTON, "text-destructive hover:text-destructive")}>
             {COPY.twoFactor.turnOff}
@@ -105,7 +106,7 @@ export function TwoFactorSection({ enabled, required }: { enabled: boolean; requ
       </Row>
       {enabled && (
         <Row label={COPY.backup.label} help={COPY.backup.help} below={panel("backup")}>
-          {mode.kind === "code" && mode.action === "backup" ? null : (
+          {(mode.kind === "code" && mode.action === "backup") || mode.kind === "codes" ? null : (
             <Button variant="outline" onClick={() => go({ kind: "code", action: "backup" })} className={ROW_BUTTON}>
               <IconRefresh />
               {COPY.backup.button}
@@ -302,29 +303,24 @@ function StepTitle({ n, title }: { n: 1 | 2; title: string }) {
   );
 }
 
-/** Asks a current app code before new backup codes or turning two-factor off. */
+/** New backup codes, step 2: a current app code (the password came in step 1). */
 function CodePanel({
-  action,
   onCancel,
   onCodes,
-  onDisabled,
   password,
   onWrongPassword,
 }: {
-  action: "backup" | "disable";
   onCancel: () => void;
   onCodes: (codes: string[]) => void;
-  onDisabled: () => void;
-  /** New backup codes: the password from the step before. */
-  password?: string;
-  /** New backup codes: the backend said the password is wrong. */
-  onWrongPassword?: (text: string) => void;
+  /** The password from the step before. */
+  password: string;
+  /** The backend said the password is wrong. */
+  onWrongPassword: (text: string) => void;
 }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
-  const off = action === "disable";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -333,18 +329,13 @@ function CodePanel({
     setPending(true);
     setError(null);
     try {
-      if (off) {
-        await api("/auth/2fa/disable", { method: "POST", body: { code } });
-        onDisabled();
-      } else {
-        const answer = await api<{ backupCodes: string[] }>("/auth/2fa/backup-codes", { method: "POST", body: { code, password } });
-        onCodes(answer.backupCodes);
-      }
+      const answer = await api<{ backupCodes: string[] }>("/auth/2fa/backup-codes", { method: "POST", body: { code, password } });
+      onCodes(answer.backupCodes);
     } catch (err) {
       sending.current = false;
       setPending(false);
       setCode("");
-      if (onWrongPassword && err instanceof ApiError && err.code === "invalid_password") {
+      if (err instanceof ApiError && err.code === "invalid_password") {
         onWrongPassword("That password is not right.");
         return;
       }
@@ -356,17 +347,13 @@ function CodePanel({
   return (
     <form onSubmit={onSubmit} aria-busy={pending} className={PANEL}>
       <p className="text-[12.5px] text-muted-foreground">
-        {off ? "Enter a code from your app to turn two-factor off." : "Enter a code from your app. Your old backup codes stop working."}
+        Enter a code from your app. Your old backup codes stop working.
       </p>
       {error && <ErrorLine text={error} />}
-      <OtpInput id={`${action}-code`} value={code} onChange={setCode} readOnly={pending} autoFocus invalid={Boolean(error)} />
+      <OtpInput id="backup-code" value={code} onChange={setCode} readOnly={pending} autoFocus invalid={Boolean(error)} />
       <div className={BUTTONS}>
-        <Button
-          type="submit"
-          disabled={pending || code.length !== 6}
-          className={cn(off && "bg-destructive text-white hover:bg-destructive/90")}
-        >
-          {pending ? "Checking…" : off ? COPY.twoFactor.turnOff : "Get new codes"}
+        <Button type="submit" disabled={pending || code.length !== 6}>
+          {pending ? "Checking…" : "Get new codes"}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
           Cancel
@@ -376,6 +363,70 @@ function CodePanel({
   );
 }
 
+/**
+ * The Owner turns their own two-factor off: password + a code from the app in one
+ * panel, full width, fields at their normal width on the left (shots 25–26). A wrong password (403) or code (401) gives one line.
+ */
+function DisablePanel({ onCancel, onDisabled }: { onCancel: () => void; onDisabled: () => void }) {
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const sending = useRef(false);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current || !password || code.length !== 6) return;
+    sending.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      await api("/auth/2fa/disable", { method: "POST", body: { password, code } });
+      onDisabled();
+    } catch (err) {
+      sending.current = false;
+      setPending(false);
+      setCode("");
+      const wrong = err instanceof ApiError && (err.code === "invalid_password" || err.code === "invalid_code");
+      setError(wrong ? "Wrong password or code. Try again." : twoFactorError(err));
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} aria-busy={pending} className={PANEL}>
+      <p className="text-[12.5px] text-muted-foreground">To turn off two-factor, enter your password and a code from your app.</p>
+      <div className="flex w-full max-w-[320px] flex-col gap-1.5 max-md:max-w-none">
+        <label htmlFor="disable-password" className={LABEL}>
+          Password
+        </label>
+        <PasswordInput
+          id="disable-password"
+          placeholder="Your password"
+          autoComplete="current-password"
+          autoFocus
+          required
+          readOnly={pending}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-invalid={Boolean(error) || undefined}
+          className="h-[34px] bg-background max-md:h-11"
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <OtpInput id="disable-code" value={code} onChange={setCode} readOnly={pending} invalid={Boolean(error)} />
+        {error && <ErrorLine text={error} />}
+      </div>
+      <div className={BUTTONS}>
+        <Button type="submit" disabled={pending || !password || code.length !== 6} className="bg-destructive text-white hover:bg-destructive/90">
+          {pending ? "Checking…" : "Turn off two-factor"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel} disabled={pending}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 /**
  * New backup codes: the password first (owner), then a code from the app. Both go
@@ -390,11 +441,9 @@ function BackupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (co
   if (step === "code") {
     return (
       <CodePanel
-        action="backup"
         password={password}
         onCancel={onCancel}
         onCodes={onCodes}
-        onDisabled={() => {}}
         onWrongPassword={(text) => {
           setPassword("");
           setError(text);
@@ -443,8 +492,12 @@ function BackupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (co
   );
 }
 
-/** The 10 backup codes, shown ONCE: copy, download, done. */
+/**
+ * The 10 backup codes, shown ONCE (v4 shots 13, 23): a full-width tinted block; the
+ * grid keeps its natural width on the left; Copy · Download; then "I saved…" and Done.
+ */
 function CodesPanel({ codes, fresh, onDone }: { codes: string[]; fresh: boolean; onDone: () => void }) {
+  const [saved, setSaved] = useState(false);
   const text = codes.join("\n");
   function download() {
     const blob = new Blob([`Atlas Wings backup codes\nEach code works once.\n\n${text}\n`], { type: "text/plain" });
@@ -456,30 +509,39 @@ function CodesPanel({ codes, fresh, onDone }: { codes: string[]; fresh: boolean;
     URL.revokeObjectURL(url);
   }
   return (
-    <div className={PANEL}>
+    <div className={cn(PANEL, "items-start gap-3 max-md:p-3.5")}>
       <p role="status" className={NOTE_LINE}>
         <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
         {fresh ? "Two-factor is on." : "Your new backup codes are ready. The old ones no longer work."}
       </p>
-      <p className="flex flex-col gap-0.5 text-[12.5px]">
+      <p className="flex flex-col gap-0.5 text-[13px]">
         <b className="font-semibold">Save your backup codes</b>
-        <span className="text-[11.5px] text-muted-foreground">If you lose your phone, each code lets you log in once. You will not see them again. Do not share them with anyone.</span>
+        <span className="text-xs text-muted-foreground">If you lose your phone, each code lets you log in once. You will not see them again.</span>
       </p>
-      {/* Owner: its natural width, 2 columns, on the left. */}
-      <ul aria-label="Backup codes" className="grid w-fit grid-cols-2 gap-x-8 gap-y-1 self-start rounded-(--radius) border bg-card px-4 py-3">
+      {/* Its natural width, 2 columns, on the left. */}
+      <ul
+        aria-label="Backup codes"
+        className="grid w-max max-w-full grid-cols-[repeat(2,max-content)] gap-x-7 gap-y-1.5 rounded-(--radius) border bg-background px-4 py-3 dark:bg-card"
+      >
         {codes.map((c) => (
-          <li key={c} className="py-0.5 font-mono text-[13px] tracking-[0.04em] select-all">
+          <li key={c} className="py-px font-mono text-[13px] tracking-[0.04em] select-all">
             {c}
           </li>
         ))}
       </ul>
-      <div className={BUTTONS}>
+      <div className="flex flex-wrap gap-2 max-md:w-full max-md:[&>*]:h-10 max-md:[&>*]:flex-1">
         <CopyButton text={text} label="Copy all" />
         <Button type="button" variant="outline" size="sm" onClick={download}>
           <IconDownload />
           Download .txt
         </Button>
-        <Button type="button" size="sm" onClick={onDone} className="ml-auto max-md:ml-0">
+      </div>
+      <div className="flex items-center justify-between gap-3 self-stretch border-t pt-2.5 max-md:flex-col max-md:items-stretch">
+        <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-[13px] max-md:min-h-11">
+          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="size-[18px] accent-primary" />
+          I saved my backup codes in a safe place.
+        </label>
+        <Button type="button" onClick={onDone} disabled={!saved} className="max-md:h-11">
           Done
         </Button>
       </div>

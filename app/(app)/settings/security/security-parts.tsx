@@ -15,10 +15,13 @@ export const COPY = {
   twoFactor: {
     label: "Two-factor",
     helpOff: "Add a code from an authenticator app to each login. It protects your account if your password leaks.",
+    /** Not the Owner, off: only the Owner turns it on (design/users/v4/SPEC.md §3). */
+    helpOffUser: "Your login uses only your password.",
     helpOn: "At each login you enter a code from your authenticator app.",
     turnOn: "Turn on",
     turnOff: "Turn off",
-    required: "Required by the Owner · you cannot turn it off",
+    lockOff: "Off · Only the Owner can turn it on",
+    lockOn: "On · Turned on by the Owner",
   },
   // The backend does not say how many codes are left yet, so no count.
   backup: { label: "Backup codes", help: "For when you lose your phone. Each code works once.", button: "New backup codes" },
@@ -37,6 +40,11 @@ export function TwoFactorStatus({ on, className }: { on: boolean; className?: st
       {on ? "On" : "Off"}
     </span>
   );
+}
+
+/** Owner: full control. Others: status only, with a lock. */
+export function twoFactorHelp(on: boolean, owner: boolean) {
+  return on ? COPY.twoFactor.helpOn : owner ? COPY.twoFactor.helpOff : COPY.twoFactor.helpOffUser;
 }
 
 /** Section buttons: the default size, full width on phones. */

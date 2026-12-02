@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/app/page-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BONE, LockNote, Row, Section, TEXT_BONE } from "../general/parts";
-import { COPY, PAGE_DESCRIPTION, PAGE_TITLE, ROW_BUTTON, TwoFactorStatus } from "./security-parts";
+import { COPY, PAGE_DESCRIPTION, PAGE_TITLE, ROW_BUTTON, TwoFactorStatus, twoFactorHelp } from "./security-parts";
 import { SessionsFrame, SessionsTable } from "./sessions-section";
 
 // Loader rule: the page's own sections and rows with their real labels and
@@ -15,7 +15,7 @@ import { SessionsFrame, SessionsTable } from "./sessions-section";
 export default async function SecurityLoading() {
   const user = await getCurrentUser();
   const on = Boolean(user?.twoFactorEnabled);
-  const locked = on && Boolean(user?.twoFactorRequired);
+  const owner = user?.role === "OWNER";
   return (
     <div className="pb-4" aria-busy="true" aria-label="Loading security">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
@@ -28,11 +28,11 @@ export default async function SecurityLoading() {
         title="Two-factor login"
         aside={<TwoFactorStatus on={on} className={cn(TEXT_BONE, "[&_svg]:opacity-0")} />}
       >
-        <Row label={COPY.twoFactor.label} help={on ? COPY.twoFactor.helpOn : COPY.twoFactor.helpOff}>
-          {!on ? (
+        <Row label={COPY.twoFactor.label} help={twoFactorHelp(on, owner)}>
+          {!owner ? (
+            <LockNote text={on ? COPY.twoFactor.lockOn : COPY.twoFactor.lockOff} />
+          ) : !on ? (
             <ButtonBone icon={<IconSecurity />} text={COPY.twoFactor.turnOn} />
-          ) : locked ? (
-            <LockNote text={COPY.twoFactor.required} />
           ) : (
             <ButtonBone outline text={COPY.twoFactor.turnOff} />
           )}

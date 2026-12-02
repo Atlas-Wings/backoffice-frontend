@@ -18,7 +18,7 @@ export default async function SecurityPage() {
       <Section id="password" title="Password">
         <PasswordRow email={user.email} />
       </Section>
-      <TwoFactorSection enabled={Boolean(user.twoFactorEnabled)} required={Boolean(user.twoFactorRequired)} />
+      <TwoFactorSection enabled={Boolean(user.twoFactorEnabled)} owner={user.role === "OWNER"} />
       <SessionsSection />
     </div>
   );
