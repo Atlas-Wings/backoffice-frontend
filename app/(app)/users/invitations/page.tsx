@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
-import { UsersList } from "../users-list";
+import { permanentRedirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Invitations" };
+// Invitations are rows of the Users table now (owner): old links and
+// bookmarks land on the same table, filtered to invites (308).
+// A redirect only: no prerendered (instant) navigation here.
+export const instant = false;
 
-// The pending invites: the same list, status fixed to "Invited".
-export default async function InvitationsPage({ searchParams }: PageProps<"/users/invitations">) {
-  return <UsersList mode="invitations" params={await searchParams} />;
+export default function InvitationsPage() {
+  permanentRedirect("/users?status=INVITED");
 }

@@ -1,7 +1,7 @@
 // Types and labels for the Users screens (shared by server and browser).
 import type { FleetType, Role } from "./auth-types";
 
-export type UserStatus = "ACTIVE" | "DISABLED" | "INVITED";
+export type UserStatus = "ACTIVE" | "DISABLED" | "INVITED" | "INVITE_EXPIRED";
 
 /** One user, as GET /api/users and GET /api/users/{id} send it. */
 export type UserSummary = {
@@ -19,6 +19,29 @@ export type UserSummary = {
   lastLoginAt?: string | null;
   twoFactorRequired?: boolean;
   twoFactorEnabled?: boolean;
+  // Users table (GET /api/users): the pending invite's link expiry and how many times it was sent.
+  inviteExpiresAt?: string | null;
+  inviteSentCount?: number | null;
+  /** false = "Forgot password" sends this user nothing (set by the Owner). */
+  passwordResetAllowed?: boolean;
+  /** Optional, stored normalised: an optional + then 8 to 15 digits. */
+  phone?: string | null;
+};
+
+/** An opened row of the Users table: GET /api/users/{id}/details. IP, browser and backup codes: Owner only. */
+export type UserDetailsAnswer = {
+  user: UserSummary;
+  twoFactor: { enabled: boolean; required: boolean; method: string | null; enabledAt: string | null; backupCodesLeft: number | null } | null;
+  lastLogin: { at: string; ip: string | null; userAgent: string | null } | null;
+  invite: {
+    firstSentAt: string | null;
+    lastSentAt: string | null;
+    expiresAt: string | null;
+    expired: boolean;
+    sentBy: { id: string; displayName: string | null } | null;
+    timesSent: number;
+  } | null;
+  recentActions: import("./audit").AuditEntry[];
 };
 
 /** One page of a list. The backend sends {items,page,size,totalItems,totalPages}; Spring's `content` is read too. */
@@ -51,6 +74,7 @@ const STATUS_LABELS: Record<string, string> = {
   ACTIVE: "Active",
   DISABLED: "Disabled",
   INVITED: "Invited",
+  INVITE_EXPIRED: "Invite expired",
 };
 
 export function statusLabel(status: string): string {
