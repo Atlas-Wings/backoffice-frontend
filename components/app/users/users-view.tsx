@@ -57,7 +57,7 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [link, setLink] = useState(() => (openId ? { openId, invitedEmail: invitedEmail ?? null } : readLinkCarry()));
-  const actions = useUserActions(link?.invitedEmail ? `Invite sent to ${link.invitedEmail}.` : undefined);
+  const actions = useUserActions(link?.invitedEmail ? `Invite sent to ${link.invitedEmail}.` : undefined, me);
   const busy = Boolean(loading || pending);
   // ?open=<id> (and ?invited=1) are used once: they come off the URL (replace),
   // so Back and coming back show every row closed. Changing the URL remounts

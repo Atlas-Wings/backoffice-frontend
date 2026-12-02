@@ -12,18 +12,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { api, errorMessage } from "@/lib/api";
-import { fleetTypeLabel, roleLabel } from "@/lib/auth-types";
 import { canChangeRole, canManage, userName, type UserSummary } from "@/lib/users";
 import { cn } from "@/lib/utils";
 import { isInvite, uiStatus } from "./model";
 import { IconActive, IconCancel, IconDisabled, IconLog, IconMore, IconRole, IconSend, IconTwoFactor } from "./user-icons";
 import { IconCopy } from "@/components/app/icons";
+import { RoleDialog } from "./role-dialog";
 
 export type Me = { id: string; role: string };
-type Confirm = null | { kind: "cancel" | "disable" | "enable" | "reset2fa" | "role"; user: UserSummary };
+type Confirm = null | { kind: "cancel" | "disable" | "enable" | "reset2fa"; user: UserSummary };
 
 /** What I may do with this row (same rules as the user page; the backend checks again). */
 export function rowPermissions(me: Me, u: UserSummary) {
@@ -41,7 +39,7 @@ export function rowPermissions(me: Me, u: UserSummary) {
  * the phone cards: resend / copy / open / cancel for invites; open / change
  * role / reset two-factor / action log / disable or enable for users.
  */
-export function useUserActions(firstToast?: string) {
+export function useUserActions(firstToast?: string, me: { role: string } = { role: "OWNER" }) {
   const router = useRouter();
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [toast, setToast] = useState<ToastData | null>(firstToast ? { id: 0, text: firstToast } : null);
@@ -68,21 +66,11 @@ export function useUserActions(firstToast?: string) {
       () => say(`Copied ${u.email}.`),
       () => say("Could not copy the email.")
     );
-  // Change role (was on the user page): role + fleet type, then a confirmation.
-  const [role, setRole] = useState("MANAGER");
-  const [fleetType, setFleetType] = useState("DRIVER");
+  // Change role: its own dialog (users v3 §2, option A).
+  const [roleUser, setRoleUser] = useState<UserSummary | null>(null);
   const actionLog = (u: UserSummary) => router.push(`/action-log?userId=${u.id}`);
 
   const confirmText = confirm && {
-    role: {
-      title: `Change ${userName(confirm.user)}'s role?`,
-      description: "What they can see and do changes at once.",
-      confirmLabel: "Change role",
-      pendingLabel: "Saving…",
-      cancelLabel: "Cancel",
-      run: () => api(`/users/${confirm.user.id}/role`, { method: "PUT", body: { role, fleetType: role === "FLEET" ? fleetType : null } }),
-      done: `${userName(confirm.user)} is now ${roleLabel(role)}${role === "FLEET" ? ` · ${fleetTypeLabel(fleetType)}` : ""}.`,
-    },
     cancel: {
       title: "Cancel this invite?",
       description: `${confirm.user.email} will not be able to use the invite link.`,
@@ -132,34 +120,25 @@ export function useUserActions(firstToast?: string) {
           confirmLabel={confirmText.confirmLabel}
           pendingLabel={confirmText.pendingLabel}
           cancelLabel={confirmText.cancelLabel}
-          destructive={confirm.kind !== "enable" && confirm.kind !== "role"}
+          destructive={confirm.kind !== "enable"}
           onConfirm={async () => {
             await confirmText.run();
             say(confirmText.done);
             router.refresh();
           }}
-        >
-          {confirm.kind === "role" && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="ua-role">Role</Label>
-                <NativeSelect id="ua-role" value={role} onChange={(e) => setRole(e.target.value)} className="w-full">
-                  <NativeSelectOption value="MANAGER">Manager</NativeSelectOption>
-                  <NativeSelectOption value="FLEET">Fleet</NativeSelectOption>
-                </NativeSelect>
-              </div>
-              {role === "FLEET" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="ua-fleet">Fleet type</Label>
-                  <NativeSelect id="ua-fleet" value={fleetType} onChange={(e) => setFleetType(e.target.value)} className="w-full">
-                    <NativeSelectOption value="DRIVER">Driver</NativeSelectOption>
-                    <NativeSelectOption value="CAR">Car</NativeSelectOption>
-                  </NativeSelect>
-                </div>
-              )}
-            </div>
-          )}
-        </ConfirmDialog>
+        />
+      )}
+      {roleUser && (
+        <RoleDialog
+          user={roleUser}
+          me={me}
+          onClose={() => setRoleUser(null)}
+          onSaved={(text) => {
+            setRoleUser(null);
+            say(text);
+            router.refresh();
+          }}
+        />
       )}
       <TableToast toast={toast} onClose={closeToast} />
     </>
@@ -172,13 +151,7 @@ export function useUserActions(firstToast?: string) {
     resend,
     copyEmail,
     actionLog,
-    ask: (kind: NonNullable<Confirm>["kind"], user: UserSummary) => {
-      if (kind === "role") {
-        setRole(user.role === "FLEET" ? "FLEET" : "MANAGER");
-        setFleetType(user.fleetType ?? "DRIVER");
-      }
-      setConfirm({ kind, user });
-    },
+    ask: (kind: NonNullable<Confirm>["kind"] | "role", user: UserSummary) => (kind === "role" ? setRoleUser(user) : setConfirm({ kind, user })),
   };
 }
 
