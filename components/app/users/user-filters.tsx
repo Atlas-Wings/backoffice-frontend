@@ -19,7 +19,17 @@ const ROLES = [
 const sameSet = (a: UiStatus[], b: UiStatus[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** Search name or email: 300 ms after typing, kept in the URL. "/" focuses it. */
-export function SearchBox({ value, onSearch, className }: { value: string; onSearch: (q: string) => void; className?: string }) {
+export function SearchBox({
+  value,
+  onSearch,
+  className,
+  placeholder = "Search name or email",
+}: {
+  value: string;
+  onSearch: (q: string) => void;
+  className?: string;
+  placeholder?: string;
+}) {
   const [text, setText] = useState(value);
   const input = useRef<HTMLInputElement>(null);
   const first = useRef(true);
@@ -57,8 +67,8 @@ export function SearchBox({ value, onSearch, className }: { value: string; onSea
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Search name or email"
-        aria-label="Search name or email"
+        placeholder={placeholder}
+        aria-label={placeholder}
         autoCapitalize="none"
         spellCheck={false}
         className="min-w-0 flex-1 bg-transparent text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"

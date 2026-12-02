@@ -46,6 +46,12 @@ const ICONS = {
   Trips: { icon: Isx.Car },
   Help: { icon: Isx.MessageQuestion },
   Settings: { icon: Isx.Setting2 },
+  // Configuration (Owner): design/configuration/SPEC.md §1.
+  Configuration: { icon: Isx.Layer },
+  Categories: { icon: Isx.Category2 },
+  Brands: { icon: Isx.Global },
+  Channels: { icon: Isx.Hierarchy },
+  FormSettings: { icon: Isx.ClipboardText },
   Account: { icon: Isx.Profile },
   Security: { icon: Isx.ShieldTick },
   Logout: { icon: DrawnLogout },
@@ -131,6 +137,11 @@ export const IconActionLog = make("ActionLog");
 export const IconTrips = make("Trips");
 export const IconHelp = make("Help");
 export const IconSettings = make("Settings");
+export const IconConfiguration = make("Configuration");
+export const IconCategories = make("Categories");
+export const IconBrands = make("Brands");
+export const IconChannels = make("Channels");
+export const IconFormSettings = make("FormSettings");
 export const IconLogout = make("Logout");
 export const IconAccount = make("Account");
 export const IconSecurity = make("Security");

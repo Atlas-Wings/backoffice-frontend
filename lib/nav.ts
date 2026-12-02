@@ -5,7 +5,12 @@
 import {
   IconAccount,
   IconActionLog,
+  IconBrands,
+  IconCategories,
+  IconChannels,
+  IconConfiguration,
   IconDashboard,
+  IconFormSettings,
   IconGeneral,
   IconHelp,
   IconLogout,
@@ -18,6 +23,7 @@ import {
 import type { Role } from "./auth-types";
 
 const OFFICE: Role[] = ["OWNER", "MANAGER"];
+const OWNER: Role[] = ["OWNER"];
 const EVERYONE: Role[] = ["OWNER", "MANAGER", "FLEET"];
 
 export type NavLeaf = {
@@ -81,6 +87,21 @@ const NAV: NavCategory[] = [
         match: [/^\/users\/invite$/, /^\/users\/(?!invitations$)[^/]+$/],
       },
       { id: "action-log", label: "Action log", icon: IconActionLog, href: "/action-log" },
+      {
+        // Module 2: ONE item with a chevron, like Settings (owner). The Owner
+        // only; Managers never see it. Closed by default. Breadcrumbs:
+        // "Workspace › Configuration › Brands". Module 3 adds Products here.
+        id: "configuration",
+        label: "Configuration",
+        icon: IconConfiguration,
+        roles: OWNER,
+        children: [
+          { id: "config-categories", label: "Categories", icon: IconCategories, href: "/configuration/categories" },
+          { id: "config-brands", label: "Brands", icon: IconBrands, href: "/configuration/brands" },
+          { id: "config-channels", label: "Channels", icon: IconChannels, href: "/configuration/channels" },
+          { id: "config-form-settings", label: "Form settings", icon: IconFormSettings, href: "/configuration/form-settings" },
+        ],
+      },
     ],
   },
   {
