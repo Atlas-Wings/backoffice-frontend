@@ -15,6 +15,7 @@ import { ApiError, api, errorMessage } from "@/lib/api";
 import type { Role } from "@/lib/auth-types";
 import type { UserSummary } from "@/lib/users";
 import { cn } from "@/lib/utils";
+import { SIDE_SHEET_WIDTH } from "@/components/app/side-sheet";
 
 /** How long an invite link works. Must match the backend's app.auth.invite-token-ttl (7d). */
 const INVITE_DAYS = 7;
@@ -112,8 +113,8 @@ function OptionRow({
 }
 
 /**
- * Invite a user (design/invite/v2): a sheet from the right on desktop (one third
- * of the screen, never under 30vw, min 420px), from the bottom on phones. The
+ * Invite a user (design/invite/v2): a sheet from the right on desktop (40% of
+ * the screen, SIDE_SHEET_WIDTH), from the bottom on phones. The
  * header and the footer stay; only the middle scrolls.
  * POST /api/users/invitations {email, displayName, role, fleetType,
  * twoFactorRequired, passwordResetAllowed} (the two options: Owner only).
@@ -232,7 +233,7 @@ export function InviteSheet({
           "gap-0 p-0 motion-reduce:transition-none [:root[data-reduce-motion=true]_&]:transition-none",
           phone
             ? "data-[side=bottom]:h-[92svh] rounded-t-[calc(var(--radius)*1.8)]"
-            : "data-[side=right]:w-[max(33.333vw,30vw,420px)] data-[side=right]:sm:max-w-[calc(100vw-2rem)]"
+            : SIDE_SHEET_WIDTH
         )}
       >
         {phone && <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />}

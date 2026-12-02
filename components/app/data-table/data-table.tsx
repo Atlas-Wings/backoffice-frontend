@@ -480,13 +480,26 @@ export function DataTable<T>({
         ref={cardRef}
         data-density={density}
         style={cardStyle}
+        // Until this browser's saved order is read, the table is laid out but not shown (no column jump).
+        // The script below shows it at once when nothing is saved (it may run before React does).
+        data-dt-wait={ready ? undefined : ""}
+        suppressHydrationWarning
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card",
-          // Until this browser's saved order is read, the table is laid out but not shown (no column jump).
-          !ready && "[&_table]:invisible [&_[data-dt-message]]:invisible",
+          "data-dt-wait:[&_table]:invisible data-dt-wait:[&_[data-dt-message]]:invisible",
           "[--aw-sticky-head-bg:color-mix(in_oklab,var(--muted)_70%,var(--card))] [--dt-sep:color-mix(in_oklab,var(--border)_85%,transparent)]"
         )}
       >
+        {!ready && (
+          // A loader (loading.tsx) is never hydrated while the page loads, so React can't read the
+          // saved settings there: this runs in the HTML. No saved order, hidden columns or density =
+          // the default layout is right, show it now.
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `(function(){try{var c=document.currentScript.parentElement,v=localStorage.getItem(${JSON.stringify(`aw-table:${tableId}`)}),s=v?JSON.parse(v):{};if(!(s.order&&s.order.length)&&!(s.hidden&&s.hidden.length)&&!s.density)c.removeAttribute("data-dt-wait")}catch(e){}})()`,
+            }}
+          />
+        )}
         <div ref={scrollRef} className="-mb-px flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain [--aw-sticky-top:0px]">
         <table
           ref={tableRef}
