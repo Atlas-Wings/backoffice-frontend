@@ -367,6 +367,23 @@
   --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-ring: var(--ring);
 }
+/* A template with a picked accent: nothing of the template's own accent stays.
+   Its tinted tokens (hover, menu hover and active, secondary, charts) become the
+   template's neutrals or the picked accent, as with Atlas. Four attributes =
+   above the template's own rules, light and dark. */
+:root[data-template][data-accent][data-accent][data-accent] {
+  --accent: color-mix(in oklab, var(--foreground) 7%, var(--background));
+  --accent-foreground: var(--foreground);
+  --secondary: color-mix(in oklab, var(--foreground) 6%, var(--background));
+  --secondary-foreground: var(--foreground);
+  --sidebar-accent: color-mix(in oklab, var(--sidebar-foreground) 8%, var(--sidebar));
+  --sidebar-accent-foreground: var(--sidebar-foreground);
+  --chart-1: var(--primary);
+  --chart-2: color-mix(in oklab, var(--primary) 72%, var(--background));
+  --chart-3: color-mix(in oklab, var(--primary) 48%, var(--background));
+  --chart-4: color-mix(in oklab, var(--primary) 72%, var(--foreground));
+  --chart-5: color-mix(in oklab, var(--primary) 48%, var(--foreground));
+}
 
 /* Shape: every shadcn radius comes from --radius. Controls use --radius-control
    (Pill makes them fully round). The glass card follows --radius. */

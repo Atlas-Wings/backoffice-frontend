@@ -1,21 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { IconMail } from "@/components/app/icons";
+import { IconDanger, IconMail, IconSuccess } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
-import { Notice } from "@/components/auth/auth-ui";
 import { api, errorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { NOTE_LINE, Row } from "../general/parts";
+import { COPY, ROW_BUTTON } from "./security-parts";
 
 /**
- * The backend has no "change password" call: it changes through the same
- * emailed link as "Forgot password" (one hour, one use).
+ * Password row. The backend has no "change password" call: it changes through
+ * the same emailed link as "Forgot password" (one hour, one use).
  */
-export function PasswordResetButton({ email }: { email: string }) {
+export function PasswordRow({ email }: { email: string }) {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
 
   async function send() {
-    if (state === "sending") return;
+    if (state !== "idle") return;
     setState("sending");
     setError(null);
     try {
@@ -27,15 +29,28 @@ export function PasswordResetButton({ email }: { email: string }) {
     }
   }
 
-  if (state === "sent") return <Notice tone="success">We sent a link to {email}. Check your inbox.</Notice>;
-
   return (
-    <div className="space-y-3">
-      {error && <Notice tone="danger">{error}</Notice>}
-      <Button variant="outline" size="lg" onClick={send} disabled={state === "sending"} className="max-sm:w-full">
+    <Row
+      label={COPY.password.label}
+      help={COPY.password.help}
+      below={
+        state === "sent" ? (
+          <p role="status" className={NOTE_LINE}>
+            <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">We sent a link to {email}. Check your inbox.</span>
+          </p>
+        ) : error ? (
+          <p role="alert" className={cn(NOTE_LINE, "text-destructive")}>
+            <IconDanger />
+            <span className="min-w-0">{error}</span>
+          </p>
+        ) : null
+      }
+    >
+      <Button variant="outline" onClick={send} disabled={state !== "idle"} className={ROW_BUTTON}>
         <IconMail />
-        {state === "sending" ? "Sending…" : "Email me a link"}
+        {state === "sending" ? "Sending…" : state === "sent" ? "Link sent" : COPY.password.button}
       </Button>
-    </div>
+    </Row>
   );
 }

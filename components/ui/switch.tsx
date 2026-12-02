@@ -3,6 +3,10 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { cn } from "@/lib/utils";
 
+/** The track's size and corner (also used by loader bones of a switch). */
+const SWITCH_SHAPE =
+  "relative inline-flex h-[18px] w-9 shrink-0 rounded-(--sw-r) [--sw-r:6px] supports-[corner-shape:squircle]:[--sw-r:10px] supports-[corner-shape:squircle]:[corner-shape:squircle]";
+
 /**
  * Switch, Cloudflare (Kumo) look recreated with our tokens (design/general/SPEC-v3.md §8),
  * with the owner's fix: the knob sits 2px inside the track on every side and its
@@ -16,8 +20,8 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
       data-slot="switch"
       className={cn(
         // Size and corner. --sw-r is the track corner; Pill shape rounds it fully (globals.css).
-        "group/switch relative inline-flex h-[18px] w-9 shrink-0 cursor-pointer rounded-(--sw-r) outline-none [--sw-r:6px] [--sw-i:2px]",
-        "supports-[corner-shape:squircle]:[--sw-r:10px] supports-[corner-shape:squircle]:[corner-shape:squircle]",
+        "group/switch cursor-pointer outline-none [--sw-i:2px]",
+        SWITCH_SHAPE,
         // Off.
         "bg-[oklch(0.922_0_0)] shadow-[0_0_0_1px_oklch(0.87_0_0)] dark:bg-[oklch(0.371_0_0)] dark:shadow-[0_0_0_1px_oklch(0.439_0_0)]",
         // On.
@@ -47,4 +51,4 @@ function Switch({ className, ...props }: SwitchPrimitive.Root.Props) {
   );
 }
 
-export { Switch };
+export { Switch, SWITCH_SHAPE };
