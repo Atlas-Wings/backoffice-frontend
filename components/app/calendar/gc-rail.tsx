@@ -1,0 +1,182 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { Bone } from "@/components/app/data-table/parts";
+import { OptionSelect } from "@/components/app/data-table/option-select";
+import { IconChevronDown } from "@/components/app/icons";
+import { STATUS } from "@/components/app/bookings/parts";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { BOOKING_STATUSES, type BookingLists, type BookingStatus } from "@/lib/bookings";
+import { DEFAULT_STATUSES, rangeText, scopeLabel, type CalRule } from "@/lib/calendar";
+import { cn } from "@/lib/utils";
+import { LINE, RaiseTag, StopTag } from "./gc-kit";
+
+// ---------------- filters ----------------
+
+export type Filters = { categoryId: string; brandId: string; productId: string; assignedTo: string; statuses: BookingStatus[] };
+export const START: Filters = { categoryId: "", brandId: "", productId: "", assignedTo: "", statuses: DEFAULT_STATUSES };
+const sameStatuses = (a: BookingStatus[], b: BookingStatus[]) => a.length === b.length && a.every((s) => b.includes(s));
+export const filterCount = (f: Filters) => [f.categoryId, f.brandId, f.productId, f.assignedTo].filter(Boolean).length + (sameStatuses(f.statuses, DEFAULT_STATUSES) ? 0 : 1);
+
+export function statusText(list: BookingStatus[]) {
+  if (!list.length) return "No status";
+  if (list.length === BOOKING_STATUSES.length) return "Every status";
+  return BOOKING_STATUSES.filter((s) => list.includes(s))
+    .map((s) => STATUS[s].label)
+    .join(", ");
+}
+
+function Row({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[12.5px] font-medium max-md:text-[14px]">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** Category, Brand, Product, Driver or car, Status (default New + Confirmed + Assigned). */
+export function FiltersForm({ f, set, lists, phone }: { f: Filters; set: (p: Partial<Filters>) => void; lists: BookingLists | null; phone?: boolean }) {
+  if (!lists)
+    return (
+      <div className="flex flex-col gap-3">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className="flex flex-col gap-1.5">
+            <Bone w={60} h={10} />
+            <Bone w="100%" h={32} r={8} />
+          </span>
+        ))}
+      </div>
+    );
+  const cat = lists.categories.find((c) => c.id === f.categoryId)?.name;
+  const products = lists.products.filter((p) => !cat || p.categoryPath.includes(cat));
+  const field = cn("w-full", phone && "h-11");
+  return (
+    <div className="flex flex-col gap-3">
+      <Row id="gc-category" label="Category">
+        <OptionSelect id="gc-category" value={f.categoryId} onChange={(v) => set({ categoryId: v, productId: "" })} options={[{ value: "", label: "All categories" }, ...lists.categories.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
+      </Row>
+      <Row id="gc-brand" label="Brand">
+        <OptionSelect id="gc-brand" value={f.brandId} onChange={(v) => set({ brandId: v })} options={[{ value: "", label: "All brands" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
+      </Row>
+      <Row id="gc-product" label="Product">
+        <OptionSelect id="gc-product" value={f.productId} onChange={(v) => set({ productId: v })} options={[{ value: "", label: "All products" }, ...products.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
+      </Row>
+      <Row id="gc-fleet" label="Driver or car">
+        <OptionSelect
+          id="gc-fleet"
+          value={f.assignedTo}
+          onChange={(v) => set({ assignedTo: v })}
+          options={[{ value: "", label: "Everyone" }, { value: "none", label: "Not assigned" }, ...lists.fleet.map((c) => ({ value: c.id, label: c.name }))]}
+          className={field}
+        />
+      </Row>
+      <Row id="gc-status" label="Status">
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            id="gc-status"
+            className={cn(
+              "flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30",
+              phone && "h-11",
+              !sameStatuses(f.statuses, DEFAULT_STATUSES) && "border-foreground/40 bg-muted/60"
+            )}
+          >
+            <span className="truncate">{statusText(f.statuses)}</span>
+            <IconChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-(--anchor-width) min-w-48">
+            {BOOKING_STATUSES.map((s) => (
+              <DropdownMenuCheckboxItem
+                key={s}
+                checked={f.statuses.includes(s)}
+                closeOnClick={false}
+                onCheckedChange={(on) => set({ statuses: on ? BOOKING_STATUSES.filter((x) => x === s || f.statuses.includes(x)) : f.statuses.filter((x) => x !== s) })}
+              >
+                <i className={cn("size-2 rounded-full", STATUS[s].dot)} />
+                {STATUS[s].label}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <small className="text-[11.5px] text-muted-foreground">Cancelled bookings show only when you pick Cancelled.</small>
+      </Row>
+    </div>
+  );
+}
+
+// ---------------- stops and price rises ----------------
+
+export function scopeText(r: CalRule) {
+  const s = scopeLabel(r.scope, r.scopeName);
+  return r.reason ? `${s} · ${r.reason}` : s;
+}
+
+/** The active rules, each with Reopen (stop) or Remove (raise). */
+export function RulesList({ rules, today, busy, onUndo }: { rules: CalRule[] | null; today: string; busy: string | null; onUndo: (r: CalRule) => void }) {
+  if (!rules)
+    return (
+      <div className="flex flex-col gap-3">
+        {[0, 1].map((i) => (
+          <span key={i} className="flex flex-col gap-1.5">
+            <Bone w={60} h={16} r={5} />
+            <Bone w={140} h={11} />
+            <Bone w={110} h={9} />
+          </span>
+        ))}
+      </div>
+    );
+  const live = rules.filter((r) => r.to >= today);
+  if (!live.length) return <p className="text-[12.5px] text-muted-foreground">None. Select days to stop reservations or raise prices.</p>;
+  return (
+    <ul className="flex flex-col">
+      {live.map((r) => (
+        <li key={r.id} className="flex items-start gap-2 border-b border-dashed py-2.5 first:pt-0 last:border-b-0 last:pb-0">
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+            {r.kind === "STOP" ? <StopTag /> : r.priceChange && <RaiseTag raise={r.priceChange} />}
+            <b className="text-[13px] font-semibold">{rangeText(r.from < today ? today : r.from, r.to)}</b>
+            <small className="max-w-full truncate text-[12px] text-muted-foreground" title={scopeText(r)}>
+              {scopeText(r)}
+            </small>
+          </span>
+          <Button variant="ghost" size="sm" className="-mr-2 shrink-0" disabled={busy === r.id} onClick={() => onUndo(r)}>
+            {busy === r.id ? "…" : r.kind === "STOP" ? "Reopen" : "Remove"}
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------- legend ----------------
+
+function L({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2.5 text-[12px] leading-snug">
+      <i className="inline-flex w-[46px] shrink-0 items-center not-italic">{icon}</i>
+      <span className="min-w-0">{children}</span>
+    </span>
+  );
+}
+export function GcLegend() {
+  const st = (k: string) => <i className={cn("block h-1 w-[22px] rounded-sm bg-(--st)", k)} />;
+  const ln = (s: BookingStatus) => <i className={cn("block h-3.5 w-[22px] rounded-[3px] border border-l-[3px] bg-card", LINE[s])} />;
+  return (
+    <div className="flex flex-col gap-2">
+      <b className="text-[11px] font-semibold text-muted-foreground">Top border = the busiest product</b>
+      <L icon={st("ks-ok")}>Space left (under 75%)</L>
+      <L icon={st("ks-warn")}>Filling up (75% or more)</L>
+      <L icon={st("ks-full")}>A product is full</L>
+      <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Bookings (left line)</b>
+      <L icon={ln("NEW")}>New: needs action</L>
+      <L icon={ln("CONFIRMED")}>Confirmed</L>
+      <L icon={ln("ASSIGNED")}>Assigned</L>
+      <L icon={ln("DONE")}>Done</L>
+      <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Tags</b>
+      <L icon={<StopTag className="px-1" />}>Reservations stopped</L>
+      <L icon={<RaiseTag raise={{ type: "percent", value: 20 }} />}>Raised price</L>
+    </div>
+  );
+}

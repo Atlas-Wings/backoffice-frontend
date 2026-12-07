@@ -1,0 +1,192 @@
+"use client";
+
+import { Popover } from "@base-ui/react/popover";
+import { useCallback, useEffect, useState } from "react";
+import { Assigned, RefText, STATUS } from "@/components/app/bookings/parts";
+import { Button } from "@/components/ui/button";
+import { calApi, calError, raiseText, type CalDay, type CalQuery, type CalRange, type DayBooking, type Raise } from "@/lib/calendar";
+import type { CalendarDay } from "@/lib/product-calendar";
+import { cn } from "@/lib/utils";
+import { IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
+import { shortDay } from "@/components/app/products/calendar/cal-kit";
+import type { BookingStatus } from "@/lib/bookings";
+
+// The global calendar's small parts (design/calendar/v1). The v3 product calendar gives
+// the cell rules (calendar.css: status border, price tag, hatch, today block).
+
+// ---------------- status ----------------
+
+/** The booking's left line (owner: amber = New needs action, blue = Confirmed, accent = Assigned, grey = Done). */
+export const LINE: Record<BookingStatus, string> = {
+  NEW: "border-l-amber-500",
+  CONFIRMED: "border-l-blue-500",
+  ASSIGNED: "border-l-foreground",
+  DONE: "border-l-muted-foreground/45 text-muted-foreground",
+  CANCELLED: "border-l-muted-foreground/35 text-muted-foreground line-through decoration-1",
+};
+
+/** New = needs action: an amber tint on the small chips. */
+export const NEW_TINT = "bg-amber-500/12 dark:bg-amber-400/12";
+
+export function StatusDot({ status, className }: { status: BookingStatus; className?: string }) {
+  const s = STATUS[status];
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap", status === "NEW" && "text-amber-700 dark:text-amber-400", className)}>
+      <i className={cn("size-1.5 rounded-full", s.dot)} />
+      {s.label}
+    </span>
+  );
+}
+
+/** The product's picture as a small square (its colour in the calendar). */
+export function Thumb({ url, size = 14, className }: { url: string | null; size?: number; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      style={{ width: size, height: size, backgroundImage: url ? `url("${url}")` : undefined }}
+      className={cn("inline-block shrink-0 rounded-[4px] bg-muted bg-cover bg-center", className)}
+    />
+  );
+}
+
+// ---------------- counts and tags ----------------
+
+export const peopleText = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+export const bookingsWord = (n: number) => `${n} booking${n === 1 ? "" : "s"}`;
+
+/** Ticket + bookings, then people ("9 · 28 ppl"). */
+export function Counts({ d, className, row }: { d: Pick<CalDay, "bookingCount" | "peopleCount">; className?: string; row?: boolean }) {
+  return (
+    <span className={cn("flex text-[11.5px] leading-tight text-muted-foreground tabular-nums", row ? "items-center gap-2" : "flex-col items-start", className)} title={`${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}`}>
+      <span className="inline-flex items-center gap-[3px] font-semibold text-foreground/80">
+        <IconTicket className="size-[13px]" />
+        {d.bookingCount}
+      </span>
+      <span>{d.peopleCount} ppl</span>
+    </span>
+  );
+}
+
+const TAG = "inline-flex h-[19px] shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[10.5px] font-semibold whitespace-nowrap";
+export function StopTag({ scope, className }: { scope?: string | null; className?: string }) {
+  return (
+    <span className={cn(TAG, "border bg-card text-muted-foreground", className)}>
+      <IconLock className="size-[11px]" />
+      Stopped{scope ? ` · ${scope}` : ""}
+    </span>
+  );
+}
+export function RaiseTag({ raise, className }: { raise: Raise; className?: string }) {
+  return <span className={cn(TAG, "awc-acc-bg", className)}>↑ {raiseText(raise)}</span>;
+}
+export function FullTag({ n, className }: { n: number; className?: string }) {
+  return <span className={cn(TAG, "bg-destructive text-white", className)}>{n} full</span>;
+}
+
+// ---------------- data ----------------
+
+const key = (q: CalQuery) => JSON.stringify(q);
+/** One range with the filters. After a change (`ver` + 1) the old days stay while the new ones load. */
+export function useCal(q: CalQuery, ver: number, off = false) {
+  const base = key(q);
+  const k = `${base}|${ver}`;
+  const [tries, setTries] = useState(0);
+  const [res, setRes] = useState<{ key: string; data: CalRange | null; error: string | null }>({ key: "", data: null, error: null });
+  useEffect(() => {
+    if (off) return;
+    let live = true;
+    calApi.range(q).then(
+      (data) => live && setRes({ key: k, data, error: null }),
+      (e) => live && setRes({ key: k, data: null, error: calError(e) })
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k, tries, off]);
+  const fresh = res.key === k;
+  const same = res.key.startsWith(`${base}|`);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
+  return { data: fresh || same ? res.data : null, error: fresh ? res.error : null, loading: !fresh, retry };
+}
+
+export const daysBy = (r: CalRange | null) => new Map((r?.days ?? []).map((d) => [d.date, d]));
+/** The bookings by day, with the product picture (from the lists). */
+export function bookingsBy(r: CalRange | null, imageOf: (productId: string) => string | null) {
+  return new Map((r?.days ?? []).map((d) => [d.date, d.bookings.map((b): DayBooking => ({ ...b, tripDate: d.date, imageUrl: imageOf(b.productId) }))]));
+}
+
+/**
+ * The v3 small month reads product-calendar days: a dot = bookings, red = a product
+ * full, a dash = stopped. This turns the calendar's days into that shape.
+ */
+export function miniDays(r: CalRange | null): Map<string, CalendarDay> | null {
+  if (!r) return null;
+  return new Map(
+    r.days.map((d) => {
+      const full = d.fullProducts > 0 && !d.stopped;
+      const day: CalendarDay = {
+        date: d.date,
+        active: !d.stopped,
+        seatsLimit: 1,
+        seatsTaken: full ? 1 : d.bookingCount > 0 ? 0.5 : 0,
+        bookings: d.bookingCount,
+        full: full && !d.past,
+        past: d.past,
+        basePrice: null,
+        price: null,
+        custom: false,
+        override: null,
+      };
+      return [d.date, day];
+    })
+  );
+}
+
+// ---------------- the booking peek ----------------
+
+export type Peek = { booking: DayBooking; el: HTMLElement } | null;
+
+/** Click a booking = a small card → Open booking (the Bookings side panel). */
+export function BookingPeek({ peek, onClose, onOpen, onAssign }: { peek: Peek; onClose: () => void; onOpen: (b: DayBooking) => void; onAssign: (b: DayBooking) => void }) {
+  const b = peek?.booking;
+  return (
+    <Popover.Root open={!!peek} onOpenChange={(o) => !o && onClose()}>
+      <Popover.Portal>
+        <Popover.Positioner anchor={peek?.el} side="bottom" align="start" sideOffset={6} collisionPadding={12} className="isolate z-50 outline-none">
+          <Popover.Popup className="awc w-[260px] origin-(--transform-origin) rounded-[calc(var(--radius)*1.1)] border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-ending-style:opacity-0 data-starting-style:opacity-0">
+            {b && (
+              <div className="flex flex-col gap-1.5 text-[12.5px]">
+                <span className="flex items-center justify-between gap-2">
+                  <RefText reference={b.reference} />
+                  <StatusDot status={b.status} />
+                </span>
+                <Popover.Title className="text-[13.5px] leading-snug font-semibold">{b.productName}</Popover.Title>
+                <Popover.Description className="text-[12px] text-muted-foreground">
+                  {shortDay(b.tripDate)} · {b.startTime}
+                </Popover.Description>
+                <span className="flex items-center gap-1.5 text-[12px]">
+                  <IconPeople className="size-3.5 text-muted-foreground" />
+                  {peopleText(b.peopleCount)} · {b.customerName}
+                </span>
+                <span className="text-[12px]">
+                  <Assigned fleet={b.assignedTo} />
+                </span>
+                <span className="mt-1.5 flex justify-end gap-1.5">
+                  {!b.assignedTo && (b.status === "NEW" || b.status === "CONFIRMED") && (
+                    <Button variant="outline" size="sm" onClick={() => onAssign(b)}>
+                      Assign
+                    </Button>
+                  )}
+                  <Button size="sm" onClick={() => onOpen(b)}>
+                    Open booking
+                  </Button>
+                </span>
+              </div>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

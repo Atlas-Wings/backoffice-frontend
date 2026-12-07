@@ -1,0 +1,285 @@
+"use client";
+
+import type { MouseEvent, PointerEvent } from "react";
+import { Bone } from "@/components/app/data-table/parts";
+import { dayLoad, seatsLoad, shortName, type CalDay, type DayBooking, type ProductCell } from "@/lib/calendar";
+import { addDays, mondayOf, monthEnd, monthStart } from "@/lib/product-calendar";
+import { euro } from "@/lib/products";
+import { cn } from "@/lib/utils";
+import { IconTickSquare } from "@/components/app/products/icons";
+import type { DayInput } from "@/components/app/products/calendar/cal-input";
+import { MONTHS, WD, dayMonth, dayNum } from "@/components/app/products/calendar/cal-kit";
+import { Counts, FullTag, LINE, NEW_TINT, RaiseTag, StopTag, bookingsWord, peopleText } from "./gc-kit";
+
+export function monthRange(month: string) {
+  const from = mondayOf(monthStart(month));
+  return { from, to: addDays(mondayOf(monthEnd(month)), 6) };
+}
+const MON3 = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3);
+
+/** The rules of a day as tags: "Stopped" (+ scope), "↑ +20%", "2 full". */
+export function DayTags({ d, one, className }: { d: CalDay; one?: boolean; className?: string }) {
+  const stops = d.rules.filter((r) => r.kind === "STOP");
+  const full = d.past ? 0 : d.fullProducts;
+  if (!stops.length && !d.raise && !full) return null;
+  return (
+    <span className={cn("flex min-w-0 flex-wrap gap-1", className)}>
+      {stops.map((r) => (
+        <StopTag key={r.id} scope={r.scope === "ALL" ? (one ? "All" : null) : r.scopeName} />
+      ))}
+      {d.raise && !d.stopped && <RaiseTag raise={d.raise} />}
+      {!one && full > 0 && !d.stopped && <FullTag n={full} />}
+    </span>
+  );
+}
+
+const CELL = "relative flex min-h-[138px] min-w-0 flex-col gap-1.5 border-r border-b px-2 pt-3 pb-2 nth-[7n]:border-r-0";
+const stop = (e: MouseEvent | PointerEvent) => e.stopPropagation();
+
+/** A booking line in a cell: time · short product name (the left line = status). */
+export function Chip({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking, el: HTMLElement) => void }) {
+  return (
+    <button
+      type="button"
+      onPointerDown={stop}
+      onClick={(e) => {
+        stop(e);
+        onPeek(b, e.currentTarget);
+      }}
+      title={`${b.startTime} · ${b.productName} · ${peopleText(b.peopleCount)} · ${b.customerName}`}
+      className={cn("flex h-[21px] w-full min-w-0 items-center gap-1.5 rounded-[4px] border border-l-[3px] bg-card px-1.5 text-left text-[11.5px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", LINE[b.status], b.status === "NEW" && NEW_TINT)}
+    >
+      <b className="font-semibold tabular-nums">{b.startTime}</b>
+      <span className="min-w-0 truncate">{shortName(b.productName)}</span>
+    </button>
+  );
+}
+
+/**
+ * Month (design v1 §2): the top border = the busiest product, the big number, bookings
+ * and people top-right, the first 2 bookings, then "+N more"; tags at the bottom.
+ * One product in the filter = the product calendar's cell (price tag, seats).
+ */
+export function MonthGrid({
+  month,
+  days,
+  bookings,
+  cells,
+  today,
+  input,
+  onPeek,
+  onDay,
+  onMonth,
+}: {
+  month: string;
+  days: Map<string, CalDay> | null;
+  bookings: Map<string, DayBooking[]>;
+  /** One product filtered: its own days (price tag, seats). */
+  cells: Map<string, ProductCell> | null;
+  today: string;
+  input: DayInput;
+  onPeek: (b: DayBooking, el: HTMLElement) => void;
+  onDay: (date: string) => void;
+  onMonth: (date: string) => void;
+}) {
+  const { from, to } = monthRange(month);
+  const list: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) list.push(d);
+  const m = month.slice(0, 7);
+  return (
+    <div className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
+      <div className="grid grid-cols-7 border-b" aria-hidden>
+        {WD.map((w) => (
+          <span key={w} className="px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+            {w}
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 [&>*:nth-last-child(-n+7)]:border-b-0" role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
+        {list.map((date) => {
+          if (date.slice(0, 7) !== m)
+            return (
+              <button
+                key={date}
+                type="button"
+                onClick={() => onMonth(date)}
+                aria-label={`${dayNum(date)} ${MONTHS[Number(date.slice(5, 7)) - 1]}, go to that month`}
+                className={cn(CELL, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
+              >
+                <span className="text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums">{dayNum(date)}</span>
+                <small className="text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase">{MON3(date)}</small>
+              </button>
+            );
+          const d = days?.get(date);
+          if (!d) return <SkeletonCell key={date} />;
+          return <Cell key={date} d={d} list={bookings.get(date) ?? []} cell={cells?.get(date)} one={cells !== null} today={today} input={input} onPeek={onPeek} onDay={onDay} />;
+        })}
+      </div>
+    </div>
+  );
+}
+
+function SkeletonCell() {
+  return (
+    <div className={cn(CELL, "awc-top ks-sk")} aria-hidden>
+      <div className="flex items-start gap-2">
+        <Bone w={34} h={26} r={6} />
+        <span className="flex flex-col gap-1.5">
+          <Bone w={22} h={10} />
+          <Bone w={30} h={9} />
+        </span>
+      </div>
+      <Bone w="100%" h={21} r={4} />
+      <Bone w="100%" h={21} r={4} />
+    </div>
+  );
+}
+
+function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; list: DayBooking[]; cell: ProductCell | undefined; one: boolean; today: string; input: DayInput; onPeek: (b: DayBooking, el: HTMLElement) => void; onDay: (date: string) => void }) {
+  // One product: the border = that product's seats (as its own calendar).
+  const load = one && cell ? (d.past ? "past" : d.stopped || !cell.active ? null : seatsLoad(cell)) : dayLoad(d, today);
+  const isToday = d.date === today;
+  const multi = input.sel.has(d.date);
+  const hatched = d.stopped || (one && cell && !cell.active);
+  const shown = list.slice(0, 2);
+  const more = list.length - shown.length;
+  const changed = cell && cell.price != null && cell.basePrice != null && cell.price !== cell.basePrice;
+  const label = `${dayMonth(d.date)}, ${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}${hatched ? ", reservations stopped" : ""}${load === "full" ? ", a product is full" : ""}`;
+  return (
+    <div
+      role="gridcell"
+      tabIndex={0}
+      aria-label={label}
+      aria-selected={multi}
+      {...input.bind(d.date)}
+      className={cn(
+        CELL,
+        "awc-cell cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+        load && !hatched && `awc-top ks-${load}`,
+        d.past && "past",
+        hatched && "awc-hatch",
+        multi && "msel"
+      )}
+    >
+      <div className="flex min-w-0 items-start gap-1.5">
+        <button
+          type="button"
+          onPointerDown={stop}
+          onClick={(e) => {
+            stop(e);
+            if (input.selecting) input.bind(d.date).onClick(e);
+            else onDay(d.date);
+          }}
+          aria-label={`Open ${dayMonth(d.date)} in the Day view`}
+          className={cn(
+            "rounded-md text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+            d.past && "text-muted-foreground",
+            isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] hover:no-underline"
+          )}
+        >
+          {dayNum(d.date)}
+        </button>
+        {one ? (
+          <span className="ml-auto flex min-w-0 flex-col items-end gap-1">
+            {cell && !hatched && cell.price != null && (
+              <span className="awc-pt">
+                {changed && <s className="awc-old">{euro(cell.basePrice)}</s>}
+                <span className={cn("awc-tg", changed && "ch")}>{euro(cell.price)}</span>
+              </span>
+            )}
+            <Counts d={d} row className="[&>span:last-child]:hidden" />
+          </span>
+        ) : (
+          <Counts d={d} className="mt-0.5" />
+        )}
+        {multi && <IconTickSquare strong className="absolute top-2 right-2 size-4 text-primary" />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        {shown.map((b) => (
+          <Chip key={b.id} b={b} onPeek={onPeek} />
+        ))}
+        {more > 0 && (
+          <button
+            type="button"
+            onPointerDown={stop}
+            onClick={(e) => {
+              stop(e);
+              onDay(d.date);
+            }}
+            className="self-start rounded-sm px-0.5 text-[11.5px] font-medium text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            +{more} more
+          </button>
+        )}
+      </div>
+      <div className="mt-auto flex min-w-0 flex-col gap-1">
+        <DayTags d={d} one={one} />
+        {one && cell && !hatched && (
+          <span className={cn("text-[11.5px] text-muted-foreground tabular-nums", seatsLoad(cell) === "full" && !d.past && "awc-bad font-semibold")} title={`${cell.seatsTaken} of ${cell.seatsLimit} seats taken`}>
+            {cell.seatsTaken}/{cell.seatsLimit}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Phone: a small month (number + bookings), top border, a dot = raised price, hatched = stopped. */
+export function PhoneMonthGrid({ month, days, today, input }: { month: string; days: Map<string, CalDay> | null; today: string; input: DayInput }) {
+  const first = monthStart(month);
+  const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const n = Number(monthEnd(month).slice(8, 10));
+  const cells: (string | null)[] = [...Array.from({ length: lead }, () => null), ...Array.from({ length: n }, (_, i) => addDays(first, i))];
+  return (
+    <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-3">
+      <div className="grid grid-cols-7 gap-1.5 select-none">
+        {WD.map((w) => (
+          <span key={w} className="pb-1 text-center text-[11.5px] font-semibold text-muted-foreground" aria-hidden>
+            {w[0]}
+          </span>
+        ))}
+        {cells.map((date, i) => {
+          if (!date) return <span key={i} />;
+          const d = days?.get(date);
+          if (!d) return <Bone key={date} w="100%" h={52} r={8} />;
+          const load = dayLoad(d, today);
+          const on = input.sel.has(date);
+          return (
+            <button
+              key={date}
+              type="button"
+              {...input.bind(date)}
+              aria-label={`${dayMonth(date)}, ${bookingsWord(d.bookingCount)}${d.stopped ? ", stopped" : ""}${d.raise ? ", raised price" : ""}`}
+              aria-pressed={on}
+              className={cn(
+                "awc-cell relative flex h-[52px] flex-col items-center justify-center overflow-hidden rounded-lg bg-muted/40 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                load && !d.stopped && `awc-top ks-${load}`,
+                d.stopped && "awc-hatch",
+                d.past && "text-muted-foreground",
+                on && "shadow-[inset_0_0_0_2px_var(--foreground)]"
+              )}
+            >
+              <b className={cn("text-[16px] leading-none font-bold", date === today && "underline underline-offset-2")}>{dayNum(date)}</b>
+              <small className="mt-1 text-[11px] text-muted-foreground">{d.stopped ? "—" : d.bookingCount}</small>
+              {d.raise && !d.stopped && <i className="absolute right-1 bottom-1 size-1.5 rounded-full bg-foreground" />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
+        <span className="inline-flex items-center gap-1.5">
+          <i className="h-1 w-5 rounded-sm bg-destructive" />A product full
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <i className="size-1.5 rounded-full bg-foreground" />
+          Raised price
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <i className="awc-hatch size-3 rounded-[3px] border" />
+          Stopped
+        </span>
+        <span className="w-full text-muted-foreground">Number = bookings</span>
+      </div>
+    </div>
+  );
+}

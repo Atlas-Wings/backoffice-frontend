@@ -124,7 +124,7 @@ export function SelectionBar({
 
 // ---------------- a dialog on desktop, a bottom sheet on phone ----------------
 
-function Modal({ open, onOpenChange, pending, title, sub, children, foot, wide }: { open: boolean; onOpenChange: (o: boolean) => void; pending?: boolean; title: string; sub: string; children: ReactNode; foot: ReactNode; wide?: boolean }) {
+export function Modal({ open, onOpenChange, pending, title, sub, children, foot, wide }: { open: boolean; onOpenChange: (o: boolean) => void; pending?: boolean; title: string; sub: string; children: ReactNode; foot: ReactNode; wide?: boolean }) {
   const phone = useIsMobile();
   const set = (o: boolean) => !pending && onOpenChange(o);
   if (phone)
@@ -155,7 +155,7 @@ function Modal({ open, onOpenChange, pending, title, sub, children, foot, wide }
   );
 }
 
-function Seg<T extends string>({ value, options, onChange, label, className }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; className?: string }) {
+export function Seg<T extends string>({ value, options, onChange, label, className }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
     <span role="radiogroup" aria-label={label} className={cn("inline-flex rounded-lg border bg-muted/50 p-0.5", className)}>
       {options.map(([v, t]) => (
@@ -174,7 +174,7 @@ function Seg<T extends string>({ value, options, onChange, label, className }: {
   );
 }
 
-function Pending({ on, idle, busy }: { on: boolean; idle: string; busy: string }) {
+export function Pending({ on, idle, busy }: { on: boolean; idle: string; busy: string }) {
   return (
     <>
       {on && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
@@ -183,13 +183,13 @@ function Pending({ on, idle, busy }: { on: boolean; idle: string; busy: string }
   );
 }
 
-const Err = ({ id, children }: { id: string; children: ReactNode }) => (
+export const Err = ({ id, children }: { id: string; children: ReactNode }) => (
   <p id={id} role="alert" className="text-[12px] text-destructive">
     {children}
   </p>
 );
 
-const Note = ({ children }: { children: ReactNode }) => (
+export const Note = ({ children }: { children: ReactNode }) => (
   <p className="flex items-start gap-1.5 text-[12px] text-muted-foreground">
     <IconInfoCircle className="mt-0.5 size-[13px]" />
     <span>{children}</span>
