@@ -21,6 +21,8 @@ import * as Isx from "iconsax-react";
 export const LABEL = "text-[length:calc(12.5px*var(--aw-text-scale))] font-medium";
 export const HELP = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
 export const FIELD = "h-[38px]";
+/** A field that can't be edited (e.g. the Brand ID): muted, no focus ring, not typeable (readOnly), still selectable. */
+export const READONLY_FIELD = "cursor-default bg-muted/60 text-muted-foreground focus-visible:border-input focus-visible:ring-0 dark:bg-muted/40";
 
 const CloseIcon = Isx.CloseCircle as unknown as React.ComponentType<{ variant: "Bulk"; color: string; className?: string; "aria-hidden"?: boolean }>;
 
@@ -148,8 +150,8 @@ export function SheetAlert({ children }: { children: ReactNode }) {
 }
 
 /**
- * The frame. Pass `onSubmit` for a form sheet (footer: Cancel + submit), or
- * `footer` for your own buttons (the link builder).
+ * The frame of a form sheet: the header, the scrolling body, and the footer
+ * (Cancel + submit).
  */
 export function ConfigSheet({
   open,
@@ -158,41 +160,37 @@ export function ConfigSheet({
   title,
   sub,
   pending = false,
+  submitDisabled = false,
   submitLabel,
   pendingLabel,
   onSubmit,
-  footer,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  icon: ReactNode;
+  /** The header icon; left out (Categories, owner: no icons) = the title starts at the left edge. */
+  icon?: ReactNode;
   title: string;
   sub: string;
   pending?: boolean;
+  /** The submit button is off (e.g. until the website is read). */
+  submitDisabled?: boolean;
   submitLabel?: string;
   pendingLabel?: string;
-  onSubmit?: (e: FormEvent<HTMLFormElement>) => void;
-  footer?: (phone: boolean) => ReactNode;
+  onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   children: ReactNode;
 }) {
   const phone = useIsMobile();
   const body = <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 pt-1 pb-6">{children}</div>;
   const foot = (
     <div className={cn("flex shrink-0 gap-2 border-t bg-popover px-6 py-3.5", phone ? "flex-col-reverse pb-[max(1rem,env(safe-area-inset-bottom))]" : "justify-end")}>
-      {footer ? (
-        footer(phone)
-      ) : (
-        <>
-          <SheetClose render={<Button type="button" variant="outline" size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")} />} disabled={pending}>
-            Cancel
-          </SheetClose>
-          <Button type="submit" disabled={pending} size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")}>
-            {pending && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
-            {pending ? pendingLabel : submitLabel}
-          </Button>
-        </>
-      )}
+      <SheetClose render={<Button type="button" variant="outline" size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")} />} disabled={pending}>
+        Cancel
+      </SheetClose>
+      <Button type="submit" disabled={pending || submitDisabled} size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")}>
+        {pending && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
+        {pending ? pendingLabel : submitLabel}
+      </Button>
     </div>
   );
   return (
@@ -209,7 +207,7 @@ export function ConfigSheet({
       >
         {phone && <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />}
         <div className="flex shrink-0 items-start gap-3 px-6 pt-5 pb-4">
-          <span className="shrink-0 text-muted-foreground [&_svg]:size-7">{icon}</span>
+          {icon && <span className="shrink-0 text-muted-foreground [&_svg]:size-7">{icon}</span>}
           <div className="min-w-0 flex-1">
             <SheetTitle className="text-base font-semibold break-words">{title}</SheetTitle>
             <SheetDescription className="mt-0.5 text-[length:calc(12.5px*var(--aw-text-scale))] break-words">{sub}</SheetDescription>
@@ -222,17 +220,10 @@ export function ConfigSheet({
             </Tip>
           )}
         </div>
-        {onSubmit ? (
-          <form onSubmit={onSubmit} noValidate aria-busy={pending} className="flex min-h-0 flex-1 flex-col">
-            {body}
-            {foot}
-          </form>
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col">
-            {body}
-            {foot}
-          </div>
-        )}
+        <form onSubmit={onSubmit} noValidate aria-busy={pending} className="flex min-h-0 flex-1 flex-col">
+          {body}
+          {foot}
+        </form>
       </SheetContent>
     </Sheet>
   );

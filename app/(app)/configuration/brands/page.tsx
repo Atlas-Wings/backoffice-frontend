@@ -1,20 +1,25 @@
 import type { Metadata } from "next";
 import { forbidden } from "next/navigation";
 import { requireRole, serverGet } from "@/lib/auth";
-import { CONFIG_PATHS, toList, type Brand } from "@/lib/config";
+import { brandStatsPath, CONFIG_PATHS, toList, type Brand, type BrandStats } from "@/lib/config";
 import { FillPage } from "@/components/app/data-table/fill-page";
 import { BrandsView } from "@/components/app/config/brands-view";
 
 export const metadata: Metadata = { title: "Brands" };
 
 // Owner only: Managers and Fleet get the 403 page, even by URL (the backend refuses them too).
-export default async function BrandsPage() {
+// ?year= picks the year of the Requests column (this year by default).
+export default async function BrandsPage({ searchParams }: PageProps<"/configuration/brands">) {
   await requireRole(["OWNER"]);
-  const result = await serverGet<unknown>(CONFIG_PATHS.brands);
+  const params = await searchParams;
+  const thisYear = new Date().getFullYear();
+  const asked = Number.parseInt(typeof params.year === "string" ? params.year : "", 10);
+  const year = asked >= 2000 && asked <= thisYear ? asked : thisYear;
+  const [result, stats] = await Promise.all([serverGet<unknown>(CONFIG_PATHS.brands), serverGet<BrandStats>(brandStatsPath(year))]);
   if (!result.ok && result.status === 403) forbidden();
   return (
     <FillPage>
-      <BrandsView brands={result.ok ? toList<Brand>(result.data) : null} failed={!result.ok} />
+      <BrandsView brands={result.ok ? toList<Brand>(result.data) : null} stats={stats.ok ? stats.data : null} year={year} failed={!result.ok} />
     </FillPage>
   );
 }

@@ -1,33 +1,68 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Input } from "@/components/ui/input";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { BOOKING_FORMS, CONFIG_PATHS, itemPath, type Category } from "@/lib/config";
-import { IconCategory } from "./kit";
-import { ActiveRow, ConfigSheet, FIELD, Field, RadioRows, Section, SheetAlert } from "./sheet-kit";
+import { BOOKING_FORMS, CONFIG_PATHS, categoryMovePath, categoryParentPath, formLabel, itemPath, type Category } from "@/lib/config";
+import { locate, subtreeIds, walk } from "./category-tree";
+import { ActiveRow, ConfigSheet, FIELD, Field, Note, RadioRows, Section, SheetAlert } from "./sheet-kit";
 
-const NAME_MAX = 40;
-const DESC_MAX = 120;
+const NAME_MAX = 60;
+const DESC_MAX = 200;
+const TOP = "";
+type ParentItem = { value: string; label: string; depth: number; disabled: boolean; off: boolean };
 
-/** New / Edit category (SPEC §4). `category` null = new. The order is set only by dragging in the table: a new one goes to the end. */
+/**
+ * New / Edit category (Categories v2.2, owner): one sheet for every level. The
+ * Parent picker shows the whole tree ("Top level" = a main category, the
+ * default). Only main categories pick a booking form; everything inside uses
+ * its main category's form. `parentId` (new): the parent already picked
+ * (⋯ › Add inside). Editing can also move it (it goes last in its new list).
+ */
 export function CategorySheet({
   open,
   onOpenChange,
   category,
+  parentId,
+  at,
+  roots,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   category: Category | null;
+  parentId?: string;
+  /** New, from the insert line: the place in the parent's list (0 = first). Left out = last. */
+  at?: number;
+  roots: Category[];
   onSaved: (text: string) => void;
 }) {
   const edit = Boolean(category);
+  const [parent, setParent] = useState<string>(category?.parentId ?? parentId ?? TOP);
   const [form, setForm] = useState<string>(category ? (category.bookingFormKey ?? "") : "transfer");
   const [active, setActive] = useState(category?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [parentError, setParentError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // It can't go inside itself or inside one of its own children.
+  const blocked = useMemo(() => (category ? subtreeIds(category) : new Set<string>()), [category]);
+  const options = useMemo(() => {
+    const list: { c: Category; depth: number }[] = [];
+    walk(roots, (c, depth) => list.push({ c, depth }));
+    return list;
+  }, [roots]);
+  // The picker's list: Top level, then the whole tree (it can't go inside itself or its own children).
+  const parentItems = useMemo<ParentItem[]>(
+    () => [
+      { value: TOP, label: "Top level (main category)", depth: -1, disabled: false, off: false },
+      ...options.map(({ c, depth }) => ({ value: c.id, label: c.name, depth, disabled: blocked.has(c.id), off: !c.active })),
+    ],
+    [options, blocked]
+  );
+  const top = parent === TOP;
+  const parentInfo = parent ? locate(roots, parent) : null;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,16 +80,26 @@ export function CategorySheet({
     setPending(true);
     try {
       // No displayOrder: the server puts a new one last and keeps the order on edit.
-      const body = { name, description: description || null, bookingFormKey: form || null, active };
-      if (category) await api(itemPath("categories", category.id), { method: "PUT", body });
-      else await api(CONFIG_PATHS.categories, { method: "POST", body });
-      onSaved(category ? `${name} is saved.` : `${name} is created.`);
+      const body = { name, description: description || null, bookingFormKey: top ? form || null : null, active };
+      if (category) {
+        await api(itemPath("categories", category.id), { method: "PUT", body });
+        // Moved: it goes last in its new list (backend).
+        if ((category.parentId ?? TOP) !== parent) await api(categoryParentPath(category.id), { method: "PUT", body: { parentId: parent || null } });
+      } else {
+        const made = await api<Category>(CONFIG_PATHS.categories, { method: "POST", body: { ...body, parentId: parent || null } });
+        // The insert line: it goes last, then to its place (only if the parent was not changed in the sheet).
+        if (at !== undefined && made?.id && parent === (parentId ?? TOP)) await api(categoryMovePath(made.id), { method: "PUT", body: { parentId: parent || null, index: at } });
+      }
+      onSaved(category ? `${name} is saved.` : `${name} is created${parentInfo ? ` in ${parentInfo.c.name}` : ""}.`);
       onOpenChange(false);
     } catch (err) {
-      if (err instanceof ApiError && (err.code === "category_name_taken")) {
+      if (err instanceof ApiError && err.code === "category_name_taken") {
         setError("Could not save. Check the name below.");
-        setNameError("A category with this name already exists.");
+        setNameError(parentInfo ? `${parentInfo.c.name} already has a category with this name.` : "A main category with this name already exists.");
         (el.elements.namedItem("name") as HTMLInputElement).focus();
+      } else if (err instanceof ApiError && err.code === "invalid_parent") {
+        setError("Could not save. Check the parent.");
+        setParentError("It can't go inside itself or one of its own categories.");
       } else setError(errorMessage(err));
     } finally {
       setPending(false);
@@ -66,22 +111,67 @@ export function CategorySheet({
     <ConfigSheet
       open={open}
       onOpenChange={onOpenChange}
-      icon={<IconCategory />}
-      title={edit ? "Edit category" : "New category"}
-      sub={category ? `${category.name} · ${products} ${products === 1 ? "product" : "products"}` : "A group of products, like Transport."}
+      title={edit ? "Edit category" : parentInfo ? `New sub-category in ${parentInfo.c.name}` : "New category"}
+      sub={
+        category
+          ? `${category.name} · ${products} ${products === 1 ? "product" : "products"}`
+          : parentInfo
+            ? `Inside ${parentInfo.c.name}${at !== undefined ? `, at place ${at + 1}` : ""}.`
+            : "A group of products, like Transport."
+      }
       pending={pending}
       submitLabel={edit ? "Save changes" : "Create category"}
       pendingLabel={edit ? "Saving…" : "Creating…"}
       onSubmit={onSubmit}
     >
       {error && <SheetAlert>{error}</SheetAlert>}
+      <Section title="Place">
+        <Field
+          id="cat-parent"
+          label="Parent"
+          help={top ? "Top level: a main category, with its own booking form." : `It uses the booking form of ${parentInfo?.top.name ?? "its main category"}.`}
+          error={parentError}
+        >
+          {/* A long list (the whole tree): a searchable select. The └ marker shows the level (no icons). */}
+          <Combobox<ParentItem>
+            items={parentItems}
+            value={parentItems.find((p) => p.value === parent) ?? parentItems[0]}
+            onValueChange={(item) => {
+              setParent(item?.value ?? TOP);
+              setParentError(null);
+            }}
+            itemToStringLabel={(item) => item.label}
+            isItemEqualToValue={(a, b) => a.value === b.value}
+            disabled={pending}
+          >
+            <ComboboxInput
+              id="cat-parent"
+              placeholder="Search categories"
+              invalid={Boolean(parentError)}
+              aria-describedby={parentError ? "cat-parent-error" : "cat-parent-help"}
+            />
+            <ComboboxContent>
+              <ComboboxEmpty>No category matches.</ComboboxEmpty>
+              <ComboboxList>
+                {(item: ParentItem) => (
+                  <ComboboxItem key={item.value || "__top"} value={item} disabled={item.disabled} style={{ paddingLeft: 8 + Math.max(0, item.depth) * 16 }}>
+                    {item.depth > 0 && <span aria-hidden className="h-3.5 w-2 shrink-0 -translate-y-1 rounded-bl-[4px] border-b border-l border-muted-foreground/50" />}
+                    <span className={item.depth === 0 ? "truncate font-medium" : "truncate"}>{item.label}</span>
+                    {item.off && <span className="shrink-0 text-xs text-muted-foreground">· Off</span>}
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </Field>
+      </Section>
       <Section title="Details">
-        <Field id="cat-name" label="Name" help="Shown in the back office and on the booking site." error={nameError}>
+        <Field id="cat-name" label="Name" help={`Shown on the booking site. ${NAME_MAX} characters at most, not used twice in the same place.`} error={nameError}>
           <Input
             id="cat-name"
             name="name"
             defaultValue={category?.name}
-            placeholder="e.g. Transport"
+            placeholder={top ? "e.g. Transport" : "e.g. Airport transfer"}
             maxLength={NAME_MAX}
             required
             autoFocus={!edit}
@@ -93,12 +183,12 @@ export function CategorySheet({
             className={FIELD}
           />
         </Field>
-        <Field id="cat-desc" label="Short description" help={`One line. ${DESC_MAX} characters at most.`}>
+        <Field id="cat-desc" label="Short line" help={`One line. ${DESC_MAX} characters at most.`}>
           <textarea
             id="cat-desc"
             name="description"
             defaultValue={category?.description ?? ""}
-            placeholder="e.g. Airport and city transfers, private car with driver."
+            placeholder={top ? "e.g. Airport and city transfers, private car with driver." : "e.g. From or to Marrakech Menara Airport."}
             maxLength={DESC_MAX}
             rows={2}
             readOnly={pending}
@@ -107,15 +197,25 @@ export function CategorySheet({
           />
         </Field>
       </Section>
-      <Section
-        title="Booking form"
-        note={<span className="shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold text-amber-700 dark:text-amber-400">To confirm</span>}
-      >
-        <p className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">Which form on book.atlaswings.ma this category uses.</p>
-        <RadioRows name="bookingForm" label="Booking form" value={form} options={[...BOOKING_FORMS]} onChange={setForm} disabled={pending} />
-      </Section>
+      {top ? (
+        <Section
+          title="Booking form"
+          note={<span className="shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold text-amber-700 dark:text-amber-400">To confirm</span>}
+        >
+          <p className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">Which form on book.atlaswings.ma this category uses. Everything inside it uses it too.</p>
+          <RadioRows name="bookingForm" label="Booking form" value={form} options={[...BOOKING_FORMS]} onChange={setForm} disabled={pending} />
+        </Section>
+      ) : (
+        <Note>Booking form: {formLabel(parentInfo?.top.bookingFormKey)} (from {parentInfo?.top.name ?? "its main category"}).</Note>
+      )}
       <Section title="Status">
-        <ActiveRow checked={active} onChange={setActive} disabled={pending} help="Inactive: hidden from the booking forms, and it can't get new products." />
+        <ActiveRow
+          checked={active}
+          onChange={setActive}
+          disabled={pending}
+          help="Off: hidden from the booking forms, with everything inside it. Its products stay."
+        />
+        {!edit && <Note>New categories go last in their list. Drag the rows to change the order.</Note>}
       </Section>
     </ConfigSheet>
   );

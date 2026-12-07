@@ -81,56 +81,63 @@ export function ChannelSheet({
     >
       {error && <SheetAlert>{error}</SheetAlert>}
       <Section title="Details">
-        <Field id="ch-name" label="Name" help="Shown in lists, filters and reports." error={nameError}>
-          <Input
-            id="ch-name"
-            name="name"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (!codeTouched) setCode(codeFromName(e.target.value));
-              if (nameError) setNameError(null);
-            }}
-            placeholder="e.g. TikTok"
-            maxLength={40}
-            autoFocus={!edit}
-            autoComplete="off"
-            readOnly={pending}
-            aria-invalid={Boolean(nameError) || undefined}
-            aria-describedby={nameError ? "ch-name-error" : "ch-name-help"}
-            className={FIELD}
-          />
-        </Field>
-        <Field
-          id="ch-code"
-          label="Short code"
-          help={
-            edit
-              ? "Used in tracking links. Changing it stops old links from counting for this channel."
-              : "Used in tracking links. Small letters, numbers and -, 24 at most."
-          }
-          error={codeError}
-        >
-          <Input
-            id="ch-code"
-            name="code"
-            value={code}
-            onChange={(e) => {
-              setCode(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24));
-              setCodeTouched(true);
-              if (codeError) setCodeError(null);
-            }}
-            placeholder="e.g. tiktok"
-            maxLength={24}
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={pending}
-            aria-invalid={Boolean(codeError) || undefined}
-            aria-describedby={codeError ? "ch-code-error" : "ch-code-help"}
-            className={`${FIELD} font-mono`}
-          />
-        </Field>
+        {/* Name 2/3 and Short code 1/3 on one row (owner); they stack on phone. */}
+        <div className="grid gap-x-3 gap-y-5 sm:grid-cols-3">
+          <div className="min-w-0 sm:col-span-2">
+            <Field id="ch-name" label="Name" help="Shown in lists, filters and reports." error={nameError}>
+              <Input
+                id="ch-name"
+                name="name"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (!codeTouched) setCode(codeFromName(e.target.value));
+                  if (nameError) setNameError(null);
+                }}
+                placeholder="e.g. TikTok"
+                maxLength={40}
+                autoFocus={!edit}
+                autoComplete="off"
+                readOnly={pending}
+                aria-invalid={Boolean(nameError) || undefined}
+                aria-describedby={nameError ? "ch-name-error" : "ch-name-help"}
+                className={FIELD}
+              />
+            </Field>
+          </div>
+          <div className="min-w-0">
+            <Field
+              id="ch-code"
+              label="Short code"
+              help={
+                edit
+                  ? "Used in tracking links. Changing it stops old links from counting for this channel."
+                  : "Used in tracking links. Small letters, numbers and -, 24 at most."
+              }
+              error={codeError}
+            >
+              <Input
+                id="ch-code"
+                name="code"
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24));
+                  setCodeTouched(true);
+                  if (codeError) setCodeError(null);
+                }}
+                placeholder="e.g. tiktok"
+                maxLength={24}
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                readOnly={pending}
+                aria-invalid={Boolean(codeError) || undefined}
+                aria-describedby={codeError ? "ch-code-error" : "ch-code-help"}
+                className={`${FIELD} font-mono`}
+              />
+            </Field>
+          </div>
+        </div>
       </Section>
       <Section title="Status">
         <ActiveRow checked={active} onChange={setActive} disabled={pending} help="Inactive: no new links. Old requests keep this channel." />

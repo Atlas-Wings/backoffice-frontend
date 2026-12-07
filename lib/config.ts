@@ -14,13 +14,21 @@ export const formLabel = (key?: string | null) => BOOKING_FORMS.find((x) => x.va
 
 type By = { id?: string; displayName?: string | null } | null;
 
+/**
+ * A category, or a sub-category (parentId set; one level only). The list
+ * answer is the top-level categories in order, each with its children.
+ * visible = shown on the booking forms: its own switch AND its parent's.
+ */
 export type Category = {
   id: string;
+  parentId?: string | null;
   name: string;
   description?: string | null;
   displayOrder: number;
   active: boolean;
+  visible?: boolean;
   bookingFormKey?: string | null;
+  children?: Category[];
   /** 0 until Module 3. */
   productCount: number;
   createdAt?: string | null;
@@ -36,8 +44,13 @@ export type Brand = {
   name: string;
   /** "https://host". */
   websiteUrl: string;
-  /** Same-origin API path ("/api/config/brands/{id}/logo?v=…"), or null. */
+  /**
+   * Always set: "/api/config/brands/{id}/logo?v=…". The server fetches the website's logo live (only
+   * uploads are stored); ?v= changes after Fetch again, a new website or upload. 404 = no logo.
+   */
   logoUrl?: string | null;
+  /** Where the logo comes from: an upload wins over the website. */
+  logoSource?: "upload" | "website";
   active: boolean;
   /** 0 until Module 4. */
   requestCount: number;
@@ -47,18 +60,16 @@ export type Brand = {
 };
 /** "https://www.site.com" → "www.site.com". */
 export const siteOf = (b: Pick<Brand, "websiteUrl">) => b.websiteUrl.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-/** Logo upload: PNG, WebP or plain SVG, 512 KB at most (checked again by the server). */
+/** Logo upload: PNG, JPEG, WebP, ICO or SVG, 512 KB at most (checked again by the server). */
 export const LOGO_MAX_BYTES = 512 * 1024;
-export const LOGO_TYPES = ["image/png", "image/webp", "image/svg+xml"];
+export const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml"];
 /**
- * Logo found on the brand's website (POST {websiteUrl}; 404 logo_not_found, 400 invalid_website or
- * website_not_allowed). Backend 3202462. Nothing is saved:
- * the brand save sends the token back (LOGO_PREVIEW_FIELD) to keep the found logo.
- * The token works once, for 15 minutes (400 logo_token_invalid after). An uploaded file wins.
+ * Read a website before saving (the sheet): its logo and name (POST {websiteUrl}; 404 logo_not_found,
+ * 502 website_unreachable, 400 invalid_website / website_not_allowed). Nothing is saved: after the
+ * save the server shows the website's logo live, unless the brand has an upload.
  */
 export const LOGO_PREVIEW_PATH = "/config/brands/logo-preview";
-export const LOGO_PREVIEW_FIELD = "logoPreviewToken";
-export type LogoPreview = { token: string; contentType?: string; bytes?: number; dataUrl: string; sourceUrl?: string | null };
+export type LogoPreview = { contentType?: string; bytes?: number; dataUrl: string; sourceUrl?: string | null; detectedName?: string | null };
 
 // ---------------- channels ----------------
 export type Channel = {
@@ -90,10 +101,14 @@ export type StatPoint = { start: string; visits: number; requests: number };
 export type ChannelLine = { channelId: string; visits: number; requests: number; series: StatPoint[] };
 export type ChannelStats = { from: string; to: string; bucket: "day" | "week"; channels: ChannelLine[] };
 
-/** GET /config/tracking-link: nothing is saved. */
-export type TrackingLink = { url: string; path: string; campaign: string | null };
-export const CAMPAIGN = /^[a-z0-9-]{0,60}$/;
-export const PAGE_PATH = /^[A-Za-z0-9._~%/-]{0,200}$/;
+/** GET /config/brands/stats?year=: requests per quarter for each brand (all 0 until Module 4). */
+export type BrandQuarter = { start: string; quarter: number; requests: number };
+export type BrandStatsLine = { brandId: string; requests: number; series: BrandQuarter[] };
+export type BrandStats = { year: number; from?: string; to?: string; bucket?: "quarter"; brands: BrandStatsLine[] };
+export const brandStatsPath = (year: number) => `/config/brands/stats?year=${year}`;
+
+/** GET /config/tracking-link: the channel's link for one brand (the website home page). Nothing is saved. */
+export type TrackingLink = { url: string };
 /** How long the website remembers the channel (SPEC §6, CFG-15). */
 export const CHANNEL_MEMORY_DAYS = 30;
 
@@ -109,14 +124,14 @@ export const itemPath = (kind: ConfigKind, id: string) => `${CONFIG_PATHS[kind]}
 export const activePath = (kind: ConfigKind, id: string, on: boolean) => `${itemPath(kind, id)}/${on ? "activate" : "deactivate"}`;
 /** PUT {ids: [every category, first one first]}. */
 export const CATEGORY_ORDER_PATH = `${CONFIG_PATHS.categories}/order`;
+export const categoryParentPath = (id: string) => `${CONFIG_PATHS.categories}/${encodeURIComponent(id)}/parent`;
+/** PUT {parentId (null = top level), index (0 = first; left out = last)}: the item and everything inside it move. */
+export const categoryMovePath = (id: string) => `${CONFIG_PATHS.categories}/${encodeURIComponent(id)}/move`;
 export const logoPath = (id: string) => `${itemPath("brands", id)}/logo`;
+/** POST: read the website again and save the new logo (and the name, if it was only the domain) at once. */
+export const brandRefetchPath = (id: string) => `${itemPath("brands", id)}/refetch`;
 export const statsPath = (from: string, to: string) => `${CONFIG_PATHS.channels}/stats?from=${from}&to=${to}`;
-export function trackingLinkPath(brandId: string, channelId: string, path: string, campaign: string) {
-  const q = new URLSearchParams({ brandId, channelId });
-  if (path) q.set("path", path);
-  if (campaign) q.set("campaign", campaign);
-  return `/config/tracking-link?${q}`;
-}
+export const trackingLinkPath = (brandId: string, channelId: string) => `/config/tracking-link?${new URLSearchParams({ brandId, channelId })}`;
 
 /** The action log, filtered on this item. */
 export const actionLogUrl = (id: string) => `/action-log?target=${encodeURIComponent(id)}`;

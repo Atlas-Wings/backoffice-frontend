@@ -8,7 +8,7 @@ import { ChannelsView } from "@/components/app/config/channels-view";
 export const metadata: Metadata = { title: "Channels" };
 
 // Owner only: Managers and Fleet get the 403 page, even by URL (the backend refuses them too).
-// Also: the visits for the date range (?range= or ?from=&to=), and the brands for the link builder.
+// Also: the visits for the date range (?range= or ?from=&to=), and the brands for the link per brand.
 export default async function ChannelsPage({ searchParams }: PageProps<"/configuration/channels">) {
   await requireRole(["OWNER"]);
   const range = readRange(await searchParams);

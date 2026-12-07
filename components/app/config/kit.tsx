@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import * as Isx from "iconsax-react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { Chip, OptionList, type Option } from "@/components/app/data-table/filter-chip";
-import { Bone } from "@/components/app/data-table/parts";
+import { Bone, PHONE_SKELETON_CARDS, PHONE_SKELETON_HALF } from "@/components/app/data-table/parts";
 import { TableTip } from "@/components/app/data-table/table-tip";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Truncate } from "@/components/app/data-table/truncate";
@@ -20,7 +20,7 @@ import { SearchBox } from "@/components/app/users/user-filters";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { api, errorMessage } from "@/lib/api";
 import { activePath, type ConfigKind } from "@/lib/config";
@@ -36,7 +36,6 @@ function make(Icon: unknown, variant: "Bulk" | "Linear" = "Bulk") {
   return ConfigIcon;
 }
 export const IconEdit = make(Isx.Edit2);
-export const IconLink = make(Isx.Link);
 export const IconCopyB = make(Isx.Copy);
 export const IconLogB = make(Isx.DocumentText);
 export const IconOff = make(Isx.Slash);
@@ -171,7 +170,8 @@ export function useConfigActions(kind: ConfigKind, firstToast?: string) {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [toast, setToast] = useState<ToastData | null>(firstToast ? { id: 0, text: firstToast } : null);
   const seq = useRef(0);
-  const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
+  // `undo`: the toast shows an Undo button (e.g. after a move).
+  const say = useCallback((text: ReactNode, undo?: () => void) => setToast({ id: ++seq.current, text, undo }), []);
   const closeToast = useCallback(() => setToast(null), []);
 
   const activate = async (id: string, name: string) => {
@@ -353,7 +353,18 @@ export function MainButton({ label, onClick, outline, icon }: { label: string; o
 }
 
 // ---------------- phone ----------------
-export type PhoneCard = { key: string; faded: boolean; top: ReactNode; topText: string; status: ReactNode; line?: string | null; meta: ReactNode; menu: ReactNode; details?: ReactNode };
+/** `meta` may use the card's open state (e.g. a "4 sub-categories ▾" toggle). `status` sits beside the tap area, so it can be a switch. */
+export type PhoneCard = {
+  key: string;
+  faded: boolean;
+  top: ReactNode;
+  topText: string;
+  status: ReactNode;
+  line?: string | null;
+  meta: ReactNode | ((card: { open: boolean; toggle: () => void }) => ReactNode);
+  menu: ReactNode;
+  details?: ReactNode;
+};
 
 /** Phone (< 768px): search + Filters (sheet), one card per row. */
 export function ConfigPhone<T>({
@@ -411,14 +422,7 @@ export function ConfigPhone<T>({
               {filters.map((f) => (
                 <div key={f.id} className="space-y-1.5">
                   <Label htmlFor={`cf-${f.id}`}>{f.label}</Label>
-                  <NativeSelect id={`cf-${f.id}`} className="w-full" value={draft[f.id] ?? ""} onChange={(e) => setDraft({ ...draft, [f.id]: e.target.value })}>
-                    <NativeSelectOption value="">All</NativeSelectOption>
-                    {f.options.map((o) => (
-                      <NativeSelectOption key={o.value} value={o.value}>
-                        {o.label}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
+                  <OptionSelect id={`cf-${f.id}`} className="w-full" value={draft[f.id] ?? ""} onChange={(v) => setDraft({ ...draft, [f.id]: v })} options={[{ value: "", label: "All" }, ...f.options]} />
                 </div>
               ))}
               <div className="flex gap-3 pt-1">
@@ -455,11 +459,11 @@ export function ConfigPhone<T>({
         <div className="flex min-h-0 flex-1 items-center justify-center rounded-[calc(var(--radius)*1.2)] border bg-card">{message}</div>
       ) : loading || !cards ? (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <ul className="flex flex-col gap-2" aria-busy aria-label={`Loading ${noun[1]}`}>
-            {[0, 1, 2, 3, 4].map((i) => (
+          <ul className={cn("flex flex-col gap-2", PHONE_SKELETON_HALF)} aria-busy aria-label={`Loading ${noun[1]}`}>
+            {Array.from({ length: PHONE_SKELETON_CARDS }, (_, i) => (
               <li key={i} className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.2)] border bg-card px-3 py-3">
                 <span className="flex items-center justify-between">
-                  <Bone w={140 - i * 6} h={11} />
+                  <Bone w={140 - (i % 5) * 6} h={11} />
                   <Bone w={58} h={12} r={4} />
                 </span>
                 <Bone w="75%" />
@@ -476,19 +480,21 @@ export function ConfigPhone<T>({
               return (
                 <li key={c.key} className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(12.5px*var(--aw-text-scale))]", open && "bg-muted/40")}>
                   <div className={cn("flex flex-col gap-1 px-3 pt-[11px]", c.faded && "*:opacity-60")}>
-                    <button
-                      type="button"
-                      aria-expanded={c.details ? open : undefined}
-                      onClick={() => c.details && setOpened(open ? null : c.key)}
-                      className="flex min-w-0 items-center justify-between gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="flex min-w-0 items-center gap-2 font-semibold">{c.top}</span>
+                    <span className="flex min-w-0 items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        aria-expanded={c.details ? open : undefined}
+                        onClick={() => c.details && setOpened(open ? null : c.key)}
+                        className="flex min-w-0 flex-1 items-center gap-2 self-stretch text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {c.top}
+                      </button>
                       {c.status}
-                    </button>
+                    </span>
                     {c.line && <Truncate text={c.line} className="text-xs text-muted-foreground" />}
                   </div>
                   <div className={cn("flex min-w-0 items-center gap-2 pr-1 pl-3 text-[length:calc(11.5px*var(--aw-text-scale))]", c.faded && "[&>:not(:last-child)]:opacity-60")}>
-                    {c.meta}
+                    {typeof c.meta === "function" ? c.meta({ open, toggle: () => setOpened(open ? null : c.key) }) : c.meta}
                     <span className="ml-auto">{c.menu}</span>
                   </div>
                   {open && c.details && <div className="border-t">{c.details}</div>}

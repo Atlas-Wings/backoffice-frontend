@@ -11,12 +11,14 @@ import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
 import { PageHeader } from "@/components/app/page-ui";
 import { Button } from "@/components/ui/button";
-import { actionLogUrl, CHANNEL_MEMORY_DAYS, rangeLabel, rangeQuery, type Brand, type Channel, type ChannelLine, type ChannelStats, type DateRange } from "@/lib/config";
+import { api } from "@/lib/api";
+import { actionLogUrl, activePath, CHANNEL_MEMORY_DAYS, rangeLabel, rangeQuery, type Brand, type Channel, type ChannelLine, type ChannelStats, type DateRange } from "@/lib/config";
+import { PopoverSwitch } from "@/components/app/popover-switch";
 import { DateRangeChip, DateRangePhone } from "./date-range";
-import { Sparkline } from "./sparkline";
+import { Sparkline, TrendCell } from "./sparkline";
+import { LinkPerBrand } from "./link-per-brand";
 import { ChannelSheet } from "./channel-sheet";
 import {
-  ActiveStatus,
   bones2,
   ConfigFilterBar,
   ConfigPhone,
@@ -26,11 +28,8 @@ import {
   IconCloudCross,
   IconEdit,
   IconHierarchy,
-  IconLink,
   IconLockB,
   IconLogB,
-  IconOff,
-  IconOn,
   IconSearchStatus,
   KV,
   MainButton,
@@ -42,10 +41,9 @@ import {
   type FilterSpec,
   type MenuItem,
 } from "./kit";
-import { LinkBuilder } from "./link-builder";
 
 const FILTERS: FilterSpec<Channel>[] = [
-  { id: "status", label: "Status", options: [{ value: "on", label: "Active" }, { value: "off", label: "Inactive" }], value: (c) => (c.active ? "on" : "off") },
+  { id: "status", label: "Active", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: (c) => (c.active ? "on" : "off") },
 ];
 /** Visits → requests, as "6.8%". */
 const rate = (l: ChannelLine) => `${((l.requests / Math.max(1, l.visits)) * 100).toFixed(1)}%`;
@@ -77,7 +75,7 @@ function CodeChip({ code }: { code: string }) {
   return <span className="inline-flex h-5 max-w-full items-center truncate rounded-[min(var(--radius-control),6px)] border bg-muted px-[7px] font-mono text-[length:calc(11.5px*var(--aw-text-scale))]">{code}</span>;
 }
 
-/** Channels (SPEC §6): Direct and SEO locked; the link builder. */
+/** Channels (SPEC §6): Direct and SEO locked; a link per brand in the opened row (the only way to get a link, owner MVP). */
 export function ChannelsView({
   channels,
   brands,
@@ -117,9 +115,7 @@ export function ChannelsView({
   const actions = useConfigActions("channels");
   const say = actions.say;
   const [sheet, setSheet] = useState<{ open: boolean; channel: Channel | null; n: number }>({ open: false, channel: null, n: 0 });
-  const [builder, setBuilder] = useState<{ open: boolean; channelId: string | null; n: number }>({ open: false, channelId: null, n: 0 });
   const openSheet = (channel: Channel | null) => setSheet((s) => ({ open: true, channel, n: s.n + 1 }));
-  const openBuilder = (channelId: string | null) => setBuilder((s) => ({ open: true, channelId, n: s.n + 1 }));
   const table = useClientTable({ rows: channels, search, filters: FILTERS, sorts, defaultSort: { key: "name", dir: "asc" } });
 
   const columns: DataTableColumn<Channel>[] = [
@@ -152,61 +148,86 @@ export function ChannelsView({
         if (!line) return <span className="text-muted-foreground">—</span>;
         const none = line.visits === 0;
         return (
-          <span className="flex min-w-0 items-center gap-3">
-            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              {none ? (
-                <span className="truncate text-muted-foreground">No visits yet</span>
-              ) : (
-                <span className="truncate text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold tabular-nums">{count(line.visits)}</span>
-              )}
-              {!compact && (
-                <span className={cn(SMALL, "truncate tabular-nums")}>
-                  {none ? "No visits in this period" : `${count(line.requests)} ${line.requests === 1 ? "request" : "requests"} · ${rate(line)}`}
-                </span>
-              )}
-            </span>
-            <Sparkline points={line.series} bucket={stats?.bucket ?? "day"} active={c.active} height={compact ? 22 : 30} label={`${c.name}: ${count(line.visits)} visits, ${rangeLabel(range)}`} />
-          </span>
+          <TrendCell
+            total={none ? null : count(line.visits)}
+            empty="No visits yet"
+            sub={none ? "No visits in this period" : `${count(line.requests)} ${line.requests === 1 ? "request" : "requests"} · ${rate(line)}`}
+            compact={compact}
+            chart={<Sparkline points={line.series} bucket={stats?.bucket ?? "day"} active={c.active} height={compact ? 22 : 30} label={`${c.name}: ${count(line.visits)} visits, ${rangeLabel(range)}`} />}
+          />
         );
       },
       skeleton: visitsBones,
     },
-    { id: "status", label: "Status", width: "120px", sortable: true, sort: table.sortOf("status"), cell: (c) => <ActiveStatus active={c.active} />, skeleton: () => <Bone w={64} h={12} r={4} /> },
+    {
+      id: "status",
+      label: "Active",
+      // The switch, last (brands v2 §6); Direct and SEO are always on.
+      width: "112px",
+      sortable: true,
+      sort: table.sortOf("status"),
+      cell: (c) => activeSwitch(c),
+      skeleton: () => <Bone w={36} h={20} r={10} />,
+    },
   ];
 
-  const menu = (c: Channel): MenuItem[] =>
-    c.builtIn
-      ? [
-          { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(c.id)) },
-          "separator",
-          { label: "Deactivate", icon: <IconOff />, disabled: true, reason: "Built-in channels are always on." },
-        ]
-      : [
-          { label: "Edit", icon: <IconEdit />, onClick: () => openSheet(c) },
-          { label: "Make a tracking link", icon: <IconLink />, disabled: !c.active, reason: c.active ? undefined : "Activate it first.", onClick: () => openBuilder(c.id) },
-          { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(c.id)) },
-          "separator",
-          c.active
-            ? {
-                label: "Deactivate",
-                icon: <IconOff />,
-                destructive: true,
-                onClick: () =>
-                  actions.deactivate(
-                    c.id,
-                    c.name,
-                    "No new tracking links, and its links stop counting new visits. Old requests keep this channel."
-                  ),
-              }
-            : { label: "Activate", icon: <IconOn />, onClick: () => void actions.activate(c.id, c.name) },
-        ];
+  /** ON saves at once, OFF asks in the small popover. Direct and SEO: a lock, "Always on". */
+  const activeSwitch = (c: Channel) =>
+    c.builtIn ? (
+      <span className="inline-flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+        <IconLockB className="size-3.5" />
+        Always on
+      </span>
+    ) : (
+      <PopoverSwitch
+        key={`${c.id}:${c.active}`}
+        value={c.active}
+        label={`${c.name} active`}
+        confirmTitle={`Turn off ${c.name}?`}
+        confirmText="No new tracking links, and its links stop counting new visits. Old requests keep this channel. You can turn it on again."
+        save={(on) => api(activePath("channels", c.id, on), { method: "POST" })}
+        onText={`${c.name} is on.`}
+        offText={`${c.name} is off.`}
+        say={say}
+      />
+    );
+
+  // No Deactivate here (the switch does it) and no Delete. Built-in channels have no menu.
+  const menu = (c: Channel): MenuItem[] => [
+    { label: "Edit", icon: <IconEdit />, onClick: () => openSheet(c) },
+    { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(c.id)) },
+  ];
 
   const details = (stacked: boolean) =>
     function renderChannel(c: Channel) {
       return (
-        <div className={detailsGrid(stacked)}>
-          <section aria-label="Channel" className="min-w-0">
-            <h3 className={HEAD}>Channel</h3>
+        <div className={cn(detailsGrid(stacked), !stacked && "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]")}>
+          <div className="min-w-0 space-y-3">
+            <section aria-label="How it counts" className="min-w-0">
+              <h3 className={HEAD}>How it counts</h3>
+              <p className="text-[length:calc(12.5px*var(--aw-text-scale))] leading-normal text-muted-foreground">
+                {c.builtIn
+                  ? `${lineOf(c)} It can't be edited or turned off.`
+                  : `A visit counts for ${c.name} when the visitor arrives with a tracking link for ${c.name}. We remember it for ${CHANNEL_MEMORY_DAYS} days, so a later booking still counts for ${c.name}.`}
+              </p>
+            </section>
+            {!c.builtIn && (
+              <section aria-label="Link per brand" className="min-w-0">
+                <h3 className={HEAD}>
+                  Link per brand<span className="font-medium tracking-normal normal-case">The website home page, no campaign</span>
+                </h3>
+                {c.active ? (
+                  <>
+                    <LinkPerBrand channel={c} brands={brands} say={say} stacked={stacked} />
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Turn {c.name} on to get its links.</p>
+                )}
+              </section>
+            )}
+          </div>
+          <section aria-label="This channel" className="min-w-0">
+            <h3 className={HEAD}>This channel</h3>
             <dl className={KV}>
               <dt className="text-muted-foreground">Code</dt>
               <dd>
@@ -221,20 +242,6 @@ export function ChannelsView({
                 {count(statOf(c.id)?.requests ?? 0)} <span className="text-muted-foreground">· {rangeLabel(range)}</span>
               </dd>
             </dl>
-          </section>
-          <section aria-label="How it counts" className="min-w-0">
-            <h3 className={HEAD}>How it counts</h3>
-            <p className="text-[length:calc(12.5px*var(--aw-text-scale))] leading-normal text-muted-foreground">
-              {c.builtIn
-                ? `${lineOf(c)} It can't be edited or turned off.`
-                : `A visitor who opens one of its links counts for ${c.name} for ${CHANNEL_MEMORY_DAYS} days.`}
-            </p>
-            {!c.builtIn && c.active && (
-              <Button variant="outline" size="sm" className="mt-2" onClick={() => openBuilder(c.id)}>
-                <IconLink />
-                Make a tracking link
-              </Button>
-            )}
           </section>
         </div>
       );
@@ -274,13 +281,8 @@ export function ChannelsView({
     <>
       <PageHeader
         title="Channels"
-        description="Where your visitors come from. Make a tracking link for each ad or post."
-        action={
-          <div className="flex gap-2">
-            <MainButton label="Tracking link" outline icon={<IconLink />} onClick={() => openBuilder(null)} />
-            {newButton}
-          </div>
-        }
+        description="Where your visitors come from. Open a channel to copy its link for each brand."
+        action={newButton}
       />
       <DataTable
         tableId="config-channels"
@@ -288,11 +290,10 @@ export function ChannelsView({
         columns={columns}
         rows={busy ? null : message ? [] : table.shown}
         rowKey={(c) => c.id}
-        skeletonRows={8}
         message={message}
         renderDetails={details(false)}
         rowClickOpens
-        renderRowActions={(c) => <RowMenu name={c.name} items={menu(c)} />}
+        renderRowActions={(c) => (c.builtIn ? null : <RowMenu name={c.name} items={menu(c)} />)}
         rowFaded={(c) => !c.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
@@ -318,7 +319,7 @@ export function ChannelsView({
                 {c.builtIn && <BuiltIn />}
               </>
             ),
-            status: <ActiveStatus active={c.active} small />,
+            status: activeSwitch(c),
             line: c.builtIn ? lineOf(c) : `Code ${c.code}`,
             meta: (() => {
               const line = statOf(c.id);
@@ -342,7 +343,7 @@ export function ChannelsView({
                 </>
               );
             })(),
-            menu: <RowMenu name={c.name} items={menu(c)} />,
+            menu: c.builtIn ? null : <RowMenu name={c.name} items={menu(c)} />,
             details: details(true)(c),
           })) ?? null
         }
@@ -356,15 +357,6 @@ export function ChannelsView({
           say(text);
           router.refresh();
         }}
-      />
-      <LinkBuilder
-        key={`b${builder.n}`}
-        open={builder.open}
-        onOpenChange={(open) => setBuilder((s) => ({ ...s, open }))}
-        brands={brands}
-        channels={channels ?? []}
-        channelId={builder.channelId}
-        say={say}
       />
       {actions.dialogs}
     </>

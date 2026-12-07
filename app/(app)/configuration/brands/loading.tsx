@@ -5,7 +5,7 @@ import { BrandsView } from "@/components/app/config/brands-view";
 export default function BrandsLoading() {
   return (
     <FillPage>
-      <BrandsView brands={null} loading />
+      <BrandsView brands={null} year={0} loading />
     </FillPage>
   );
 }

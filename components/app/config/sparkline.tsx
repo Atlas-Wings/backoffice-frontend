@@ -1,12 +1,20 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { toDay, type StatPoint } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { Truncate } from "@/components/app/data-table/truncate";
 
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const weekFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const QUARTER_MONTHS = ["Jan–Mar", "Apr–Jun", "Jul–Sep", "Oct–Dec"];
+/** "Q2 2026 · Apr–Jun" for the quarter that starts on `start` (YYYY-MM-DD). */
+export function quarterTitle(start: string) {
+  const [y, m] = start.split("-").map(Number);
+  const q = Math.floor((m - 1) / 3);
+  return `Q${q + 1} ${y} · ${QUARTER_MONTHS[q]}`;
+}
 const n = (v: number) => v.toLocaleString("en");
 
 /**
@@ -18,13 +26,16 @@ const n = (v: number) => v.toLocaleString("en");
 export function Sparkline({
   points,
   bucket,
+  metric = "visits",
   active = true,
   width = 120,
   height = 30,
   label,
 }: {
   points: StatPoint[];
-  bucket: "day" | "week";
+  bucket: "day" | "week" | "quarter";
+  /** What the line shows: visits (Channels, with requests in the tooltip) or requests only (Brands). */
+  metric?: "visits" | "requests";
   active?: boolean;
   width?: number;
   height?: number;
@@ -39,7 +50,8 @@ export function Sparkline({
     if (box.current) setRect(box.current.getBoundingClientRect());
     setAtIndex(v);
   };
-  const max = Math.max(0, ...points.map((p) => p.visits));
+  const val = (p: StatPoint) => (metric === "visits" ? p.visits : p.requests);
+  const max = Math.max(0, ...points.map(val));
   const pad = 3;
   const empty = max === 0 || points.length === 0;
 
@@ -53,7 +65,7 @@ export function Sparkline({
 
   const x = (i: number) => (points.length === 1 ? width / 2 : (i / (points.length - 1)) * (width - pad * 2) + pad);
   const y = (v: number) => height - pad - (v / max) * (height - pad * 2);
-  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.visits).toFixed(1)}`).join("");
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(val(p)).toFixed(1)}`).join("");
   const area = `${line}L${x(points.length - 1).toFixed(1)},${height}L${x(0).toFixed(1)},${height}Z`;
   const last = points.length - 1;
   const colour = active ? "text-primary" : "text-muted-foreground";
@@ -74,7 +86,7 @@ export function Sparkline({
   };
 
   const p = at !== null ? points[at] : null;
-  const title = p ? (bucket === "week" ? `Week of ${weekFmt.format(toDay(p.start))}` : dayFmt.format(toDay(p.start)).replace(",", "")) : "";
+  const title = p ? (bucket === "quarter" ? quarterTitle(p.start) : bucket === "week" ? `Week of ${weekFmt.format(toDay(p.start))}` : dayFmt.format(toDay(p.start)).replace(",", "")) : "";
 
   return (
     <>
@@ -103,10 +115,10 @@ export function Sparkline({
         {p && at !== null ? (
           <>
             <line x1={x(at)} x2={x(at)} y1={0} y2={height} stroke="currentColor" strokeOpacity={0.5} strokeWidth={1} strokeDasharray="2 2" />
-            <circle cx={x(at)} cy={y(p.visits)} r={3.2} fill="currentColor" stroke="var(--background)" strokeWidth={1.2} />
+            <circle cx={x(at)} cy={y(val(p))} r={3.2} fill="currentColor" stroke="var(--background)" strokeWidth={1.2} />
           </>
         ) : (
-          <circle cx={x(last)} cy={y(points[last].visits)} r={2} fill="currentColor" />
+          <circle cx={x(last)} cy={y(val(points[last]))} r={2} fill="currentColor" />
         )}
       </svg>
       {p &&
@@ -119,17 +131,56 @@ export function Sparkline({
             style={{ left: rect.left + (x(at) / width) * rect.width, top: rect.top - 6 }}
           >
             <p className="font-semibold">{title}</p>
-            <p className="mt-0.5 flex items-center gap-1.5">
-              <i className="size-2 rounded-[2px] bg-primary ring-1 ring-background/70" />
-              {n(p.visits)} {p.visits === 1 ? "visit" : "visits"}
-            </p>
-            <p className="flex items-center gap-1.5">
-              <i className="size-2 rounded-[2px] bg-background/50" />
+            {metric === "visits" && (
+              <p className="mt-0.5 flex items-center gap-1.5">
+                <i className="size-2 rounded-[2px] bg-primary ring-1 ring-background/70" />
+                {n(p.visits)} {p.visits === 1 ? "visit" : "visits"}
+              </p>
+            )}
+            <p className={cn("flex items-center gap-1.5", metric === "requests" && "mt-0.5")}>
+              <i className={cn("size-2 rounded-[2px]", metric === "requests" ? "bg-primary ring-1 ring-background/70" : "bg-background/50")} />
               {n(p.requests)} {p.requests === 1 ? "request" : "requests"}
             </p>
           </div>,
           document.body
         )}
     </>
+  );
+}
+
+/**
+ * The ONE trend cell (owner: every page uses exactly this): the total in bold +
+ * one small line on the left, the sparkline on the right. The chart has a fixed
+ * width and never shrinks; the number block takes the rest and ends with "…"
+ * (full text in a tooltip), so they never overlap. Channels Visits, Brands Requests.
+ */
+export function TrendCell({
+  total,
+  sub,
+  empty,
+  compact,
+  chart,
+}: {
+  /** Bold number, or null when there is nothing yet. */
+  total: string | null;
+  /** The small line under it ("402 requests · 6.6%", "Q4: 343 · −20% on Q3"). */
+  sub: string;
+  /** Shown instead of the number when `total` is null ("No visits yet"). */
+  empty: string;
+  compact?: boolean;
+  chart: ReactNode;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        {total === null ? (
+          <Truncate text={empty} className="text-muted-foreground" />
+        ) : (
+          <Truncate text={total} className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold tabular-nums" />
+        )}
+        {!compact && <Truncate text={sub} className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground tabular-nums" />}
+      </span>
+      <span className="shrink-0">{chart}</span>
+    </span>
   );
 }
