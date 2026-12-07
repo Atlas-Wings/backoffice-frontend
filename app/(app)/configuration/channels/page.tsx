@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { forbidden } from "next/navigation";
 import { requireRole, serverGet } from "@/lib/auth";
 import { CONFIG_PATHS, readRange, statsPath, toList, type Brand, type Channel, type ChannelStats } from "@/lib/config";
@@ -11,6 +12,8 @@ export const metadata: Metadata = { title: "Channels" };
 // Also: the visits for the date range (?range= or ?from=&to=), and the brands for the link per brand.
 export default async function ChannelsPage({ searchParams }: PageProps<"/configuration/channels">) {
   await requireRole(["OWNER"]);
+  // Today's date is read at request time, never in the prerendered shell (Cache Components).
+  await connection();
   const range = readRange(await searchParams);
   const [result, brands, stats] = await Promise.all([
     serverGet<unknown>(CONFIG_PATHS.channels),

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { forbidden } from "next/navigation";
 import { requireRole, serverGet } from "@/lib/auth";
 import { brandStatsPath, CONFIG_PATHS, toList, type Brand, type BrandStats } from "@/lib/config";
@@ -12,6 +13,8 @@ export const metadata: Metadata = { title: "Brands" };
 export default async function BrandsPage({ searchParams }: PageProps<"/configuration/brands">) {
   await requireRole(["OWNER"]);
   const params = await searchParams;
+  // Today's date is read at request time, never in the prerendered shell (Cache Components).
+  await connection();
   const thisYear = new Date().getFullYear();
   const asked = Number.parseInt(typeof params.year === "string" ? params.year : "", 10);
   const year = asked >= 2000 && asked <= thisYear ? asked : thisYear;
