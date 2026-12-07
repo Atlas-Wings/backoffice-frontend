@@ -1,0 +1,93 @@
+/* Product calendar v3 (design/products/calendar-v3/src/cal.css): the parts Tailwind can't say well —
+   the price tag shape, the 4px status border, hatched inactive days, the year squares. */
+
+.awc {
+  --good: oklch(0.56 0.13 150);
+  --warn: oklch(0.62 0.13 65);
+  --bad: var(--destructive);
+  --acc: var(--primary);
+  --acc-fg: var(--primary-foreground);
+  --line: var(--border);
+  --line-2: var(--muted);
+  --mut: var(--muted-foreground);
+  --panel: var(--card);
+  --fs: var(--aw-text-scale, 1);
+}
+:root.dark .awc,
+.dark .awc {
+  --good: oklch(0.68 0.14 150);
+  --warn: oklch(0.74 0.13 70);
+}
+
+/* status = a 4px top border (left border in the agenda rows) */
+.awc .ks-ok { --st: var(--good); }
+.awc .ks-warn { --st: var(--warn); }
+.awc .ks-full { --st: var(--bad); }
+.awc .ks-past { --st: color-mix(in oklab, var(--mut) 30%, transparent); }
+.awc .ks-sk { --st: var(--line-2); }
+.awc .awc-top { position: relative; }
+.awc .awc-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--st, transparent); pointer-events: none; }
+.awc .awc-left { position: relative; }
+.awc .awc-left::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--st, transparent); pointer-events: none; }
+.awc .awc-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line-2) 85%, transparent) 0 6px, transparent 6px 12px); }
+
+/* price tag: body on the right, a point with a hole on the left */
+.awc .awc-pt { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
+.awc .awc-old { font-size: calc(11px * var(--fs)); line-height: 1.1; color: var(--mut); text-decoration-thickness: 1.5px; font-variant-numeric: tabular-nums; }
+.awc .awc-tg {
+  position: relative; display: inline-flex; align-items: center; height: 22px; max-width: 100%; padding: 0 6px 0 14px;
+  border-radius: 0 5px 5px 0; font-size: calc(12px * var(--fs)); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: var(--foreground); background: color-mix(in oklab, var(--foreground) 10%, var(--panel));
+  clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 50%);
+}
+.awc .awc-tg::before { content: ""; position: absolute; left: 7px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--cbg, var(--panel)); }
+.awc .awc-tg.ch { background: var(--acc); color: var(--acc-fg); }
+.awc .awc-tg.sm { height: 18px; font-size: calc(11px * var(--fs)); padding: 0 6px 0 13px; clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%); }
+.awc .awc-tg.sm::before { left: 6px; }
+.awc .awc-dim .awc-tg { opacity: 0.6; }
+.awc .awc-dim .awc-bk, .awc .awc-dim .awc-old { opacity: 0.8; }
+
+/* custom-day ring */
+.awc .awc-ring { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--acc); background: var(--panel); }
+
+/* month cell */
+.awc .awc-cell { --cbg: var(--panel); background: var(--cbg); }
+.awc .awc-cell.past { --cbg: color-mix(in oklab, var(--line-2) 45%, var(--panel)); }
+.awc .awc-cell.msel { --cbg: color-mix(in oklab, var(--acc) 9%, var(--panel)); box-shadow: inset 0 0 0 2px var(--acc); }
+.awc .awc-cell.sel { box-shadow: inset 0 0 0 2px var(--acc); }
+.awc .awc-cell.awc-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line-2) 85%, transparent) 0 6px, var(--panel) 6px 12px); }
+.awc .awc-cell:hover:not(.msel):not(.awc-hatch) { --cbg: color-mix(in oklab, var(--line-2) 40%, var(--panel)); }
+.awc .awc-more { opacity: 0; }
+.awc .awc-cell:hover .awc-more, .awc .awc-cell:focus-within .awc-more, .awc .awc-more[data-popup-open] { opacity: 1; }
+.awc .awc-cell:hover .awc-hide-hover, .awc .awc-cell:focus-within .awc-hide-hover { visibility: hidden; }
+@media (hover: none) { .awc .awc-more { opacity: 1; } }
+
+/* year squares */
+.awc .ky-d {
+  position: relative; box-sizing: border-box; display: grid; place-items: center; aspect-ratio: 1; border-radius: 4px;
+  font-size: calc(9.5px * var(--fs)); font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums;
+  background: color-mix(in oklab, var(--st, var(--line-2)) 32%, var(--panel)); cursor: pointer; outline: none;
+}
+.awc .ky-d.ks-none { background: var(--line-2); color: var(--mut); }
+.awc .ky-d.ks-full { color: #fff; background: var(--bad); }
+.awc .ky-d.ks-warn { background: color-mix(in oklab, var(--warn) 55%, var(--panel)); }
+.awc .ky-d.ks-past { background: color-mix(in oklab, var(--line-2) 50%, transparent); color: color-mix(in oklab, var(--mut) 65%, transparent); }
+.awc .ky-d.ks-off { background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 4px); color: var(--mut); box-shadow: inset 0 0 0 1px var(--line); }
+.awc .ky-d.ks-sk { background: var(--line-2); color: transparent; cursor: default; }
+.awc .ky-d.ch::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 1px var(--panel); }
+.awc .ky-d.today { box-shadow: inset 0 0 0 2px var(--acc); }
+.awc .ky-d.msel { box-shadow: inset 0 0 0 1.5px var(--acc); }
+.awc .ky-d.sel { box-shadow: inset 0 0 0 2px var(--acc); }
+.awc .ky-d:hover:not(.ks-sk), .awc .ky-d:focus-visible { outline: 2px solid var(--foreground); outline-offset: 1px; }
+.awc .ky-m.msel { background: color-mix(in oklab, var(--acc) 7%, transparent); box-shadow: inset 0 0 0 1.5px var(--acc); }
+
+/* bars */
+.awc .awc-bar { display: block; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.awc .awc-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--foreground); }
+.awc .ks-warn .awc-bar > i, .awc .awc-bar.warn > i { background: var(--warn); }
+.awc .ks-full .awc-bar > i, .awc .awc-bar.full > i { background: var(--bad); }
+.awc .ks-past .awc-bar > i { background: color-mix(in oklab, var(--mut) 60%, transparent); }
+
+.awc .awc-good { color: var(--good); }
+.awc .awc-bad { color: var(--bad); }
+.awc .awc-acc-bg { background: var(--acc); color: var(--acc-fg); }

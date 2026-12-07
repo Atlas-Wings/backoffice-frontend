@@ -1,0 +1,323 @@
+"use client";
+
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Bone } from "@/components/app/data-table/parts";
+import { Tip } from "@/components/app/tip";
+import { Button } from "@/components/ui/button";
+import { calendarApi, calendarError, dayStatus, isCustom, STATUS_TEXT, utc, weekday, type CalendarDay, type CalendarRange, type DayStatus } from "@/lib/product-calendar";
+import { euro } from "@/lib/products";
+import { cn } from "@/lib/utils";
+import { IconArrowLeft, IconArrowRight, IconTicket } from "../icons";
+
+// ---------------- text ----------------
+
+export const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o });
+const F = {
+  long: fmt({ weekday: "long", day: "numeric", month: "long", year: "numeric" }),
+  dayMonth: fmt({ weekday: "long", day: "numeric", month: "long" }),
+  short: fmt({ weekday: "short", day: "numeric", month: "short" }),
+  month: fmt({ month: "long", year: "numeric" }),
+};
+/** "Thursday 24 December 2026". */
+export const longDay = (d: string) => F.long.format(utc(d)).replace(",", "");
+/** "Saturday 12 December". */
+export const dayMonth = (d: string) => F.dayMonth.format(utc(d)).replace(",", "");
+/** "Sat 12 Dec". */
+export const shortDay = (d: string) => F.short.format(utc(d)).replace(",", "");
+/** "December 2026". */
+export const monthName = (d: string) => F.month.format(utc(d));
+export const dayNum = (d: string) => Number(d.slice(8, 10));
+export const bookingsText = (n: number) => `${n} booking${n === 1 ? "" : "s"}`;
+export const seatsText = (n: number) => `${n} seat${n === 1 ? "" : "s"}`;
+
+/** "Saturday 12 December, 26 of 30 seats, filling up, €24 (product price €20), 7 bookings". */
+export function dayLabel(d: CalendarDay, today: string) {
+  const st = dayStatus(d, today);
+  if (!d.active) return `${dayMonth(d.date)}, inactive, not on the form`;
+  const changed = d.price != null && d.basePrice != null && d.price !== d.basePrice;
+  const price = d.price == null ? "" : `, ${euro(d.price)}${changed ? ` (product price ${euro(d.basePrice)})` : ""}`;
+  return `${dayMonth(d.date)}, ${d.seatsTaken} of ${d.seatsLimit} seats, ${STATUS_TEXT[st]}${price}, ${bookingsText(d.bookings)}${isCustom(d) ? ", custom day" : ""}`;
+}
+
+/** The class for the status colour (--st). */
+export const ks = (d: CalendarDay, today: string): `ks-${DayStatus}` => `ks-${dayStatus(d, today)}`;
+
+// ---------------- small parts ----------------
+
+/** The day price as a tag; changed = the product price crossed out above + the new price in an accent tag. */
+export function DayPrice({ d, small, row }: { d: CalendarDay; small?: boolean; row?: boolean }) {
+  if (d.price == null) return null;
+  const changed = d.basePrice != null && d.price !== d.basePrice;
+  return (
+    <span
+      className={cn("awc-pt", row && "flex-row items-center gap-1.5")}
+      title={changed ? `Price changed for this day: ${euro(d.price)} (product price ${euro(d.basePrice)})` : `Day price ${euro(d.price)} (adult, cheapest option)`}
+    >
+      {changed && <s className="awc-old">{euro(d.basePrice)}</s>}
+      <span className={cn("awc-tg", changed && "ch", small && "sm")}>{euro(d.price)}</span>
+    </span>
+  );
+}
+
+/** Bookings: the ticket icon + the number. */
+export function Bookings({ n, className }: { n: number; className?: string }) {
+  return (
+    <span className={cn("awc-bk inline-flex items-center gap-[3px] text-[11.5px] font-semibold text-muted-foreground tabular-nums", className)} title={bookingsText(n)}>
+      <IconTicket className="size-[13px]" />
+      {n}
+    </span>
+  );
+}
+
+export function Seats({ d, today, suffix, className }: { d: CalendarDay; today: string; suffix?: string; className?: string }) {
+  const full = dayStatus(d, today) === "full";
+  return (
+    <span className={cn("text-[11.5px] text-muted-foreground tabular-nums", full && "awc-bad font-semibold", className)} title={`${d.seatsTaken} of ${d.seatsLimit} seats taken`}>
+      {d.seatsTaken}/{d.seatsLimit}
+      {suffix}
+    </span>
+  );
+}
+
+export const Ring = ({ className }: { className?: string }) => <span className={cn("awc-ring", className)} title="Custom for this day" aria-hidden />;
+
+export function InactiveTag({ className }: { className?: string }) {
+  return <span className={cn("inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[5px] border bg-card px-1.5 text-[10.5px] font-semibold text-muted-foreground", className)}>Inactive</span>;
+}
+
+export function Bar({ value, max, className }: { value: number; max: number; className?: string }) {
+  return (
+    <span className={cn("awc-bar", className)} aria-hidden>
+      <i style={{ width: `${Math.min(100, max > 0 ? (value / max) * 100 : 0)}%` }} />
+    </span>
+  );
+}
+
+/** ‹ › buttons. */
+export function PrevNext({ onPrev, onNext, prev, next, size = "icon-sm" }: { onPrev: () => void; onNext: () => void; prev: string; next: string; size?: "icon-sm" | "icon" }) {
+  return (
+    <span className="inline-flex gap-1">
+      <Tip label={prev}>
+        <Button variant="outline" size={size} aria-label={prev} onClick={onPrev}>
+          <IconArrowLeft />
+        </Button>
+      </Tip>
+      <Tip label={next}>
+        <Button variant="outline" size={size} aria-label={next} onClick={onNext}>
+          <IconArrowRight />
+        </Button>
+      </Tip>
+    </span>
+  );
+}
+
+// ---------------- data ----------------
+
+/**
+ * One range of days. After a change (`ver` + 1) the old days stay on screen while
+ * the new ones load (no skeleton flash); a new range shows the skeleton.
+ */
+export function useRange(id: string, from: string, to: string, ver: number, off = false) {
+  const base = `${id}|${from}|${to}`;
+  const key = `${base}|${ver}`;
+  const [tries, setTries] = useState(0);
+  const [res, setRes] = useState<{ key: string; data: CalendarRange | null; error: string | null }>({ key: "", data: null, error: null });
+  useEffect(() => {
+    if (off) return;
+    let live = true;
+    calendarApi.range(id, from, to).then(
+      (data) => live && setRes({ key, data, error: null }),
+      (e) => live && setRes({ key, data: null, error: calendarError(e) })
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tries, off]);
+  const fresh = res.key === key;
+  const same = res.key.startsWith(`${base}|`);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
+  return { data: fresh || same ? res.data : null, error: fresh ? res.error : null, loading: !fresh, retry };
+}
+
+/** Days by date. */
+export const byDate = (r: CalendarRange | null) => new Map((r?.days ?? []).map((d) => [d.date, d]));
+
+// ---------------- left rail ----------------
+
+/** Small month: today = ring, picked = filled; a dot = bookings (red = full), a dash = inactive. */
+export function MiniMonth({
+  month,
+  days,
+  today,
+  picked,
+  onPick,
+  onMonth,
+  strip,
+}: {
+  month: string;
+  days: Map<string, CalendarDay> | null;
+  today: string;
+  picked: string | null;
+  onPick: (date: string) => void;
+  onMonth?: (by: number) => void;
+  strip?: boolean;
+}) {
+  const lead = weekday(month);
+  const n = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const cells: (string | null)[] = [...Array.from({ length: lead }, () => null), ...Array.from({ length: n }, (_, i) => `${month.slice(0, 8)}${String(i + 1).padStart(2, "0")}`)];
+  while (cells.length % 7) cells.push(null);
+  return (
+    <div className="flex flex-col gap-2">
+      {!strip && onMonth && (
+        <div className="flex items-center justify-between pl-1">
+          <b className="text-[13.5px] font-semibold">{monthName(month)}</b>
+          <span className="inline-flex gap-0.5">
+            <Button variant="ghost" size="icon-sm" aria-label="Last month" onClick={() => onMonth(-1)}>
+              <IconArrowLeft className="size-3.5" />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Next month" onClick={() => onMonth(1)}>
+              <IconArrowRight className="size-3.5" />
+            </Button>
+          </span>
+        </div>
+      )}
+      <div className="grid grid-cols-7 justify-items-center gap-0.5" role="grid" aria-label={monthName(month)}>
+        {WD.map((w) => (
+          <span key={w} className="grid h-[22px] place-items-center text-[10.5px] font-semibold text-muted-foreground" aria-hidden>
+            {w[0]}
+          </span>
+        ))}
+        {cells.map((date, i) => {
+          if (!date) return <span key={i} />;
+          const d = days?.get(date);
+          if (!days) return <Bone key={i} w={22} h={22} r={11} className="my-1" />;
+          const st = d ? dayStatus(d, today) : null;
+          const dot = !d ? null : !d.active ? "cl" : st === "full" ? "fu" : d.seatsTaken > 0 ? "bk" : null;
+          const isPicked = picked === date;
+          return (
+            <button
+              key={date}
+              type="button"
+              onClick={() => onPick(date)}
+              aria-label={`${dayMonth(date)}${st === "full" ? ", full" : d && !d.active ? ", inactive" : ""}${date === today ? ", today" : ""}`}
+              aria-current={date === today ? "date" : undefined}
+              className={cn(
+                "relative grid size-[30px] place-items-center rounded-full text-[12px] tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+                date < today && "text-muted-foreground",
+                date === today && "font-bold shadow-[inset_0_0_0_1.5px_var(--acc)]",
+                isPicked && "awc-acc-bg hover:bg-primary"
+              )}
+            >
+              {dayNum(date)}
+              {dot && (
+                <i
+                  className={cn(
+                    "absolute bottom-[3px]",
+                    dot === "cl" ? "h-0.5 w-2 rounded-[1px] bg-muted-foreground" : "size-1 rounded-full",
+                    dot === "fu" && "bg-destructive",
+                    dot === "bk" && (isPicked ? "bg-primary-foreground" : "bg-foreground/45")
+                  )}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** "This week: 162 / 210 seats · 3 full days · 1 closed day". */
+export function WeekSummary({ days, today }: { days: CalendarDay[] | null; today: string }) {
+  if (!days)
+    return (
+      <div className="flex flex-col gap-2">
+        <Bone w={110} h={18} />
+        <Bone w="100%" h={4} />
+        <Bone w={140} h={9} />
+      </div>
+    );
+  const open = days.filter((d) => d.active);
+  const taken = open.reduce((n, d) => n + d.seatsTaken, 0);
+  const total = open.reduce((n, d) => n + d.seatsLimit, 0);
+  const full = open.filter((d) => dayStatus(d, today) === "full" || (d.date < today && d.seatsTaken >= d.seatsLimit)).length;
+  const closed = days.length - open.length;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="flex items-baseline gap-1.5">
+        <b className="text-xl font-bold tabular-nums">{taken}</b>
+        <small className="text-[12.5px] text-muted-foreground tabular-nums">/ {total} seats</small>
+      </span>
+      <Bar value={taken} max={total} />
+      <small className="text-[12px] text-muted-foreground">
+        {full} full {full === 1 ? "day" : "days"} · {closed} closed {closed === 1 ? "day" : "days"}
+      </small>
+    </div>
+  );
+}
+
+function LegendRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-2.5 text-[12px] leading-snug">
+      <i className="inline-flex w-[62px] shrink-0 items-center gap-[3px] not-italic">{icon}</i>
+      <span className="min-w-0">{children}</span>
+    </span>
+  );
+}
+
+export function Legend() {
+  const st = (k: string) => <i className={cn("block h-1 w-[22px] rounded-sm bg-(--st)", k)} />;
+  return (
+    <div className="flex flex-col gap-2">
+      <b className="text-[11px] font-semibold text-muted-foreground">Top border = seats</b>
+      <LegendRow icon={st("ks-ok")}>Space left (under 75%)</LegendRow>
+      <LegendRow icon={st("ks-warn")}>Filling up (75% or more)</LegendRow>
+      <LegendRow icon={st("ks-full")}>Full</LegendRow>
+      <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">In the day</b>
+      <LegendRow icon={<span className="awc-tg sm">€20</span>}>Day price (adult, cheapest option)</LegendRow>
+      <LegendRow
+        icon={
+          <>
+            <s className="awc-old text-[10.5px]">€20</s>
+            <span className="awc-tg sm ch">€24</span>
+          </>
+        }
+      >
+        Price changed for this day
+      </LegendRow>
+      <LegendRow icon={<Bookings n={9} />}>Bookings</LegendRow>
+      <LegendRow icon={<span className="text-[11.5px] text-muted-foreground tabular-nums">26/30</span>}>Seats taken / limit</LegendRow>
+      <LegendRow icon={<Ring />}>Custom day (price, seats or status)</LegendRow>
+      <LegendRow icon={<i className="awc-hatch block size-3 rounded-[3px] border" />}>Inactive (not on the form)</LegendRow>
+      <LegendRow icon={<i className="awc-acc-bg rounded-md px-1.5 py-px text-[13px] font-bold not-italic">6</i>}>Today</LegendRow>
+      <LegendRow icon={<i className="text-[15px] font-semibold text-muted-foreground/50 not-italic">30</i>}>Other month</LegendRow>
+    </div>
+  );
+}
+
+export function YearLegend() {
+  const sq = (k: string) => <i className={cn("ky-d size-3.5 shrink-0 cursor-default", k)} />;
+  const items: [string, string][] = [
+    ["ks-none", "No bookings yet"],
+    ["ks-ok", "Space left"],
+    ["ks-warn", "Filling up (75%+)"],
+    ["ks-full", "Full"],
+    ["ks-off", "Inactive"],
+    ["ks-past", "Past"],
+    ["ks-ok ch", "Price changed"],
+    ["today", "Today"],
+  ];
+  return (
+    <div className="mt-[18px] flex flex-wrap gap-x-4 gap-y-1.5 border-t pt-3.5 text-[12px] max-md:gap-x-3">
+      {items.map(([k, t]) => (
+        <span key={t} className="inline-flex items-center gap-1.5">
+          {sq(k)}
+          {t}
+        </span>
+      ))}
+    </div>
+  );
+}
