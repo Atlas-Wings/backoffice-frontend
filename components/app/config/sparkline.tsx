@@ -9,6 +9,10 @@ import { Truncate } from "@/components/app/data-table/truncate";
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const weekFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const QUARTER_MONTHS = ["Jan–Mar", "Apr–Jun", "Jul–Sep", "Oct–Dec"];
+const monthFmt = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+/** "March 2026" for the month that starts on `start` (YYYY-MM-DD). */
+export const monthTitle = (start: string) => monthFmt.format(new Date(`${start.slice(0, 10)}T00:00:00Z`));
+
 /** "Q2 2026 · Apr–Jun" for the quarter that starts on `start` (YYYY-MM-DD). */
 export function quarterTitle(start: string) {
   const [y, m] = start.split("-").map(Number);
@@ -33,7 +37,7 @@ export function Sparkline({
   label,
 }: {
   points: StatPoint[];
-  bucket: "day" | "week" | "quarter";
+  bucket: "day" | "week" | "month" | "quarter";
   /** What the line shows: visits (Channels, with requests in the tooltip) or requests only (Brands). */
   metric?: "visits" | "requests";
   active?: boolean;
@@ -86,7 +90,7 @@ export function Sparkline({
   };
 
   const p = at !== null ? points[at] : null;
-  const title = p ? (bucket === "quarter" ? quarterTitle(p.start) : bucket === "week" ? `Week of ${weekFmt.format(toDay(p.start))}` : dayFmt.format(toDay(p.start)).replace(",", "")) : "";
+  const title = p ? (bucket === "quarter" ? quarterTitle(p.start) : bucket === "month" ? monthTitle(p.start) : bucket === "week" ? `Week of ${weekFmt.format(toDay(p.start))}` : dayFmt.format(toDay(p.start)).replace(",", "")) : "";
 
   return (
     <>

@@ -1,0 +1,375 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { ConfigSheet, FIELD, Field, Section, SheetAlert } from "@/components/app/config/sheet-kit";
+import {
+  ConfigFilterBar,
+  ConfigPhone,
+  IconCloudCross,
+  IconEdit,
+  IconLogB,
+  IconSearchStatus,
+  MainButton,
+  PAGE_SIZE,
+  RowMenu,
+  SMALL,
+  useClientTable,
+  type FilterSpec,
+  type MenuItem,
+} from "@/components/app/config/kit";
+import { DataTable } from "@/components/app/data-table/data-table";
+import { IconRefresh } from "@/components/app/data-table/dt-icons";
+import { Bone, GripDots, TableMessage } from "@/components/app/data-table/parts";
+import { Pager } from "@/components/app/data-table/pager";
+import { TableTip } from "@/components/app/data-table/table-tip";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
+import { Truncate } from "@/components/app/data-table/truncate";
+import type { DataTableColumn } from "@/components/app/data-table/types";
+import { PageHeader } from "@/components/app/page-ui";
+import { PopoverSwitch } from "@/components/app/popover-switch";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { errorMessage } from "@/lib/api";
+import { actionLogUrl } from "@/lib/config";
+import { productsApi, type VehicleClass } from "@/lib/products";
+import { cn } from "@/lib/utils";
+import { IconArrowLeft, IconArrowRight, IconVehicleClasses } from "./icons";
+import { useLoad } from "./parts";
+
+const TITLE = "Vehicle classes";
+const DESCRIPTION = "The car levels you sell, like Comfort or Luxury. Each product sets a price per class.";
+const FILTERS: FilterSpec<VehicleClass>[] = [
+  { id: "status", label: "Active", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: (c) => (c.active ? "on" : "off") },
+];
+// The list keeps its own order (drag): no other sort.
+const SORTS = { order: (c: VehicleClass) => c.displayOrder };
+const search = (c: VehicleClass) => `${c.name} ${c.description ?? ""}`;
+const noun: [string, string] = ["vehicle class", "vehicle classes"];
+
+type Drag = { id: string; pointerId: number; startX: number; startY: number; active: boolean; geos: { id: string; top: number; bottom: number }[]; left: number; width: number };
+type DragView = { id: string; x: number; y: number; lineY: number; to: number; left: number; width: number };
+
+/**
+ * Configuration › Vehicle classes (design/products/v1 §3): the shared table, like every
+ * other list (search, Active filter, pager). Drag a row by its handle to change the
+ * order (↑ ↓ on the handle too; ⋯ Move up / down). Name + short line ·
+ * Active (OFF asks; products keep their price) · ⋯ Edit, Move, Show in action log.
+ */
+export function VehicleClassesView({ loading: forceLoading }: { loading?: boolean }) {
+  const router = useRouter();
+  const classes = useLoad(() => (forceLoading ? new Promise<VehicleClass[]>(() => {}) : productsApi.classes()));
+  const [sheet, setSheet] = useState<{ open: boolean; item: VehicleClass | null; n: number }>({ open: false, item: null, n: 0 });
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const seq = useRef(0);
+  const say = useCallback((text: string) => setToast({ id: ++seq.current, text }), []);
+  const open = (item: VehicleClass | null) => setSheet((s) => ({ open: true, item, n: s.n + 1 }));
+  const list = classes.data;
+  const table = useClientTable({ rows: list, search, filters: FILTERS, sorts: SORTS, defaultSort: { key: "order", dir: "asc" } });
+  const canMove = table.active === 0;
+
+  /** Put `c` at place `to` (0 = first) and save the whole order. */
+  const moveTo = async (c: VehicleClass, to: number) => {
+    if (!list) return;
+    const from = list.findIndex((x) => x.id === c.id);
+    if (from < 0 || to === from || to < 0 || to >= list.length) return;
+    const next = [...list];
+    next.splice(from, 1);
+    next.splice(to, 0, c);
+    const numbered = next.map((x, i) => ({ ...x, displayOrder: i }));
+    classes.setData(numbered);
+    try {
+      await productsApi.orderClasses(numbered.map((x) => x.id));
+      say(`${c.name} moved to place ${to + 1}.`);
+    } catch (err) {
+      classes.setData(list);
+      say(errorMessage(err));
+    }
+  };
+  const indexOf = (c: VehicleClass) => list?.findIndex((x) => x.id === c.id) ?? -1;
+
+  // ---------- drag by the handle (desktop) ----------
+  const drag = useRef<Drag | null>(null);
+  const [view, setView] = useState<DragView | null>(null);
+  const stopDrag = useCallback(() => {
+    drag.current = null;
+    setView(null);
+  }, []);
+  useEffect(() => {
+    if (!view) return;
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && stopDrag();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, stopDrag]);
+  const onDown = (c: VehicleClass) => (e: PointerEvent<HTMLButtonElement>) => {
+    if (!canMove || e.button !== 0 || !table.shown) return;
+    const tableEl = e.currentTarget.closest("table");
+    if (!tableEl) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const t = tableEl.getBoundingClientRect();
+    drag.current = {
+      id: c.id,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      left: t.left,
+      width: t.width,
+      geos: table.shown.flatMap((r) => {
+        const tr = document.getElementById(`e-${r.id}`);
+        if (!tr) return [];
+        const b = tr.getBoundingClientRect();
+        return [{ id: r.id, top: b.top, bottom: b.bottom }];
+      }),
+    };
+  };
+  const onMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId || !d.geos.length) return;
+    if (!d.active && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+    d.active = true;
+    // The gap the pointer is nearest to (0 = before the first row).
+    const k = d.geos.filter((g) => (g.top + g.bottom) / 2 < e.clientY).length;
+    const lineY = k === 0 ? d.geos[0].top : d.geos[k - 1].bottom;
+    const from = d.geos.findIndex((g) => g.id === d.id);
+    const offset = (table.page - 1) * PAGE_SIZE;
+    setView({ id: d.id, x: e.clientX, y: e.clientY, lineY, to: offset + (k > from ? k - 1 : k), left: d.left, width: d.width });
+  };
+  const onUp = (c: VehicleClass) => (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    const v = view;
+    stopDrag();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (d?.active && v) void moveTo(c, v.to);
+  };
+  const onKey = (c: VehicleClass) => (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (!canMove || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    void moveTo(c, indexOf(c) + (e.key === "ArrowUp" ? -1 : 1));
+  };
+  const handle = (c: VehicleClass) => (
+    <TableTip label={canMove ? "Drag to change the order. Keys: ↑ ↓" : "Clear the search and filters to move"}>
+      <button
+        type="button"
+        aria-label={`Move ${c.name}. Up and down arrows move it in the list.`}
+        aria-disabled={!canMove}
+        onPointerDown={onDown(c)}
+        onPointerMove={onMove}
+        onPointerUp={onUp(c)}
+        onPointerCancel={stopDrag}
+        onKeyDown={onKey(c)}
+        onClick={(e) => e.stopPropagation()}
+        className={cn(
+          "mr-2 grid h-6 w-4 shrink-0 touch-none place-items-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          canMove ? "cursor-grab hover:text-foreground active:cursor-grabbing" : "cursor-default opacity-40"
+        )}
+      >
+        <GripDots />
+      </button>
+    </TableTip>
+  );
+
+  const activeSwitch = (c: VehicleClass) => (
+    <PopoverSwitch
+      key={`${c.id}:${c.active}`}
+      value={c.active}
+      label={`${c.name} active`}
+      confirmTitle={`Turn off ${c.name}?`}
+      confirmText="It is hidden from the booking forms. You can turn it on again."
+      save={async (on) => {
+        const saved = await productsApi.setClassActive(c.id, on);
+        classes.setData((l) => l?.map((x) => (x.id === c.id ? { ...x, ...saved } : x)) ?? l);
+      }}
+      onText={`${c.name} is on.`}
+      offText={`${c.name} is off.`}
+      say={say}
+    />
+  );
+  const menu = (c: VehicleClass): MenuItem[] => {
+    const i = indexOf(c);
+    const why = canMove ? undefined : "Clear the search and filters first.";
+    return [
+      { label: "Edit", icon: <IconEdit />, onClick: () => open(c) },
+      { label: "Move up", icon: <IconArrowLeft className="rotate-90" />, disabled: !canMove || i <= 0, reason: i > 0 ? why : undefined, onClick: () => void moveTo(c, i - 1) },
+      { label: "Move down", icon: <IconArrowRight className="rotate-90" />, disabled: !canMove || !list || i >= list.length - 1, reason: list && i < list.length - 1 ? why : undefined, onClick: () => void moveTo(c, i + 1) },
+      { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(c.id)) },
+    ];
+  };
+
+  const columns: DataTableColumn<VehicleClass>[] = [
+    {
+      id: "name",
+      label: "Vehicle class",
+      minWidth: 240,
+      cell: (c, { compact }) => (
+        <span className="flex min-w-0 items-center">
+          {handle(c)}
+          <span className="flex min-w-0 flex-col leading-tight">
+            <Truncate text={c.name} className="font-medium" />
+            {!compact && c.description && <Truncate text={c.description} className={`mt-0.5 ${SMALL}`} />}
+          </span>
+        </span>
+      ),
+      skeleton: (i, { compact }) => (
+        <span className="flex items-center gap-2">
+          <Bone w={10} h={14} r={3} />
+          <span className="flex flex-col gap-[6px]">
+            <Bone w={90 - ((i * 13) % 30)} h={10} />
+            {!compact && <Bone w={190 - ((i * 23) % 50)} h={8} />}
+          </span>
+        </span>
+      ),
+    },
+    { id: "status", label: "Active", width: "96px", cell: activeSwitch, skeleton: () => <Bone w={36} h={20} r={10} /> },
+  ];
+
+  const newButton = <MainButton label="New vehicle class" onClick={() => open(null)} />;
+  const busy = classes.loading;
+  const message = busy ? undefined : classes.error ? (
+    <TableMessage
+      tone="danger"
+      icon={<IconCloudCross />}
+      title="Could not load vehicle classes"
+      text="The server did not answer."
+      action={
+        <Button variant="outline" size="sm" onClick={classes.reload}>
+          <IconRefresh />
+          Try again
+        </Button>
+      }
+    />
+  ) : list && list.length === 0 ? (
+    <TableMessage icon={<IconVehicleClasses />} title="No vehicle classes yet" text="Add your first class, like Comfort." action={newButton} />
+  ) : table.all && table.all.length === 0 ? (
+    <TableMessage
+      icon={<IconSearchStatus />}
+      title="No vehicle class matches"
+      text="Try another search or filter."
+      action={
+        <Button variant="outline" size="sm" onClick={table.clear}>
+          Clear filters
+        </Button>
+      }
+    />
+  ) : undefined;
+  const dragged = view ? list?.find((c) => c.id === view.id) : null;
+
+  return (
+    <>
+      <PageHeader title={TITLE} description={DESCRIPTION} action={newButton} />
+      <DataTable
+        tableId="config-vehicle-classes"
+        label="Vehicle classes"
+        columns={columns}
+        rows={busy ? null : message ? [] : table.shown}
+        rowKey={(c) => c.id}
+        message={message}
+        renderRowActions={(c) => <RowMenu name={c.name} items={menu(c)} />}
+        rowFaded={(c) => !c.active || c.id === view?.id}
+        rowHeight={{ comfortable: 58, compact: 36 }}
+        filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search vehicle classes" />}
+        footer={<Pager page={table.page} pageSize={PAGE_SIZE} total={classes.error ? 0 : table.total} noun={noun} href={(n) => `?page=${n}`} onPage={table.setPage} loading={busy} />}
+      />
+      <ConfigPhone
+        table={table}
+        filters={FILTERS}
+        placeholder="Search vehicle classes"
+        noun={noun}
+        loading={busy}
+        message={message}
+        cards={
+          table.all?.map((c) => ({
+            key: c.id,
+            faded: !c.active,
+            topText: c.name,
+            top: <Truncate text={c.name} />,
+            status: activeSwitch(c),
+            line: c.description,
+            meta: <span className="min-w-0 flex-1 py-2 text-muted-foreground">Place {indexOf(c) + 1}</span>,
+            menu: <RowMenu name={c.name} items={menu(c)} />,
+          })) ?? null
+        }
+      />
+      {view &&
+        dragged &&
+        createPortal(
+          <>
+            <span aria-hidden className="pointer-events-none fixed z-50 h-[3px] rounded-full bg-primary" style={{ top: view.lineY - 1.5, left: view.left + 8, width: view.width - 16 }} />
+            <span
+              aria-hidden
+              className="pointer-events-none fixed z-50 flex -translate-y-1/2 items-center gap-2 rounded-[calc(var(--radius)*0.9)] border bg-card px-3 py-1.5 text-[12.5px] font-semibold shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45)] ring-4 ring-ring/40"
+              style={{ top: view.y, left: view.x + 14 }}
+            >
+              <GripDots />
+              {dragged.name}
+              <span className="rounded-[5px] bg-muted px-1.5 py-px text-[10.5px] font-medium text-muted-foreground">Place {view.to + 1}</span>
+            </span>
+          </>,
+          document.body
+        )}
+      <ClassSheet
+        key={sheet.n}
+        open={sheet.open}
+        onOpenChange={(o) => setSheet((s) => ({ ...s, open: o }))}
+        item={sheet.item}
+        onSaved={(saved, text) => {
+          classes.setData((l) => (l ? (l.some((x) => x.id === saved.id) ? l.map((x) => (x.id === saved.id ? saved : x)) : [...l, saved]) : l));
+          say(text);
+        }}
+      />
+      <TableToast toast={toast} onClose={() => setToast(null)} />
+    </>
+  );
+}
+
+function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; item: VehicleClass | null; onSaved: (c: VehicleClass, text: string) => void }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pending) return;
+    const data = new FormData(e.currentTarget);
+    const name = String(data.get("name")).trim();
+    const description = String(data.get("description")).trim();
+    setError(null);
+    if (name.length < 2) {
+      setNameError(name ? "Use 2 characters or more." : "Enter a name.");
+      return;
+    }
+    setNameError(null);
+    setPending(true);
+    try {
+      const saved = await productsApi.saveClass(item?.id ?? null, { name, description: description || null });
+      onSaved(saved, item ? `${name} is saved.` : `${name} is created.`);
+      onOpenChange(false);
+    } catch (err) {
+      if (err instanceof Error && "code" in err && (err as { code: string }).code === "vehicle_class_name_taken") setNameError("A vehicle class with this name already exists.");
+      else setError(errorMessage(err));
+    }
+    setPending(false);
+  }
+  return (
+    <ConfigSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={item ? "Edit vehicle class" : "New vehicle class"}
+      sub={item ? item.name : "Add a new vehicle class"}
+      pending={pending}
+      submitLabel={item ? "Save changes" : "Create class"}
+      pendingLabel={item ? "Saving…" : "Creating…"}
+      onSubmit={submit}
+    >
+      {error && <SheetAlert>{error}</SheetAlert>}
+      <Section title="Details">
+        <Field id="vc-name" label="Name" help="Shown on the booking forms. 60 characters at most." error={nameError}>
+          <Input id="vc-name" name="name" defaultValue={item?.name} placeholder="e.g. Comfort" maxLength={60} autoFocus={!item} autoComplete="off" readOnly={pending} aria-invalid={nameError ? true : undefined} className={FIELD} />
+        </Field>
+        <Field id="vc-description" label="Short line" help="Optional. 200 characters at most.">
+          <Input id="vc-description" name="description" defaultValue={item?.description ?? ""} placeholder="e.g. Sedan or minivan, air conditioning" maxLength={200} autoComplete="off" readOnly={pending} className={FIELD} />
+        </Field>
+      </Section>
+    </ConfigSheet>
+  );
+}

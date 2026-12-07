@@ -20,7 +20,7 @@ import {
   IconUsers,
   type AppIcon,
 } from "@/components/app/icons";
-import { IconBookings, IconCalendar } from "@/components/app/products/icons";
+import { IconBookings, IconCalendar, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
 import type { Role } from "./auth-types";
 
 const OFFICE: Role[] = ["OWNER", "MANAGER"];
@@ -74,11 +74,31 @@ const NAV: NavCategory[] = [
     items: [{ id: "my-trips", label: "My trips", icon: IconTrips, href: "/trips" }],
   },
   {
-    // The daily work: Bookings and Calendar are "Coming soon" for now.
+    // The daily work (owner): Products now, Bookings and Calendar are "Coming soon".
     id: "workspace",
     label: "Workspace",
     roles: OFFICE,
     items: [
+      {
+        // Module 3 (owner): one item with a chevron. "All products" holds the list, a
+        // product's page (/products/new, /products/{id}) and its calendar.
+        // Categories and Vehicle classes: Owner only for now (Managers: owner deciding).
+        id: "products",
+        label: "Products",
+        icon: IconProducts,
+        children: [
+          {
+            id: "products-all",
+            label: "All products",
+            icon: IconProducts,
+            href: "/products",
+            isDefault: true,
+            match: [/^\/products\/(?!categories$|vehicle-classes$)[^/]+(\/calendar)?$/],
+          },
+          { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", roles: OWNER },
+          { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", roles: OWNER },
+        ],
+      },
       { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings" },
       { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar" },
     ],
@@ -109,7 +129,6 @@ const NAV: NavCategory[] = [
         icon: IconConfiguration,
         roles: OWNER,
         children: [
-          { id: "config-categories", label: "Categories", icon: IconCategories, href: "/configuration/categories" },
           { id: "config-brands", label: "Brands", icon: IconBrands, href: "/configuration/brands" },
           { id: "config-channels", label: "Channels", icon: IconChannels, href: "/configuration/channels" },
           { id: "config-form-settings", label: "Form settings", icon: IconFormSettings, href: "/configuration/form-settings" },
@@ -180,14 +199,20 @@ export function activePlace(pathname: string, role: string): ActivePlace {
 /** Pages that are not menu entries themselves, for breadcrumbs. */
 function extraCrumb(pathname: string): string | null {
   if (pathname === "/users/invite") return "Invite";
+  if (pathname === "/products/new") return "New product";
+  if (/^\/products\/[^/]+\/calendar$/.test(pathname)) return "Calendar";
+  if (/^\/products\/(?!categories$|vehicle-classes$)[^/]+$/.test(pathname)) return "Product";
   if (/^\/users\/(?!invitations$)[^/]+$/.test(pathname)) return "User";
   return null;
 }
 
 export type Crumb = { label: string; href?: string };
 
-/** "Workspace › Users › User" or "Settings › General" (links where they lead somewhere). */
-export function breadcrumbs(pathname: string, role: string): Crumb[] {
+/**
+ * "Workspace › Users › User" or "Settings › General" (links where they lead somewhere).
+ * `tail`: the page's own last crumbs (e.g. a product's name), in place of the fixed word.
+ */
+export function breadcrumbs(pathname: string, role: string, tail?: Crumb[] | null): Crumb[] {
   const place = activePlace(pathname, role);
   if (!place) return [{ label: extraCrumb(pathname) ?? "Page" }];
   const crumbs: Crumb[] = [];
@@ -199,7 +224,8 @@ export function breadcrumbs(pathname: string, role: string): Crumb[] {
     crumbs.push({ label: place.item.label, href: place.item.href });
   }
   const extra = extraCrumb(pathname);
-  if (extra) crumbs.push({ label: extra });
+  if (tail?.length) crumbs.push(...tail);
+  else if (extra) crumbs.push({ label: extra });
   // The last crumb is the current page: no link.
   crumbs[crumbs.length - 1] = { label: crumbs[crumbs.length - 1].label };
   return crumbs;

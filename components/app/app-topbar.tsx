@@ -18,6 +18,8 @@ import { usePrefs } from "@/components/app/preferences-provider";
 import { shellStyle } from "@/components/app/shell-style";
 import { cn } from "@/lib/utils";
 import { breadcrumbs } from "@/lib/nav";
+import { usePageCrumbTail } from "@/components/app/page-crumbs";
+import { Truncate } from "@/components/app/data-table/truncate";
 
 /**
  * Top of the white page panel: breadcrumbs ("Workspace › Users") on desktop, the
@@ -27,7 +29,7 @@ import { breadcrumbs } from "@/lib/nav";
 export function AppTopBar({ role }: { role: string }) {
   const pathname = usePathname();
   const { isMobile, state } = useSidebar();
-  const crumbs = breadcrumbs(pathname, role);
+  const crumbs = breadcrumbs(pathname, role, usePageCrumbTail(pathname));
   const current = crumbs[crumbs.length - 1];
   const showTrigger = isMobile || state === "collapsed";
   // Sidebar style Lined: a 52px bar whose bottom line meets the sidebar's (one line across).
@@ -55,9 +57,13 @@ export function AppTopBar({ role }: { role: string }) {
               {index > 0 && <BreadcrumbSeparator />}
               <BreadcrumbItem>
                 {index === crumbs.length - 1 ? (
-                  <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                  <BreadcrumbPage>
+                    <Truncate text={crumb.label} className="max-w-[360px]" />
+                  </BreadcrumbPage>
                 ) : crumb.href ? (
-                  <BreadcrumbLink render={<Link href={crumb.href} />}>{crumb.label}</BreadcrumbLink>
+                  <BreadcrumbLink render={<Link href={crumb.href} />}>
+                    <Truncate text={crumb.label} className="max-w-[240px]" />
+                  </BreadcrumbLink>
                 ) : (
                   <span>{crumb.label}</span>
                 )}

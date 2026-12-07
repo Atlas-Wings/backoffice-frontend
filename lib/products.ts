@@ -1,0 +1,289 @@
+// Module 3 · Products (design/products/v2, owner approved: layout A, section menu on the right).
+// Types and calls follow Backend's contract v2 (products-api-contract.md): EUR, options with
+// prices per people type, predefined people types and trust signals.
+// ONE switch: PRODUCTS_MOCK. While the backend builds the API, every call goes to
+// the in-browser mock (lib/products-mock.ts, same shapes). When the API is ready:
+// set PRODUCTS_MOCK = false and delete the mock file.
+
+import { ApiError, api } from "./api";
+import * as mock from "./products-mock";
+
+export const PRODUCTS_MOCK = false;
+
+// ---------------- types (the contract's JSON, v2) ----------------
+
+export type By = { id: string; displayName: string | null } | null;
+
+/** GET /config/vehicle-classes (Owner). v2: no longer linked to products. */
+export type VehicleClass = {
+  id: string;
+  name: string;
+  description: string | null;
+  displayOrder: number;
+  active: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  updatedBy?: By;
+};
+
+/** The category tree in /products/options. Only a visible one (active, every parent active) can be picked. */
+export type CategoryOption = { id: string; parentId: string | null; name: string; active: boolean; visible: boolean; children: CategoryOption[] };
+/** A predefined people type (server list; it can grow). Ages = the defaults for a new product. */
+export type PeopleTypeDef = { code: string; label: string; minAge: number; maxAge: number; infant: boolean };
+export type TrustSignalDef = { code: string; label: string };
+/** GET /products/options: what the edit page needs (Managers can't read /config). */
+export type ProductOptions = {
+  categories: CategoryOption[];
+  peopleTypes: PeopleTypeDef[];
+  trustSignals: TrustSignalDef[];
+  freeCancellationHours: number[];
+  infantsCountTowardMax: boolean;
+  currency: "EUR";
+};
+
+export type ProductRow = {
+  id: string;
+  name: string;
+  overview: string;
+  categoryId: string;
+  categoryPath: string[];
+  mainImageUrl: string | null;
+  optionCount: number;
+  priceFrom: number | null;
+  currency: "EUR";
+  requestCount: number;
+  /** Requests in January…December of the asked year (always 12; zeros until Module 4). */
+  requestsPerMonth?: number[];
+  /** Asked of Backend (owner's list columns): the old price of the cheapest price, seats per day, pickup. */
+  priceFromOldPrice?: number | null;
+  seatsPerDay?: number | null;
+  pickupAvailable?: boolean | null;
+  active: boolean;
+  updatedAt?: string | null;
+};
+export type ProductPage = { items: ProductRow[]; page: number; size: number; totalItems: number; totalPages: number };
+
+export type PeopleTypeSetting = {
+  code: string;
+  enabled: boolean;
+  minAge: number;
+  maxAge: number;
+  minCount: number | null;
+  maxCount: number | null;
+  /** In the answer only. */
+  label?: string;
+  infant?: boolean;
+};
+export type OptionPrice = { peopleType: string; price: number; oldPrice: number | null; discountPercent?: number | null };
+export type ProductOptionItem = {
+  id?: string;
+  name: string;
+  description: string | null;
+  durationMinutes: number | null;
+  startTimes: string[];
+  included: string[];
+  notIncluded: string[];
+  prices: OptionPrice[];
+};
+export type NeedToKnow = { whatToBring: string[]; notAllowed: string[]; accessibility: string[]; additionalInfo: string[] };
+export type Capacity = { minPeople: number; maxPeople: number; seatsPerDay: number };
+export type Payment = { depositType: "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean };
+export type ExtraType = "guide" | "meal" | "other";
+export type ExtraPricing = "perPerson" | "perGroup";
+export type Extra = {
+  id?: string;
+  name: string;
+  type: ExtraType;
+  pricing: ExtraPricing;
+  /** Every case but a meal per person. */
+  price?: number | null;
+  /** A meal per person: one price per enabled people type. */
+  peopleTypePrices?: { peopleType: string; price: number }[] | null;
+};
+
+/** POST / PUT /products (always the full product; a list left out = empty). */
+export type ProductRequest = {
+  name: string;
+  categoryId: string;
+  overview: string;
+  description: string | null;
+  highlights: string[];
+  included: string[];
+  notIncluded: string[];
+  needToKnow: NeedToKnow;
+  trustSignals: string[];
+  peopleTypes: PeopleTypeSetting[];
+  options: ProductOptionItem[];
+  freeCancellationHours: number | null;
+  pickup: { available: boolean; note: string | null };
+  capacity: Capacity;
+  payment?: Payment;
+  extras: Extra[];
+  active?: boolean;
+};
+
+export type ProductImage = { id: string; url: string; contentType?: string; sizeBytes?: number; position: number; main: boolean };
+
+/** GET /products/{id}. */
+export type Product = ProductRequest & {
+  id: string;
+  categoryPath: { id: string; name: string }[];
+  images: ProductImage[];
+  optionCount: number;
+  priceFrom: number | null;
+  currency: "EUR";
+  requestCount: number;
+  canDelete: boolean;
+  active: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  updatedBy?: By;
+};
+
+/** Requests per month of a year (built from the rows' requestsPerMonth). */
+export type ProductMonth = { start: string; month: number; requests: number };
+export type ProductStatsLine = { productId: string; requests: number; series: ProductMonth[] };
+
+// The calendar (day overrides, v3) has its own client: lib/product-calendar.ts.
+
+// ---------------- paths ----------------
+
+const enc = encodeURIComponent;
+export const PRODUCT_PATHS = {
+  options: "/products/options",
+  list: "/products?size=100&sort=name",
+  products: "/products",
+  product: (id: string) => `/products/${enc(id)}`,
+  active: (id: string, on: boolean) => `/products/${enc(id)}/${on ? "activate" : "deactivate"}`,
+  images: (id: string) => `/products/${enc(id)}/images`,
+  imagesOrder: (id: string) => `/products/${enc(id)}/images/order`,
+  image: (id: string, imageId: string) => `/products/${enc(id)}/images/${enc(imageId)}`,
+  classes: "/config/vehicle-classes",
+  classItem: (id: string) => `/config/vehicle-classes/${enc(id)}`,
+  classActive: (id: string, on: boolean) => `/config/vehicle-classes/${enc(id)}/${on ? "activate" : "deactivate"}`,
+  classOrder: "/config/vehicle-classes/order",
+};
+
+// ---------------- calls (mock or real) ----------------
+
+export const productsApi = {
+  options: (): Promise<ProductOptions> => (PRODUCTS_MOCK ? mock.options() : api<ProductOptions>(PRODUCT_PATHS.options)),
+  /** The lists are small for now: one page of 100, then search / filter / sort in the browser. */
+  list: async (year = new Date().getFullYear()): Promise<ProductRow[]> => (PRODUCTS_MOCK ? mock.list(year) : (await api<ProductPage>(`${PRODUCT_PATHS.list}&year=${year}`)).items),
+  get: (id: string): Promise<Product> => (PRODUCTS_MOCK ? mock.get(id) : api<Product>(PRODUCT_PATHS.product(id))),
+  save: (id: string | null, body: ProductRequest): Promise<Product> =>
+    PRODUCTS_MOCK ? mock.save(id, body) : api<Product>(id ? PRODUCT_PATHS.product(id) : PRODUCT_PATHS.products, { method: id ? "PUT" : "POST", body }),
+  remove: async (id: string): Promise<void> => {
+    if (PRODUCTS_MOCK) return mock.remove(id);
+    await api(PRODUCT_PATHS.product(id), { method: "DELETE" });
+  },
+  setActive: (id: string, on: boolean): Promise<Product> => (PRODUCTS_MOCK ? mock.setActive(id, on) : api<Product>(PRODUCT_PATHS.active(id, on), { method: "POST" })),
+  /** Adds the image last on a SAVED product; `progress` gets 0–100. */
+  upload: (productId: string, file: File, progress: (pct: number) => void): Promise<ProductImage> =>
+    PRODUCTS_MOCK ? mock.upload(productId, file, progress) : uploadImage(PRODUCT_PATHS.images(productId), file, progress),
+  orderImages: (productId: string, ids: string[]): Promise<ProductImage[]> =>
+    PRODUCTS_MOCK ? mock.orderImages(productId, ids) : api<ProductImage[]>(PRODUCT_PATHS.imagesOrder(productId), { method: "PUT", body: { ids } }),
+  removeImage: async (productId: string, imageId: string): Promise<void> => {
+    if (PRODUCTS_MOCK) return mock.removeImage(productId, imageId);
+    await api(PRODUCT_PATHS.image(productId, imageId), { method: "DELETE" });
+  },
+  classes: (): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.classes() : api<VehicleClass[]>(PRODUCT_PATHS.classes)),
+  saveClass: (id: string | null, body: { name: string; description: string | null }): Promise<VehicleClass> =>
+    PRODUCTS_MOCK ? mock.saveClass(id, body) : api<VehicleClass>(id ? PRODUCT_PATHS.classItem(id) : PRODUCT_PATHS.classes, { method: id ? "PUT" : "POST", body }),
+  setClassActive: (id: string, on: boolean): Promise<VehicleClass> =>
+    PRODUCTS_MOCK ? mock.setClassActive(id, on) : api<VehicleClass>(PRODUCT_PATHS.classActive(id, on), { method: "POST" }),
+  orderClasses: (ids: string[]): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.orderClasses(ids) : api<VehicleClass[]>(PRODUCT_PATHS.classOrder, { method: "PUT", body: { ids } })),
+};
+
+/** A row's months as a chart line (month start dates; missing = zeros). */
+export function monthLine(row: Pick<ProductRow, "id" | "requestsPerMonth">, year: number): ProductStatsLine {
+  const m = row.requestsPerMonth?.length === 12 ? row.requestsPerMonth : Array.from({ length: 12 }, () => 0);
+  const series = m.map((requests, i) => ({ start: `${year}-${String(i + 1).padStart(2, "0")}-01`, month: i + 1, requests }));
+  return { productId: row.id, requests: m.reduce((n, x) => n + x, 0), series };
+}
+
+const IMAGE_ERRORS: Record<string, string> = {
+  invalid_image: "Not a JPG, PNG or WebP",
+  file_too_large: "Bigger than 5 MB",
+  too_many_images: "20 images at most",
+};
+
+/** Multipart "file" (the JSON helper can't send files; XHR gives the progress). Same CSRF header as lib/api. */
+function uploadImage(path: string, file: File, progress: (pct: number) => void): Promise<ProductImage> {
+  const token = () => document.cookie.split("; ").find((c) => c.startsWith("XSRF-TOKEN="))?.slice(11);
+  return new Promise((resolve, reject) => {
+    const go = () => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api${path}`);
+      xhr.setRequestHeader("Accept", "application/json");
+      xhr.setRequestHeader("X-XSRF-TOKEN", decodeURIComponent(token() ?? ""));
+      xhr.upload.onprogress = (e) => e.lengthComputable && progress(Math.round((e.loaded / e.total) * 100));
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText) as ProductImage);
+        let code = "unknown_error";
+        try {
+          code = (JSON.parse(xhr.responseText) as { error?: string }).error ?? code;
+        } catch {
+          // Not JSON.
+        }
+        reject(new ApiError(xhr.status, code, IMAGE_ERRORS[code] ?? "Could not upload"));
+      };
+      xhr.onerror = () => reject(new ApiError(0, "network_error", "Could not upload"));
+      const body = new FormData();
+      body.append("file", file);
+      xhr.send(body);
+    };
+    if (token()) go();
+    else void fetch("/api/auth/csrf", { credentials: "same-origin" }).finally(go);
+  });
+}
+export const imageError = (err: unknown) => (err instanceof ApiError ? (IMAGE_ERRORS[err.code] ?? err.message) : "Could not upload");
+
+// ---------------- rules (the backend checks the same) ----------------
+
+export const CURRENCY = "EUR";
+export const NAME_MAX = 120;
+export const OVERVIEW_MAX = 160;
+export const DESCRIPTION_MAX = 5000;
+export const ITEM_MAX = 120;
+export const HIGHLIGHTS_MAX = 10;
+export const LIST_MAX = 30;
+export const KNOW_MAX = 20;
+export const OPTIONS_MAX = 20;
+export const OPTION_NAME_MAX = 80;
+export const OPTION_DESCRIPTION_MAX = 160;
+export const PICKUP_NOTE_MAX = 200;
+export const DURATION_MAX = 10080;
+export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const IMAGES_MAX = 20;
+
+const euroFmt = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/** "€20", "€12.50" ("—" when there is no price). */
+export const euro = (n: number | null | undefined) => (n == null ? "—" : euroFmt.format(n));
+/** "8 h", "1 h 30 min", "45 min". */
+export function durationText(minutes: number | null | undefined) {
+  if (!minutes) return null;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+}
+/** The form's discount: round((1 − price ÷ old price) × 100), only when old price > price. */
+export const discountOf = (price: number, oldPrice: number | null) => (oldPrice != null && oldPrice > price && oldPrice > 0 ? Math.round((1 - price / oldPrice) * 100) : null);
+export const pathText = (parts: string[]) => parts.join(" › ");
+
+/** Every option of the tree, with its level and path. */
+export function walkOptions(roots: CategoryOption[], visit: (c: CategoryOption, depth: number, path: string[]) => void) {
+  const go = (c: CategoryOption, depth: number, trail: string[]) => {
+    const path = [...trail, c.name];
+    visit(c, depth, path);
+    for (const k of c.children ?? []) go(k, depth + 1, path);
+  };
+  for (const r of roots) go(r, 0, []);
+}
+/** The path of a category id, top first ([] if not found). */
+export function optionPath(roots: CategoryOption[], id: string | null | undefined): string[] {
+  let hit: string[] = [];
+  if (id) walkOptions(roots, (c, _d, path) => c.id === id && (hit = path));
+  return hit;
+}
