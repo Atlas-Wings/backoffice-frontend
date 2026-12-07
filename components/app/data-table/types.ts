@@ -16,6 +16,14 @@ export type DataTableColumn<T> = {
   label: string;
   /** CSS width for <col> ("15%", "172px"). Leave empty for the column that takes the rest. */
   width?: string;
+  /**
+   * Narrowest width in px, for a column with no fixed width (default 240) or a
+   * % width (default 120). The table never gets narrower than all of them: on a
+   * small screen it scrolls sideways instead of squeezing a column.
+   */
+  minWidth?: number;
+  /** Hidden until the user shows it in the Columns menu. A saved choice wins. */
+  hiddenByDefault?: boolean;
   /** The sorted column: shows the arrow and sets aria-sort. */
   sort?: "ascending" | "descending";
   /** Header click sorts (the page passes `onSort` to the table). */

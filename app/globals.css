@@ -397,9 +397,30 @@
 [data-shape="medium"] { --radius: 0.5rem; }
 [data-shape="smooth"] { --radius: 0.875rem; }
 [data-shape="pill"] { --radius-control: 9999px; }
-/* Smooth: squircle corners where the browser knows corner-shape (no effect elsewhere). */
+/* Smooth: squircle corners where the browser knows corner-shape (no effect elsewhere).
+   A squircle corner on a full radius draws a rounded square, so things that must be
+   circles keep a round corner: spinners (ALWAYS a circle), radios and dots (empty
+   round elements). The switch is never changed by Shape: its track and knob keep
+   their own squircle corner (components/ui/switch.tsx) in every shape.
+   Avatars (round, with initials, an icon or an image) keep the squircle like the cards, on every layer (frame, image, fallback and the
+   ::after border), so there is one clean edge.
+   Note: the CSS build drops `corner-shape: round`; superellipse(1) is the same corner. */
 @supports (corner-shape: squircle) {
   [data-shape="smooth"] :where(*) { corner-shape: squircle; }
+  [data-shape="smooth"] :where(
+      [class*="rounded-full"]:empty:not(img),
+      [class*="rounded-[50%]"]:empty:not(img),
+      .animate-spin,
+      [data-slot="spinner"],
+      input[type="radio"]
+    ) {
+    corner-shape: superellipse(1);
+  }
+  [data-shape="smooth"] [data-slot^="avatar"],
+  [data-shape="smooth"] [data-slot^="avatar"]::before,
+  [data-shape="smooth"] [data-slot^="avatar"]::after {
+    corner-shape: squircle;
+  }
 }
 /* Pill: buttons, fields, selects, menu items, badges and chips are fully round. */
 [data-shape="pill"] :is(
@@ -413,9 +434,6 @@
   ) {
   border-radius: var(--radius-control);
 }
-
-/* Pill: the switch track is fully round too (its knob follows: corner − 2px). */
-[data-shape="pill"] [data-slot="switch"] { --sw-r: 9px; }
 
 /* Font (next/font variables on <html>, lib/fonts.ts; Mono stays Geist Mono). */
 :root { --aw-font: var(--font-geist-sans); }

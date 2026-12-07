@@ -12,7 +12,6 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@
 import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import type { Role } from "@/lib/auth-types";
 import type { UserSummary } from "@/lib/users";
 import { cn } from "@/lib/utils";
 import { SIDE_SHEET_WIDTH } from "@/components/app/side-sheet";
@@ -87,18 +86,16 @@ function OptionRow({
   checked,
   onChange,
   disabled,
-  locked,
 }: {
   title: string;
   help: string;
   checked: boolean;
   onChange: (on: boolean) => void;
   disabled: boolean;
-  locked?: string | null;
 }) {
   const sw = (
     <span className="inline-flex">
-      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled || Boolean(locked)} aria-label={title} />
+      <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label={title} />
     </span>
   );
   return (
@@ -107,7 +104,7 @@ function OptionRow({
         <Truncate text={title} className="text-[length:calc(13px*var(--aw-text-scale))] font-medium" />
         <Truncate text={help} className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground" />
       </div>
-      {locked ? <Tip label={locked}>{sw}</Tip> : sw}
+      {sw}
     </div>
   );
 }
@@ -122,17 +119,14 @@ function OptionRow({
 export function InviteSheet({
   open,
   onOpenChange,
-  roles,
   onInvited,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  roles: Role[];
   onInvited: (user: Partial<UserSummary>, email: string) => void;
 }) {
   const phone = useIsMobile();
-  const isOwner = roles.includes("MANAGER");
-  const choices: Choice[] = isOwner ? ["MANAGER", "DRIVER", "CAR"] : ["DRIVER", "CAR"];
+  const choices: Choice[] = ["MANAGER", "DRIVER", "CAR"];
   const [choice, setChoice] = useState<Choice>("DRIVER");
   const [twoFactor, setTwoFactor] = useState(false);
   const [forgot, setForgot] = useState(true);
@@ -192,7 +186,8 @@ export function InviteSheet({
           fleetType: choice === "MANAGER" ? null : choice,
           ...(tel ? { phone: tel } : {}),
           // Owner only; a Manager leaves them out (the defaults apply).
-          ...(isOwner ? { twoFactorRequired: twoFactor, passwordResetAllowed: forgot } : {}),
+          twoFactorRequired: twoFactor,
+          passwordResetAllowed: forgot,
         },
       });
       onInvited(user ?? {}, email);
@@ -382,7 +377,6 @@ export function InviteSheet({
                   );
                 })}
               </div>
-              {!isOwner && <p className={help}>Managers can invite fleet users only.</p>}
             </Section>
 
             <Section title="Account options">
@@ -393,7 +387,6 @@ export function InviteSheet({
                   checked={twoFactor}
                   onChange={setTwoFactor}
                   disabled={pending}
-                  locked={isOwner ? null : "Only the Owner can change this"}
                 />
                 <OptionRow
                   title="Allow forgot password"
@@ -401,10 +394,8 @@ export function InviteSheet({
                   checked={forgot}
                   onChange={setForgot}
                   disabled={pending}
-                  locked={isOwner ? null : "Only the Owner can change this"}
                 />
               </div>
-              {!isOwner && <p className={help}>Only the Owner can change these. They use the default.</p>}
             </Section>
 
             <div className="rounded-[calc(var(--radius)*1.1)] bg-muted/60 p-4">

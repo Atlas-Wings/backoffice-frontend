@@ -31,13 +31,11 @@ function changes(from: Choice, to: Choice): string[] {
 
 function RoleForm({
   user,
-  me,
   onClose,
   onSaved,
   phone,
 }: {
   user: UserSummary;
-  me: { role: string };
   onClose: () => void;
   onSaved: (text: string) => void;
   phone: boolean;
@@ -46,8 +44,6 @@ function RoleForm({
   const [choice, setChoice] = useState<Choice>(current);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  // Managers may only move fleet users between Driver and Car (same as Invite).
-  const shown = me.role === "OWNER" ? CHOICES : CHOICES.filter((c) => c.value !== "MANAGER");
   const name = userName(user);
 
   async function onSubmit(e: FormEvent) {
@@ -85,7 +81,7 @@ function RoleForm({
       )}
       {/* Plain radio rows (no card), as in the Invite sheet; the current role is tagged. */}
       <div role="radiogroup" aria-label="Role" className="space-y-1">
-        {shown.map((c) => (
+        {CHOICES.map((c) => (
           <label key={c.value} className={cn("block cursor-pointer rounded-(--radius-control) px-2.5 py-2 has-focus-visible:ring-3 has-focus-visible:ring-ring/50", pending && "cursor-default opacity-70")}>
             <span className="flex min-w-0 items-center gap-2.5">
               <input type="radio" name="role" value={c.value} checked={choice === c.value} onChange={() => setChoice(c.value)} disabled={pending} className="size-4 shrink-0 accent-primary" />
@@ -130,12 +126,10 @@ function RoleForm({
 /** Change role (users v3 §2, option A): a 480px dialog; on phones a bottom sheet. */
 export function RoleDialog({
   user,
-  me,
   onClose,
   onSaved,
 }: {
   user: UserSummary;
-  me: { role: string };
   onClose: () => void;
   onSaved: (text: string) => void;
 }) {
@@ -146,7 +140,7 @@ export function RoleDialog({
       <Desc className="text-[length:calc(12.5px*var(--aw-text-scale))]">What they can open and do.</Desc>
     </div>
   );
-  const form = <RoleForm user={user} me={me} onClose={onClose} onSaved={onSaved} phone={phone} />;
+  const form = <RoleForm user={user} onClose={onClose} onSaved={onSaved} phone={phone} />;
   if (phone) {
     return (
       <Sheet open onOpenChange={(o) => !o && onClose()}>

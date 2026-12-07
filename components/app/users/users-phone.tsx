@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { IconFilter } from "@/components/app/icons";
-import { Bone } from "@/components/app/data-table/parts";
+import { Bone, PHONE_SKELETON_CARDS, PHONE_SKELETON_HALF } from "@/components/app/data-table/parts";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
@@ -51,11 +51,11 @@ function UserCard({ user, me, actions, details, open, onToggle }: { user: UserSu
 
 export function UsersPhoneSkeleton() {
   return (
-    <ul className="flex flex-col gap-2" aria-busy aria-label="Loading users">
-      {[0, 1, 2, 3, 4].map((i) => (
+    <ul className={cn("flex flex-col gap-2", PHONE_SKELETON_HALF)} aria-busy aria-label="Loading users">
+      {Array.from({ length: PHONE_SKELETON_CARDS }, (_, i) => (
         <li key={i} className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.2)] border bg-card px-3 py-3">
           <span className="flex items-center justify-between">
-            <Bone w={140 - i * 6} h={11} />
+            <Bone w={140 - (i % 5) * 6} h={11} />
             <Bone w={58} h={18} r={6} />
           </span>
           <Bone w="65%" />
@@ -73,7 +73,6 @@ export function UsersPhone({
   page,
   counts,
   filters,
-  showRole,
   me,
   actions,
   loading,
@@ -87,7 +86,6 @@ export function UsersPhone({
   page: number;
   counts?: StatusCounts;
   filters: UserFilters;
-  showRole: boolean;
   me: Me;
   actions: UserActions;
   loading: boolean;
@@ -134,7 +132,6 @@ export function UsersPhone({
             </SheetHeader>
             <UserFiltersForm
               filters={filters}
-              showRole={showRole}
               onChange={(f) => {
                 setSheet(false);
                 onFilters(f);

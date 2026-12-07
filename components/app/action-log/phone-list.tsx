@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { IconArrowRight, IconChevronDown, IconFilter } from "@/components/app/icons";
-import { Bone } from "@/components/app/data-table/parts";
+import { Bone, PHONE_SKELETON_CARDS, PHONE_SKELETON_HALF } from "@/components/app/data-table/parts";
 import { IconRemove } from "@/components/app/data-table/dt-icons";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -66,11 +66,11 @@ function EntryCard({ entry, names, details }: { entry: AuditEntry; names: Record
 
 export function PhoneSkeleton() {
   return (
-    <ul className="flex flex-col gap-2" aria-busy aria-label="Loading actions">
-      {[0, 1, 2, 3, 4].map((i) => (
+    <ul className={cn("flex flex-col gap-2", PHONE_SKELETON_HALF)} aria-busy aria-label="Loading actions">
+      {Array.from({ length: PHONE_SKELETON_CARDS }, (_, i) => (
         <li key={i} className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.2)] border bg-card px-3 py-3">
           <span className="flex items-center justify-between">
-            <Bone w={140 - i * 6} h={11} />
+            <Bone w={140 - (i % 5) * 6} h={11} />
             <Bone w={54} h={18} r={6} />
           </span>
           <Bone w="60%" />
@@ -92,7 +92,6 @@ export function PhoneList({
   page,
   filters,
   users,
-  showCategory,
   names,
   loading,
   message,
@@ -104,7 +103,6 @@ export function PhoneList({
   page: number;
   filters: AuditFilters;
   users: { value: string; label: string }[];
-  showCategory: boolean;
   names: Record<string, string>;
   loading: boolean;
   message?: ReactNode;
@@ -153,7 +151,6 @@ export function PhoneList({
             <FiltersForm
               filters={filters}
               users={users}
-              showCategory={showCategory}
               onChange={(f) => {
                 setSheet(false);
                 onFilters(f);

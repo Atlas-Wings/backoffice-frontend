@@ -19,12 +19,23 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ColumnsMenu } from "./columns-menu";
 import { TableTip } from "./table-tip";
-import { IconComfortable, IconCompact, IconKeyboard, IconLock, IconSortDown } from "./dt-icons";
+import { IconComfortable, IconCompact, IconDown, IconKeyboard, IconLock, IconUp } from "./dt-icons";
 import { moveTo, sameOrder } from "./order";
 import { Bone, GripDots, Kbd } from "./parts";
 import { TableToast, type ToastData } from "./toast";
 import type { CellContext, DataTableColumn, Density } from "./types";
 import { useTablePrefs } from "./use-table-prefs";
+
+/**
+ * Loading: skeleton rows fill about the top HALF of the table body (whole rows);
+ * the lower half stays empty, with the column lines down to the pager. The rows
+ * are counted in the browser: a script in the loader HTML (never hydrated) and a
+ * layout effect after that. Until then, enough rows for the tallest card.
+ */
+const SKELETON_MAX_ROWS = 40;
+/** A full-width row's content: stays in the visible part when the table scrolls sideways. */
+const VIEW = "sticky left-0 w-(--dt-view,100%) max-w-full";
+const halfRows = (bodyHeight: number, rowHeight: number) => Math.max(1, Math.round(bodyHeight / 2 / Math.max(1, rowHeight)));
 
 export type DataTableProps<T> = {
   /** Saved settings key: "action-log", "users", "bookings"… */
@@ -35,12 +46,21 @@ export type DataTableProps<T> = {
   /** null = loading: skeleton rows with the real row height. */
   rows: T[] | null;
   rowKey: (row: T) => string;
-  /** Skeleton count = the page size (loader rule). */
-  skeletonRows: number;
   /** Empty, no results or error: shown under the real header instead of rows. */
   message?: ReactNode;
   /** Adds the pinned ▸ column; the panel opens under the row. */
   renderDetails?: (row: T) => ReactNode;
+  /**
+   * Instead of (or with) a details panel: the opened row shows its child rows as
+   * real rows with the same columns (lines line up), on a grey band. `before` /
+   * `after` are full-width lines (a note, "+ Add…"). One opened row at a time.
+   */
+  subRows?: {
+    rows: (row: T) => T[];
+    key: (sub: T) => string;
+    before?: (row: T) => ReactNode;
+    after?: (row: T) => ReactNode;
+  };
   /** A click anywhere on the row (not on a button or link) opens / closes its details. */
   rowClickOpens?: boolean;
   /** Pinned right column (48px): the row's ⋯ menu. */
@@ -56,6 +76,8 @@ export type DataTableProps<T> = {
    * removes it from the URL; the opened row lives in local state only.
    */
   defaultOpen?: string | null;
+  /** Opens this row whenever the value changes (e.g. a search that matches a sub-row). */
+  openRow?: string | null;
   /** Toolbar, left: filter chips. */
   filters?: ReactNode;
   /** Toolbar, right end: the place for Export (not shown in v1). */
@@ -101,15 +123,16 @@ export function DataTable<T>({
   columns,
   rows,
   rowKey,
-  skeletonRows,
   message,
   renderDetails,
+  subRows,
   rowClickOpens,
   renderRowActions,
   rowFaded,
   rowTint,
   onSort,
   defaultOpen,
+  openRow,
   filters,
   actions,
   footer,
@@ -120,7 +143,11 @@ export function DataTable<T>({
   const byId = new Map(columns.map((c) => [c.id, c]));
   // Order, hidden columns and density: this browser only (localStorage). `ready` is false
   // until it is read (server render, hydration): the table content waits, so nothing jumps.
-  const { ready, order, hidden, density: savedDensity, update, reset } = useTablePrefs(tableId, defaultOrder);
+  const { ready, order, hidden, density: savedDensity, update, reset } = useTablePrefs(
+    tableId,
+    defaultOrder,
+    columns.filter((c) => c.hiddenByDefault).map((c) => c.id)
+  );
   const visible = order.filter((id) => !hidden.includes(id) && byId.has(id));
   const visibleCols = visible.map((id) => byId.get(id)!);
   const custom = !sameOrder(order, defaultOrder);
@@ -132,7 +159,13 @@ export function DataTable<T>({
   const ctx: CellContext = { compact };
 
   // One opened row at a time, in local state only (never in the URL or history).
-  const [openKey, setOpenKey] = useState<string | null>(defaultOpen ?? null);
+  const [openKey, setOpenKey] = useState<string | null>(defaultOpen ?? openRow ?? null);
+  // openRow changed: open it (state adjusted during render, no effect).
+  const [seenOpenRow, setSeenOpenRow] = useState(openRow);
+  if (openRow !== seenOpenRow) {
+    setSeenOpenRow(openRow);
+    if (openRow) setOpenKey(openRow);
+  }
   // An incoming link opens its row once (React's "adjust state while rendering").
   const [linkSeen, setLinkSeen] = useState<string | null>(defaultOpen ?? null);
   if (defaultOpen && defaultOpen !== linkSeen) {
@@ -160,6 +193,7 @@ export function DataTable<T>({
   const cardRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [skeletonCount, setSkeletonCount] = useState<number | null>(null);
   const thRefs = useRef(new Map<string, HTMLTableCellElement>());
   const gripRefs = useRef(new Map<string, HTMLButtonElement>());
   const dragRef = useRef<Drag | null>(null);
@@ -168,6 +202,52 @@ export function DataTable<T>({
   const toastSeq = useRef(0);
 
   const closeToast = useCallback(() => setToast(null), []);
+
+  // Sideways scroll: data-more-left / data-more-right on the wrapper show the edge fades.
+  const edgeRef = useRef<HTMLDivElement>(null);
+  const updateEdges = useCallback(() => {
+    const box = scrollRef.current;
+    const wrap = edgeRef.current;
+    if (!box || !wrap) return;
+    const max = box.scrollWidth - box.clientWidth;
+    wrap.toggleAttribute("data-more-left", box.scrollLeft > 1);
+    wrap.toggleAttribute("data-more-right", box.scrollLeft < max - 1);
+    // The right fade sits left of the pinned ⋯ column and of the vertical bar.
+    wrap.style.setProperty("--dt-vbar", `${box.offsetWidth - box.clientWidth}px`);
+  }, []);
+
+  // The visible width of the rows box (--dt-view): full-width rows (details, notes) stay in view
+  // when the table scrolls sideways. Also re-checks the edge fades when the size changes.
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const set = () => {
+      box.style.setProperty("--dt-view", `${box.clientWidth}px`);
+      updateEdges();
+    };
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(box);
+    if (tableRef.current) watch.observe(tableRef.current);
+    return () => watch.disconnect();
+  }, [updateEdges]);
+
+  // Loading: count the skeleton rows that fill the top half of the body (again when the size changes).
+  const loadingRows = rows === null;
+  useLayoutEffect(() => {
+    if (!loadingRows) return;
+    const box = scrollRef.current;
+    const table = tableRef.current;
+    if (!box || !table) return;
+    const count = () => {
+      const row = table.querySelector<HTMLElement>("tbody tr[data-skel]");
+      if (row) setSkeletonCount(halfRows(box.clientHeight - (table.tHead?.offsetHeight ?? 0), row.offsetHeight));
+    };
+    count();
+    const watch = new ResizeObserver(count);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [loadingRows]);
   const name = (id: string) => byId.get(id)?.label ?? id;
 
   // ---------- moving columns (shared by drag, keyboard and Undo) ----------
@@ -408,7 +488,15 @@ export function DataTable<T>({
           : "bg-primary/8")
     );
 
-  const colSpan = visible.length + (renderDetails ? 1 : 0) + (renderRowActions ? 1 : 0);
+  // Never squeeze a column: below this width the table scrolls sideways (fixed px widths,
+  // a minimum for the flexible and % columns, the pinned ▸ and ⋯).
+  const minTableWidth = visibleCols.reduce((sum, c) => {
+    const px = c.width?.endsWith("px") ? Number.parseFloat(c.width) : NaN;
+    return sum + (Number.isFinite(px) ? px : (c.minWidth ?? (c.width ? 120 : 240)));
+  }, 0) + (renderDetails || subRows ? 40 : 0) + (renderRowActions ? 48 : 0);
+  // The pinned ▸ column: rows open to a details panel and / or their child rows.
+  const expandable = Boolean(renderDetails || subRows);
+  const colSpan = visible.length + (expandable ? 1 : 0) + (renderRowActions ? 1 : 0);
   /** Opening a row closes the one that was open. */
   const toggle = (key: string) => setOpenKey(openKey === key ? null : key);
   const PIN_TH = "h-(--dt-head) bg-(--aw-sticky-head-bg) p-0 text-center shadow-[inset_0_-1px_0_var(--border)]";
@@ -450,7 +538,7 @@ export function DataTable<T>({
           </Tip>
           <ColumnsMenu
             columns={columns}
-            pinned={[...(renderDetails ? ["Details arrow"] : []), ...(renderRowActions ? ["Row actions"] : [])]}
+            pinned={[...(expandable ? ["Details arrow"] : []), ...(renderRowActions ? ["Row actions"] : [])]}
             order={order}
             hidden={hidden}
             defaultOrder={defaultOrder}
@@ -492,30 +580,35 @@ export function DataTable<T>({
       >
         {!ready && (
           // A loader (loading.tsx) is never hydrated while the page loads, so React can't read the
-          // saved settings there: this runs in the HTML. No saved order, hidden columns or density =
+          // saved settings there: this runs in the HTML. Nothing saved (order, hidden columns, density) =
           // the default layout is right, show it now.
           <script
             dangerouslySetInnerHTML={{
-              __html: `(function(){try{var c=document.currentScript.parentElement,v=localStorage.getItem(${JSON.stringify(`aw-table:${tableId}`)}),s=v?JSON.parse(v):{};if(!(s.order&&s.order.length)&&!(s.hidden&&s.hidden.length)&&!s.density)c.removeAttribute("data-dt-wait")}catch(e){}})()`,
+              __html: `(function(){try{var c=document.currentScript.parentElement,v=localStorage.getItem(${JSON.stringify(`aw-table:${tableId}`)}),s=v?JSON.parse(v):{};if(!(s.order&&s.order.length)&&!s.hidden&&!s.density)c.removeAttribute("data-dt-wait")}catch(e){}})()`,
             }}
           />
         )}
-        <div ref={scrollRef} className="-mb-px flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain [--aw-sticky-top:0px]">
+        {/* Loading: the skeleton rows fill the top half (see halfRows); no scroll. Otherwise rows scroll, and sideways below minTableWidth. */}
+        {/* Sideways scroll made obvious (owner): a thin bar that is always there, soft edge fades while
+            columns are hidden on that side, and the pinned ⋯ column stays at the right (fill.css). */}
+        <div ref={edgeRef} className="group/edges relative flex min-h-0 flex-1 flex-col">
+        <div ref={scrollRef} data-dt-scroll onScroll={updateEdges} className={cn("-mb-px flex min-h-0 flex-1 flex-col overscroll-contain [--aw-sticky-top:0px]", rows === null && !message ? "overflow-hidden" : "overflow-auto")}>
         <table
           ref={tableRef}
           aria-busy={rows === null || undefined}
           className={cn(
-            "w-full min-w-[920px] table-fixed border-separate border-spacing-0 text-left text-[length:calc(12.5px*var(--aw-text-scale))]",
+            "w-full table-fixed border-separate border-spacing-0 text-left text-[length:calc(12.5px*var(--aw-text-scale))]",
             // 1px column separators, header and body.
             "[&_tr>*+*]:border-l [&_tr>*+*]:border-l-(--dt-sep)",
             // With rows, the table is at least as tall as the card: the filler row
             // below the last row carries the column lines down to the pager.
             !message && "h-full"
           )}
+          style={{ minWidth: minTableWidth }}
         >
           <caption className="sr-only">{label}</caption>
           <colgroup>
-            {renderDetails && <col style={{ width: 40 }} />}
+            {expandable && <col style={{ width: 40 }} />}
             {visibleCols.map((c) => (
               <col key={c.id} style={c.width ? { width: c.width } : undefined} />
             ))}
@@ -523,7 +616,7 @@ export function DataTable<T>({
           </colgroup>
           <thead>
             <tr>
-              {renderDetails && (
+              {expandable && (
                 <th scope="col" className={cn(PIN_TH, "w-10")}>
                   <span className="sr-only">Details</span>
                   {lockHead}
@@ -582,23 +675,19 @@ export function DataTable<T>({
                         className="group/sort flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <span className="truncate">{c.label}</span>
-                        {c.sort ? (
-                          <IconSortDown linear className={cn("size-3", c.sort === "ascending" && "rotate-180")} />
-                        ) : (
-                          <IconSortDown linear className="size-3 opacity-0 group-hover/th:opacity-50 group-focus-visible/sort:opacity-50" />
-                        )}
+                        <SortChevron sort={c.sort} />
                       </button>
                     ) : (
                       <>
                         <span className="truncate">{c.label}</span>
-                        {c.sort && <IconSortDown linear className={cn("size-3", c.sort === "ascending" && "rotate-180")} />}
+                        {c.sort && <SortChevron sort={c.sort} />}
                       </>
                     )}
                   </span>
                 </th>
               ))}
               {renderRowActions && (
-                <th scope="col" className={cn(PIN_TH, "w-12")}>
+                <th scope="col" data-pin-end className={cn(PIN_TH, "w-12")}>
                   <span className="sr-only">Actions</span>
                   {lockHead}
                 </th>
@@ -608,9 +697,10 @@ export function DataTable<T>({
           {!message && (
             <tbody>
               {rows === null
-                ? Array.from({ length: skeletonRows }, (_, i) => (
-                    <tr key={i}>
-                      {renderDetails && (
+                ? Array.from({ length: skeletonCount ?? SKELETON_MAX_ROWS }, (_, i) => (
+                    // The loader's script may hide rows past the half (hidden): no hydration warning for that.
+                    <tr key={i} data-skel suppressHydrationWarning>
+                      {expandable && (
                         <td className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
                           <Bone w={14} h={14} className="mx-auto" />
                         </td>
@@ -621,7 +711,7 @@ export function DataTable<T>({
                         </td>
                       ))}
                       {renderRowActions && (
-                        <td className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
+                        <td data-pin-end className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
                           <Bone w={16} h={4} r={2} className="mx-auto" />
                         </td>
                       )}
@@ -636,7 +726,7 @@ export function DataTable<T>({
                         <tr
                           id={`e-${key}`}
                           onClick={
-                            rowClickOpens && renderDetails
+                            rowClickOpens && expandable
                               ? (event) => {
                                   const t = event.target as HTMLElement;
                                   // Buttons, links, menus and text selection keep their own job.
@@ -645,15 +735,17 @@ export function DataTable<T>({
                                 }
                               : undefined
                           }
+                          data-open={isOpen || undefined}
+                          data-tint={rowTint?.(row) || undefined}
                           className={cn(
                             "group/row",
-                            rowClickOpens && renderDetails && "cursor-pointer",
+                            rowClickOpens && expandable && "cursor-pointer",
                             isOpen ? "[&>td]:bg-muted/55" : "hover:[&>td]:bg-muted/40",
                             rowFaded?.(row) && "[&>td:not([data-pin])>*]:opacity-55",
                             rowTint?.(row) && "[&>td]:bg-primary-soft [&>td]:transition-colors [&>td]:duration-700"
                           )}
                         >
-                          {renderDetails && (
+                          {expandable && (
                             <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
                               <TableTip label={isOpen ? "Hide details" : "Show details"}>
                                 <button
@@ -682,15 +774,61 @@ export function DataTable<T>({
                             </td>
                           ))}
                           {renderRowActions && (
-                            <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
+                            <td data-pin data-pin-end className="h-(--dt-row) border-b p-0 text-center align-middle">
                               {renderRowActions(row)}
                             </td>
                           )}
                         </tr>
+                        {isOpen && subRows && (
+                          <>
+                            {subRows.before?.(row) && (
+                              <tr>
+                                <td colSpan={colSpan} className="border-b p-0">
+                                  <div className={VIEW}>{subRows.before(row)}</div>
+                                </td>
+                              </tr>
+                            )}
+                            {subRows.rows(row).map((sub) => {
+                              const subKey = subRows.key(sub);
+                              return (
+                                <tr
+                                  key={subKey}
+                                  id={`s-${subKey}`}
+                                  data-sub-of={key}
+                                  data-tint={rowTint?.(sub) || undefined}
+                                  className={cn(
+                                    "[&>td]:bg-muted/45",
+                                    rowFaded?.(sub) && "[&>td:not([data-pin])>*]:opacity-55",
+                                    rowTint?.(sub) && "[&>td]:bg-primary-soft"
+                                  )}
+                                >
+                                  {expandable && <td data-pin className="h-(--dt-row) border-b p-0" />}
+                                  {visibleCols.map((c) => (
+                                    <td key={c.id} data-col={c.id} className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 align-middle", cellState(c.id, false))}>
+                                      {c.cell(sub, ctx)}
+                                    </td>
+                                  ))}
+                                  {renderRowActions && (
+                                    <td data-pin data-pin-end className="h-(--dt-row) border-b p-0 text-center align-middle">
+                                      {renderRowActions(sub)}
+                                    </td>
+                                  )}
+                                </tr>
+                              );
+                            })}
+                            {subRows.after?.(row) && (
+                              <tr>
+                                <td colSpan={colSpan} className="border-b bg-muted/45 p-0">
+                                  <div className={VIEW}>{subRows.after(row)}</div>
+                                </td>
+                              </tr>
+                            )}
+                          </>
+                        )}
                         {isOpen && renderDetails && (
                           <tr id={detailsId}>
                             <td colSpan={colSpan} className="border-b bg-muted/55 p-0">
-                              {renderDetails(row)}
+                              <div className={VIEW}>{renderDetails(row)}</div>
                             </td>
                           </tr>
                         )}
@@ -700,18 +838,37 @@ export function DataTable<T>({
               {/* Filler: takes the free space under the last row, so the column lines reach the pager. */}
               {/* height 100%: the table gives its free space to this row only, never to an opened details row. */}
               <tr aria-hidden style={{ height: "100%" }}>
-                {renderDetails && <td className="p-0" />}
+                {expandable && <td className="p-0" />}
                 {visibleCols.map((c) => (
                   <td key={c.id} data-col={c.id} className={cn("p-0", cellState(c.id, false))} />
                 ))}
-                {renderRowActions && <td className="p-0" />}
+                {renderRowActions && <td data-pin-end className="p-0" />}
               </tr>
             </tbody>
           )}
         </table>
         {message && <div data-dt-message className="flex flex-1 items-center justify-center">{message}</div>}
         </div>
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-0 bottom-2 left-0 z-[5] w-7 bg-linear-to-r from-black/12 to-transparent opacity-0 transition-opacity duration-150 group-data-[more-left]/edges:opacity-100 dark:from-black/70"
+        />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-0 bottom-2 z-[5] w-7 bg-linear-to-l from-black/12 to-transparent opacity-0 transition-opacity duration-150 group-data-[more-right]/edges:opacity-100 dark:from-black/70"
+          style={{ right: `calc(${renderRowActions ? 48 : 0}px + var(--dt-vbar, 0px))` }}
+        />
+        </div>
         {footer}
+        {!ready && rows === null && !message && (
+          // Server HTML only (like the script above): the loader (loading.tsx) is never hydrated, so count
+          // the half-height rows here. In the browser the layout effect does it.
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `(function(){try{var c=document.currentScript.parentElement,s=c.querySelector("[data-dt-scroll]"),t=s.querySelector("table"),r=t.querySelectorAll("tbody tr[data-skel]");if(!r.length)return;var n=Math.max(1,Math.round((s.clientHeight-(t.tHead?t.tHead.offsetHeight:0))/2/Math.max(1,r[0].offsetHeight)));for(var i=n;i<r.length;i++)r[i].hidden=true}catch(e){}})()`,
+            }}
+          />
+        )}
 
         {/* Drag: drop line + tip + the lifted ghost of the column. */}
         {drag && (
@@ -749,5 +906,21 @@ export function DataTable<T>({
       </div>
       <TableToast toast={toast} onClose={closeToast} />
     </div>
+  );
+}
+
+/**
+ * The sort mark (owner): both chevrons, up over down, about 10px each, the same
+ * Iconsax Arrow…2 Bulk chevron as the sidebar. A→Z = the up one in full colour,
+ * Z→A = the down one; the other one and an unsorted column stay muted. Hovering
+ * an unsorted header makes both a little brighter.
+ */
+function SortChevron({ sort }: { sort?: "ascending" | "descending" }) {
+  const muted = cn("opacity-30", !sort && "group-hover/th:opacity-60 group-focus-visible/sort:opacity-60");
+  return (
+    <span aria-hidden className="inline-flex shrink-0 flex-col items-center leading-none [&>svg]:-my-[3px]">
+      <IconUp className={cn("size-3", sort === "ascending" ? "text-foreground" : muted)} />
+      <IconDown className={cn("size-3", sort === "descending" ? "text-foreground" : muted)} />
+    </span>
   );
 }

@@ -5,7 +5,7 @@ import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
 import { Kbd } from "@/components/app/data-table/parts";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/app/data-table/option-select";
 import { cn } from "@/lib/utils";
 import { StatusBadge, statusText } from "./cells";
 import { activeFilterCount, INVITE_STATUSES, NO_FILTERS, STATUSES, type StatusCounts, type UiStatus, type UserFilters } from "./model";
@@ -133,15 +133,13 @@ function StatusPicker({ value, counts, onApply }: { value: UiStatus[]; counts?: 
   );
 }
 
-/** Desktop toolbar: search, Role (Owner only), Status, Clear all. */
+/** Desktop toolbar: search, Role, Status, Clear all. */
 export function UserFilterBar({
   filters,
-  showRole,
   counts,
   onChange,
 }: {
   filters: UserFilters;
-  showRole: boolean;
   counts?: StatusCounts;
   onChange: (f: UserFilters) => void;
 }) {
@@ -154,15 +152,13 @@ export function UserFilterBar({
   return (
     <>
       <SearchBox key={filters.q} value={filters.q} onSearch={(q) => q !== filters.q && set({ q })} className="w-[280px]" />
-      {showRole && (
-        <Chip
-          label="Role"
-          value={filters.role ? ROLES.find((r) => r.value === filters.role)?.label : undefined}
-          onRemove={() => set({ role: "" })}
-          {...openProps("role")}
-          popover={<OptionList options={ROLES} value={filters.role} onPick={(role) => set({ role })} placeholder="Roles" />}
-        />
-      )}
+      <Chip
+        label="Role"
+        value={filters.role ? ROLES.find((r) => r.value === filters.role)?.label : undefined}
+        onRemove={() => set({ role: "" })}
+        {...openProps("role")}
+        popover={<OptionList options={ROLES} value={filters.role} onPick={(role) => set({ role })} placeholder="Roles" />}
+      />
       <Chip
         label="Status"
         value={filters.status.length ? filters.status.map(statusText).join(", ") : undefined}
@@ -184,7 +180,7 @@ export function UserFilterBar({
 }
 
 /** Phone: Role, Status and the "Only invites" shortcut in one form (bottom sheet). */
-export function UserFiltersForm({ filters, showRole, onChange }: { filters: UserFilters; showRole: boolean; onChange: (f: UserFilters) => void }) {
+export function UserFiltersForm({ filters, onChange }: { filters: UserFilters; onChange: (f: UserFilters) => void }) {
   const [role, setRole] = useState(filters.role);
   const [status, setStatus] = useState<UiStatus[]>(filters.status);
   const onlyInvites = sameSet(status, INVITE_STATUSES);
@@ -196,19 +192,10 @@ export function UserFiltersForm({ filters, showRole, onChange }: { filters: User
         onChange({ ...filters, role, status });
       }}
     >
-      {showRole && (
-        <div className="space-y-1.5">
-          <Label htmlFor="uf-role">Role</Label>
-          <NativeSelect id="uf-role" className="w-full" value={role} onChange={(e) => setRole(e.target.value)}>
-            <NativeSelectOption value="">All roles</NativeSelectOption>
-            {ROLES.map((r) => (
-              <NativeSelectOption key={r.value} value={r.value}>
-                {r.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="uf-role">Role</Label>
+        <OptionSelect id="uf-role" className="w-full" value={role} onChange={setRole} options={[{ value: "", label: "All roles" }, ...ROLES.map((r) => ({ value: r.value, label: r.label }))]} />
+      </div>
       <fieldset className="space-y-1.5">
         <legend className="mb-1.5 text-sm font-medium">Status</legend>
         <Button type="button" variant={onlyInvites ? "secondary" : "outline"} className="w-full justify-start" onClick={() => setStatus(onlyInvites ? [] : INVITE_STATUSES)}>

@@ -86,7 +86,6 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
   const d = loaded?.details ?? null;
   const status = uiStatus(user);
   const can = rowPermissions(me, user);
-  const owner = me.role === "OWNER";
   const grid = cn("grid gap-3 text-xs", stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[52px] lg:grid-cols-2 lg:gap-x-6");
 
   if (isInvite(status)) {
@@ -184,15 +183,11 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
               {typeof tfa?.backupCodesLeft === "number" && <span className="text-muted-foreground"> · {tfa.backupCodesLeft} backup codes left</span>}
               {(tfa?.required ?? user.twoFactorRequired) && <span className="text-muted-foreground"> · required</span>}
             </dd>
-            {owner && (
-              <>
-                <dt className="text-muted-foreground">Last device</dt>
-                <dd>
-                  {last?.userAgent ? deviceName(last.userAgent) : "—"}
-                  {last?.ip && <span className="text-muted-foreground tabular-nums"> · {last.ip}</span>}
-                </dd>
-              </>
-            )}
+            <dt className="text-muted-foreground">Last device</dt>
+            <dd>
+              {last?.userAgent ? deviceName(last.userAgent) : "—"}
+              {last?.ip && <span className="text-muted-foreground tabular-nums"> · {last.ip}</span>}
+            </dd>
             <dt className="text-muted-foreground">Forgot password</dt>
             <dd className="min-w-0">
               <ForgotPasswordSwitch key={`${user.id}:${user.passwordResetAllowed}`} user={user} me={me} say={actions.say} />

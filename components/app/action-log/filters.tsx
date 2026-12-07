@@ -6,7 +6,7 @@ import { IconCalendar, IconPeople } from "@/components/app/data-table/dt-icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/app/data-table/option-select";
 import { ACTIONS, CATEGORIES } from "@/lib/audit";
 import { activeFilterCount, type AuditFilters } from "./model";
 
@@ -14,7 +14,6 @@ type Option = { value: string; label: string };
 type Props = {
   filters: AuditFilters;
   users: Option[];
-  showCategory: boolean;
   onChange: (filters: AuditFilters) => void;
 };
 
@@ -56,8 +55,8 @@ function DatesForm({ from, to, onApply }: { from: string; to: string; onApply: (
   );
 }
 
-/** Desktop toolbar: Person, Action, Category (Owner only), Target, Dates + "Clear all". */
-export function FilterChips({ filters, users, showCategory, onChange }: Props) {
+/** Desktop toolbar: Person, Action, Category, Target, Dates + "Clear all". */
+export function FilterChips({ filters, users, onChange }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const set = (patch: Partial<AuditFilters>) => {
     setOpen(null);
@@ -97,15 +96,13 @@ export function FilterChips({ filters, users, showCategory, onChange }: Props) {
         {...openProps("action")}
         popover={<OptionList options={actions} value={filters.action} onPick={(v) => set({ action: v })} placeholder="Find an action" />}
       />
-      {showCategory && (
-        <Chip
-          label="Category"
-          value={filters.category ? CATEGORIES.find((c) => c.value === filters.category)?.label : undefined}
-          onRemove={() => set({ category: "" })}
-          {...openProps("category")}
-          popover={<OptionList options={CATEGORIES} value={filters.category} onPick={(v) => set({ category: v })} placeholder="Categories" />}
-        />
-      )}
+      <Chip
+        label="Category"
+        value={filters.category ? CATEGORIES.find((c) => c.value === filters.category)?.label : undefined}
+        onRemove={() => set({ category: "" })}
+        {...openProps("category")}
+        popover={<OptionList options={CATEGORIES} value={filters.category} onPick={(v) => set({ category: v })} placeholder="Categories" />}
+      />
       <Chip
         label="Target"
         value={filters.target ? userName(filters.target) : undefined}
@@ -135,17 +132,15 @@ export function FilterChips({ filters, users, showCategory, onChange }: Props) {
 }
 
 /** Phone: every filter in one form (bottom sheet). Applies on "Show actions". */
-export function FiltersForm({ filters, users, showCategory, onChange }: Props) {
+export function FiltersForm({ filters, users, onChange }: Props) {
   const [draft, setDraft] = useState(filters);
   const field = (key: keyof AuditFilters) => ({
     value: draft[key],
     onChange: (e: { target: { value: string } }) => setDraft({ ...draft, [key]: e.target.value }),
   });
-  const userOptions = users.map((u) => (
-    <NativeSelectOption key={u.value} value={u.value}>
-      {u.label}
-    </NativeSelectOption>
-  ));
+  // The same for the selects (they give the value itself).
+  const pick = (key: keyof AuditFilters) => ({ value: draft[key], onChange: (v: string) => setDraft({ ...draft, [key]: v }) });
+  const userOptions = users.map((u) => ({ value: u.value, label: u.label }));
   return (
     <form
       className="space-y-3"
@@ -156,41 +151,19 @@ export function FiltersForm({ filters, users, showCategory, onChange }: Props) {
     >
       <div className="space-y-1.5">
         <Label htmlFor="pf-user">Person (did it or was changed)</Label>
-        <NativeSelect id="pf-user" className="w-full" {...field("userId")}>
-          <NativeSelectOption value="">Everyone</NativeSelectOption>
-          {userOptions}
-        </NativeSelect>
+        <OptionSelect id="pf-user" className="w-full" {...pick("userId")} options={[{ value: "", label: "Everyone" }, ...userOptions]} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="pf-action">Action</Label>
-        <NativeSelect id="pf-action" className="w-full" {...field("action")}>
-          <NativeSelectOption value="">All actions</NativeSelectOption>
-          {Object.entries(ACTIONS).map(([value, label]) => (
-            <NativeSelectOption key={value} value={value}>
-              {label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        <OptionSelect id="pf-action" className="w-full" {...pick("action")} options={[{ value: "", label: "All actions" }, ...Object.entries(ACTIONS).map(([value, label]) => ({ value, label }))]} />
       </div>
-      {showCategory && (
-        <div className="space-y-1.5">
-          <Label htmlFor="pf-category">Category</Label>
-          <NativeSelect id="pf-category" className="w-full" {...field("category")}>
-            <NativeSelectOption value="">All categories</NativeSelectOption>
-            {CATEGORIES.map((c) => (
-              <NativeSelectOption key={c.value} value={c.value}>
-                {c.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-      )}
+      <div className="space-y-1.5">
+        <Label htmlFor="pf-category">Category</Label>
+        <OptionSelect id="pf-category" className="w-full" {...pick("category")} options={[{ value: "", label: "All categories" }, ...CATEGORIES.map((c) => ({ value: c.value, label: c.label }))]} />
+      </div>
       <div className="space-y-1.5">
         <Label htmlFor="pf-target">Target user</Label>
-        <NativeSelect id="pf-target" className="w-full" {...field("target")}>
-          <NativeSelectOption value="">Any target</NativeSelectOption>
-          {userOptions}
-        </NativeSelect>
+        <OptionSelect id="pf-target" className="w-full" {...pick("target")} options={[{ value: "", label: "Any target" }, ...userOptions]} />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">

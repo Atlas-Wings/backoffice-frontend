@@ -107,6 +107,8 @@ export function userColumns(me: { id: string; role: string }, sort: Sort, say: (
     {
       id: "name",
       label: "Name",
+      // Never squeezed (owner): below this the table scrolls sideways. 200 keeps 1440 wide without a scroll.
+      minWidth: 200,
       sortable: true,
       sort: sorted("name"),
       cell: (u, { compact }) => {

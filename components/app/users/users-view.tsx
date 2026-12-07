@@ -21,7 +21,6 @@ import { UsersPhone } from "./users-phone";
 import { InviteSheet } from "./invite-sheet";
 import { PageHeader } from "@/components/app/page-ui";
 import { Tip } from "@/components/app/tip";
-import type { Role } from "@/lib/auth-types";
 
 /** The incoming link's row, kept for the one remount after the URL is cleaned. */
 type LinkCarry = { openId: string; invitedEmail: string | null } | null;
@@ -46,18 +45,16 @@ export type UsersViewProps = {
   invitedEmail?: string | null;
   /** Page header text (Owner and Manager differ). */
   description?: string;
-  /** The roles I may invite (invitableRoles). */
-  roles?: Role[];
   /** ?invite=1 (the old /users/invite link): the invite sheet opens once. */
   inviteOnOpen?: boolean;
 };
 
 /** Users + invites in the standard table (desktop) and cards (phone). */
-export function UsersView({ me, users, total, page, counts, filters, failed, loading, openId, invitedEmail, description, roles = [], inviteOnOpen }: UsersViewProps) {
+export function UsersView({ me, users, total, page, counts, filters, failed, loading, openId, invitedEmail, description, inviteOnOpen }: UsersViewProps) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [link, setLink] = useState(() => (openId ? { openId, invitedEmail: invitedEmail ?? null } : readLinkCarry()));
-  const actions = useUserActions(link?.invitedEmail ? `Invite sent to ${link.invitedEmail}.` : undefined, me);
+  const actions = useUserActions(link?.invitedEmail ? `Invite sent to ${link.invitedEmail}.` : undefined);
   const busy = Boolean(loading || pending);
   // ?open=<id> (and ?invited=1) are used once: they come off the URL (replace),
   // so Back and coming back show every row closed. Changing the URL remounts
@@ -99,7 +96,6 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
     if (user.id) setJustInvited({ user: user as UserSummary, tint: true });
     router.refresh();
   };
-  const isOwner = me.role === "OWNER";
   const go = useCallback((url: string) => startTransition(() => router.push(url, { scroll: false })), [router]);
   const onFilters = (next: UserFilters) => go(pageUrl(next));
   const say = actions.say;
@@ -168,7 +164,6 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
         columns={columns}
         rows={message ? [] : rows}
         rowKey={(u) => u.id}
-        skeletonRows={PAGE_SIZE}
         message={message}
         renderDetails={details(false)}
         defaultOpen={link?.openId ?? null}
@@ -178,7 +173,7 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
         rowTint={(u) => Boolean(justInvited?.tint && u.id === justInvited.user.id)}
         onSort={onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
-        filters={<UserFilterBar filters={filters} showRole={isOwner} counts={counts} onChange={onFilters} />}
+        filters={<UserFilterBar filters={filters} counts={counts} onChange={onFilters} />}
         footer={
           <Pager
             page={page}
@@ -198,7 +193,6 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
         page={page}
         counts={counts}
         filters={filters}
-        showRole={isOwner}
         me={me}
         actions={actions}
         loading={busy}
@@ -207,7 +201,7 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
         openId={link?.openId ?? null}
         onFilters={onFilters}
       />
-      <InviteSheet open={inviteOpen} onOpenChange={setInviteOpen} roles={roles} onInvited={onInvited} />
+      <InviteSheet open={inviteOpen} onOpenChange={setInviteOpen} onInvited={onInvited} />
       {actions.dialogs}
     </>
   );

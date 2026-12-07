@@ -15,7 +15,6 @@ import { activeFilterCount, NO_FILTERS, PAGE_SIZE, pageUrl, TABLE_ID, type Audit
 import { PhoneList } from "./phone-list";
 
 export type ActionLogViewProps = {
-  isOwner: boolean;
   /** null with `failed` = the backend did not answer. */
   entries: AuditEntry[] | null;
   total: number;
@@ -38,7 +37,6 @@ const readHash = () => (window.location.hash.startsWith("#e-") ? window.location
 
 /** The Action log: filter chips, the standard table (desktop) and cards (phone). */
 export function ActionLogView({
-  isOwner,
   entries,
   total,
   page,
@@ -105,11 +103,7 @@ export function ActionLogView({
       <TableMessage
         icon={<IconDocument />}
         title="No actions yet"
-        text={
-          isOwner
-            ? "Actions show here as people use the back office."
-            : "Operations (bookings, payments…) will show here when those modules arrive."
-        }
+        text="Actions show here as people use the back office."
       />
     )
   ) : undefined;
@@ -125,12 +119,11 @@ export function ActionLogView({
         columns={columns}
         rows={message ? [] : rows}
         rowKey={(e) => e.id}
-        skeletonRows={PAGE_SIZE}
         message={message}
         renderDetails={details(false)}
         defaultOpen={linked || null}
         rowHeight={{ comfortable: 58, compact: 36 }}
-        filters={<FilterChips filters={filters} users={users} showCategory={isOwner} onChange={onFilters} />}
+        filters={<FilterChips filters={filters} users={users} onChange={onFilters} />}
         // Export goes here later (not in v1): actions={<ExportButton … />}
         footer={
           (
@@ -153,7 +146,6 @@ export function ActionLogView({
         page={page}
         filters={filters}
         users={users}
-        showCategory={isOwner}
         names={names}
         loading={busy}
         message={message}

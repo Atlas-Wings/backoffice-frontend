@@ -35,13 +35,13 @@ export function activeFilterCount(f: UserFilters): number {
 }
 
 /** ?q=&role=&status=INVITED&status=INVITE_EXPIRED&sort=name&dir=asc&page=2 → filters. */
-export function readFilters(params: Record<string, string | string[] | undefined>, isOwner: boolean): UserFilters {
+export function readFilters(params: Record<string, string | string[] | undefined>): UserFilters {
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v.trim() : Array.isArray(v) ? (v[0] ?? "").trim() : "");
   const many = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? v.split(",") : []).map((x) => x.trim().toUpperCase());
   const key = one(params.sort) as SortKey;
   return {
     q: one(params.q),
-    role: isOwner ? one(params.role).toUpperCase() : "",
+    role: one(params.role).toUpperCase(),
     status: STATUSES.filter((s) => many(params.status).includes(s)),
     sort: SORTABLE.includes(key) ? { key, dir: one(params.dir) === "desc" ? "desc" : "asc" } : DEFAULT_SORT,
   };

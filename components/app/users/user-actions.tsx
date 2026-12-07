@@ -29,8 +29,8 @@ export function rowPermissions(me: Me, u: UserSummary) {
   return {
     manage,
     changeRole: canChangeRole(me, u) && !isInvite(uiStatus(u)),
-    // As on the old user page: Owner only, never on the Owner, only when two-factor is set up.
-    reset2fa: me.role === "OWNER" && u.role !== "OWNER" && !isInvite(uiStatus(u)) && Boolean(u.twoFactorEnabled),
+    // Never on the Owner, only when two-factor is set up.
+    reset2fa: u.role !== "OWNER" && !isInvite(uiStatus(u)) && Boolean(u.twoFactorEnabled),
   };
 }
 
@@ -39,7 +39,7 @@ export function rowPermissions(me: Me, u: UserSummary) {
  * the phone cards: resend / copy / open / cancel for invites; open / change
  * role / reset two-factor / action log / disable or enable for users.
  */
-export function useUserActions(firstToast?: string, me: { role: string } = { role: "OWNER" }) {
+export function useUserActions(firstToast?: string) {
   const router = useRouter();
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [toast, setToast] = useState<ToastData | null>(firstToast ? { id: 0, text: firstToast } : null);
@@ -131,7 +131,6 @@ export function useUserActions(firstToast?: string, me: { role: string } = { rol
       {roleUser && (
         <RoleDialog
           user={roleUser}
-          me={me}
           onClose={() => setRoleUser(null)}
           onSaved={(text) => {
             setRoleUser(null);

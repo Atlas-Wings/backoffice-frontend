@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Tip } from "@/components/app/tip";
 import { Bone } from "./parts";
@@ -40,6 +40,7 @@ export function Pager({
   href,
   onPage,
   loading,
+  extra,
 }: {
   page: number;
   pageSize: number;
@@ -48,6 +49,8 @@ export function Pager({
   href: (page: number) => string;
   onPage: (page: number) => void;
   loading?: boolean;
+  /** After the count, e.g. "11 sub-categories". */
+  extra?: ReactNode;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -80,6 +83,7 @@ export function Pager({
               {total === 0 ? "0" : `${numbers.format(first)}–${numbers.format(last)}`}
             </b>{" "}
             of <b className="font-semibold text-foreground tabular-nums">{numbers.format(total)}</b> {total === 1 ? noun[0] : noun[1]}
+            {extra && <> · {extra}</>}
           </>
         )}
       </span>

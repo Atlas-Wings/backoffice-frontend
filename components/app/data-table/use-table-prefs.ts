@@ -46,7 +46,7 @@ function write(tableId: string, value: Stored | null): boolean {
   }
 }
 
-export function useTablePrefs(tableId: string, defaults: string[]) {
+export function useTablePrefs(tableId: string, defaults: string[], defaultHidden: string[] = []) {
   const raw = useSyncExternalStore(
     subscribe,
     () => read(tableId),
@@ -62,7 +62,8 @@ export function useTablePrefs(tableId: string, defaults: string[]) {
     }
   }
   const order = normalizeOrder(stored.order, defaults);
-  const hidden = normalizeHidden(stored.hidden, defaults);
+  // Nothing saved yet: the columns hidden by default. A saved list (even empty) wins.
+  const hidden = normalizeHidden(stored.hidden ?? defaultHidden, defaults);
   const density = stored.density === "compact" || stored.density === "comfortable" ? stored.density : null;
 
   /** Saves at once. Resolves false only if the browser refused to store it. */

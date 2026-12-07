@@ -19,6 +19,15 @@ export function GripDots({ className }: { className?: string }) {
   );
 }
 
+/**
+ * Phone loaders: skeleton cards fill about the top HALF of the screen (whole
+ * cards): 5 on a usual phone, fewer on short screens. Render PHONE_SKELETON_CARDS
+ * cards in a <ul> with this class.
+ */
+export const PHONE_SKELETON_CARDS = 5;
+export const PHONE_SKELETON_HALF =
+  "[@media(max-height:760px)]:[&>li:nth-child(n+5)]:hidden [@media(max-height:640px)]:[&>li:nth-child(n+4)]:hidden [@media(max-height:520px)]:[&>li:nth-child(n+3)]:hidden";
+
 /** A loading bone: fixed size, so the skeleton has the real row height. */
 export function Bone({ w, h = 9, r, className, style }: { w: number | string; h?: number; r?: number; className?: string; style?: CSSProperties }) {
   return (
