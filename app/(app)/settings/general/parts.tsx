@@ -124,7 +124,7 @@ export const COPY = {
 
 /** The Comfort switches, in page order. The marker row also shows a sample. */
 export const SWITCHES: {
-  key: "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips";
+  key: "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts";
   label: string;
   help: string;
 }[] = [
@@ -133,6 +133,7 @@ export const SWITCHES: {
   { key: "menuOpenOnHover", label: "Open menu on hover", help: "When the menu is folded, it opens while your mouse is on it." },
   { key: "stickyHeaders", label: "Sticky table headers", help: "Column titles stay on top while you scroll a table." },
   { key: "showTooltips", label: "Show tooltips", help: "Small hints when you point at icons and buttons." },
+  { key: "showNavCounts", label: "Show counters in the sidebar", help: "Shows numbers such as +1 next to Action log." },
 ];
 
 // ---------- size classes (page + loader) ----------

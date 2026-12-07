@@ -1,0 +1,56 @@
+"use client";
+
+// Products icons: Iconsax Bulk in the text colour (Bold when `strong`, like the menu).
+import type { ComponentType } from "react";
+import * as Isx from "iconsax-react";
+import type { AppIconProps } from "@/components/app/icons";
+import { cn } from "@/lib/utils";
+
+type IconsaxIcon = ComponentType<{ variant?: "Bulk" | "Bold" | "Linear"; color?: string; size?: number | string; className?: string; role?: string; "aria-label"?: string; "aria-hidden"?: boolean }>;
+
+function make(Icon: unknown, linear = false) {
+  const C = Icon as IconsaxIcon;
+  function ProductIcon({ className, strong, "aria-label": label }: AppIconProps) {
+    return (
+      <C
+        className={cn("size-4 shrink-0", className)}
+        role={label ? "img" : undefined}
+        aria-label={label}
+        aria-hidden={label ? undefined : true}
+        size={24}
+        variant={linear ? "Linear" : strong ? "Bold" : "Bulk"}
+        color="currentColor"
+      />
+    );
+  }
+  return ProductIcon;
+}
+
+// Menu
+export const IconProducts = make(Isx.Box);
+export const IconVehicleClasses = make(Isx.Car);
+export const IconBookings = make(Isx.Receipt2);
+export const IconCalendar = make(Isx.Calendar1);
+// Page parts
+export const IconCalendarB = make(Isx.Calendar);
+export const IconTrash = make(Isx.Trash);
+export const IconImage = make(Isx.Image);
+export const IconGallery = make(Isx.Gallery);
+export const IconGalleryAdd = make(Isx.GalleryAdd);
+export const IconStar = make(Isx.Star1);
+export const IconTick = make(Isx.TickCircle);
+export const IconCross = make(Isx.CloseCircle);
+export const IconShield = make(Isx.ShieldTick);
+export const IconPeople = make(Isx.People);
+export const IconClock = make(Isx.Clock);
+export const IconMoney = make(Isx.Money);
+export const IconCard = make(Isx.Card);
+export const IconAddSquare = make(Isx.AddSquare);
+export const IconInfoCircle = make(Isx.InfoCircle);
+export const IconTickSquare = make(Isx.TickSquare);
+export const IconLock = make(Isx.Lock1);
+export const IconArrowLeft = make(Isx.ArrowLeft2);
+export const IconArrowRight = make(Isx.ArrowRight2);
+export const IconMenu = make(Isx.Menu, true);
+export const IconPlus = make(Isx.Add, true);
+export const IconEnter = make(Isx.ArrowLeft3, true);

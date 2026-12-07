@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import * as Isx from "iconsax-react";
 import { Bone } from "@/components/app/data-table/parts";
 import { Truncate } from "@/components/app/data-table/truncate";
@@ -27,7 +27,13 @@ export type MySession = {
   current: boolean;
 };
 
-type IconsaxIcon = ComponentType<{ variant?: "Bulk" | "Linear"; color?: string; size?: number | string; className?: string; "aria-hidden"?: boolean }>;
+type IconsaxIcon = ComponentType<{
+  variant?: "Bulk" | "Linear";
+  color?: string;
+  size?: number | string;
+  className?: string;
+  "aria-hidden"?: boolean;
+}>;
 const PhoneIcon = Isx.Mobile as IconsaxIcon;
 const ComputerIcon = Isx.Monitor as IconsaxIcon;
 const SignOutIcon = Isx.LogoutCurve as IconsaxIcon;
@@ -93,7 +99,11 @@ function when(iso: string): string {
   return `${day === "Today" || day === "Yesterday" ? day : fullDay(iso)} ${time}`;
 }
 
-const DOT = <span aria-hidden className="px-1">·</span>;
+const DOT = (
+  <span aria-hidden className="px-1">
+    ·
+  </span>
+);
 
 /** Line 2: IP · Last used (or "Active now") · Signed in. Wraps cleanly on phones. */
 function Details({ s }: { s: MySession }) {
@@ -115,8 +125,39 @@ function Details({ s }: { s: MySession }) {
   );
 }
 
-/** How many bones while the list loads (most people have 1–3 sessions). */
-const SKELETON_ROWS = 2;
+// The list has no pages: it shows every session. While it loads, the skeleton has
+// one row per session the list had last time (kept in this browser), so it fills
+// the list's real height. First visit: 3 rows.
+const COUNT_KEY = "aw-sessions-count";
+const FIRST_COUNT = 3;
+const MAX_COUNT = 50;
+const countListeners = new Set<() => void>();
+function readCount(): number {
+  try {
+    const n = Number(window.localStorage.getItem(COUNT_KEY));
+    return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_COUNT) : FIRST_COUNT;
+  } catch {
+    return FIRST_COUNT;
+  }
+}
+function saveCount(n: number) {
+  try {
+    window.localStorage.setItem(COUNT_KEY, String(Math.max(1, Math.min(n, MAX_COUNT))));
+  } catch {
+    // No storage (private mode): the next skeleton uses the default.
+  }
+  countListeners.forEach((l) => l());
+}
+function useSkeletonRows(): number {
+  return useSyncExternalStore(
+    (l) => {
+      countListeners.add(l);
+      return () => countListeners.delete(l);
+    },
+    readCount,
+    () => FIRST_COUNT,
+  );
+}
 
 /** The section frame: the row with "Log out everywhere else", the table under it. */
 export function SessionsFrame({ action, table }: { action: ReactNode; table: ReactNode }) {
@@ -135,6 +176,9 @@ export function SessionsSection() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
+  /** The device to sign out; it stays set while the dialog closes (no empty flash). */
+  const [target, setTarget] = useState<MySession | null>(null);
+  const [asking, setAsking] = useState(false);
 
   // Bumped after a sign-out: the effect asks for the list again.
   const [version, setVersion] = useState(0);
@@ -146,29 +190,33 @@ export function SessionsSection() {
         if (!alive) return;
         setError(null);
         setSessions(list);
+        saveCount(list.length);
       },
       (err) => {
         if (!alive) return;
         setSessions([]);
         setError(errorMessage(err));
-      }
+      },
     );
     return () => {
       alive = false;
     };
   }, [version]);
 
+  // Signing out another device asks first; the dialog shows "…" while it runs and
+  // keeps any error inside, so the call throws instead of setting the page error.
   async function signOut(s: MySession) {
     setBusyId(s.id);
     setNote(null);
     try {
-      await api(`/me/sessions/${encodeURIComponent(s.id)}`, { method: "DELETE" });
+      await api(`/me/sessions/${encodeURIComponent(s.id)}`, {
+        method: "DELETE",
+      });
       setNote(`${deviceName(s.userAgent)} is signed out.`);
-    } catch (err) {
-      setError(errorMessage(err));
+      load();
+    } finally {
+      setBusyId(null);
     }
-    setBusyId(null);
-    load();
   }
 
   const others = (sessions ?? []).filter((s) => !s.current);
@@ -190,23 +238,43 @@ export function SessionsSection() {
                 {note}
               </p>
             )}
-            <SessionsTable sessions={sessions} message={error} busyId={busyId} onSignOut={signOut} onRetry={load} />
+            <SessionsTable
+              sessions={sessions}
+              message={error}
+              busyId={busyId}
+              onSignOut={(s) => {
+                setTarget(s);
+                setAsking(true);
+              }}
+              onRetry={load}
+            />
           </div>
         }
       />
       <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title="Sign out this device?"
+        description={target && <SessionLine s={target} after="It must log in again to come back." />}
+        confirmLabel="Sign out"
+        pendingLabel="Signing out…"
+        destructive
+        onConfirm={() => signOut(target!)}
+      />
+      <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
-        title="Log out everywhere else?"
+        title="Sign out all other devices?"
         description={
           others.length === 1
-            ? "This ends your session on 1 other device. You stay logged in here."
-            : `This ends your session on ${others.length} other devices. You stay logged in here.`
+            ? "This signs out 1 other device. You stay logged in here."
+            : `This signs out ${others.length} other devices. You stay logged in here.`
         }
-        confirmLabel={COPY.sessions.button}
-        pendingLabel="Logging out…"
+        confirmLabel="Sign out all"
+        pendingLabel="Signing out…"
         destructive
         onConfirm={async () => {
+          setNote(null);
           // One call; it says how many it signed out (0 is fine).
           const { signedOut } = await api<{ signedOut: number }>("/me/sessions/sign-out-others", { method: "POST" });
           setNote(signedOut === 1 ? "1 other device is signed out." : `${signedOut} other devices are signed out.`);
@@ -214,6 +282,19 @@ export function SessionsSection() {
         }}
       />
     </>
+  );
+}
+
+/** In the dialog: the device name and when it was last used, each cut with "…" if long. */
+function SessionLine({ s, after }: { s: MySession; after: string }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <b className="block truncate font-medium text-foreground">{deviceName(s.userAgent)}</b>
+      <span className="block truncate">
+        {s.ip ?? "Unknown IP"} · {activeNow(s.lastSeenAt) ? "Active now" : `Last used ${when(s.lastSeenAt)}`}
+      </span>
+      <span className="mt-1.5 block">{after}</span>
+    </span>
   );
 }
 
@@ -233,6 +314,7 @@ export function SessionsTable({
 }) {
   const LIST = "flex flex-col divide-y border-y";
   const ROW = "flex min-h-[52px] items-center gap-3 py-2";
+  const skeletonRows = useSkeletonRows();
   if (message) {
     return (
       <div className={cn(LIST, "py-4")} role="alert">
@@ -254,13 +336,34 @@ export function SessionsTable({
   return (
     <ul aria-label="Your sessions" aria-busy={!sessions || undefined} className={LIST}>
       {!sessions
-        ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
-            <li key={i} className={ROW}>
+        ? Array.from({ length: skeletonRows }, (_, i) => (
+            // Same columns as a real row: icon · name (+ "This device" on the first) over
+            // the details line · the sign-out button on the other rows. The lines use
+            // the real text sizes, so the row is exactly as tall (also with Text size).
+            // Owner rule: bones fill only the top half (whole rows); the rest stays blank
+            // but keeps its height, so the page does not jump when the list arrives.
+            <li key={i} aria-hidden={i >= Math.ceil(skeletonRows / 2) || undefined} className={cn(ROW, i >= Math.ceil(skeletonRows / 2) && "invisible")}>
               <Bone w={16} h={16} r={4} />
-              <span className="flex flex-1 flex-col gap-[7px]">
-                <Bone w={140 - i * 16} h={10} />
-                <Bone w={300 - i * 30} h={8} className="max-w-full" />
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex min-h-[1lh] min-w-0 items-center gap-2 text-[13px] font-medium">
+                  <Bone w={[118, 104, 128][i % 3]} h={10} />
+                  {i === 0 && <Bone w={68} h={18} r={5} />}
+                </span>
+                <span className={cn(SMALL, "flex min-h-[1lh] min-w-0 items-center")}>
+                  <Bone w={[290, 262, 276][i % 3]} h={8} className="max-w-full max-md:w-[78%]!" />
+                </span>
+                {/* Phones: "Last used …" details wrap to a second line ("Active now" on this device does not). */}
+                {i > 0 && (
+                  <span className={cn(SMALL, "hidden min-h-[1lh] min-w-0 items-center max-md:-mt-0.5 max-md:flex")}>
+                    <Bone w={[132, 118, 140][i % 3]} h={8} />
+                  </span>
+                )}
               </span>
+              {i > 0 && (
+                <span className="flex size-7 shrink-0 items-center justify-center max-md:min-w-11">
+                  <Bone w={16} h={16} r={4} />
+                </span>
+              )}
             </li>
           ))
         : sessions.map((s) => {

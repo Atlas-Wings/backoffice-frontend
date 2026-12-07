@@ -20,6 +20,7 @@ import {
   IconUsers,
   type AppIcon,
 } from "@/components/app/icons";
+import { IconBookings, IconCalendar } from "@/components/app/products/icons";
 import type { Role } from "./auth-types";
 
 const OFFICE: Role[] = ["OWNER", "MANAGER"];
@@ -73,9 +74,21 @@ const NAV: NavCategory[] = [
     items: [{ id: "my-trips", label: "My trips", icon: IconTrips, href: "/trips" }],
   },
   {
+    // The daily work: Bookings and Calendar are "Coming soon" for now.
     id: "workspace",
     label: "Workspace",
     roles: OFFICE,
+    items: [
+      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings" },
+      { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar" },
+    ],
+  },
+  {
+    // The Owner only (owner decision): Managers and Fleet never see Users,
+    // Action log or Configuration. The pages guard themselves too (Frontend 3).
+    id: "management",
+    label: "Management",
+    roles: OWNER,
     items: [
       {
         id: "users",
@@ -90,7 +103,7 @@ const NAV: NavCategory[] = [
       {
         // Module 2: ONE item with a chevron, like Settings (owner). The Owner
         // only; Managers never see it. Closed by default. Breadcrumbs:
-        // "Workspace › Configuration › Brands". Module 3 adds Products here.
+        // "Management › Configuration › Brands".
         id: "configuration",
         label: "Configuration",
         icon: IconConfiguration,

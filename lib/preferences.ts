@@ -80,6 +80,8 @@ export type Preferences = {
   stickyHeaders: boolean;
   /** Small hints on icons and buttons (on by default). */
   showTooltips: boolean;
+  /** Counters next to menu items, e.g. "+1" on Action log (on by default). */
+  showNavCounts: boolean;
 } & { [K in PrefKey]: Choices[K][number] };
 
 export const DEFAULT_PREFS: Preferences = {
@@ -97,6 +99,7 @@ export const DEFAULT_PREFS: Preferences = {
   menuOpenOnHover: false,
   stickyHeaders: true,
   showTooltips: true,
+  showNavCounts: true,
 };
 
 /** Cookie mirror read by the <head> script (not HttpOnly on purpose). */
@@ -117,6 +120,7 @@ export function normalizePrefs(raw: unknown): Preferences {
     menuOpenOnHover: source.menuOpenOnHover === true,
     stickyHeaders: source.stickyHeaders !== false,
     showTooltips: source.showTooltips !== false,
+    showNavCounts: source.showNavCounts !== false,
   };
   for (const key of Object.keys(PREF_CHOICES) as PrefKey[]) {
     const allowed = PREF_CHOICES[key] as readonly string[];
@@ -137,7 +141,7 @@ export function toRequest(prefs: Preferences): Record<string, unknown> {
  * parts) and one data-* attribute per setting; globals.css does the rest. The
  * same code exists as text in APPLY_JS for the scripts that run before React.
  * Template "atlas" and accent "auto" need no CSS, so they leave their attribute
- * off. The switches (marker, menu hover, sticky headers, tooltips) are always
+ * off. The switches (marker, menu hover, sticky headers, tooltips, menu counters) are always
  * "on" or "off" (CSS and components read them).
  */
 export function applyPrefs(prefs: Preferences) {
@@ -159,6 +163,7 @@ export function applyPrefs(prefs: Preferences) {
     "data-menu-hover": prefs.menuOpenOnHover ? "on" : "off",
     "data-sticky-headers": prefs.stickyHeaders ? "on" : "off",
     "data-tooltips": prefs.showTooltips ? "on" : "off",
+    "data-nav-counts": prefs.showNavCounts ? "on" : "off",
   };
   for (const [name, value] of Object.entries(attrs)) {
     if (value === null) html.removeAttribute(name);
@@ -172,9 +177,9 @@ export function writePrefsCookie(prefs: Preferences) {
 
 // ---- The same logic as plain text, for inline scripts (run before paint) ----
 
-const APPLY_JS = `function(p){var e=document.documentElement,d=p.theme==="dark"||(p.theme!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var a={"data-theme-choice":p.theme,"data-template":p.template==="atlas"?null:p.template,"data-accent":p.accent==="auto"?null:p.accent,"data-shape":p.shape,"data-font":p.font,"data-text-size":p.textSize,"data-density":p.density,"data-reduce-motion":p.reduceMotion?"true":null,"data-marker":p.activeMarker?"on":"off","data-menu-hover":p.menuOpenOnHover?"on":"off","data-sticky-headers":p.stickyHeaders?"on":"off","data-tooltips":p.showTooltips?"on":"off"};for(var k in a){if(a[k]===null)e.removeAttribute(k);else e.setAttribute(k,a[k]);}}`;
+const APPLY_JS = `function(p){var e=document.documentElement,d=p.theme==="dark"||(p.theme!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var a={"data-theme-choice":p.theme,"data-template":p.template==="atlas"?null:p.template,"data-accent":p.accent==="auto"?null:p.accent,"data-shape":p.shape,"data-font":p.font,"data-text-size":p.textSize,"data-density":p.density,"data-reduce-motion":p.reduceMotion?"true":null,"data-marker":p.activeMarker?"on":"off","data-menu-hover":p.menuOpenOnHover?"on":"off","data-sticky-headers":p.stickyHeaders?"on":"off","data-tooltips":p.showTooltips?"on":"off","data-nav-counts":p.showNavCounts?"on":"off"};for(var k in a){if(a[k]===null)e.removeAttribute(k);else e.setAttribute(k,a[k]);}}`;
 
-const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}return o;}`;
+const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false),showNavCounts:!(r&&r.showNavCounts===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}return o;}`;
 
 /**
  * <head> of every page (login too): the cookie copy, else the old per-browser

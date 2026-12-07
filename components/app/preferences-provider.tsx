@@ -17,7 +17,7 @@ import {
 /** The page sections, for the "Saved" / error line next to the right title. */
 export type PrefSection = "colour" | "layout" | "text" | "comfort";
 
-type AnyKey = PrefKey | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips";
+type AnyKey = PrefKey | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts";
 
 const SECTION_OF: Record<AnyKey, PrefSection> = {
   theme: "colour",
@@ -33,6 +33,7 @@ const SECTION_OF: Record<AnyKey, PrefSection> = {
   menuOpenOnHover: "comfort",
   stickyHeaders: "comfort",
   showTooltips: "comfort",
+  showNavCounts: "comfort",
 };
 
 export type SaveStatus = { section: PrefSection; state: "saved" | "error" } | null;
