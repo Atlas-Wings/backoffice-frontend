@@ -1,0 +1,713 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Bone } from "@/components/app/data-table/parts";
+import { TableTip } from "@/components/app/data-table/table-tip";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { errorMessage } from "@/lib/api";
+import { bookingsApi, cancelReasonLabel, eur, inputFrom, PAYMENT_STATUSES, peopleText, type Booking, type BookingStatus, type HistoryLine } from "@/lib/bookings";
+import { actionLogUrl, todayKey } from "@/lib/config";
+import { cn } from "@/lib/utils";
+import type { BookingActions } from "./actions";
+import {
+  FleetAvatar,
+  fleetKind,
+  IconAddedBy,
+  IconBrand,
+  IconCalendarB,
+  IconCall,
+  IconCancel,
+  IconCar,
+  IconCard,
+  IconChannel,
+  IconClose,
+  IconCopy,
+  IconDriving,
+  IconEdit,
+  IconInfo,
+  IconLock,
+  IconLog,
+  IconMail,
+  IconMore,
+  IconPeopleB,
+  IconPerson,
+  IconPin,
+  IconPlane,
+  IconRobot,
+  IconSeats,
+  IconShare,
+  IconTick,
+  IconWhatsapp,
+  PayPill,
+  PAYMENT,
+  phoneText,
+  received,
+  RefText,
+  SectionTitle,
+  stamp,
+  StatusPill,
+  telLink,
+  Thumb,
+  tripDay,
+  tripDayLong,
+  waLink,
+} from "./parts";
+
+const ROW = "grid grid-cols-[120px_minmax(0,1fr)] items-start gap-x-3 py-[7px] text-[length:calc(13px*var(--aw-text-scale))] max-md:grid-cols-[108px_minmax(0,1fr)]";
+const KEY = "flex items-center gap-2 text-muted-foreground [&_svg]:size-3.5";
+const SECTION = "border-b border-dashed py-4 last:border-b-0";
+const editUrl = (b: Booking) => `/bookings/${b.id}/edit`;
+
+function Row({ k, icon, children }: { k: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <div className={ROW}>
+      <span className={KEY}>
+        {icon}
+        {k}
+      </span>
+      <span className="min-w-0">{children}</span>
+    </div>
+  );
+}
+
+const MENU_ITEM = "items-start";
+function Sub({ children }: { children: ReactNode }) {
+  return <small className="mt-0.5 block text-[length:calc(11px*var(--aw-text-scale))] leading-snug whitespace-normal text-muted-foreground">{children}</small>;
+}
+
+/** Click the status pill = change it (design 06). The flow line shows where it is. */
+function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingActions; locked: boolean }) {
+  if (locked) return <StatusPill status={b.status} />;
+  const flow: BookingStatus[] = ["NEW", "CONFIRMED", "ASSIGNED", "DONE"];
+  const tripOver = b.tripDate <= todayKey();
+  const ended = b.status === "CANCELLED" || b.status === "DONE";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={`Status: ${b.status.toLowerCase()}. Change it`} className="rounded-[min(var(--radius-control),6px)] outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <StatusPill status={b.status} caret />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-[290px]">
+        <div aria-hidden className="flex flex-wrap items-center gap-1 px-2 pt-1.5 pb-2 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+          {flow.map((s, i) => (
+            <span key={s} className="flex items-center gap-1">
+              {i > 0 && <span className="opacity-60">›</span>}
+              <span className={cn("rounded-[5px] px-1.5 py-0.5", b.status === s && "bg-muted font-semibold text-foreground")}>{s[0] + s.slice(1).toLowerCase()}</span>
+            </span>
+          ))}
+        </div>
+        <DropdownMenuItem className={MENU_ITEM} disabled={b.status !== "NEW"} onClick={() => void actions.confirm(b)}>
+          <IconTick className="mt-px" />
+          <span>
+            Confirm
+            <Sub>We checked it. Seats stay taken.</Sub>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem className={MENU_ITEM} disabled={ended} onClick={() => actions.assign(b)}>
+          <IconDriving className="mt-px" />
+          <span>
+            {b.assignedTo ? "Reassign…" : "Assign a driver or car…"}
+            <Sub>Status becomes Assigned.</Sub>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem className={MENU_ITEM} disabled={ended || !tripOver} onClick={() => void actions.done(b)}>
+          <IconTick className="mt-px" />
+          <span>
+            Mark as done
+            <Sub>After the trip date.</Sub>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" disabled={ended} onClick={() => actions.cancel(b)}>
+          <IconCancel />
+          Cancel booking…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Click the payment pill = set it by hand (design 07). */
+function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActions; locked: boolean }) {
+  if (locked) return <PayPill status={b.paymentStatus} bySystem={b.paidBySystem} />;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),6px)] outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <PayPill status={b.paymentStatus} caret boxed />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-[260px]">
+        {PAYMENT_STATUSES.map((s) => (
+          <DropdownMenuItem key={s} onClick={() => void actions.payment(b, s)}>
+            <PayPill status={s} />
+            {s === b.paymentStatus && <IconTick className="ml-auto text-foreground" />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <p className="flex items-start gap-1.5 px-2 py-1.5 text-[length:calc(11px*var(--aw-text-scale))] leading-snug text-muted-foreground">
+          <IconInfo className="mt-px size-3" />
+          Set by hand when the driver gets the cash. Online payment links come later.
+        </p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function MoreMenu({ b, actions, locked, page }: { b: Booking; actions: BookingActions; locked: boolean; page?: boolean }) {
+  const router = useRouter();
+  const ended = b.status === "CANCELLED" || b.status === "DONE";
+  return (
+    <DropdownMenu>
+      <TableTip label="More actions">
+        <DropdownMenuTrigger aria-label="More actions" className={cn(buttonVariants({ variant: "outline", size: "icon" }), page && "size-11")}>
+          <IconMore />
+        </DropdownMenuTrigger>
+      </TableTip>
+      <DropdownMenuContent align="end" className="w-[260px]">
+        <DropdownMenuItem onClick={() => actions.copy(b)}>
+          <IconCopy />
+          Copy the booking details
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push(actionLogUrl(b.id))}>
+          <IconLog />
+          Show in action log
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled className={MENU_ITEM}>
+          <IconShare className="mt-px" />
+          <span>
+            Share by WhatsApp or email
+            <Sub>Later: choose fields + preview</Sub>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled className={MENU_ITEM}>
+          <IconCard className="mt-px" />
+          <span>
+            Send a payment link
+            <Sub>Later · Owner only</Sub>
+          </span>
+        </DropdownMenuItem>
+        {!locked && b.status === "ASSIGNED" && (
+          <DropdownMenuItem onClick={() => void actions.unassign(b)}>
+            <IconDriving />
+            Remove the driver or car
+          </DropdownMenuItem>
+        )}
+        {!locked && !ended && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => actions.cancel(b)}>
+              <IconCancel />
+              Cancel booking…
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function NoteBox({ b, locked, onSaved, say }: { b: Booking; locked: boolean; onSaved: (b: Booking) => void; say: (t: string) => void }) {
+  const [text, setText] = useState(b.internalNote ?? "");
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    const next = text.trim() || null;
+    if (next === (b.internalNote ?? null) || saving) return;
+    setSaving(true);
+    try {
+      // PUT is always the full booking; only the note changes (prices stay).
+      onSaved(await bookingsApi.save(b.id, inputFrom(b, { internalNote: next })));
+      say("Note saved.");
+    } catch (err) {
+      say(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <textarea
+      aria-label="Internal note"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => void save()}
+      readOnly={locked}
+      maxLength={2000}
+      rows={2}
+      placeholder="Only the team sees this note."
+      className={cn(
+        "block w-full resize-none rounded-(--radius-control) border bg-background px-2.5 py-2 text-[length:calc(13px*var(--aw-text-scale))] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:text-base",
+        locked && "bg-muted/50 text-muted-foreground"
+      )}
+    />
+  );
+}
+
+const FIELD_WORD: Record<string, string> = {
+  status: "Status",
+  paymentStatus: "Payment",
+  assignedTo: "Driver or car",
+  tripDate: "Date",
+  startTime: "Start time",
+  option: "Option",
+  people: "People",
+  pickupAddress: "Pickup",
+  customer: "Customer",
+  phone: "Phone",
+  internalNote: "Note",
+  total: "Total",
+  reason: "Reason",
+};
+const WORDS: Record<string, string> = { NEW: "New", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled", UNPAID: "Unpaid", DEPOSIT_PAID: "Deposit paid", FULLY_PAID: "Fully paid" };
+const val = (k: string, v: unknown): string =>
+  v === null || v === undefined || v === "" ? "—" : k === "total" && typeof v === "number" ? eur(v) : k === "reason" ? cancelReasonLabel(String(v)) : k === "tripDate" ? tripDay(String(v)) : (WORDS[String(v)] ?? String(v));
+/** "Status New → Confirmed · Payment Unpaid → Fully paid" from the action log's old / new values. */
+export function historyText(h: HistoryLine): string {
+  if (h.action === "BOOKING_CREATED") return h.new?.source === "MANUAL" ? `Added by hand${h.new?.status ? ` · ${val("status", h.new.status)}` : ""}` : "Received from the booking form";
+  const keys = [...new Set([...Object.keys(h.old ?? {}), ...Object.keys(h.new ?? {})])].filter((k) => k !== "source" && k !== "note");
+  const parts = keys.map((k) => (h.old && k in h.old ? `${FIELD_WORD[k] ?? k} ${val(k, h.old[k])} → ${val(k, h.new?.[k])}` : `${FIELD_WORD[k] ?? k} ${val(k, h.new?.[k])}`));
+  const lead =
+    h.action === "BOOKING_LOCKED"
+      ? "Locked after the trip"
+      : h.action === "BOOKING_CANCELLED"
+        ? "Cancelled"
+        : h.action === "BOOKING_ASSIGNED"
+          ? h.old?.assignedTo
+            ? "Reassigned"
+            : "Assigned"
+          : h.action === "BOOKING_UNASSIGNED"
+            ? "Driver or car removed"
+            : null;
+  const note = typeof h.new?.note === "string" ? ` · “${h.new.note}”` : "";
+  return [lead, ...parts].filter(Boolean).join(" · ") + note || h.action.replace(/^BOOKING_/, "").replace(/_/g, " ").toLowerCase();
+}
+
+function HistoryItem({ h }: { h: HistoryLine }) {
+  const who = h.system ? "The system" : h.actor ? h.actor.name : "Booking form";
+  return (
+    <li className="relative flex gap-2.5 pb-3 last:pb-0">
+      <span aria-hidden className="relative z-[1] inline-grid size-[22px] shrink-0 place-items-center rounded-full border bg-background text-[9px] font-semibold text-muted-foreground [&_svg]:size-3">
+        {h.system ? <IconRobot /> : h.actor ? h.actor.name.slice(0, 1).toUpperCase() : <IconBrand />}
+      </span>
+      <span className="flex min-w-0 flex-col leading-snug">
+        <span className="text-[length:calc(12.5px*var(--aw-text-scale))]">{historyText(h)}</span>
+        <small className="text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">
+          {stamp(h.at)} · {who}
+        </small>
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Booking details (design 04, 05, 11, 42): the side panel over the list, or
+ * the full phone page (`page`: a bottom bar with Edit + the next step).
+ * Locked (trip day + 1): read only, a grey banner, no menus.
+ */
+export function BookingDetails({ b, actions, onChanged, onClose, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; onClose?: () => void; page?: boolean }) {
+  const locked = b.locked;
+  const ended = b.status === "CANCELLED" || b.status === "DONE";
+  const left = b.price.leftToPay;
+  const source = b.source === "MANUAL" ? (
+    <>
+      Added by hand{b.createdBy && <> by <b className="font-medium text-foreground">{b.createdBy.name}</b></>} · {b.channel?.name ?? "Office"}
+    </>
+  ) : (
+    <>From the booking form{b.brand && ` · ${b.brand.name}`}</>
+  );
+  const next =
+    b.status === "NEW" ? (
+      <Button size={page ? "lg" : "default"} className={cn(page && "h-11 flex-1")} onClick={() => void actions.confirm(b)}>
+        <IconTick />
+        Confirm
+      </Button>
+    ) : null;
+  const assignBtn = !ended && (
+    <Button variant={b.status === "CONFIRMED" ? "default" : "outline"} size={page ? "lg" : "default"} className={cn(page && "h-11")} onClick={() => actions.assign(b)}>
+      <IconDriving />
+      {b.assignedTo ? "Reassign" : "Assign"}
+    </Button>
+  );
+
+  return (
+    <div className={cn("flex min-h-0 flex-col", page ? "pb-24" : "h-full")}>
+      {/* Head */}
+      <div className={cn("shrink-0 space-y-2", page ? "pb-3" : "border-b px-5 pt-4 pb-3")}>
+        <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            <h2 className="leading-none">
+              <RefText reference={b.reference} big />
+            </h2>
+            <CopyRef b={b} say={actions.say} />
+            {locked && (
+              <span className="inline-flex h-5 items-center gap-1 rounded-[5px] border bg-muted px-1.5 text-[length:calc(11px*var(--aw-text-scale))] font-medium text-muted-foreground [&_svg]:size-3">
+                <IconLock />
+                Locked
+              </span>
+            )}
+          </div>
+          {onClose && (
+            <TableTip label="Close">
+              <button type="button" aria-label="Close" onClick={onClose} className="inline-grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4.5">
+                <IconClose />
+              </button>
+            </TableTip>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusMenu b={b} actions={actions} locked={locked} />
+          <PaymentMenu b={b} actions={actions} locked={locked} />
+        </div>
+        <p className="text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground">
+          {source} · {received(b.createdAt)}
+        </p>
+        {locked && (
+          <p className="flex items-start gap-2.5 rounded-(--radius) bg-muted px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+            <IconLock className="mt-px size-4 text-muted-foreground" />
+            <span>
+              <b>Locked.</b> The trip was on {tripDay(b.tripDate)}. You can see it, but not change it.
+              {b.paidBySystem && b.lockedAt && (
+                <>
+                  {" "}
+                  The payment was set to <b>Fully paid by the system</b> on {tripDay(b.lockedAt.slice(0, 10))}.
+                </>
+              )}
+            </span>
+          </p>
+        )}
+        {b.toCheck && (
+          <p className="flex items-start gap-2.5 rounded-(--radius) bg-amber-500/12 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+            <IconInfo className="mt-px size-4 text-amber-600" />
+            <span>
+              <b>To check.</b> The trip was on {tripDay(b.tripDate)} and the booking is still New. Confirm it, or cancel it.
+            </span>
+          </p>
+        )}
+        {!locked && !page && (
+          <div className="flex items-center gap-2 pt-1">
+            {next}
+            {assignBtn}
+            {!ended && (
+              <Link href={editUrl(b)} className={buttonVariants({ variant: "outline" })}>
+                <IconEdit />
+                Edit
+              </Link>
+            )}
+            <span className="ml-auto">
+              <MoreMenu b={b} actions={actions} locked={locked} />
+            </span>
+          </div>
+        )}
+        {!locked && page && (
+          <div className="flex items-center gap-2 pt-1">
+            {b.status === "NEW" && assignBtn}
+            <span className="ml-auto">
+              <MoreMenu b={b} actions={actions} locked={locked} page />
+            </span>
+          </div>
+        )}
+        {locked && (
+          <div className="flex justify-end">
+            <MoreMenu b={b} actions={actions} locked={locked} page={page} />
+          </div>
+        )}
+      </div>
+
+      {/* Body */}
+      <div className={cn("min-h-0 flex-1", !page && "overflow-y-auto px-5")}>
+        <section className={SECTION}>
+          <SectionTitle>Trip</SectionTitle>
+          <div className="mb-2 flex items-center gap-3">
+            <Thumb url={b.product.mainImageUrl} size={44} />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <b className="line-clamp-2 text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold" title={b.product.name}>
+                {b.product.name}
+              </b>
+              <small className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">{b.optionName}</small>
+            </span>
+          </div>
+          <Row k="Date" icon={<IconCalendarB />}>
+            <b className="font-semibold">{tripDayLong(b.tripDate)}</b> · <span className="tabular-nums">{b.startTime}</span>
+          </Row>
+          <Row k="People" icon={<IconPeopleB />}>
+            {peopleText(b.people)}{" "}
+            <span className="text-muted-foreground">
+              · {b.seats} {b.seats === 1 ? "seat" : "seats"}
+            </span>
+          </Row>
+          {b.seatsThatDay && (
+            <Row k="Seats that day" icon={<IconSeats />}>
+              <span className="flex items-center gap-2.5">
+                <span className="tabular-nums">
+                  {b.seatsThatDay.taken} / {b.seatsThatDay.limit}
+                </span>
+                <span aria-hidden className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+                  <i
+                    className={cn("block h-full rounded-full", b.seatsThatDay.taken >= b.seatsThatDay.limit ? "bg-destructive" : b.seatsThatDay.taken / b.seatsThatDay.limit > 0.8 ? "bg-amber-600" : "bg-foreground/60")}
+                    style={{ width: `${Math.min(100, (b.seatsThatDay.taken / b.seatsThatDay.limit) * 100)}%` }}
+                  />
+                </span>
+              </span>
+            </Row>
+          )}
+          {b.pickupAddress && (
+            <Row k="Pickup" icon={<IconPin />}>
+              {b.pickupAddress}
+            </Row>
+          )}
+          {b.flight && (
+            <Row k="Flight" icon={<IconPlane />}>
+              {b.flight}
+            </Row>
+          )}
+          {b.vehicleClass && (
+            <Row k="Vehicle class" icon={<IconCar />}>
+              {b.vehicleClass.name}
+            </Row>
+          )}
+        </section>
+
+        <section className={SECTION}>
+          <SectionTitle>Customer</SectionTitle>
+          <Row k="Name" icon={<IconPerson />}>
+            {b.customer.fullName}
+          </Row>
+          <Row k="Phone" icon={<IconCall />}>
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate tabular-nums">{phoneText(b.customer.phone)}</span>
+              <TableTip label="WhatsApp">
+                <a
+                  href={waLink(b.customer.phone)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`WhatsApp ${b.customer.fullName}`}
+                  className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "text-emerald-600 max-md:size-10")}
+                >
+                  <IconWhatsapp />
+                </a>
+              </TableTip>
+              <TableTip label="Call">
+                <a href={telLink(b.customer.phone)} aria-label={`Call ${b.customer.fullName}`} className={cn(buttonVariants({ variant: "outline", size: "icon-sm" }), "max-md:size-10")}>
+                  <IconCall />
+                </a>
+              </TableTip>
+            </span>
+          </Row>
+          {b.customer.email && (
+            <Row k="Email" icon={<IconMail />}>
+              <a href={`mailto:${b.customer.email}`} className="block truncate underline-offset-2 hover:underline" title={b.customer.email}>
+                {b.customer.email}
+              </a>
+            </Row>
+          )}
+        </section>
+
+        <section className={SECTION}>
+          <SectionTitle note="· fixed when booked">Price</SectionTitle>
+          <div className="overflow-hidden rounded-(--radius) border text-[length:calc(13px*var(--aw-text-scale))]">
+            {b.price.people
+              .filter((p) => p.count > 0)
+              .map((p) => (
+                <PriceRow
+                  key={p.code}
+                  a={
+                    <>
+                      {p.label} <span className="text-muted-foreground tabular-nums">× {p.count}</span>
+                    </>
+                  }
+                  b={
+                    p.unitPrice === 0 ? (
+                      "Free"
+                    ) : p.basePrice !== p.unitPrice ? (
+                      <>
+                        <s className="text-muted-foreground">{eur(p.basePrice)}</s> {eur(p.unitPrice)}{" "}
+                        <span className="ml-0.5 rounded-full bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium">day price</span>
+                      </>
+                    ) : (
+                      eur(p.unitPrice)
+                    )
+                  }
+                  c={eur(p.amount)}
+                />
+              ))}
+            {b.price.extras.map((e) => (
+              <PriceRow
+                key={e.id}
+                a={
+                  <>
+                    {e.name} <span className="text-muted-foreground">{e.pricing === "perGroup" && e.quantity > 1 ? `× ${e.quantity}` : "extra"}</span>
+                  </>
+                }
+                b={<span className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "perPerson" ? "per person" : "per group"}</span>}
+                c={eur(e.amount)}
+              />
+            ))}
+            <PriceRow a={<b>Total</b>} c={eur(b.price.total)} strong />
+            <PriceRow a={<span className="text-muted-foreground">Paid</span>} c={<span className="font-normal text-muted-foreground">{eur(b.price.amountPaid)}</span>} />
+            <PriceRow
+              a="Left to pay"
+              b={<span className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">to the driver, in cash</span>}
+              c={<span className={left > 0 ? "text-amber-700 dark:text-amber-400" : undefined}>{eur(left)}</span>}
+            />
+          </div>
+        </section>
+
+        <section className={SECTION}>
+          <SectionTitle>Driver or car</SectionTitle>
+          {b.assignedTo ? (
+            <div className="flex items-center gap-3 rounded-(--radius) border px-3 py-2.5">
+              <FleetAvatar fleet={b.assignedTo} size={36} />
+              <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                <b className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold">{b.assignedTo.name}</b>
+                <small className="truncate text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">
+                  {fleetKind(b.assignedTo.fleetType)}
+                  {b.vehicleClass && ` · ${b.vehicleClass.name}`}
+                </small>
+                {b.assignedAt && (
+                  <small className="flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-emerald-700 dark:text-emerald-400 [&_svg]:size-3">
+                    <IconWhatsapp />
+                    Assigned · {stamp(b.assignedAt)}
+                  </small>
+                )}
+              </span>
+              {!locked && !ended && (
+                <Button variant="ghost" size="sm" onClick={() => actions.assign(b)}>
+                  Reassign
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 rounded-(--radius) border border-dashed px-3 py-2.5">
+              <span aria-hidden className="inline-grid size-9 shrink-0 place-items-center rounded-full border border-dashed text-muted-foreground [&_svg]:size-4">
+                <IconDriving />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                <b className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold">Not assigned</b>
+                <small className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">Assign a driver or a car. They get the booking on WhatsApp.</small>
+              </span>
+              {!locked && !ended && (
+                <Button variant="outline" size="sm" onClick={() => actions.assign(b)}>
+                  Assign
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className={SECTION}>
+          <SectionTitle>Source</SectionTitle>
+          <Row k="Channel" icon={<IconChannel />}>
+            {b.channel?.name ?? "—"}
+          </Row>
+          <Row k="Brand" icon={<IconBrand />}>
+            {b.brand?.name ?? "—"}
+          </Row>
+          {b.source === "MANUAL" && (
+            <Row k="Added by" icon={<IconAddedBy />}>
+              {b.createdBy?.name ?? "The office"} · manual booking
+            </Row>
+          )}
+          {b.cancel && (
+            <Row k="Cancelled" icon={<IconCancel />}>
+              {cancelReasonLabel(b.cancel.reason)}
+              {b.cancel.note && <span className="text-muted-foreground"> · “{b.cancel.note}”</span>}
+            </Row>
+          )}
+        </section>
+
+        <section className={SECTION}>
+          <SectionTitle>Internal note</SectionTitle>
+          <NoteBox key={b.id} b={b} locked={locked} onSaved={onChanged} say={actions.say} />
+        </section>
+
+        <section className={SECTION}>
+          <SectionTitle>History</SectionTitle>
+          <ol className="relative before:absolute before:top-2 before:bottom-2 before:left-[10.5px] before:w-px before:bg-border">
+            {b.history.map((h, i) => (
+              <HistoryItem key={i} h={h} />
+            ))}
+          </ol>
+        </section>
+      </div>
+
+      {/* Phone: the next step at the bottom */}
+      {page && !locked && !ended && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          <Link href={editUrl(b)} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 flex-1")}>
+            <IconEdit />
+            Edit
+          </Link>
+          {next ?? (
+            <Button size="lg" className="h-11 flex-1" onClick={() => actions.assign(b)}>
+              <IconDriving />
+              {b.assignedTo ? "Reassign" : "Assign"}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PriceRow({ a, b, c, strong }: { a: ReactNode; b?: ReactNode; c: ReactNode; strong?: boolean }) {
+  return (
+    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_72px] items-center gap-3 border-b px-3 py-2 last:border-b-0", strong && "bg-muted/50")}>
+      <span className="min-w-0 truncate">{a}</span>
+      <span className="text-right tabular-nums">{b}</span>
+      <b className={cn("text-right font-semibold tabular-nums", strong && "text-[length:calc(14px*var(--aw-text-scale))]")}>{c}</b>
+    </div>
+  );
+}
+
+function CopyRef({ b, say }: { b: Booking; say: (t: string) => void }) {
+  return (
+    <TableTip label="Copy the reference">
+      <button
+        type="button"
+        aria-label="Copy the reference"
+        onClick={() =>
+          void navigator.clipboard.writeText(b.reference).then(
+            () => say(`${b.reference} copied.`),
+            () => say("Could not copy. Try again.")
+          )
+        }
+        className="inline-grid size-7 place-items-center rounded-[calc(var(--radius-control)*0.8)] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-9 [&_svg]:size-3.5"
+      >
+        <IconCopy />
+      </button>
+    </TableTip>
+  );
+}
+
+/** Same size as the real panel: bones per section (design 17). */
+export function DetailsSkeleton({ page }: { page?: boolean }) {
+  return (
+    <div aria-busy className={cn("flex flex-col", !page && "h-full")}>
+      <div className={cn("space-y-2.5", page ? "pb-3" : "border-b px-5 pt-4 pb-3")}>
+        <Bone w={130} h={20} />
+        <span className="flex gap-2">
+          <Bone w={70} h={22} r={6} />
+          <Bone w={84} h={22} r={6} />
+        </span>
+        <Bone w={230} h={9} />
+        <span className="flex gap-2 pt-1">
+          <Bone w={92} h={32} r={8} />
+          <Bone w={84} h={32} r={8} />
+          <Bone w={64} h={32} r={8} />
+        </span>
+      </div>
+      <div className={cn(!page && "px-5")}>
+        {[4, 3, 5].map((n, i) => (
+          <section key={i} className={SECTION}>
+            <Bone w={70} h={10} />
+            {Array.from({ length: n }, (_, k) => (
+              <div key={k} className={cn(ROW, "py-[10px]")}>
+                <Bone w={80} h={9} />
+                <Bone w={150 - k * 16} h={10} />
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

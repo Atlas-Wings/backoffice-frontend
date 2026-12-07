@@ -1,0 +1,929 @@
+"use client";
+
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { CountryCode } from "libphonenumber-js/min";
+import { OptionSelect } from "@/components/app/data-table/option-select";
+import { usePageCrumbs } from "@/components/app/page-crumbs";
+import { Bone } from "@/components/app/data-table/parts";
+import { Button } from "@/components/ui/button";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
+import { Input } from "@/components/ui/input";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { ApiError, errorMessage } from "@/lib/api";
+import { bookingsApi, eur, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormProductRow, type Quote } from "@/lib/bookings";
+import { todayKey } from "@/lib/config";
+import { cn } from "@/lib/utils";
+import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
+import { PhoneInput, splitPhone, toE164 } from "./phone-input";
+
+// Contract limits (api-contract.md, BookingInput).
+const NAME_MAX = 100;
+const NOTE_MAX = 2000;
+const PICKUP_MAX = 200;
+const FLIGHT_MAX = 40;
+const LABEL = "flex items-center gap-2 text-[length:calc(13px*var(--aw-text-scale))] font-medium";
+const HINT = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+const FIELD = "h-9 max-md:h-11";
+// The quote is for the price and the seats. The real API still checks the customer
+// there (price null for an empty one): until Backend fixes it, a neutral customer
+// is sent, and customer problems are not shown (the save checks the real one).
+const QUOTE_CUSTOMER = { fullName: "Price check", phone: "+212650123456", email: null };
+
+type Draft = {
+  productId: string;
+  optionId: string;
+  month: string;
+  date: string;
+  time: string;
+  people: Record<string, number>;
+  extras: Record<string, number>;
+  pickup: string;
+  flight: string;
+  name: string;
+  country: CountryCode;
+  phone: string;
+  email: string;
+  channelId: string;
+  brandId: string;
+  status: "NEW" | "CONFIRMED";
+  note: string;
+};
+
+const monthOf = (k: string) => k.slice(0, 7);
+function addMonth(m: string, n: number) {
+  const [y, mm] = m.split("-").map(Number);
+  const d = new Date(Date.UTC(y, mm - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+const monthName = (m: string) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T12:00:00Z`));
+const shortDay = (k: string) => tripDayLong(k).replace(/ \d{4}$/, "");
+
+function fromBooking(b: Booking): Draft {
+  const { country, number } = splitPhone(b.customer.phone);
+  return {
+    productId: b.product.id,
+    optionId: b.optionId,
+    month: monthOf(b.tripDate),
+    date: b.tripDate,
+    time: b.startTime,
+    people: Object.fromEntries(b.people.map((p) => [p.code, p.count])),
+    extras: Object.fromEntries(b.price.extras.map((e) => [e.id, e.quantity])),
+    pickup: b.pickupAddress ?? "",
+    flight: b.flight ?? "",
+    name: b.customer.fullName,
+    country,
+    phone: number,
+    email: b.customer.email ?? "",
+    channelId: b.channel?.id ?? "",
+    brandId: b.brand?.id ?? "",
+    status: "CONFIRMED",
+    note: b.internalNote ?? "",
+  };
+}
+function blank(l: BookingLists): Draft {
+  return {
+    productId: "",
+    optionId: "",
+    month: monthOf(todayKey()),
+    date: "",
+    time: "",
+    people: {},
+    extras: {},
+    pickup: "",
+    flight: "",
+    name: "",
+    country: "MA",
+    phone: "",
+    email: "",
+    channelId: l.channels.find((c) => c.name === "Phone")?.id ?? "",
+    brandId: l.brands[0]?.id ?? "",
+    // A booking added by hand is Confirmed by default (owner).
+    status: "CONFIRMED",
+    note: "",
+  };
+}
+/** The draft as the API's input (the quote takes an empty customer). */
+function toInput(d: Draft, p: FormProduct | null): BookingInput {
+  return {
+    productId: d.productId,
+    optionId: d.optionId,
+    tripDate: d.date,
+    startTime: d.time,
+    people: Object.fromEntries((p?.peopleTypes ?? []).map((t) => [t.code, d.people[t.code] ?? 0])),
+    extras: Object.entries(d.extras)
+      .filter(([, q]) => q > 0)
+      .map(([id, quantity]) => ({ id, quantity })),
+    pickupAddress: p?.pickup ? d.pickup.trim() || null : null,
+    flight: p?.transfer ? d.flight.trim() || null : null,
+    customer: { fullName: d.name.trim(), phone: toE164(d.country, d.phone) ?? d.phone.trim(), email: d.email.trim() || null },
+    brandId: d.brandId || null,
+    channelId: d.channelId || null,
+    status: d.status,
+    internalNote: d.note.trim() || null,
+  };
+}
+
+// ---------------- small parts ----------------
+function Card({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`nb-s${n}`} className="rounded-[calc(var(--radius)*1.2)] border bg-card">
+      <header className="px-5 pt-4 pb-1 max-md:px-4">
+        <h2 id={`nb-s${n}`} className="flex items-center gap-2.5 text-[length:calc(15px*var(--aw-text-scale))] font-semibold">
+          <span aria-hidden className="inline-grid size-[22px] place-items-center rounded-full bg-muted text-[length:calc(11.5px*var(--aw-text-scale))] font-semibold">
+            {n}
+          </span>
+          {title}
+        </h2>
+      </header>
+      <div className="space-y-4 px-5 pt-2 pb-5 max-md:px-4">{children}</div>
+    </section>
+  );
+}
+
+function Field({ id, label, hint, error, optional, changed, children }: { id?: string; label: string; hint?: ReactNode; error?: string | null; optional?: boolean; changed?: boolean; children: ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className={LABEL}>
+        {label}
+        {optional && <span className="font-normal text-muted-foreground">Optional</span>}
+        {changed && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold text-amber-800 dark:text-amber-300">Changed</span>}
+      </label>
+      {children}
+      {error ? (
+        <p id={id ? `${id}-error` : undefined} className="flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-destructive">
+          <IconWarn className="size-3" />
+          {error}
+        </p>
+      ) : (
+        hint && (
+          <p id={id ? `${id}-help` : undefined} className={HINT}>
+            {hint}
+          </p>
+        )
+      )}
+    </div>
+  );
+}
+
+function Stepper({ label, sub, price, value, onChange, min = 0, max, bad, name }: { label: string; sub?: string; price?: ReactNode; value: number; onChange: (n: number) => void; min?: number; max: number; bad?: boolean; name: string }) {
+  const btn = "inline-grid size-8 place-items-center rounded-(--radius-control) border bg-background outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 max-md:size-10 [&_svg]:size-3.5";
+  return (
+    <div className={cn("flex items-center gap-3 px-3 py-2.5", bad && "bg-destructive/5")}>
+      {label && (
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <b className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{label}</b>
+          {sub && <small className={HINT}>{sub}</small>}
+        </span>
+      )}
+      {price !== undefined && <span className="text-[length:calc(13px*var(--aw-text-scale))] text-muted-foreground tabular-nums">{price}</span>}
+      <span className="flex items-center gap-2">
+        <button type="button" className={btn} aria-label={`One ${name} less`} disabled={value <= min} onClick={() => onChange(value - 1)}>
+          <IconMinus />
+        </button>
+        <b aria-live="polite" className={cn("w-5 text-center font-semibold tabular-nums", bad && "text-destructive")}>
+          {value}
+        </b>
+        <button type="button" className={btn} aria-label={`One ${name} more`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+          <IconAdd />
+        </button>
+      </span>
+    </div>
+  );
+}
+
+/** The small month: day price under each day; Full and Closed days can't be picked (design 12). */
+function MiniCal({ month, days, value, onPick, onMonth }: { month: string; days: AvailabilityDay[] | null; value: string; onPick: (d: AvailabilityDay) => void; onMonth: (m: string) => void }) {
+  const first = new Date(`${month}-01T12:00:00Z`).getUTCDay();
+  const lead = (first + 6) % 7;
+  const count = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const today = todayKey();
+  const nav = "inline-grid size-7 place-items-center rounded-(--radius-control) border outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 max-md:size-10 [&_svg]:size-3.5";
+  return (
+    <div className="rounded-(--radius) border p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <button type="button" className={nav} aria-label="Month before" disabled={month <= monthOf(today)} onClick={() => onMonth(addMonth(month, -1))}>
+          <IconPrevM />
+        </button>
+        <b className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{monthName(month)}</b>
+        <button type="button" className={nav} aria-label="Next month" onClick={() => onMonth(addMonth(month, 1))}>
+          <IconNextM />
+        </button>
+      </div>
+      <div role="grid" aria-label={monthName(month)} aria-busy={!days} className="grid grid-cols-7 gap-0.5 text-center">
+        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+          <span key={i} aria-hidden className="py-1 text-[length:calc(10.5px*var(--aw-text-scale))] text-muted-foreground">
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`l${i}`} />
+        ))}
+        {Array.from({ length: count }, (_, i) => {
+          const d = days?.[i];
+          if (!d)
+            return (
+              <span key={i} className="grid h-11 place-items-center">
+                <Bone w={18} h={10} />
+              </span>
+            );
+          const on = d.date === value;
+          const can = d.state === "OPEN";
+          const changed = d.price !== null && d.basePrice !== null && d.price !== d.basePrice;
+          const tag = d.state === "FULL" ? "Full" : d.state === "CLOSED" ? "Closed" : d.state === "PAST" || d.price === null ? "" : eur(d.price);
+          return (
+            <button
+              key={d.date}
+              type="button"
+              role="gridcell"
+              aria-selected={on}
+              aria-label={`${tripDayLong(d.date)}${d.state === "OPEN" ? (d.price !== null ? `, ${eur(d.price)}` : "") : `, ${d.state.toLowerCase()}`}`}
+              disabled={!can}
+              onClick={() => onPick(d)}
+              className={cn(
+                "flex h-11 flex-col items-center justify-center rounded-[calc(var(--radius-control)*0.8)] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-12",
+                can && !on && "hover:bg-muted",
+                on && "bg-foreground text-background",
+                d.state === "PAST" && "text-muted-foreground/50",
+                d.state === "FULL" && "bg-destructive/8 text-destructive",
+                d.state === "CLOSED" && "bg-[repeating-linear-gradient(135deg,transparent_0_4px,var(--border)_4px_5px)] text-muted-foreground"
+              )}
+            >
+              <b className={cn("text-[length:calc(12.5px*var(--aw-text-scale))] font-semibold tabular-nums", d.date === today && !on && "underline underline-offset-4")}>{Number(d.date.slice(8))}</b>
+              {tag && <small className={cn("text-[length:calc(9.5px*var(--aw-text-scale))] leading-none tabular-nums", changed && can ? "font-bold" : !on && "text-muted-foreground", on && "text-background/80")}>{tag}</small>}
+            </button>
+          );
+        })}
+      </div>
+      <div aria-hidden className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[length:calc(10.5px*var(--aw-text-scale))] text-muted-foreground">
+        <span className="flex items-center gap-1">
+          <b className="text-foreground">€</b>Day price (bold = changed)
+        </span>
+        <span className="flex items-center gap-1">
+          <i className="size-2 rounded-full bg-destructive/60" />
+          Full
+        </span>
+        <span className="flex items-center gap-1">
+          <i className="size-2 rounded-full bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--muted-foreground)_2px_3px)]" />
+          Closed
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ProductPicker({ products, value, onChange, invalid }: { products: FormProductRow[]; value: string; onChange: (id: string) => void; invalid?: boolean }) {
+  type Item = { value: string; label: string; path: string; image: string | null };
+  const items: Item[] = products.map((p) => ({ value: p.id, label: p.name, path: p.categoryPath.join(" › "), image: p.imageUrl }));
+  return (
+    <Combobox<Item>
+      items={items}
+      value={items.find((i) => i.value === value) ?? null}
+      onValueChange={(i) => i && onChange(i.value)}
+      itemToStringLabel={(i) => i.label}
+      isItemEqualToValue={(a, b) => a.value === b.value}
+    >
+      <ComboboxInput id="nb-product" placeholder="Search a product" invalid={invalid} className="h-9 max-md:h-11" />
+      <ComboboxContent>
+        <ComboboxEmpty>No product matches.</ComboboxEmpty>
+        <ComboboxList>
+          {(i: Item) => (
+            <ComboboxItem key={i.value} value={i} className="gap-2.5">
+              <Thumb url={i.image} size={24} />
+              <span className="min-w-0 flex-1 truncate">{i.label}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">{i.path}</span>
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
+function SumRow({ a, b, c, strong }: { a: ReactNode; b?: ReactNode; c: ReactNode; strong?: boolean }) {
+  return (
+    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-2 border-b px-3 py-2 last:border-b-0", strong && "bg-muted/50")}>
+      <span className="min-w-0 truncate">{a}</span>
+      <span className="text-right tabular-nums">{b}</span>
+      <b className="text-right font-semibold tabular-nums">{c}</b>
+    </div>
+  );
+}
+
+// ---------------- the page ----------------
+/**
+ * New booking / Edit (design 12–15, 45): 4 numbered cards + a sticky Summary
+ * (phone: one column + a sticky "Total · Create booking" bar). Same rules as the
+ * booking form; the server's quote gives the live total and the "not enough
+ * seats" problem. Edit: prices stay unless the date, option or people change.
+ */
+export function BookingEditor({ bookingId, me }: { bookingId?: string; me: string }) {
+  const router = useRouter();
+  const phone = useIsMobile();
+  const [lists, setLists] = useState<BookingLists | null>(null);
+  const [orig, setOrig] = useState<Booking | null>(null);
+  const [d, setD] = useState<Draft | null>(null);
+  const [product, setProduct] = useState<FormProduct | null>(null);
+  const [days, setDays] = useState<{ key: string; list: AvailabilityDay[] } | null>(null);
+  const [quote, setQuote] = useState<{ key: string; q: Quote } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [alert, setAlert] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [fresh, setFresh] = useState(0);
+  // Edit: "Workspace › Bookings › AW-7K3P9 › Edit" in the top bar.
+  usePageCrumbs(orig ? [{ label: orig.reference, href: `/bookings/${orig.id}` }, { label: "Edit" }] : null);
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([bookingsApi.lists(todayKey()), bookingId ? bookingsApi.get(bookingId) : Promise.resolve(null)]).then(
+      ([l, b]) => {
+        if (!live) return;
+        setLists(l);
+        setOrig(b);
+        setD(b ? fromBooking(b) : blank(l));
+      },
+      (err) => live && setLoadError(errorMessage(err))
+    );
+    return () => {
+      live = false;
+    };
+  }, [bookingId]);
+
+  // The chosen product's options, people types and extras.
+  const productId = d?.productId ?? "";
+  useEffect(() => {
+    if (!productId) return;
+    let live = true;
+    bookingsApi.product(productId).then(
+      (p) => {
+        if (!live) return;
+        setProduct(p);
+        // A new pick: its first option and 2 people of the first type.
+        setD((x) =>
+          x && x.productId === p.id && !x.optionId && p.options[0]
+            ? { ...x, optionId: p.options[0].id, people: Object.keys(x.people).length ? x.people : { [p.peopleTypes[0]?.code ?? "adult"]: Math.min(2, p.maxPeople) } }
+            : x
+        );
+      },
+      (err) => live && setAlert(errorMessage(err))
+    );
+    return () => {
+      live = false;
+    };
+  }, [productId]);
+  const prod = product && product.id === productId ? product : null;
+  const option = prod?.options.find((o) => o.id === d?.optionId) ?? null;
+
+  // The month: day prices, open / full / closed, seats left.
+  const monthKey = productId && d ? `${productId}|${d.month}|${fresh}` : "";
+  useEffect(() => {
+    if (!monthKey) return;
+    let live = true;
+    const [p, m] = monthKey.split("|");
+    bookingsApi.month(p, m).then(
+      (list) => live && setDays({ key: monthKey, list }),
+      () => live && setDays({ key: monthKey, list: [] })
+    );
+    return () => {
+      live = false;
+    };
+  }, [monthKey]);
+  const monthDays = days?.key === monthKey ? days.list : null;
+  const dayInfo = monthDays?.find((x) => x.date === d?.date) ?? null;
+
+  // The live quote (server rules and prices), 250 ms after the last change.
+  const input = useMemo(() => (d && prod ? toInput(d, prod) : null), [d, prod]);
+  const quoteKey = input && input.optionId && input.tripDate ? JSON.stringify({ ...input, customer: null, internalNote: null, brandId: null, channelId: null, status: null, f: fresh }) : "";
+  useEffect(() => {
+    if (!quoteKey || !input) return;
+    let live = true;
+    const t = setTimeout(() => {
+      bookingsApi.quote({ ...input, customer: QUOTE_CUSTOMER }, bookingId).then(
+        (q) => live && setQuote({ key: quoteKey, q }),
+        () => undefined
+      );
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // The key holds everything the quote depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quoteKey, bookingId]);
+  const q = quote?.key === quoteKey ? quote.q : null;
+  const lastQ = quote?.q ?? null;
+
+  const seatsChosen = prod && d ? prod.peopleTypes.reduce((s, t) => s + (t.countsSeat ? (d.people[t.code] ?? 0) : 0), 0) : 0;
+  const seatsLeft = q?.seatsLeft ?? dayInfo?.seatsLeft ?? null;
+  const notEnough = Boolean(d?.time && seatsLeft !== null && seatsChosen > seatsLeft);
+  const tooMany = Boolean(prod && seatsChosen > prod.maxPeople);
+  // "tripDate: this day is stopped" (Module 5) goes on the date; seats and times have their own place.
+  const dateProblem = (q?.problems ?? []).find((x) => x.startsWith("tripDate:"))?.replace(/^tripDate:\s*/, "") ?? null;
+  const otherProblems = (q?.problems ?? []).filter((x) => !/seats? left/.test(x) && !/start times/.test(x) && !x.startsWith("tripDate:") && !x.startsWith("customer."));
+  const warnings = q?.warnings ?? [];
+  const blocked = notEnough || tooMany || Boolean(dateProblem);
+
+  // Edit: what changed (the "Changed" tags and the save bar).
+  const total = q?.price?.total ?? lastQ?.price?.total ?? 0;
+  const changes = useMemo(() => {
+    if (!orig || !d) return [] as { key: string; text: string }[];
+    const o = fromBooking(orig);
+    const out: { key: string; text: string }[] = [];
+    if (o.date !== d.date || o.time !== d.time) out.push({ key: "date", text: `Date ${shortDay(o.date)} ${o.time} → ${d.date ? shortDay(d.date) : "—"} ${d.time}` });
+    if (o.optionId !== d.optionId) out.push({ key: "option", text: `Option ${orig.optionName} → ${option?.name ?? "—"}` });
+    const now = (prod?.peopleTypes ?? []).map((t) => ({ label: t.label, count: d.people[t.code] ?? 0 }));
+    if (prod && peopleText(orig.people) !== peopleText(now)) out.push({ key: "people", text: `People ${peopleText(orig.people)} → ${peopleText(now)}` });
+    const ex = (x: Record<string, number>) => JSON.stringify(Object.entries(x).filter(([, n]) => n > 0).sort());
+    if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Extras" });
+    if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
+    if (o.name !== d.name || o.phone !== d.phone || o.country !== d.country || o.email !== d.email) out.push({ key: "customer", text: "Customer" });
+    if (o.channelId !== d.channelId || o.brandId !== d.brandId) out.push({ key: "source", text: "Channel or brand" });
+    if (o.note !== d.note) out.push({ key: "note", text: "Internal note" });
+    if (q?.price && orig.price.total !== q.price.total) out.push({ key: "total", text: `Total ${eur(orig.price.total)} → ${eur(q.price.total)}` });
+    return out;
+  }, [orig, d, q, option, prod]);
+  const changed = (k: string) => changes.some((c) => c.key === k);
+
+  if (loadError)
+    return (
+      <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+        <IconWarn className="size-4" />
+        {loadError}
+      </p>
+    );
+  if (!lists || !d) return <EditorSkeleton edit={Boolean(bookingId)} />;
+  if (orig && (orig.locked || orig.status === "CANCELLED" || orig.status === "DONE"))
+    return (
+      <div className="mx-auto max-w-[560px] space-y-3 py-10 text-center">
+        <p className="text-sm font-semibold">{orig.reference} can&apos;t be changed.</p>
+        <p className="text-sm text-muted-foreground">{orig.locked ? "It is locked after the trip." : `It is ${orig.status === "DONE" ? "done" : "cancelled"}.`}</p>
+        <Link href={`/bookings?open=${orig.id}`} className="text-sm font-medium text-primary hover:underline">
+          Back to the booking
+        </Link>
+      </div>
+    );
+
+  const set = (p: Partial<Draft>) => {
+    setD((x) => (x ? { ...x, ...p } : x));
+    setAlert(null);
+    setErrors((e) => {
+      const next = { ...e };
+      for (const k of Object.keys(p)) delete next[k];
+      return next;
+    });
+  };
+  const pickProduct = (id: string) => set({ productId: id, optionId: "", date: "", time: "", people: {}, extras: {} });
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!d || pending) return;
+    const errs: Record<string, string> = {};
+    if (!d.productId) errs.productId = "Choose a product.";
+    if (d.productId && !d.date) errs.date = "Choose a day.";
+    if (d.date && !d.time) errs.time = "Choose a start time.";
+    if (prod && seatsChosen < 1) errs.people = "Add at least one person.";
+    if (d.name.trim().length < 2) errs.name = d.name.trim() ? "Use 2 characters or more." : "Enter the customer's name.";
+    const e164 = toE164(d.country, d.phone);
+    if (!e164) errs.phone = d.phone.trim() ? "This phone number is not valid." : "Enter a phone number.";
+    if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) errs.email = "This email is not valid.";
+    setErrors(errs);
+    setAlert(null);
+    if (Object.keys(errs).length) {
+      const first = ["productId", "date", "time", "people", "name", "phone", "email"].find((k) => errs[k]);
+      document.getElementById(`nb-${first === "productId" ? "product" : first}`)?.focus();
+      return;
+    }
+    if (blocked || !prod) return;
+    setPending(true);
+    try {
+      const saved = await bookingsApi.save(orig?.id ?? null, toInput(d, prod));
+      router.push(phone ? `/bookings/${saved.id}` : `/bookings?open=${saved.id}`);
+    } catch (err) {
+      setPending(false);
+      if (err instanceof ApiError && err.code === "not_enough_seats") setFresh((n) => n + 1);
+      const reasons = err instanceof ApiError && Array.isArray(err.data?.reasons) ? (err.data.reasons as string[]) : [];
+      const onDate = reasons.find((r) => r.startsWith("tripDate:"));
+      if (onDate) setErrors((x) => ({ ...x, date: onDate.replace(/^tripDate:\s*/, "") }));
+      setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? `${errorMessage(err)} (${reasons.join(", ")})` : errorMessage(err));
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  const title = orig ? `Edit ${orig.reference}` : "New booking";
+  const submitLabel = pending ? (orig ? "Saving…" : "Creating…") : orig ? "Save changes" : "Create booking";
+  const shownPrice = q?.price ?? lastQ?.price ?? null;
+  const unitOf = (code: string) => shownPrice?.people.find((l) => l.code === code);
+
+  const summary = (
+    <aside aria-label="Summary" className={cn("space-y-3 rounded-[calc(var(--radius)*1.2)] border bg-card p-4", !phone && "sticky top-4")}>
+      <h2 className="text-[length:calc(15px*var(--aw-text-scale))] font-semibold">Summary</h2>
+      {prod ? (
+        <div className="flex items-center gap-3">
+          <Thumb url={prod.imageUrl} size={40} />
+          <span className="flex min-w-0 flex-col leading-tight">
+            <b className="line-clamp-2 text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{prod.name}</b>
+            <small className={HINT}>{option?.name}</small>
+          </span>
+        </div>
+      ) : (
+        <p className={HINT}>Choose a product to see the price.</p>
+      )}
+      {d.date && (
+        <p className="flex items-center gap-2 text-[length:calc(13px*var(--aw-text-scale))]">
+          <IconCalendarB className="size-3.5 text-muted-foreground" />
+          <span className="text-muted-foreground">Date</span>
+          <b className="ml-2 font-semibold">{tripDayLong(d.date)}</b>
+          {d.time && <span className="tabular-nums">· {d.time}</span>}
+        </p>
+      )}
+      {shownPrice && d.date && (
+        <div aria-busy={!q} className={cn("overflow-hidden rounded-(--radius) border text-[length:calc(13px*var(--aw-text-scale))] transition-opacity", !q && "opacity-60")}>
+          {shownPrice.people
+            .filter((p) => p.count > 0)
+            .map((p) => (
+              <SumRow
+                key={p.code}
+                a={
+                  <>
+                    {p.label} <span className="text-muted-foreground">× {p.count}</span>
+                  </>
+                }
+                b={
+                  p.unitPrice === 0 ? (
+                    "Free"
+                  ) : p.basePrice !== p.unitPrice ? (
+                    <>
+                      <s className="text-muted-foreground">{eur(p.basePrice)}</s> {eur(p.unitPrice)}
+                    </>
+                  ) : (
+                    eur(p.unitPrice)
+                  )
+                }
+                c={eur(p.amount)}
+              />
+            ))}
+          {shownPrice.extras.map((e) => (
+            <SumRow key={e.id} a={`${e.name}${e.pricing === "perGroup" && e.quantity > 1 ? ` × ${e.quantity}` : ""}`} c={eur(e.amount)} />
+          ))}
+          <SumRow
+            a={<b>Total</b>}
+            c={
+              orig && orig.price.total !== total ? (
+                <>
+                  <s className="font-normal text-muted-foreground">{eur(orig.price.total)}</s> {eur(total)}
+                </>
+              ) : (
+                eur(total)
+              )
+            }
+            strong
+          />
+        </div>
+      )}
+      {d.date && (
+        <p className={cn(HINT, "flex items-start gap-1.5")}>
+          <IconInfo className="mt-px size-3" />
+          {orig ? "Prices stay as when booked. A new date, option or people use that day's price." : `The price is fixed now, with the day price of ${shortDay(d.date)}.`}
+        </p>
+      )}
+      {!phone && (
+        <Button type="submit" form="nb-form" size="lg" className="h-10 w-full" disabled={pending || blocked}>
+          {pending && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
+          {submitLabel}
+        </Button>
+      )}
+      {!orig && (
+        <p className={cn(HINT, "flex items-center gap-1.5")}>
+          <IconAddedBy className="size-3" />
+          Marked as manual · added by {me}
+        </p>
+      )}
+    </aside>
+  );
+
+  return (
+    <div className={cn("mx-auto w-full max-w-[1120px]", phone ? "pb-24" : orig && changes.length ? "pb-20" : "pb-6")}>
+      <div className="mb-5 space-y-1">
+        <Link href={orig ? `/bookings?open=${orig.id}` : "/bookings"} className="inline-flex items-center gap-1 rounded-sm text-[length:calc(13px*var(--aw-text-scale))] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+          <IconBack className="size-3.5" />
+          {orig ? orig.reference : "Bookings"}
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <p className="text-sm text-muted-foreground">{orig ? "Same rules as the booking form: calendar, seats, prices and extras." : "For a booking by phone, email or in person. Same rules as the booking form."}</p>
+      </div>
+      {(notEnough || alert || otherProblems.length > 0) && (
+        <p role="alert" className="mb-4 flex items-start gap-2.5 rounded-(--radius) bg-destructive/10 px-3.5 py-3 text-[length:calc(13px*var(--aw-text-scale))] text-destructive">
+          <IconWarn className="mt-px size-4 shrink-0" />
+          <span>
+            {notEnough ? (
+              <>
+                <b>Not enough seats.</b> Only {seatsLeft} {seatsLeft === 1 ? "seat is" : "seats are"} left on {shortDay(d.date)}. You chose {seatsChosen} people. Pick another day, or fewer people.
+              </>
+            ) : (
+              (alert ?? otherProblems.join(" "))
+            )}
+          </span>
+        </p>
+      )}
+      {warnings.length > 0 && (
+        <p role="status" className="mb-4 flex items-start gap-2.5 rounded-(--radius) bg-amber-500/12 px-3.5 py-3 text-[length:calc(13px*var(--aw-text-scale))]">
+          <IconInfo className="mt-px size-4 shrink-0 text-amber-600" />
+          <span>{warnings.map(warningText).join(" ")}</span>
+        </p>
+      )}
+      <form id="nb-form" onSubmit={onSubmit} noValidate aria-busy={pending} className={cn("grid items-start gap-5", !phone && "grid-cols-[minmax(0,1fr)_320px]")}>
+        <div className="min-w-0 space-y-5">
+          <Card n={1} title="Trip">
+            <Field id="nb-product" label="Product" error={errors.productId}>
+              <ProductPicker products={lists.products} value={d.productId} onChange={pickProduct} invalid={Boolean(errors.productId)} />
+            </Field>
+            {d.productId && !prod && (
+              <div className="space-y-2">
+                <Bone w={60} h={10} />
+                <Bone w="100%" h={52} r={10} />
+              </div>
+            )}
+            {prod && (
+              <Field label="Option" changed={changed("option")}>
+                <div role="radiogroup" aria-label="Option" className={cn("grid gap-2", !phone && prod.options.length > 1 && "grid-cols-2")}>
+                  {prod.options.map((o) => {
+                    const on = o.id === d.optionId;
+                    const paid = Object.values(o.prices).filter((x) => x > 0);
+                    return (
+                      <label key={o.id} className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50", on && "border-foreground bg-muted/60")}>
+                        <input type="radio" name="option" checked={on} onChange={() => set({ optionId: o.id, time: o.startTimes.includes(d.time) ? d.time : "" })} className="size-4 shrink-0 accent-primary" />
+                        <span className="flex min-w-0 flex-col leading-tight">
+                          <b className="truncate text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{o.name}</b>
+                          <small className={HINT}>
+                            {[o.sub, paid.length ? `from ${eur(Math.min(...paid))}` : ""].filter(Boolean).join(" · ")}
+                          </small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </Field>
+            )}
+            {prod && option && (
+              <div className={cn("grid gap-5", !phone && "grid-cols-[minmax(0,300px)_minmax(0,1fr)]")}>
+                <Field id="nb-date" label="Date" error={errors.date ?? dateProblem} changed={changed("date")}>
+                  <MiniCal month={d.month} days={monthDays} value={d.date} onMonth={(month) => set({ month })} onPick={(x) => set({ date: x.date, time: option.startTimes.includes(d.time) ? d.time : (option.startTimes[0] ?? "") })} />
+                </Field>
+                <div className="space-y-4">
+                  <Field
+                    id="nb-time"
+                    label="Start time"
+                    error={errors.time}
+                    hint={d.date && seatsLeft !== null ? `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left on ${shortDay(d.date)}.` : undefined}
+                  >
+                    {d.date ? (
+                      <div role="radiogroup" aria-label="Start time" className="flex flex-wrap gap-2">
+                        {option.startTimes.map((t) => {
+                          const on = t === d.time;
+                          return (
+                            <button
+                              key={t}
+                              id={on ? "nb-time" : undefined}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              onClick={() => set({ time: t })}
+                              className={cn(
+                                "min-w-[68px] rounded-(--radius-control) border px-3 py-2 text-[length:calc(13px*var(--aw-text-scale))] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                                on && "border-foreground bg-muted/70",
+                                on && notEnough && "border-destructive bg-destructive/8 text-destructive"
+                              )}
+                            >
+                              {t}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className={HINT}>Choose a day first.</p>
+                    )}
+                  </Field>
+                  <Field
+                    id="nb-people"
+                    label="People"
+                    changed={changed("people")}
+                    error={errors.people ?? (tooMany ? `At most ${prod.maxPeople} people per booking.` : notEnough ? `Only ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left that day.` : null)}
+                  >
+                    <div id="nb-people" tabIndex={-1} className={cn("divide-y rounded-(--radius) border outline-none", (notEnough || tooMany) && "border-destructive/50")}>
+                      {prod.peopleTypes.map((t) => {
+                        const n = d.people[t.code] ?? 0;
+                        const line = unitOf(t.code);
+                        const base = option.prices[t.code] ?? 0;
+                        const unit = line?.unitPrice ?? base;
+                        return (
+                          <Stepper
+                            key={t.code}
+                            name={t.label.toLowerCase()}
+                            label={t.label}
+                            sub={t.ages}
+                            price={unit === 0 ? "Free" : eur(unit)}
+                            value={n}
+                            max={Math.min(t.maxCount, t.countsSeat ? n + Math.max(0, prod.maxPeople - seatsChosen) : t.maxCount)}
+                            bad={(notEnough || tooMany) && t.countsSeat && n > 0}
+                            onChange={(v) => set({ people: { ...d.people, [t.code]: v } })}
+                          />
+                        );
+                      })}
+                    </div>
+                  </Field>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card n={2} title="Pickup and extras">
+            {!prod ? (
+              <p className={HINT}>Choose a product first.</p>
+            ) : (
+              <>
+                {prod.pickup && (
+                  <Field id="nb-pickup" label="Hotel or pickup address" hint={prod.pickupHint} changed={changed("pickup")}>
+                    <span className="relative block">
+                      <IconPin className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input id="nb-pickup" value={d.pickup} onChange={(e) => set({ pickup: e.target.value })} maxLength={PICKUP_MAX} placeholder="e.g. Riad Yasmine, 12 Derb Sidi Bouloukat, Medina" className={cn(FIELD, "pl-8")} />
+                    </span>
+                  </Field>
+                )}
+                {prod.transfer && (
+                  <Field id="nb-flight" label="Flight" optional hint="Number and landing time, e.g. AT 811 · lands 14:05.">
+                    <Input id="nb-flight" value={d.flight} onChange={(e) => set({ flight: e.target.value })} maxLength={FLIGHT_MAX} className={FIELD} />
+                  </Field>
+                )}
+                {prod.extras.length > 0 ? (
+                  <Field label="Extras" changed={changed("extras")}>
+                    <div className="space-y-2">
+                      {prod.extras.map((x) => {
+                        const qn = d.extras[x.id] ?? 0;
+                        return (
+                          <div key={x.id} className={cn("flex items-center gap-3 rounded-(--radius) border px-3 py-2", qn > 0 && "border-foreground/40")}>
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-0.5">
+                              <input type="checkbox" checked={qn > 0} onChange={(e) => set({ extras: { ...d.extras, [x.id]: e.target.checked ? 1 : 0 } })} className="size-4 shrink-0 accent-primary" />
+                              <span className="flex min-w-0 flex-col leading-tight">
+                                <b className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{x.name}</b>
+                                <small className={HINT}>{x.sub}</small>
+                              </span>
+                            </label>
+                            {/* Per group: a quantity (1–20). Per person: for everyone (always 1). */}
+                            {qn > 0 && x.pricing === "perGroup" && (
+                              <span className="-my-1 -mr-2">
+                                <Stepper name={x.name.toLowerCase()} label="" value={qn} min={1} max={20} onChange={(v) => set({ extras: { ...d.extras, [x.id]: v } })} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Field>
+                ) : (
+                  !prod.pickup && !prod.transfer && <p className={HINT}>No pickup or extras for this product.</p>
+                )}
+              </>
+            )}
+          </Card>
+
+          <Card n={3} title="Customer">
+            <div className={cn("grid gap-4", !phone && "grid-cols-2")}>
+              <Field id="nb-name" label="Full name" error={errors.name} changed={changed("customer") && d.name !== orig?.customer.fullName}>
+                <Input
+                  id="nb-name"
+                  value={d.name}
+                  onChange={(e) => set({ name: e.target.value })}
+                  maxLength={NAME_MAX}
+                  autoComplete="off"
+                  aria-invalid={Boolean(errors.name) || undefined}
+                  aria-describedby={errors.name ? "nb-name-error" : undefined}
+                  className={FIELD}
+                />
+              </Field>
+              <Field id="nb-phone" label="Phone (WhatsApp)" error={errors.phone}>
+                <PhoneInput
+                  id="nb-phone"
+                  country={d.country}
+                  number={d.phone}
+                  onCountry={(country) => set({ country })}
+                  onNumber={(p) => set({ phone: p })}
+                  invalid={Boolean(errors.phone)}
+                  describedBy={errors.phone ? "nb-phone-error" : undefined}
+                />
+              </Field>
+            </div>
+            <Field id="nb-email" label="Email" optional error={errors.email}>
+              <Input id="nb-email" type="email" value={d.email} onChange={(e) => set({ email: e.target.value })} maxLength={254} autoComplete="off" aria-invalid={Boolean(errors.email) || undefined} className={FIELD} />
+            </Field>
+          </Card>
+
+          <Card n={4} title="Booking">
+            <div className={cn("grid gap-4", !phone && "grid-cols-2")}>
+              <Field id="nb-channel" label="Channel" hint="Where the booking came from." changed={changed("source") && d.channelId !== (orig?.channel?.id ?? "")}>
+                <OptionSelect id="nb-channel" value={d.channelId} onChange={(channelId) => set({ channelId })} options={[{ value: "", label: "None" }, ...lists.channels.map((c) => ({ value: c.id, label: c.name }))]} className={cn("w-full", FIELD)} />
+              </Field>
+              <Field id="nb-brand" label="Brand" changed={changed("source") && d.brandId !== (orig?.brand?.id ?? "")}>
+                <OptionSelect id="nb-brand" value={d.brandId} onChange={(brandId) => set({ brandId })} options={[{ value: "", label: "None" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name }))]} className={cn("w-full", FIELD)} />
+              </Field>
+            </div>
+            {!orig && (
+              <Field label="Status when created">
+                <div role="radiogroup" aria-label="Status when created" className="inline-flex h-9 rounded-(--radius-control) border bg-muted/50 p-0.5 max-md:h-11">
+                  {(["NEW", "CONFIRMED"] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      role="radio"
+                      aria-checked={d.status === s}
+                      onClick={() => set({ status: s })}
+                      className={cn("rounded-[calc(var(--radius-control)*0.8)] px-4 text-[length:calc(13px*var(--aw-text-scale))] font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring", d.status === s && "bg-background text-foreground shadow-xs")}
+                    >
+                      {s === "NEW" ? "New" : "Confirmed"}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            )}
+            <Field id="nb-note" label="Internal note" optional changed={changed("note")} hint="Only the team sees it.">
+              <textarea
+                id="nb-note"
+                value={d.note}
+                onChange={(e) => set({ note: e.target.value })}
+                maxLength={NOTE_MAX}
+                rows={2}
+                className="block w-full resize-none rounded-(--radius-control) border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:text-base dark:bg-input/30"
+              />
+            </Field>
+          </Card>
+          {phone && summary}
+        </div>
+        {!phone && summary}
+      </form>
+
+      {phone && (
+        <div className="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+          <span className="flex flex-col leading-tight">
+            <small className={HINT}>Total</small>
+            <b className="text-lg font-semibold tabular-nums">{eur(total)}</b>
+          </span>
+          <Button type="submit" form="nb-form" size="lg" className="ml-auto h-11 flex-1" disabled={pending || blocked}>
+            {submitLabel}
+          </Button>
+        </div>
+      )}
+      {!phone && orig && changes.length > 0 && (
+        <div className="sticky bottom-4 z-10 mt-5 flex items-center gap-3 rounded-(--radius) border bg-popover px-4 py-2.5 shadow-lg">
+          <IconInfo className="size-4 text-amber-600" />
+          <span className="min-w-0 flex-1 truncate text-[length:calc(13px*var(--aw-text-scale))]">
+            <b>
+              {changes.filter((c) => c.key !== "total").length || 1} {changes.filter((c) => c.key !== "total").length === 1 ? "change" : "changes"}
+            </b>{" "}
+            not saved · {changes.map((c) => c.text).join(" · ")}
+          </span>
+          <Button variant="ghost" size="sm" disabled={pending} onClick={() => setD(fromBooking(orig))}>
+            Discard
+          </Button>
+          <Button type="submit" form="nb-form" size="sm" disabled={pending || blocked}>
+            {pending ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Same frame as the page (cards and summary), with bones. */
+export function EditorSkeleton({ edit }: { edit?: boolean }) {
+  return (
+    <div aria-busy className="mx-auto w-full max-w-[1120px]">
+      <div className="mb-5 space-y-2">
+        <Bone w={70} h={10} />
+        <Bone w={edit ? 170 : 160} h={22} />
+        <Bone w={320} h={10} />
+      </div>
+      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-5">
+          {[5, 3, 3, 3].map((n, i) => (
+            <div key={i} className="space-y-4 rounded-[calc(var(--radius)*1.2)] border bg-card p-5">
+              <Bone w={110} h={14} />
+              {Array.from({ length: n }, (_, k) => (
+                <div key={k} className="space-y-2">
+                  <Bone w={80} h={9} />
+                  <Bone w="100%" h={34} r={8} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3 rounded-[calc(var(--radius)*1.2)] border bg-card p-4 max-md:hidden">
+          <Bone w={80} h={14} />
+          <Bone w="100%" h={40} r={8} />
+          <Bone w="100%" h={120} r={8} />
+          <Bone w="100%" h={40} r={8} />
+        </div>
+      </div>
+    </div>
+  );
+}

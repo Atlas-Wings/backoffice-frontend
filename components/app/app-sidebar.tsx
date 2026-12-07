@@ -92,7 +92,7 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
   const [logoutOpen, setLogoutOpen] = useState(false);
   const menu = navFor(user.role);
   const hasActionLog = menu.some((c) => c.items.some((i) => i.id === "action-log"));
-  const badges = useNavBadges(user.id, pathname, hasActionLog);
+  const badges = useNavBadges(user.id, pathname, hasActionLog, menu.some((c) => c.items.some((i) => i.id === "bookings")));
   const main = menu.filter((c) => c.placement !== "bottom");
   const bottom = menu.filter((c) => c.placement === "bottom");
   const place = activePlace(pathname, user.role);

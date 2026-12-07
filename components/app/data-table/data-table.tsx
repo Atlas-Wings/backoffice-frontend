@@ -63,6 +63,12 @@ export type DataTableProps<T> = {
   };
   /** A click anywhere on the row (not on a button or link) opens / closes its details. */
   rowClickOpens?: boolean;
+  /** A click on the row (not on a button, link or menu) does something else, e.g. opens a side panel. */
+  onRowClick?: (row: T) => void;
+  /** The row shown in a side panel right now (stays highlighted). */
+  rowSelected?: (row: T) => boolean;
+  /** Extra classes for a row's cells, e.g. a soft amber tint for new bookings. */
+  rowClassName?: (row: T) => string | undefined;
   /** Pinned right column (48px): the row's ⋯ menu. */
   renderRowActions?: (row: T) => ReactNode;
   /** Extra classes for a row, e.g. faded disabled users. Use rowFaded for the standard 55% fade. */
@@ -127,6 +133,9 @@ export function DataTable<T>({
   renderDetails,
   subRows,
   rowClickOpens,
+  onRowClick,
+  rowSelected,
+  rowClassName,
   renderRowActions,
   rowFaded,
   rowTint,
@@ -726,21 +735,23 @@ export function DataTable<T>({
                         <tr
                           id={`e-${key}`}
                           onClick={
-                            rowClickOpens && expandable
+                            (rowClickOpens && expandable) || onRowClick
                               ? (event) => {
                                   const t = event.target as HTMLElement;
                                   // Buttons, links, menus and text selection keep their own job.
                                   if (t.closest("button, a, input, [role=menu], [role=menuitem]") || window.getSelection()?.toString()) return;
-                                  toggle(key);
+                                  if (onRowClick) onRowClick(row);
+                                  else toggle(key);
                                 }
                               : undefined
                           }
-                          data-open={isOpen || undefined}
+                          data-open={isOpen || rowSelected?.(row) || undefined}
                           data-tint={rowTint?.(row) || undefined}
                           className={cn(
                             "group/row",
-                            rowClickOpens && expandable && "cursor-pointer",
-                            isOpen ? "[&>td]:bg-muted/55" : "hover:[&>td]:bg-muted/40",
+                            ((rowClickOpens && expandable) || onRowClick) && "cursor-pointer",
+                            isOpen || rowSelected?.(row) ? "[&>td]:bg-muted/55" : "hover:[&>td]:bg-muted/40",
+                            !rowSelected?.(row) && rowClassName?.(row),
                             rowFaded?.(row) && "[&>td:not([data-pin])>*]:opacity-55",
                             rowTint?.(row) && "[&>td]:bg-primary-soft [&>td]:transition-colors [&>td]:duration-700"
                           )}

@@ -99,7 +99,8 @@ const NAV: NavCategory[] = [
           { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", roles: OWNER },
         ],
       },
-      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings" },
+      // New booking, a booking's page and its edit page stay under Bookings.
+      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/] },
       { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar" },
     ],
   },
@@ -200,6 +201,9 @@ export function activePlace(pathname: string, role: string): ActivePlace {
 function extraCrumb(pathname: string): string | null {
   if (pathname === "/users/invite") return "Invite";
   if (pathname === "/products/new") return "New product";
+  if (pathname === "/bookings/new") return "New booking";
+  if (/^\/bookings\/[^/]+\/edit$/.test(pathname)) return "Edit";
+  if (/^\/bookings\/[^/]+$/.test(pathname)) return "Booking";
   if (/^\/products\/[^/]+\/calendar$/.test(pathname)) return "Calendar";
   if (/^\/products\/(?!categories$|vehicle-classes$)[^/]+$/.test(pathname)) return "Product";
   if (/^\/users\/(?!invitations$)[^/]+$/.test(pathname)) return "User";

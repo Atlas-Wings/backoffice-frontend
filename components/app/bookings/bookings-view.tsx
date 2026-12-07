@@ -1,0 +1,789 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { DataTable } from "@/components/app/data-table/data-table";
+import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
+import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
+import { OptionSelect } from "@/components/app/data-table/option-select";
+import { Pager } from "@/components/app/data-table/pager";
+import { Bone, PHONE_SKELETON_CARDS, TableMessage } from "@/components/app/data-table/parts";
+import { TableTip } from "@/components/app/data-table/table-tip";
+import { Truncate } from "@/components/app/data-table/truncate";
+import type { DataTableColumn } from "@/components/app/data-table/types";
+import { IconFilter } from "@/components/app/icons";
+import { PageHeader } from "@/components/app/page-ui";
+import { SearchBox } from "@/components/app/users/user-filters";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { errorMessage } from "@/lib/api";
+import {
+  BOOKING_STATUSES,
+  bookingsApi,
+  eur,
+  peopleShort,
+  peopleText,
+  type Booking,
+  type BookingLists,
+  type BookingPage,
+  type BookingQuery,
+  type BookingRow,
+  type BookingStatus,
+  type PaymentStatus,
+} from "@/lib/bookings";
+import { addDays, todayKey } from "@/lib/config";
+import { cn } from "@/lib/utils";
+import { useBookingActions } from "./actions";
+import { BookingDetails, DetailsSkeleton } from "./booking-details";
+import {
+  Assigned,
+  IconAdd,
+  IconCalendarB,
+  IconCancel,
+  IconCopy,
+  IconDriving,
+  IconEdit,
+  IconLock,
+  IconMore,
+  IconOpen,
+  IconPeopleB,
+  IconTicket,
+  IconTick,
+  PayPill,
+  PAYMENT,
+  phoneText,
+  received,
+  RefText,
+  STATUS,
+  StatusPill,
+  Thumb,
+  tripDay,
+} from "./parts";
+
+const PAGE_SIZE = 25;
+const TABLE_ID = "bookings";
+
+// ---------------- the trip date filter ----------------
+type RangeKey = "next30" | "next7" | "today" | "tomorrow" | "last30" | "any";
+const RANGES: { value: RangeKey; label: string }[] = [
+  { value: "next30", label: "Next 30 days" },
+  { value: "next7", label: "Next 7 days" },
+  { value: "today", label: "Today" },
+  { value: "tomorrow", label: "Tomorrow" },
+  { value: "last30", label: "Last 30 days" },
+  { value: "any", label: "Any date" },
+];
+function rangeDates(k: RangeKey): { from?: string; to?: string } {
+  const t = todayKey();
+  if (k === "next30") return { from: t, to: addDays(t, 30) };
+  if (k === "next7") return { from: t, to: addDays(t, 7) };
+  if (k === "today") return { from: t, to: t };
+  if (k === "tomorrow") return { from: addDays(t, 1), to: addDays(t, 1) };
+  if (k === "last30") return { from: addDays(t, -30), to: t };
+  return {};
+}
+
+/** A status tab; TO_CHECK = still New after the trip date (shown when there are some). */
+type Tab = BookingStatus | "" | "TO_CHECK";
+const tabLabel = (t: Tab) => (t === "" ? "All" : t === "TO_CHECK" ? "To check" : STATUS[t].label);
+const tabCount = (c: BookingPage["counts"], t: Tab) => (t === "" ? c.all : t === "TO_CHECK" ? c.toCheck : c[t]);
+type Filters = {
+  status: Tab;
+  search: string;
+  range: RangeKey;
+  productId: string;
+  paymentStatus: PaymentStatus | "";
+  assignedTo: string;
+  categoryId: string;
+  brandId: string;
+  channelId: string;
+};
+/** Default: the trips of the next 30 days (design §1). */
+const START: Filters = { status: "", search: "", range: "next30", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "" };
+const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentStatus, f.assignedTo, f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
+const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
+
+// ---------------- the status tabs (desktop) / chips (phone) ----------------
+function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; phone?: boolean }) {
+  const tabs: Tab[] = ["", "NEW", ...((counts?.toCheck ?? 0) > 0 || value === "TO_CHECK" ? (["TO_CHECK"] as Tab[]) : []), ...BOOKING_STATUSES.slice(1)];
+  if (phone)
+    return (
+      <div role="tablist" aria-label="Status" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+        {tabs.map((s) => {
+          const on = value === s;
+          return (
+            <button
+              key={s || "all"}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => onPick(s)}
+              className={cn(
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[length:calc(13px*var(--aw-text-scale))] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                on ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground"
+              )}
+            >
+              {tabLabel(s)}
+              <b className={cn("font-semibold tabular-nums", !on && (s === "NEW" || s === "TO_CHECK") && "text-amber-700 dark:text-amber-400")}>{counts ? tabCount(counts, s) : "–"}</b>
+            </button>
+          );
+        })}
+      </div>
+    );
+  return (
+    <div role="tablist" aria-label="Status" className="mb-3 flex gap-1 overflow-x-auto border-b">
+      {tabs.map((s) => {
+        const on = value === s;
+        const n = counts ? tabCount(counts, s) : null;
+        return (
+          <button
+            key={s || "all"}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onPick(s)}
+            className={cn(
+              "relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-[length:calc(13px*var(--aw-text-scale))] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              on ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {s && <i aria-hidden className={cn("size-1.5 rounded-full", s === "TO_CHECK" ? "bg-amber-500 ring-2 ring-amber-500/25" : STATUS[s].dot)} />}
+            {tabLabel(s)}
+            <span
+              className={cn(
+                "inline-grid h-[18px] min-w-[22px] place-items-center rounded-full px-1.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold tabular-nums",
+                (s === "NEW" || s === "TO_CHECK") && n ? "bg-amber-500/18 text-amber-800 dark:text-amber-300" : "bg-muted text-muted-foreground"
+              )}
+            >
+              {n === null ? "–" : n.toLocaleString("en")}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------- the row ⋯ menu ----------------
+function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; run: (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel") => void }) {
+  const router = useRouter();
+  const ended = row.status === "DONE" || row.status === "CANCELLED";
+  const fixed = row.locked || ended;
+  return (
+    <DropdownMenu>
+      <TableTip label="Row actions" side="left">
+        <DropdownMenuTrigger
+          aria-label={`Actions for ${row.reference}`}
+          className="inline-grid size-7 place-items-center rounded-(--radius-control) text-muted-foreground opacity-55 outline-none group-hover/row:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted data-popup-open:opacity-100 [&_svg]:size-4"
+        >
+          <IconMore />
+        </DropdownMenuTrigger>
+      </TableTip>
+      <DropdownMenuContent align="end" className="w-[230px]">
+        <DropdownMenuItem onClick={onOpen}>
+          <IconOpen />
+          Open
+        </DropdownMenuItem>
+        {row.status === "NEW" && (
+          <DropdownMenuItem onClick={() => run(row, "confirm")}>
+            <IconTick />
+            Confirm
+          </DropdownMenuItem>
+        )}
+        {!fixed && (
+          <DropdownMenuItem onClick={() => run(row, "assign")}>
+            <IconDriving />
+            {row.assignedTo ? "Reassign…" : "Assign…"}
+          </DropdownMenuItem>
+        )}
+        {!fixed && (
+          <DropdownMenuItem onClick={() => router.push(`/bookings/${row.id}/edit`)}>
+            <IconEdit />
+            Edit
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => run(row, "copy")}>
+          <IconCopy />
+          Copy the booking details
+        </DropdownMenuItem>
+        {!fixed && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onClick={() => run(row, "cancel")}>
+              <IconCancel />
+              Cancel booking…
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// ---------------- columns ----------------
+const TWO = "flex min-w-0 flex-col gap-0.5 leading-tight";
+const SUB = "truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+function columns(): DataTableColumn<BookingRow>[] {
+  return [
+    {
+      id: "reference",
+      label: "Reference",
+      width: "124px",
+      sort: "descending",
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="grid w-3 shrink-0 place-items-center">
+            {!r.seen && r.status === "NEW" ? (
+              <TableTip label="Not opened yet">
+                <i className="size-2 rounded-full bg-amber-500 ring-3 ring-amber-500/20" />
+              </TableTip>
+            ) : r.locked ? (
+              <TableTip label="Locked after the trip">
+                <span className="text-muted-foreground">
+                  <IconLock className="size-3" />
+                </span>
+              </TableTip>
+            ) : null}
+          </span>
+          <span className={TWO}>
+            <RefText reference={r.reference} />
+            <small className={SUB}>{received(r.createdAt)}</small>
+          </span>
+        </span>
+      ),
+      skeleton: () => (
+        <span className="flex items-center gap-2.5 pl-[22px]">
+          <span className="flex flex-col gap-1.5">
+            <Bone w={66} h={10} />
+            <Bone w={44} h={8} />
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "product",
+      label: "Product",
+      minWidth: 200,
+      cell: (r) => (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <Thumb url={r.product.mainImageUrl} />
+          <span className={TWO}>
+            <Truncate text={r.product.name} className="font-medium" />
+            <Truncate text={r.optionName} className={SUB} />
+          </span>
+        </span>
+      ),
+      skeleton: (i) => (
+        <span className="flex items-center gap-2.5">
+          <Bone w={36} h={36} r={8} />
+          <span className="flex flex-col gap-1.5">
+            <Bone w={180 - ((i * 13) % 50)} h={10} />
+            <Bone w={120} h={8} />
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: "trip",
+      label: "Trip",
+      width: "104px",
+      cell: (r) => (
+        <span className={TWO}>
+          <b className="font-medium whitespace-nowrap">{tripDay(r.tripDate)}</b>
+          <small className={cn(SUB, "tabular-nums")}>{r.startTime}</small>
+        </span>
+      ),
+      skeleton: () => (
+        <span className="flex flex-col gap-1.5">
+          <Bone w={72} h={10} />
+          <Bone w={40} h={8} />
+        </span>
+      ),
+    },
+    {
+      id: "customer",
+      label: "Customer",
+      width: "164px",
+      cell: (r) => (
+        <span className={TWO}>
+          <Truncate text={r.customerName} />
+          <Truncate text={phoneText(r.customerPhone)} className={cn(SUB, "tabular-nums")} />
+        </span>
+      ),
+      skeleton: () => (
+        <span className="flex flex-col gap-1.5">
+          <Bone w={100} h={10} />
+          <Bone w={86} h={8} />
+        </span>
+      ),
+    },
+    {
+      id: "people",
+      label: "People",
+      width: "72px",
+      cell: (r) => (
+        <TableTip label={peopleText(r.people)}>
+          <span className="inline-flex items-center gap-1.5 tabular-nums">
+            <IconPeopleB className="size-3.5 text-muted-foreground" />
+            {r.peopleCount}
+          </span>
+        </TableTip>
+      ),
+      skeleton: () => <Bone w={30} h={10} />,
+    },
+    {
+      id: "assigned",
+      label: "Assigned to",
+      width: "148px",
+      cell: (r) => <Assigned fleet={r.assignedTo} quiet={r.status === "DONE" || r.status === "CANCELLED"} />,
+      skeleton: () => (
+        <span className="flex items-center gap-2">
+          <Bone w={22} h={22} r={11} />
+          <Bone w={70} h={10} />
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      label: "Status",
+      width: "128px",
+      cell: (r) => (
+        <span className="flex flex-col items-start gap-1">
+          <StatusPill status={r.status} />
+          <PayPill status={r.paymentStatus} />
+        </span>
+      ),
+      skeleton: () => (
+        <span className="flex flex-col gap-1.5">
+          <Bone w={74} h={20} r={6} />
+          <Bone w={60} h={9} />
+        </span>
+      ),
+    },
+    {
+      id: "total",
+      label: "Total",
+      width: "84px",
+      cell: (r) => <span className="block text-right font-semibold tabular-nums">{eur(r.total)}</span>,
+      skeleton: () => <Bone w={40} h={10} className="ml-auto" />,
+    },
+  ];
+}
+
+// ---------------- phone ----------------
+function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: BookingRow) => void }) {
+  if (!rows)
+    return (
+      <ul aria-busy className="space-y-2.5">
+        {Array.from({ length: PHONE_SKELETON_CARDS }, (_, i) => (
+          <li key={i} className="space-y-2.5 rounded-(--radius) border bg-card p-3.5">
+            <span className="flex justify-between">
+              <Bone w={70} h={10} />
+              <Bone w={70} h={18} r={6} />
+            </span>
+            <Bone w="80%" h={11} />
+            <Bone w="55%" h={9} />
+            <span className="flex justify-between">
+              <Bone w={90} h={9} />
+              <Bone w={46} h={11} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r) => {
+        const isNew = !r.seen && r.status === "NEW";
+        return (
+          <li key={r.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(r)}
+              className={cn(
+                "block w-full space-y-1.5 rounded-(--radius) border bg-card p-3.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                isNew && "border-amber-500/30 bg-amber-500/[0.06]",
+                r.status === "CANCELLED" && "opacity-60"
+              )}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {isNew && <i aria-label="Not opened yet" className="size-2 shrink-0 rounded-full bg-amber-500" />}
+                  {r.locked && <IconLock className="size-3 text-muted-foreground" />}
+                  <RefText reference={r.reference} />
+                  <small className="truncate text-xs text-muted-foreground">· {received(r.createdAt)}</small>
+                </span>
+                <StatusPill status={r.status} />
+              </span>
+              <b className="block truncate text-[length:calc(14px*var(--aw-text-scale))] font-semibold">{r.product.name}</b>
+              <span className="flex items-center gap-1.5 text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground [&_svg]:size-3.5">
+                <IconCalendarB />
+                <span className="tabular-nums">
+                  {tripDay(r.tripDate)} · {r.startTime}
+                </span>
+                <span>·</span>
+                <IconPeopleB />
+                {peopleShort(r.people)}
+              </span>
+              <span className="flex items-center justify-between gap-2 text-[length:calc(13px*var(--aw-text-scale))]">
+                <span className="truncate">{r.customerName}</span>
+                <b className="font-semibold tabular-nums">{eur(r.total)}</b>
+              </span>
+              <span className="flex items-center justify-between gap-2 text-[length:calc(12.5px*var(--aw-text-scale))]">
+                <Assigned fleet={r.assignedTo} quiet={r.status === "DONE" || r.status === "CANCELLED"} />
+                <PayPill status={r.paymentStatus} />
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set: (p: Partial<Filters>) => void; options: BookingLists | null; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const field = (id: string, label: string, value: string, onChange: (v: string) => void, list: { value: string; label: string }[]) => (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-[length:calc(13px*var(--aw-text-scale))] font-medium">
+        {label}
+      </label>
+      <OptionSelect id={id} value={value} onChange={onChange} options={list} className="w-full" />
+    </div>
+  );
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" showCloseButton={false} className="max-h-[90svh] gap-4 overflow-y-auto rounded-t-[calc(var(--radius)*1.8)] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <span aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-border" />
+        <div>
+          <SheetTitle className="text-base font-semibold">Filters</SheetTitle>
+          <SheetDescription className="text-[length:calc(12.5px*var(--aw-text-scale))]">Choose which bookings to show.</SheetDescription>
+        </div>
+        {field("pf-date", "Trip date", f.range, (v) => set({ range: v as RangeKey }), RANGES)}
+        {field("pf-product", "Product", f.productId, (v) => set({ productId: v }), [{ value: "", label: "All products" }, ...(options?.products ?? []).map((p) => ({ value: p.id, label: p.name }))])}
+        {field("pf-pay", "Payment", f.paymentStatus, (v) => set({ paymentStatus: v as PaymentStatus | "" }), [{ value: "", label: "Any payment" }, ...Object.entries(PAYMENT).map(([value, p]) => ({ value, label: p.label }))])}
+        {field("pf-asg", "Assigned to", f.assignedTo, (v) => set({ assignedTo: v }), [
+          { value: "", label: "Anyone" },
+          { value: "none", label: "Not assigned" },
+          ...(options?.fleet ?? []).map((x) => ({ value: x.id, label: x.name })),
+        ])}
+        {field("pf-cat", "Category", f.categoryId, (v) => set({ categoryId: v }), [{ value: "", label: "All categories" }, ...(options?.categories ?? []).map((x) => ({ value: x.id, label: x.name }))])}
+        {field("pf-brand", "Brand", f.brandId, (v) => set({ brandId: v }), [{ value: "", label: "All brands" }, ...(options?.brands ?? []).map((x) => ({ value: x.id, label: x.name }))])}
+        {field("pf-ch", "Channel", f.channelId, (v) => set({ channelId: v }), [{ value: "", label: "All channels" }, ...(options?.channels ?? []).map((x) => ({ value: x.id, label: x.name }))])}
+        <div className="flex gap-2 pt-1">
+          <Button variant="outline" size="lg" className="h-11 flex-1" onClick={() => set({ ...START, status: f.status, search: f.search, range: "any" })}>
+            Clear all
+          </Button>
+          <Button size="lg" className="h-11 flex-1" onClick={() => onOpenChange(false)}>
+            Show bookings
+          </Button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ---------------- the page ----------------
+/**
+ * Bookings list (design 01–03, 16, 18, 40, 41, 48): status tabs with counts,
+ * search + filters, newest first. A row opens the details side panel (desktop)
+ * or the booking page (phone). New rows: amber dot + tint until opened.
+ */
+export function BookingsView({ loading, openId }: { loading?: boolean; openId?: string | null }) {
+  const router = useRouter();
+  const phone = useIsMobile();
+  const [f, setF] = useState<Filters>(START);
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<BookingPage | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [options, setOptions] = useState<BookingLists | null>(null);
+  const [open, setOpen] = useState<string | null>(openId ?? null);
+  const [details, setDetails] = useState<Booking | null>(null);
+  const [chip, setChip] = useState<string | null>(null);
+  const [phoneFilters, setPhoneFilters] = useState(false);
+  const [reload, setReload] = useState(0);
+  const set = useCallback((p: Partial<Filters>) => {
+    setF((x) => ({ ...x, ...p }));
+    setPage(1);
+  }, []);
+
+  const query = useMemo<BookingQuery>(() => {
+    const { from, to } = rangeDates(f.range);
+    return { status: f.status === "TO_CHECK" ? "" : f.status, toCheck: f.status === "TO_CHECK", search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, page: page - 1, size: PAGE_SIZE };
+  }, [f, page]);
+
+  // The list (mock or API). A newer query wins over an older answer.
+  const seq = useRef(0);
+  useEffect(() => {
+    if (loading) return;
+    const n = ++seq.current;
+    bookingsApi.list(query).then(
+      (p) => {
+        if (n !== seq.current) return;
+        setData(p);
+        setFailed(null);
+      },
+      (err) => {
+        if (n !== seq.current) return;
+        setFailed(errorMessage(err));
+      }
+    );
+  }, [query, loading, reload]);
+  useEffect(() => {
+    if (loading) return;
+    bookingsApi.lists(todayKey()).then(setOptions, () => setOptions(null));
+  }, [loading]);
+
+  // The details panel: loads the booking (opening a new one marks it as seen).
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    bookingsApi.get(open).then(
+      (b) => {
+        if (!live) return;
+        setDetails(b);
+        setReload((r) => r + 1);
+      },
+      () => live && setOpen(null)
+    );
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  // ?open=<id> stays in the URL while the panel is open (a reload keeps it).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set("open", open);
+    else url.searchParams.delete("open");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  }, [open]);
+
+  const changed = useCallback((b: Booking) => {
+    setDetails((d) => (d && d.id === b.id ? b : d));
+    setReload((r) => r + 1);
+  }, []);
+  const actions = useBookingActions(changed, options?.vehicleClasses);
+  const runRow = (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel") =>
+    void bookingsApi.get(row.id).then(
+      (b) => {
+        if (what === "confirm") void actions.confirm(b);
+        else if (what === "assign") actions.assign(b);
+        else if (what === "cancel") actions.cancel(b);
+        else actions.copy(b);
+        setReload((r) => r + 1);
+      },
+      (err) => actions.say(errorMessage(err))
+    );
+  const openRow = (r: BookingRow) => {
+    if (phone) router.push(`/bookings/${r.id}`);
+    else {
+      setDetails(null);
+      setOpen(r.id);
+    }
+  };
+
+  const rows = loading ? null : (data?.items ?? null);
+  const cols = useMemo(() => columns(), []);
+  const filtered = filterCount(f) > (f.range === "next30" ? 1 : 0) || Boolean(f.search) || f.status !== "";
+  const newButton = (
+    <Link href="/bookings/new" className={buttonVariants()}>
+      <IconAdd />
+      <span className="max-md:sr-only">New booking</span>
+    </Link>
+  );
+  const message =
+    loading || !data ? (
+      failed ? (
+        <TableMessage
+          tone="danger"
+          icon={<IconOffline />}
+          title="Could not load bookings"
+          text={failed}
+          action={
+            <Button variant="outline" size="sm" onClick={() => setReload((r) => r + 1)}>
+              <IconRefresh />
+              Try again
+            </Button>
+          }
+        />
+      ) : undefined
+    ) : data.items.length === 0 ? (
+      data.counts.all === 0 && !filtered && f.range === "any" ? (
+        <TableMessage
+          icon={<IconTicket />}
+          title="No bookings yet"
+          text="Requests from the booking forms show here. You can also add a booking by hand (phone, email, in person)."
+          action={newButton}
+        />
+      ) : (
+        <TableMessage
+          icon={<IconNoMatch />}
+          title="No booking matches"
+          text={f.range !== "any" ? `Trip date: ${RANGES.find((r) => r.value === f.range)?.label}. Try another search, filter or date.` : "Try another search or filter."}
+          action={
+            <Button variant="outline" size="sm" onClick={() => set({ ...START, range: "any" })}>
+              Clear filters
+            </Button>
+          }
+        />
+      )
+    ) : undefined;
+
+  const chipOf = (id: string, label: string, value: string, list: { value: string; label: string }[], onPick: (v: string) => void, icon?: ReactNode) => (
+    <Chip
+      key={id}
+      label={label}
+      icon={icon}
+      value={value ? list.find((o) => o.value === value)?.label : undefined}
+      onRemove={() => onPick("")}
+      open={chip === id}
+      onOpenChange={(o) => setChip(o ? id : null)}
+      popover={
+        <OptionList
+          options={list}
+          value={value}
+          placeholder={label}
+          onPick={(v) => {
+            setChip(null);
+            onPick(v);
+          }}
+        />
+      }
+    />
+  );
+  const toolbar = (
+    <>
+      <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Reference, name, phone or email" className="w-[280px]" />
+      <Chip
+        label="Trip date"
+        icon={<IconCalendarB />}
+        value={f.range === "any" ? undefined : RANGES.find((r) => r.value === f.range)?.label}
+        onRemove={() => set({ range: "any" })}
+        open={chip === "date"}
+        onOpenChange={(o) => setChip(o ? "date" : null)}
+        popover={
+          <OptionList
+            options={RANGES}
+            value={f.range}
+            placeholder="Trip date"
+            onPick={(v) => {
+              setChip(null);
+              set({ range: v as RangeKey });
+            }}
+          />
+        }
+      />
+      {chipOf("product", "Product", f.productId, (options?.products ?? []).map((p) => ({ value: p.id, label: p.name })), (productId) => set({ productId }))}
+      {chipOf(
+        "payment",
+        "Payment",
+        f.paymentStatus,
+        Object.entries(PAYMENT).map(([value, p]) => ({ value, label: p.label })),
+        (v) => set({ paymentStatus: v as PaymentStatus | "" })
+      )}
+      {chipOf(
+        "assigned",
+        "Assigned to",
+        f.assignedTo,
+        [{ value: "none", label: "Not assigned" }, ...(options?.fleet ?? []).map((x) => ({ value: x.id, label: x.name }))],
+        (assignedTo) => set({ assignedTo })
+      )}
+      <Chip
+        label="More filters"
+        value={moreCount(f) ? `${moreCount(f)} on` : undefined}
+        onRemove={() => set({ categoryId: "", brandId: "", channelId: "" })}
+        open={chip === "more"}
+        onOpenChange={(o) => setChip(o ? "more" : null)}
+        popover={
+          <div className="w-[248px] space-y-2.5 p-1.5">
+            {(
+              [
+                ["Category", "categoryId", options?.categories ?? [], "All categories"],
+                ["Brand", "brandId", options?.brands ?? [], "All brands"],
+                ["Channel", "channelId", options?.channels ?? [], "All channels"],
+              ] as const
+            ).map(([label, key, list, all]) => (
+              <div key={key} className="space-y-1">
+                <label htmlFor={`mf-${key}`} className="text-xs font-medium">
+                  {label}
+                </label>
+                <OptionSelect id={`mf-${key}`} value={f[key]} onChange={(v) => set({ [key]: v })} options={[{ value: "", label: all }, ...list.map((x) => ({ value: x.id, label: x.name }))]} className="w-full" />
+              </div>
+            ))}
+          </div>
+        }
+      />
+      {filtered && (
+        <button
+          type="button"
+          onClick={() => set({ ...START, range: "any" })}
+          className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Clear all
+        </button>
+      )}
+    </>
+  );
+
+  const pager = (
+    <Pager
+      page={page}
+      pageSize={PAGE_SIZE}
+      total={data?.totalItems ?? 0}
+      noun={["booking", "bookings"]}
+      href={() => "#"}
+      onPage={setPage}
+      loading={!data || Boolean(loading)}
+    />
+  );
+
+  return (
+    <>
+      <PageHeader title="Bookings" description="Every request from the booking forms, and the ones you add by hand." action={newButton} />
+      {/* Phone and desktop are both in the HTML (CSS picks one), so the first paint is right. */}
+      <div className="space-y-3 md:hidden">
+          <div className="flex gap-2">
+            <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Reference, name, phone" className="h-11 min-w-0 flex-1 text-sm" />
+            <Button variant="outline" size="lg" className="h-11" onClick={() => setPhoneFilters(true)}>
+              <IconFilter />
+              Filters
+              {filterCount(f) > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background tabular-nums">{filterCount(f)}</span>}
+            </Button>
+          </div>
+          <StatusTabs phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} />
+          {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
+          {data && data.totalItems > PAGE_SIZE && pager}
+          <PhoneFilters f={f} set={set} options={options} open={phoneFilters} onOpenChange={setPhoneFilters} />
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
+          <StatusTabs value={f.status} counts={loading ? null : (data?.counts ?? null)} onPick={(status) => set({ status })} />
+          <DataTable<BookingRow>
+            tableId={TABLE_ID}
+            label="Bookings"
+            columns={cols}
+            rows={rows}
+            rowKey={(r) => r.id}
+            message={message}
+            onRowClick={openRow}
+            rowSelected={(r) => r.id === open}
+            rowFaded={(r) => r.status === "CANCELLED"}
+            rowClassName={(r) => (!r.seen && r.status === "NEW" ? "[&>td]:bg-amber-500/[0.06]" : undefined)}
+            renderRowActions={(r) => <RowMenu row={r} onOpen={() => openRow(r)} run={runRow} />}
+            filters={toolbar}
+            footer={pager}
+            rowHeight={{ comfortable: 58, compact: 48 }}
+          />
+      </div>
+      <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
+        <SheetContent side="right" showCloseButton={false} className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
+          <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
+          <SheetDescription className="sr-only">The booking details.</SheetDescription>
+          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} onClose={() => setOpen(null)} /> : <DetailsSkeleton />}
+        </SheetContent>
+      </Sheet>
+      {actions.dialogs}
+    </>
+  );
+}

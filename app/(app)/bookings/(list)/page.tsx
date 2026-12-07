@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { requireRole } from "@/lib/auth";
+import { FillPage } from "@/components/app/data-table/fill-page";
+import { BookingsView } from "@/components/app/bookings/bookings-view";
+
+export const metadata: Metadata = { title: "Bookings" };
+
+// Workspace › Bookings (Owner, Manager). Fleet users have only My trips (the backend refuses them too).
+// ?open=<id> opens that booking's side panel.
+export default async function BookingsPage({ searchParams }: PageProps<"/bookings">) {
+  await requireRole(["OWNER", "MANAGER"]);
+  const { open } = await searchParams;
+  return (
+    <FillPage>
+      <BookingsView openId={typeof open === "string" ? open : null} />
+    </FillPage>
+  );
+}

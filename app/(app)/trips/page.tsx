@@ -1,21 +1,17 @@
 import type { Metadata } from "next";
-import { IconTrips } from "@/components/app/icons";
 import { requireRole } from "@/lib/auth";
-import { EmptyState, PageHeader } from "@/components/app/page-ui";
+import { PageHeader } from "@/components/app/page-ui";
+import { TripsView } from "@/components/app/bookings/trips-view";
 
 export const metadata: Metadata = { title: "My trips" };
 
-// Fleet home. Trips come with the Bookings module; for now an empty state.
+// Fleet home: only the trips assigned to me (read only). Other bookings by URL = 403.
 export default async function TripsPage() {
-  await requireRole(["FLEET"]);
+  const me = await requireRole(["FLEET"]);
   return (
     <>
-      <PageHeader title="My trips" />
-      <EmptyState
-        icon={<IconTrips />}
-        title="No trips yet"
-        text="Your trips will show here when the office gives you one."
-      />
+      <PageHeader title="My trips" description={me.displayName ?? undefined} />
+      <TripsView />
     </>
   );
 }
