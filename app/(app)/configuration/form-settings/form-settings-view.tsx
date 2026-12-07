@@ -1,59 +1,72 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import * as Isx from "iconsax-react";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { Button } from "@/components/ui/button";
-import { api, errorMessage } from "@/lib/api";
+import { Input } from "@/components/ui/input";
+import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
+import { Switch } from "@/components/ui/switch";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { BONE, LockNote, NOTE_LINE, Row, Section } from "../../settings/general/parts";
+import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
+import { Flag } from "./flag";
+import { PhoneField } from "./phone-field";
 import {
   API_PATH,
-  ApplyNote,
-  FORMAT_VERSION,
-  MORE_LATER,
-  NOTE_BOX,
-  NOTE_MAX,
-  NOTE_ROW,
+  DEFAULTS,
+  LANGUAGES,
+  NUM_W,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
-  PREVIEW_PHONE,
+  SELECT_W,
+  STEPS,
+  TIMES,
+  changedKeys,
+  normalize,
+  problems,
+  toBody,
+  toDraft,
+  type Draft,
+  type DraftKey,
   type FormSettings,
 } from "./parts";
 
-// Configuration › Form settings (design/configuration/SPEC.md §7). The page does not
-// save each control by itself: changes wait in a sticky bar (Discard · Save changes).
-// Today only the WhatsApp note is known; the plugin's other settings come later.
-
-type IconsaxIcon = ComponentType<{ variant?: "Bulk" | "Linear"; color?: string; size?: number | string; className?: string; "aria-hidden"?: boolean }>;
-const WhatsappIcon = Isx.Whatsapp as IconsaxIcon;
+// Configuration › Form settings (design/configuration/SPEC.md §7, shots 26–30), with
+// the sections of the one-page booking form (design/booking-form/v2/SPEC.md). The page
+// does not save each control by itself: changes wait in a sticky bar (Discard · Save).
 
 /** A changed control: amber ring until it is saved or discarded. */
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
 
-export function FormSettingsView({ initial }: { initial: FormSettings | null }) {
+export function FormSettingsView({ initial }: { initial: unknown }) {
   const router = useRouter();
-  const [saved, setSaved] = useState<FormSettings | null>(initial);
-  const [note, setNote] = useState(initial?.whatsappNote.text ?? "");
+  const first = initial ? normalize(initial) : null;
+  const [saved, setSaved] = useState<FormSettings | null>(first);
+  const [draft, setDraft] = useState<Draft | null>(first ? toDraft(first) : null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  /** Field problems show after the first try to save (not while typing the first time). */
+  const [tried, setTried] = useState(false);
+  /** The server's own reasons (400 invalid_form_settings), by field, until that field changes. */
+  const [server, setServer] = useState<Partial<Record<DraftKey, string>>>({});
 
-  const noteChanged = saved !== null && note !== saved.whatsappNote.text;
-  const changes = noteChanged ? 1 : 0;
-  const empty = note.trim() === "";
+  const savedDraft = useMemo(() => (saved ? toDraft(saved) : null), [saved]);
+  const changed = draft && savedDraft ? changedKeys(draft, savedDraft) : [];
+  const issues = draft ? problems(draft) : {};
+  const blocked = Object.keys(issues).length > 0;
 
   // Leaving with unsaved changes asks first (reload, close, typed address).
   useEffect(() => {
-    if (!changes) return;
+    if (!changed.length) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [changes]);
+  }, [changed.length]);
 
-  if (!saved) {
+  if (!saved || !draft || !savedDraft) {
     return (
       <div className="pb-4">
         <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
@@ -70,93 +83,70 @@ export function FormSettingsView({ initial }: { initial: FormSettings | null }) 
     );
   }
 
+  const set = <K extends DraftKey>(key: K, value: Draft[K]) => {
+    setDraft((d) => (d ? { ...d, [key]: value } : d));
+    setDone(false);
+    const k: DraftKey = key === "helpCountry" ? "helpNumber" : key;
+    setServer((s) => (s[k] ? { ...s, [k]: undefined } : s));
+  };
+
   async function save() {
-    if (pending || empty) return;
+    if (pending) return;
+    setTried(true);
+    if (blocked) return;
     setPending(true);
     setError(null);
     try {
-      const next = await api<FormSettings>(API_PATH, { method: "PUT", body: { version: FORMAT_VERSION, whatsappNote: { text: note.trim() } } });
+      const next = normalize(await api<FormSettings>(API_PATH, { method: "PUT", body: toBody(draft!) }));
       setSaved(next);
-      setNote(next.whatsappNote.text);
+      setDraft(toDraft(next));
+      setTried(false);
       setDone(true);
     } catch (err) {
-      setError(errorMessage(err));
+      const fields = serverReasons(err);
+      setServer(fields);
+      setError(Object.keys(fields).length ? "Fix the fields in red." : errorMessage(err));
     }
     setPending(false);
   }
 
   function discard() {
-    setNote(saved!.whatsappNote.text);
+    setDraft(savedDraft);
     setError(null);
+    setTried(false);
+    setServer({});
   }
 
+  // Each language switch counts as its own change.
+  const langDiff = LANGUAGES.filter((l) => draft.languages.includes(l.id) !== savedDraft.languages.includes(l.id)).length;
+  const n = changed.length - (changed.includes("languages") ? 1 : 0) + langDiff;
+  const showIssues = { ...server, ...(tried ? issues : {}) };
   return (
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-      <ApplyNote />
-      {done && !changes && (
+      {done && !n && (
         <p role="status" className={cn(NOTE_LINE, "mb-5")}>
           <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
           Saved. All forms use the new settings now.
         </p>
       )}
+      <Body draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} />
 
-      <Section id="phone" title="Phone field">
-        <Row
-          label={NOTE_ROW.label}
-          help={NOTE_ROW.help}
-          below={
-            <div className="grid items-start gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="whatsapp-note" className="sr-only">
-                  Note text
-                </label>
-                <textarea
-                  id="whatsapp-note"
-                  value={note}
-                  maxLength={NOTE_MAX}
-                  onChange={(e) => {
-                    setNote(e.target.value);
-                    setDone(false);
-                  }}
-                  aria-invalid={empty || undefined}
-                  className={cn(
-                    NOTE_BOX,
-                    "w-full resize-none rounded-(--radius-control) border border-input bg-background px-2.5 py-2 text-[13px] leading-[1.45] outline-none dark:bg-input/30",
-                    "transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
-                    noteChanged && CHANGED,
-                    empty && "border-destructive"
-                  )}
-                />
-                <span className="flex justify-between gap-3 text-[11px] text-muted-foreground">
-                  <span className={cn(empty && "text-destructive")}>{empty ? "Write the note: every form shows it." : "One text for every form."}</span>
-                  <span className="tabular-nums">
-                    {note.length} / {NOTE_MAX}
-                  </span>
-                </span>
-              </div>
-              <Preview text={note.trim() || "…"} />
-            </div>
-          }
-        >
-          <LockNote text={NOTE_ROW.lock} />
-        </Row>
-      </Section>
-      <p className="text-[12.5px] text-muted-foreground">{MORE_LATER}</p>
-
-      {changes > 0 && (
+      {n > 0 && (
         <div
           role="region"
           aria-label="Unsaved changes"
           className="sticky bottom-4 z-20 mt-6 flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[13px] shadow-lg max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:flex-col max-md:items-stretch"
         >
           <span className="inline-flex items-center gap-2">
-            {error ? <IconDanger className="size-4 text-destructive" /> : <IconInfo className="size-4 text-amber-500" />}
+            {error || (tried && blocked) ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
             {error ? (
               <span className="text-destructive">Not saved. {error}</span>
+            ) : tried && blocked ? (
+              <span className="text-destructive">Not saved. Fix the fields in red.</span>
             ) : (
               <span>
-                <b className="font-semibold">{changes === 1 ? "1 change" : `${changes} changes`}</b> not saved
+                <b className="font-semibold">{n === 1 ? "1 change" : `${n} changes`}</b> not saved
               </span>
             )}
           </span>
@@ -164,7 +154,7 @@ export function FormSettingsView({ initial }: { initial: FormSettings | null }) 
             <Button variant="ghost" size="sm" onClick={discard} disabled={pending}>
               Discard
             </Button>
-            <Button size="sm" onClick={save} disabled={pending || empty}>
+            <Button size="sm" onClick={save} disabled={pending}>
               {pending ? "Saving…" : "Save changes"}
             </Button>
           </span>
@@ -174,52 +164,249 @@ export function FormSettingsView({ initial }: { initial: FormSettings | null }) 
   );
 }
 
-/** How the phone field and the note look on the form. */
-function Preview({ text, bones }: { text: string; bones?: boolean }) {
+/** Server field paths → the page's fields. */
+const PATHS: Record<string, DraftKey> = {
+  "dates.minNoticeHours": "minNoticeHours",
+  "dates.maxMonthsAhead": "maxMonthsAhead",
+  "dates.firstSlot": "firstSlot",
+  "dates.lastSlot": "lastSlot",
+  "dates.slotStepMinutes": "slotStepMinutes",
+  "tickets.maxPerBooking": "maxPerBooking",
+  "tickets.infantsCountTowardMax": "infantsCountTowardMax",
+  "contact.languages": "languages",
+  "contact.allowPasteConfirmEmail": "allowPasteConfirmEmail",
+  "help.whatsappNumber": "helpNumber",
+};
+
+/** 400 {reasons: ["dates.lastSlot: must be after …"]} → { lastSlot: "Must be after …" }. */
+function serverReasons(err: unknown): Partial<Record<DraftKey, string>> {
+  const reasons = err instanceof ApiError ? (err.data?.reasons as unknown) : null;
+  const out: Partial<Record<DraftKey, string>> = {};
+  if (!Array.isArray(reasons)) return out;
+  for (const r of reasons) {
+    if (typeof r !== "string") continue;
+    const at = r.indexOf(": ");
+    const key = at > 0 ? PATHS[r.slice(0, at)] : undefined;
+    if (key && !out[key]) out[key] = r.slice(at + 2).replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, "$1.");
+  }
+  return out;
+}
+
+// ---------- the sections (the page, and the loader with `bones`) ----------
+
+type BodyProps = {
+  draft: Draft;
+  /** The saved languages: a language row whose switch differs gets the amber ring. */
+  savedLanguages?: string[];
+  set?: <K extends DraftKey>(key: K, value: Draft[K]) => void;
+  changed?: DraftKey[];
+  issues?: Partial<Record<DraftKey, string>>;
+  bones?: boolean;
+};
+
+function Body({ draft, savedLanguages, set, changed = [], issues = {}, bones }: BodyProps) {
+  const ch = (k: DraftKey) => changed.includes(k);
+  const below = (...keys: DraftKey[]) => {
+    const e = keys.map((k) => issues[k]).find(Boolean);
+    return e ? <ErrorLine text={e} /> : undefined;
+  };
+
   return (
-    <div className="flex flex-col gap-1.5 text-[11.5px]">
-      <span className="text-muted-foreground">Preview on the form</span>
-      <div className="flex flex-col gap-[5px] rounded-(--radius) border border-dashed p-3">
-        <span className="text-xs font-medium">Phone</span>
-        <span className="flex h-8 items-center rounded-(--radius-control) border border-input bg-background px-2.5 text-[13px] text-muted-foreground dark:bg-input/30">
-          {PREVIEW_PHONE}
-        </span>
-        <small className="flex items-start gap-[5px] text-[11.5px] leading-[1.4] text-muted-foreground">
-          <WhatsappIcon variant="Bulk" color="currentColor" aria-hidden className="mt-px size-3 flex-none text-[#25d366]" />
-          {bones ? <span className={cn(BONE, "h-[16px] w-56 rounded-[3px]")} /> : <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>}
-        </small>
-      </div>
+    <>
+      <Section id="dates" title="Date and time">
+        <Row label="Minimum notice" help="How long before the time a customer can still book." below={below("minNoticeHours")}>
+          <NumberField id="min-notice" label="Minimum notice" unit="hours" value={draft.minNoticeHours} onChange={(v) => set?.("minNoticeHours", v)} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
+        </Row>
+        <Row label="Book up to" help="How far ahead a customer can book." below={below("maxMonthsAhead")}>
+          <NumberField id="max-ahead" label="Book up to" unit="months" value={draft.maxMonthsAhead} onChange={(v) => set?.("maxMonthsAhead", v)} changed={ch("maxMonthsAhead")} invalid={!!issues.maxMonthsAhead} bones={bones} />
+        </Row>
+        <Row label="Time slots" help="The times a customer can choose, from the first to the last." below={below("firstSlot", "lastSlot", "slotStepMinutes")}>
+          <span className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
+            <span className="md:sr-only">From</span>
+            <Select id="first-slot" label="First time" value={draft.firstSlot} onChange={(v) => set?.("firstSlot", v)} options={TIME_OPTIONS} changed={ch("firstSlot")} bones={bones} className="w-[96px] max-md:w-full" />
+            <span>to</span>
+            <Select id="last-slot" label="Last time" value={draft.lastSlot} onChange={(v) => set?.("lastSlot", v)} options={TIME_OPTIONS} changed={ch("lastSlot")} invalid={!!issues.lastSlot} bones={bones} className="w-[96px] max-md:w-full" />
+            <span>every</span>
+            <Select id="slot-step" label="Time between slots" value={String(draft.slotStepMinutes)} onChange={(v) => set?.("slotStepMinutes", Number(v))} options={STEP_OPTIONS} changed={ch("slotStepMinutes")} bones={bones} className="w-[96px] max-md:w-full" />
+          </span>
+        </Row>
+      </Section>
+
+      <Section id="tickets" title="Tickets">
+        <Row label="Max tickets per booking" help="The highest total a customer can choose." below={below("maxPerBooking")}>
+          <NumberField id="max-tickets" label="Max tickets per booking" unit="tickets" value={draft.maxPerBooking} onChange={(v) => set?.("maxPerBooking", v)} changed={ch("maxPerBooking")} invalid={!!issues.maxPerBooking} bones={bones} />
+        </Row>
+        <Row label="Infants count toward the max" help="Off: babies do not use one of the tickets." keepInline>
+          <Toggle label="Infants count toward the max" checked={draft.infantsCountTowardMax} onChange={(v) => set?.("infantsCountTowardMax", v)} changed={ch("infantsCountTowardMax")} bones={bones} />
+        </Row>
+      </Section>
+
+      <Section id="languages" title="Languages" below={issues.languages ? <div className="mt-2"><ErrorLine text={issues.languages} /></div> : undefined}>
+        {LANGUAGES.map((l) => {
+          const on = draft.languages.includes(l.id);
+          return (
+            <LanguageRow key={l.id} iso={l.region} name={l.name} bones={bones}>
+              <Toggle
+                label={`Offer ${l.name}`}
+                checked={on}
+                onChange={(v) => set?.("languages", LANGUAGES.map((x) => x.id).filter((id) => (id === l.id ? v : draft.languages.includes(id))))}
+                changed={!!savedLanguages && on !== savedLanguages.includes(l.id)}
+                bones={bones}
+              />
+            </LanguageRow>
+          );
+        })}
+      </Section>
+
+      <Section id="contact" title="Contact">
+        <Row label="Allow paste in “Confirm email”" help="Off: the customer must type the email a second time." keepInline>
+          <Toggle label="Allow paste in Confirm email" checked={draft.allowPasteConfirmEmail} onChange={(v) => set?.("allowPasteConfirmEmail", v)} changed={ch("allowPasteConfirmEmail")} bones={bones} />
+        </Row>
+      </Section>
+
+      <Section id="help" title="Help">
+        <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button. Empty: the form hides the button." below={below("helpNumber")}>
+          {bones ? (
+            <span className={cn(BONE, "block h-8 w-[320px] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
+          ) : (
+            <PhoneField
+              id="help-whatsapp"
+              country={draft.helpCountry}
+              number={draft.helpNumber}
+              onCountry={(c) => set?.("helpCountry", c)}
+              onNumber={(n) => set?.("helpNumber", n)}
+              changed={ch("helpNumber")}
+              invalid={!!issues.helpNumber}
+            />
+          )}
+        </Row>
+      </Section>
+
+      <Section id="payment" title="Payment" aside={<ComingSoon />}>
+        <Row label="When to pay" help="For now the customer pays the driver on the day.">
+          <OptionSelect disabled value="day" label="When to pay" className={SELECT_W} onChange={() => {}} options={[{ value: "day", label: "Pay the driver on the day" }]} />
+        </Row>
+        <Row label="Payment method" help="Online payment comes later.">
+          <span aria-disabled className="inline-flex gap-0.5 rounded-(--radius-control) border p-0.5 opacity-50 max-md:flex max-md:w-full">
+            <span className="h-[26px] rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[13px] leading-[26px] max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Card</span>
+            <span className="h-[26px] rounded-[calc(var(--radius-control)-2px)] bg-muted px-2.5 text-[13px] leading-[26px] font-medium max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Cash</span>
+          </span>
+        </Row>
+      </Section>
+    </>
+  );
+}
+
+// ---------- controls ----------
+
+function ErrorLine({ text }: { text: string }) {
+  return (
+    <p role="alert" className={cn(NOTE_LINE, "text-destructive")}>
+      <IconDanger />
+      <span className="min-w-0">{text}</span>
+    </p>
+  );
+}
+
+function ComingSoon() {
+  return <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-[11px] font-medium whitespace-nowrap text-muted-foreground">Coming soon</span>;
+}
+
+/** One language: flag + name on the left, its switch on the right (a General-style row). */
+function LanguageRow({ iso, name, bones, children }: { iso: string; name: string; bones?: boolean; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-5">
+      <span className="flex min-w-0 items-center gap-2.5 text-[13px] font-medium">
+        <Flag iso={iso} className={cn(bones && "opacity-60")} />
+        {name}
+      </span>
+      {children}
     </div>
   );
 }
 
-/** The route's loader: the same header, note, section and row; the text box is a bone. */
+/** A whole number with its unit inside the box ("24 hours"). */
+function NumberField({
+  id,
+  label,
+  unit,
+  value,
+  onChange,
+  changed,
+  invalid,
+  bones,
+}: {
+  id: string;
+  label: string;
+  unit: string;
+  value: string;
+  onChange: (v: string) => void;
+  changed?: boolean;
+  invalid?: boolean;
+  bones?: boolean;
+}) {
+  if (bones) return <span className={cn(BONE, NUM_W, "block h-8 rounded-(--radius-control) max-md:h-11")} />;
+  return (
+    <span className={cn("relative block", NUM_W)}>
+      <Input
+        id={id}
+        inputMode="numeric"
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, "").slice(0, 4))}
+        aria-invalid={invalid || undefined}
+        aria-label={`${label} (${unit})`}
+        className={cn("pr-16 tabular-nums", changed && CHANGED)}
+      />
+      <span aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] text-muted-foreground">
+        {unit}
+      </span>
+    </span>
+  );
+}
+
+function Select({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+  changed,
+  invalid,
+  bones,
+  className,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: SelectOption[];
+  changed?: boolean;
+  invalid?: boolean;
+  bones?: boolean;
+  className?: string;
+}) {
+  if (bones) return <span className={cn(BONE, className, "block h-8 rounded-(--radius-control) max-md:h-11")} />;
+  return <OptionSelect id={id} label={label} value={value} onChange={onChange} options={options} invalid={invalid} className={cn(className, changed && CHANGED)} />;
+}
+
+const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
+const STEP_OPTIONS: SelectOption[] = STEPS.map((m) => ({ value: String(m), label: `${m} min` }));
+
+function Toggle({ label, checked, onChange, changed, bones }: { label: string; checked: boolean; onChange: (v: boolean) => void; changed?: boolean; bones?: boolean }) {
+  if (bones) return <span className={cn(BONE, "block h-[18px] w-9 rounded-[6px]")} />;
+  return (
+    <span className={cn("inline-flex rounded-[10px]", changed && "ring-3 ring-amber-500/25")}>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
+    </span>
+  );
+}
+
+/** The route's loader: the same header, note, sections and rows; every control is a bone. */
 export function FormSettingsLoader() {
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-      <ApplyNote />
-      <Section title="Phone field">
-        <Row
-          label={NOTE_ROW.label}
-          help={NOTE_ROW.help}
-          below={
-            <div className="grid items-start gap-4 md:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <span className={cn(BONE, NOTE_BOX, "block rounded-(--radius-control)")} />
-                <span className="flex justify-between gap-3 text-[11px] text-muted-foreground">
-                  <span>One text for every form.</span>
-                  <span className={cn(BONE, "h-[14px] w-12 rounded-[3px]")} />
-                </span>
-              </div>
-              <Preview text="" bones />
-            </div>
-          }
-        >
-          <LockNote text={NOTE_ROW.lock} />
-        </Row>
-      </Section>
-      <p className="text-[12.5px] text-muted-foreground">{MORE_LATER}</p>
+      <Body draft={toDraft(normalize(DEFAULTS))} bones />
     </div>
   );
 }
