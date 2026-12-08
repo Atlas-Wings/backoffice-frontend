@@ -7,13 +7,18 @@ import { cn } from "@/lib/utils";
 import { IconRemove } from "./dt-icons";
 import { ToolbarPopover } from "./popover";
 
-export type Option = { value: string; label: string };
+/** `icon`: a small leading element (16px, e.g. <BrandLogo size={16} />). */
+export type Option = { value: string; label: string; icon?: ReactNode };
 
-/** Off = dashed + muted; on = solid, tinted, shows the value and an × to remove it. */
+/** The 16px icon slot: options without an icon keep an empty slot, so every label starts at the same place. */
+const Slot = ({ icon }: { icon?: ReactNode }) => <span className="grid size-4 shrink-0 place-items-center [&>*]:max-h-4 [&>*]:max-w-4">{icon}</span>;
+
+/** Off = dashed + muted; on = solid, tinted, shows the value and an × to remove it. `valueIcon`: a small (16px) element before the value, e.g. the brand logo. */
 export function Chip({
   label,
   icon,
   value,
+  valueIcon,
   onRemove,
   popover,
   open,
@@ -22,6 +27,7 @@ export function Chip({
   label: string;
   icon?: ReactNode;
   value?: ReactNode;
+  valueIcon?: ReactNode;
   onRemove: () => void;
   popover: ReactNode;
   open: boolean;
@@ -36,7 +42,8 @@ export function Chip({
       {icon}
       {on ? (
         <>
-          {label}: <b className="max-w-[180px] truncate font-medium">{value}</b>
+          {label}: {valueIcon && <Slot icon={valueIcon} />}
+          <b className="max-w-[180px] truncate font-medium">{value}</b>
         </>
       ) : (
         <>
@@ -80,6 +87,7 @@ export function Chip({
 /** A list with a search box (when long). Picking closes the popover. */
 export function OptionList({ options, value, onPick, placeholder }: { options: Option[]; value: string; onPick: (value: string) => void; placeholder: string }) {
   const [query, setQuery] = useState("");
+  const icons = options.some((o) => o.icon);
   const shown = options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()));
   return (
     <div>
@@ -106,6 +114,7 @@ export function OptionList({ options, value, onPick, placeholder }: { options: O
                 o.value === value && "font-medium text-primary"
               )}
             >
+              {icons && <Slot icon={o.icon} />}
               <span className="truncate">{o.label}</span>
             </button>
           </li>

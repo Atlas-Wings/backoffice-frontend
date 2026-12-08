@@ -84,9 +84,15 @@ export type DataTableProps<T> = {
   defaultOpen?: string | null;
   /** Opens this row whenever the value changes (e.g. a search that matches a sub-row). */
   openRow?: string | null;
+  /**
+   * Row selection: a checkbox column on the left (the header box = every row on this page), and
+   * "N selected · Clear" in the toolbar. The page keeps the keys, so they can span pages.
+   * A click on a checkbox never opens the row.
+   */
+  selection?: { selected: ReadonlySet<string>; onChange: (next: Set<string>) => void };
   /** Toolbar, left: filter chips. */
   filters?: ReactNode;
-  /** Toolbar, right end: the place for Export (not shown in v1). */
+  /** Toolbar, right end: e.g. Download. */
   actions?: ReactNode;
   /** Under the rows, inside the card: the pager. */
   footer?: ReactNode;
@@ -108,6 +114,23 @@ type Drag = {
 };
 type DragView = { id: string; x: number; insert: number; geo: DragGeo[]; grabDX: number; width: number; height: number };
 
+
+/** The row checkbox: a native box (keyboard and screen readers for free), in the accent colour. */
+function CheckBox({ label, checked, mixed, disabled, onChange }: { label: string; checked: boolean; mixed?: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      ref={(el) => {
+        if (el) el.indeterminate = Boolean(mixed);
+      }}
+      onChange={(e) => onChange(e.target.checked)}
+      className="size-4 cursor-pointer rounded-[4px] accent-primary disabled:cursor-default disabled:opacity-40"
+    />
+  );
+}
 
 function reduceMotion() {
   return (
@@ -134,6 +157,7 @@ export function DataTable<T>({
   subRows,
   rowClickOpens,
   onRowClick,
+  selection,
   rowSelected,
   rowClassName,
   renderRowActions,
@@ -486,10 +510,28 @@ export function DataTable<T>({
   const minTableWidth = visibleCols.reduce((sum, c) => {
     const px = c.width?.endsWith("px") ? Number.parseFloat(c.width) : NaN;
     return sum + (Number.isFinite(px) ? px : (c.minWidth ?? (c.width ? 120 : 240)));
-  }, 0) + (renderDetails || subRows ? 40 : 0) + (renderRowActions ? 48 : 0);
+  }, 0) + (renderDetails || subRows ? 40 : 0) + (selection ? 40 : 0) + (renderRowActions ? 48 : 0);
   // The pinned ▸ column: rows open to a details panel and / or their child rows.
   const expandable = Boolean(renderDetails || subRows);
-  const colSpan = visible.length + (expandable ? 1 : 0) + (renderRowActions ? 1 : 0);
+  const colSpan = visible.length + (expandable ? 1 : 0) + (selection ? 1 : 0) + (renderRowActions ? 1 : 0);
+  // Selection: the header box covers the rows on this page.
+  const pageKeys = rows?.map(rowKey) ?? [];
+  const pagePicked = selection ? pageKeys.filter((k) => selection.selected.has(k)).length : 0;
+  const pickRows = (keys: string[], on: boolean) => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    for (const k of keys) {
+      if (on) next.add(k);
+      else next.delete(k);
+    }
+    selection.onChange(next);
+  };
+  const checkCell = (children: ReactNode) => (
+    // The whole cell is the click target; the click never reaches the row (no open).
+    <label onClick={(e) => e.stopPropagation()} className="grid h-full w-full cursor-pointer place-items-center">
+      {children}
+    </label>
+  );
   /** Opening a row closes the one that was open. */
   const toggle = (key: string) => setOpenKey(openKey === key ? null : key);
   const PIN_TH = "h-(--dt-head) bg-(--aw-sticky-head-bg) p-0 text-center shadow-[inset_0_-1px_0_var(--border)]";
@@ -513,6 +555,14 @@ export function DataTable<T>({
       <div className="mb-2.5 flex min-h-[34px] flex-wrap items-center gap-1.5">
         {filters}
         <div className="ml-auto flex items-center gap-1.5">
+          {selection && selection.selected.size > 0 && (
+            <span role="status" className="mr-1 inline-flex items-center gap-2 text-[length:calc(12px*var(--aw-text-scale))] whitespace-nowrap">
+              <b className="font-semibold tabular-nums">{selection.selected.size} selected</b>
+              <button type="button" onClick={() => selection.onChange(new Set())} className="rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                Clear
+              </button>
+            </span>
+          )}
           {ready && custom && (
             <span className="mr-1 inline-flex items-center gap-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
               <i className="size-1.5 rounded-full bg-primary" aria-hidden />
@@ -531,7 +581,7 @@ export function DataTable<T>({
           </Tip>
           <ColumnsMenu
             columns={columns}
-            pinned={[...(expandable ? ["Details arrow"] : []), ...(renderRowActions ? ["Row actions"] : [])]}
+            pinned={[...(selection ? ["Select"] : []), ...(expandable ? ["Details arrow"] : []), ...(renderRowActions ? ["Row actions"] : [])]}
             order={order}
             hidden={hidden}
             defaultOrder={defaultOrder}
@@ -601,6 +651,7 @@ export function DataTable<T>({
         >
           <caption className="sr-only">{label}</caption>
           <colgroup>
+            {selection && <col style={{ width: 40 }} />}
             {expandable && <col style={{ width: 40 }} />}
             {visibleCols.map((c) => (
               <col key={c.id} style={c.width ? { width: c.width } : undefined} />
@@ -609,6 +660,19 @@ export function DataTable<T>({
           </colgroup>
           <thead>
             <tr>
+              {selection && (
+                <th scope="col" data-pin className={cn(PIN_TH, "w-10")}>
+                  {checkCell(
+                    <CheckBox
+                      label={pagePicked === pageKeys.length && pageKeys.length > 0 ? "Unselect all rows on this page" : "Select all rows on this page"}
+                      checked={pageKeys.length > 0 && pagePicked === pageKeys.length}
+                      mixed={pagePicked > 0 && pagePicked < pageKeys.length}
+                      disabled={!rows || rows.length === 0}
+                      onChange={(on) => pickRows(pageKeys, on)}
+                    />
+                  )}
+                </th>
+              )}
               {expandable && (
                 <th scope="col" className={cn(PIN_TH, "w-10")}>
                   <span className="sr-only">Details</span>
@@ -693,6 +757,11 @@ export function DataTable<T>({
                 ? Array.from({ length: skeletonCount ?? SKELETON_MAX_ROWS }, (_, i) => (
                     // The loader's script may hide rows past the half (hidden): no hydration warning for that.
                     <tr key={i} data-skel suppressHydrationWarning>
+                      {selection && (
+                        <td className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
+                          <Bone w={14} h={14} r={4} className="mx-auto" />
+                        </td>
+                      )}
                       {expandable && (
                         <td className="h-(--dt-row) border-b border-b-border/60 p-0 text-center">
                           <Bone w={14} h={14} className="mx-auto" />
@@ -713,6 +782,7 @@ export function DataTable<T>({
                 : rows.map((row) => {
                     const key = rowKey(row);
                     const isOpen = openKey === key;
+                    const checked = selection?.selected.has(key) ?? false;
                     const detailsId = `dt-${tableId}-${key}`;
                     return (
                       <Fragment key={key}>
@@ -731,15 +801,21 @@ export function DataTable<T>({
                           }
                           data-open={isOpen || rowSelected?.(row) || undefined}
                           data-tint={rowTint?.(row) || undefined}
+                          data-checked={checked || undefined}
                           className={cn(
                             "group/row",
                             ((rowClickOpens && expandable) || onRowClick) && "cursor-pointer",
-                            isOpen || rowSelected?.(row) ? "[&>td]:bg-muted/55" : "hover:[&>td]:bg-muted/40",
-                            !rowSelected?.(row) && rowClassName?.(row),
+                            isOpen || rowSelected?.(row) ? "[&>td]:bg-muted/55" : checked ? "[&>td]:bg-primary-soft" : "hover:[&>td]:bg-muted/40",
+                            !rowSelected?.(row) && !checked && rowClassName?.(row),
                             rowFaded?.(row) && "[&>td:not([data-pin])>*]:opacity-55",
                             rowTint?.(row) && "[&>td]:bg-primary-soft [&>td]:transition-colors [&>td]:duration-700"
                           )}
                         >
+                          {selection && (
+                            <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
+                              {checkCell(<CheckBox label={`Select row ${key}`} checked={checked} onChange={(on) => pickRows([key], on)} />)}
+                            </td>
+                          )}
                           {expandable && (
                             <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
                               <TableTip label={isOpen ? "Hide details" : "Show details"}>
@@ -797,6 +873,7 @@ export function DataTable<T>({
                                     rowTint?.(sub) && "[&>td]:bg-primary-soft"
                                   )}
                                 >
+                                  {selection && <td data-pin className="h-(--dt-row) border-b p-0" />}
                                   {expandable && <td data-pin className="h-(--dt-row) border-b p-0" />}
                                   {visibleCols.map((c) => (
                                     <td key={c.id} data-col={c.id} className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 align-middle", cellState(c.id, false))}>
@@ -833,6 +910,7 @@ export function DataTable<T>({
               {/* Filler: takes the free space under the last row, so the column lines reach the pager. */}
               {/* height 100%: the table gives its free space to this row only, never to an opened details row. */}
               <tr aria-hidden style={{ height: "100%" }}>
+                {selection && <td className="p-0" />}
                 {expandable && <td className="p-0" />}
                 {visibleCols.map((c) => (
                   <td key={c.id} data-col={c.id} className={cn("p-0", cellState(c.id, false))} />

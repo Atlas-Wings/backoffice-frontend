@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CountryCode } from "libphonenumber-js/min";
+import { BrandLogo } from "@/components/app/config/brand-logo";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { Bone } from "@/components/app/data-table/parts";
@@ -826,7 +827,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                 <OptionSelect id="nb-channel" value={d.channelId} onChange={(channelId) => set({ channelId })} options={[{ value: "", label: "None" }, ...lists.channels.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Choose a channel" className={cn("w-full", FIELD)} />
               </Field>
               <Field id="nb-brand" label="Brand" changed={changed("source") && d.brandId !== (orig?.brand?.id ?? "")}>
-                <OptionSelect id="nb-brand" value={d.brandId} onChange={(brandId) => set({ brandId })} options={[{ value: "", label: "None" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Choose a brand" className={cn("w-full", FIELD)} />
+                <OptionSelect id="nb-brand" value={d.brandId} onChange={(brandId) => set({ brandId })} options={[{ value: "", label: "None" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name, icon: <BrandLogo brand={c} size={16} /> }))]} placeholder="Choose a brand" className={cn("w-full", FIELD)} />
               </Field>
             </div>
             {!orig && (

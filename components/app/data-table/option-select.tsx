@@ -3,7 +3,11 @@
 import type { ReactNode } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type SelectOption = { value: string; label: string; disabled?: boolean };
+/** `icon`: a small leading element (16px, e.g. <BrandLogo size={16} />), in the list and in the trigger. */
+export type SelectOption = { value: string; label: string; disabled?: boolean; icon?: ReactNode };
+
+/** The 16px icon slot: options without an icon keep an empty slot, so every label starts at the same place. */
+const Slot = ({ icon }: { icon?: ReactNode }) => <span className="grid size-4 shrink-0 place-items-center [&>*]:max-h-4 [&>*]:max-w-4">{icon}</span>;
 
 /**
  * A simple form select (the ui Select, never the browser's own): a short list of
@@ -42,6 +46,19 @@ export function OptionSelect({
   /** Shown (muted) while the value is "". */
   placeholder?: string;
 }) {
+  const icons = options.some((o) => o.icon);
+  const shown = (v: string) => {
+    const o = options.find((x) => x.value === v);
+    if (!v && placeholder) return <span className="text-muted-foreground">{placeholder}</span>;
+    return o?.icon ? (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <Slot icon={o.icon} />
+        <span className="truncate">{o.label}</span>
+      </span>
+    ) : (
+      o?.label
+    );
+  };
   return (
     <Select
       name={name}
@@ -51,16 +68,21 @@ export function OptionSelect({
       disabled={disabled}
     >
       <SelectTrigger id={id} aria-label={label} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={className}>
-        {placeholder ? (
-          <SelectValue>{(v: string) => (v ? options.find((o) => o.value === v)?.label : <span className="text-muted-foreground">{placeholder}</span>)}</SelectValue>
-        ) : (
-          <SelectValue />
-        )}
+        {placeholder || icons ? <SelectValue>{(v: string) => shown(v ?? "")}</SelectValue> : <SelectValue />}
       </SelectTrigger>
       <SelectContent>
         {options.map((o) => (
           <SelectItem key={o.value || "__empty"} value={o.value} disabled={o.disabled}>
-            {item ? item(o) : o.label}
+            {item ? (
+              item(o)
+            ) : icons ? (
+              <>
+                <Slot icon={o.icon} />
+                <span className="truncate">{o.label}</span>
+              </>
+            ) : (
+              o.label
+            )}
           </SelectItem>
         ))}
       </SelectContent>

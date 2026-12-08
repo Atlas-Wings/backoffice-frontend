@@ -245,7 +245,9 @@ export type AvailabilityDay = {
   seatsLeft: number;
 };
 /** The lists of the filters and the new / edit page. A list the user can't read (403) is empty. */
-export type BookingLists = { products: FormProductRow[]; categories: Named[]; brands: Named[]; channels: Named[]; vehicleClasses: Named[]; fleet: FleetMember[] };
+/** A brand for the filters: logoUrl from /config/brands (Owner only; Managers get no list). */
+export type BrandItem = Named & { logoUrl?: string | null };
+export type BookingLists = { products: FormProductRow[]; categories: Named[]; brands: BrandItem[]; channels: Named[]; vehicleClasses: Named[]; fleet: FleetMember[] };
 
 // ---------------- paths ----------------
 const enc = encodeURIComponent;
@@ -370,7 +372,7 @@ async function realLists(today: string): Promise<BookingLists> {
     products: products.items.map((p) => ({ id: p.id, name: p.name, imageUrl: p.mainImageUrl, categoryPath: p.categoryPath })),
     // Main categories (the filter includes their sub-categories).
     categories: options.categories.map(({ id, name }) => ({ id, name })),
-    brands: named(brands),
+    brands: listOf<{ id: string; name: string; active?: boolean; logoUrl?: string | null }>(brands).filter((x) => x.active !== false).map(({ id, name, logoUrl }) => ({ id, name, logoUrl })),
     channels: named(channels),
     vehicleClasses: named(classes),
     fleet,

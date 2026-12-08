@@ -171,6 +171,7 @@ const productOf = (id: string) => {
 const BRANDS = [
   { id: "b-aw", name: "Atlas Wings" },
   { id: "b-mt", name: "Marrakech Transfers" },
+  { id: "b-mg", name: "Matrix Go" },
 ];
 const CHANNELS = [
   { id: "ch-web", name: "Website form" },

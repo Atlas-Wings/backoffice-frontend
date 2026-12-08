@@ -28,31 +28,20 @@
 }
 
 /*
- * Sideways scroll (owner: it must be obvious). The rows box keeps a thin bar
- * that is always there (also on macOS, where ::-webkit-scrollbar turns off the
- * overlay bars). The pinned ⋯ column stays at the right edge: its cells get
+ * Sideways scroll (owner: it must be obvious). The rows box uses the app-wide
+ * scrollbar from globals.css (thin, sharp, no track colour, no arrows); it is
+ * always there, also on macOS, where ::-webkit-scrollbar turns off the
+ * overlay bars. The pinned ⋯ column stays at the right edge: its cells get
  * opaque backgrounds (the row tints mixed with the card), so scrolled cells
  * never show through. No shadow (owner): only its 1px column line.
  */
-[data-dt-scroll]::-webkit-scrollbar { height: 8px; width: 8px; }
-[data-dt-scroll]::-webkit-scrollbar-thumb {
-  background: color-mix(in oklab, var(--foreground) 30%, transparent);
-  border-radius: 8px;
-  border: 1.5px solid transparent;
-  background-clip: padding-box;
-}
-[data-dt-scroll]::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--foreground) 50%, transparent); }
-[data-dt-scroll]::-webkit-scrollbar-track:horizontal { background: color-mix(in oklab, var(--muted) 70%, transparent); }
-@supports not selector(::-webkit-scrollbar) {
-  [data-dt-scroll] { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 30%, transparent) transparent; }
-}
-
 [data-dt-scroll] td[data-pin-end] { position: sticky; right: 0; z-index: 1; background-color: var(--card); }
 /* Hover: only a real data row that is not opened (the same rows that get hover:bg-muted/40). Not
    the filler row under the last row, the skeleton rows or a details panel. */
-[data-dt-scroll] tr[id^="e-"]:not([data-open]):hover > td[data-pin-end] { background-color: color-mix(in oklab, var(--muted) 40%, var(--card)); }
+[data-dt-scroll] tr[id^="e-"]:not([data-open]):not([data-checked]):hover > td[data-pin-end] { background-color: color-mix(in oklab, var(--muted) 40%, var(--card)); }
 [data-dt-scroll] tr[data-sub-of] > td[data-pin-end] { background-color: color-mix(in oklab, var(--muted) 45%, var(--card)); }
 [data-dt-scroll] tr[data-open] > td[data-pin-end] { background-color: color-mix(in oklab, var(--muted) 55%, var(--card)); }
-[data-dt-scroll] tr[data-tint] > td[data-pin-end] { background-color: color-mix(in oklab, var(--primary-soft), var(--card)); }
+[data-dt-scroll] tr[data-tint] > td[data-pin-end],
+[data-dt-scroll] tr[data-checked]:not([data-open]) > td[data-pin-end] { background-color: color-mix(in oklab, var(--primary-soft), var(--card)); }
 /* The header cell: sticky at the top (globals.css) and at the right, above both. */
 :root [data-dt-scroll] thead th[data-pin-end] { position: sticky; right: 0; z-index: 4; }

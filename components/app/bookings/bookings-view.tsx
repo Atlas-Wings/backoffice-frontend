@@ -3,16 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { downloadCsv, tableCsv } from "@/components/app/data-table/csv";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
-import { OptionSelect } from "@/components/app/data-table/option-select";
+import { BrandLogo } from "@/components/app/config/brand-logo";
+import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Pager } from "@/components/app/data-table/pager";
 import { Bone, PHONE_SKELETON_CARDS, TableMessage } from "@/components/app/data-table/parts";
 import { TableTip } from "@/components/app/data-table/table-tip";
 import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
-import { IconFilter } from "@/components/app/icons";
+import { IconDownload, IconFilter } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -61,6 +63,7 @@ import {
   StatusPill,
   Thumb,
   tripDay,
+  tripDayLong,
 } from "./parts";
 
 const PAGE_SIZE = 25;
@@ -225,6 +228,11 @@ function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; ru
 }
 
 // ---------------- columns ----------------
+/** CSV "Received": "8 Dec 2026 14:05" (Marrakech time). */
+const stampFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Casablanca" });
+const csvStamp = (iso: string) => stampFmt.format(new Date(iso)).replace(",", "");
+/** Download "all": the API gives at most 100 rows a page. */
+const EXPORT_PAGE = 100;
 const TWO = "flex min-w-0 flex-col gap-0.5 leading-tight";
 const SUB = "truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
 function columns(): DataTableColumn<BookingRow>[] {
@@ -234,6 +242,10 @@ function columns(): DataTableColumn<BookingRow>[] {
       label: "Reference",
       width: "124px",
       sort: "descending",
+      csv: [
+        { label: "Reference", value: (r) => r.reference },
+        { label: "Received", value: (r) => csvStamp(r.createdAt) },
+      ],
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2.5">
           <span className="grid w-3 shrink-0 place-items-center">
@@ -268,6 +280,10 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "product",
       label: "Product",
       minWidth: 200,
+      csv: [
+        { label: "Product", value: (r) => r.product.name },
+        { label: "Option", value: (r) => r.optionName },
+      ],
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2.5">
           <Thumb url={r.product.mainImageUrl} />
@@ -291,6 +307,10 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "trip",
       label: "Trip",
       width: "104px",
+      csv: [
+        { label: "Trip date", value: (r) => tripDayLong(r.tripDate) },
+        { label: "Start time", value: (r) => r.startTime },
+      ],
       cell: (r) => (
         <span className={TWO}>
           <b className="font-medium whitespace-nowrap">{tripDay(r.tripDate)}</b>
@@ -308,6 +328,10 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "customer",
       label: "Customer",
       width: "164px",
+      csv: [
+        { label: "Customer", value: (r) => r.customerName },
+        { label: "Phone", value: (r) => phoneText(r.customerPhone) },
+      ],
       cell: (r) => (
         <span className={TWO}>
           <Truncate text={r.customerName} />
@@ -325,6 +349,10 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "people",
       label: "People",
       width: "72px",
+      csv: [
+        { label: "People", value: (r) => String(r.peopleCount) },
+        { label: "People detail", value: (r) => peopleText(r.people) },
+      ],
       cell: (r) => (
         <TableTip label={peopleText(r.people)}>
           <span className="inline-flex items-center gap-1.5 tabular-nums">
@@ -339,6 +367,7 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "assigned",
       label: "Assigned to",
       width: "148px",
+      csv: [{ label: "Assigned to", value: (r) => r.assignedTo?.name ?? "Not assigned" }],
       cell: (r) => <Assigned fleet={r.assignedTo} quiet={r.status === "DONE" || r.status === "CANCELLED"} />,
       skeleton: () => (
         <span className="flex items-center gap-2">
@@ -351,6 +380,10 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "status",
       label: "Status",
       width: "128px",
+      csv: [
+        { label: "Status", value: (r) => (r.toCheck ? `${STATUS[r.status].label} (to check)` : STATUS[r.status].label) },
+        { label: "Payment", value: (r) => PAYMENT[r.paymentStatus].label },
+      ],
       cell: (r) => (
         <span className="flex flex-col items-start gap-1">
           <StatusPill status={r.status} />
@@ -368,6 +401,7 @@ function columns(): DataTableColumn<BookingRow>[] {
       id: "total",
       label: "Total",
       width: "84px",
+      csv: [{ label: "Total", value: (r) => eur(r.total) }],
       cell: (r) => <span className="block text-right font-semibold tabular-nums">{eur(r.total)}</span>,
       skeleton: () => <Bone w={40} h={10} className="ml-auto" />,
     },
@@ -446,7 +480,7 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
 }
 
 function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set: (p: Partial<Filters>) => void; options: BookingLists | null; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const field = (id: string, label: string, value: string, onChange: (v: string) => void, list: { value: string; label: string }[]) => (
+  const field = (id: string, label: string, value: string, onChange: (v: string) => void, list: SelectOption[]) => (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-[length:calc(13px*var(--aw-text-scale))] font-medium">
         {label}
@@ -471,7 +505,7 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
           ...(options?.fleet ?? []).map((x) => ({ value: x.id, label: x.name })),
         ])}
         {field("pf-cat", "Category", f.categoryId, (v) => set({ categoryId: v }), [{ value: "", label: "All categories" }, ...(options?.categories ?? []).map((x) => ({ value: x.id, label: x.name }))])}
-        {field("pf-brand", "Brand", f.brandId, (v) => set({ brandId: v }), [{ value: "", label: "All brands" }, ...(options?.brands ?? []).map((x) => ({ value: x.id, label: x.name }))])}
+        {field("pf-brand", "Brand", f.brandId, (v) => set({ brandId: v }), [{ value: "", label: "All brands" }, ...(options?.brands ?? []).map((x) => ({ value: x.id, label: x.name, icon: <BrandLogo brand={x} size={16} /> }))])}
         {field("pf-ch", "Channel", f.channelId, (v) => set({ channelId: v }), [{ value: "", label: "All channels" }, ...(options?.channels ?? []).map((x) => ({ value: x.id, label: x.name }))])}
         <div className="flex gap-2 pt-1">
           <Button variant="outline" size="lg" className="h-11 flex-1" onClick={() => set({ ...START, status: f.status, search: f.search, range: "any" })}>
@@ -505,9 +539,13 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
   const [chip, setChip] = useState<string | null>(null);
   const [phoneFilters, setPhoneFilters] = useState(false);
   const [reload, setReload] = useState(0);
+  // Picked rows (key → row, so they stay picked on other pages). A new filter starts again.
+  const [picked, setPicked] = useState<Map<string, BookingRow>>(() => new Map());
+  const [downloading, setDownloading] = useState(false);
   const set = useCallback((p: Partial<Filters>) => {
     setF((x) => ({ ...x, ...p }));
     setPage(1);
+    setPicked(new Map());
   }, []);
 
   const query = useMemo<BookingQuery>(() => {
@@ -587,6 +625,44 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
 
   const rows = loading ? null : (data?.items ?? null);
   const cols = useMemo(() => columns(), []);
+
+  // Selection (desktop table). The table gives keys; keep each row, so a CSV of picked rows needs no call.
+  const pickedKeys = useMemo(() => new Set(picked.keys()), [picked]);
+  const onPick = (next: Set<string>) =>
+    setPicked((prev) => {
+      const m = new Map<string, BookingRow>();
+      for (const k of next) {
+        const r = prev.get(k) ?? data?.items.find((x) => x.id === k);
+        if (r) m.set(k, r);
+      }
+      return m;
+    });
+  // Download: the picked rows, else every booking that matches the tab, search and filters (all pages).
+  const download = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      let list = [...picked.values()];
+      if (list.length === 0) {
+        const first = await bookingsApi.list({ ...query, page: 0, size: EXPORT_PAGE });
+        list = [...first.items];
+        for (let p = 1; p < first.totalPages; p++) list.push(...(await bookingsApi.list({ ...query, page: p, size: EXPORT_PAGE })).items);
+      }
+      downloadCsv(`bookings-${todayKey()}.csv`, tableCsv(cols, list));
+      actions.say(`Downloaded ${list.length} ${list.length === 1 ? "booking" : "bookings"}.`);
+    } catch (err) {
+      actions.say(errorMessage(err));
+    } finally {
+      setDownloading(false);
+    }
+  };
+  const nothing = !data || data.totalItems === 0;
+  const downloadButton = (
+    <Button variant="outline" size="sm" onClick={() => void download()} disabled={downloading || (picked.size === 0 && nothing)}>
+      <IconDownload />
+      {downloading ? "Preparing…" : picked.size > 0 ? `Download selected (${picked.size})` : "Download"}
+    </Button>
+  );
   const filtered = filterCount(f) > (f.range === "next30" ? 1 : 0) || Boolean(f.search) || f.status !== "";
   const newButton = (
     <Link href="/bookings/new" className={buttonVariants()}>
@@ -710,7 +786,7 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
                 <label htmlFor={`mf-${key}`} className="text-xs font-medium">
                   {label}
                 </label>
-                <OptionSelect id={`mf-${key}`} value={f[key]} onChange={(v) => set({ [key]: v })} options={[{ value: "", label: all }, ...list.map((x) => ({ value: x.id, label: x.name }))]} className="w-full" />
+                <OptionSelect id={`mf-${key}`} value={f[key]} onChange={(v) => set({ [key]: v })} options={[{ value: "", label: all }, ...list.map((x) => ({ value: x.id, label: x.name, icon: key === "brandId" ? <BrandLogo brand={x} size={16} /> : undefined }))]} className="w-full" />
               </div>
             ))}
           </div>
@@ -752,6 +828,9 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
               Filters
               {filterCount(f) > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background tabular-nums">{filterCount(f)}</span>}
             </Button>
+            <Button variant="outline" size="icon-lg" className="size-11" aria-label={downloading ? "Preparing the download" : "Download the bookings shown (CSV)"} onClick={() => void download()} disabled={downloading || nothing}>
+              <IconDownload />
+            </Button>
           </div>
           <StatusTabs phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} />
           {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
@@ -773,6 +852,8 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
             rowClassName={(r) => (!r.seen && r.status === "NEW" ? "[&>td]:bg-amber-500/[0.06]" : undefined)}
             renderRowActions={(r) => <RowMenu row={r} onOpen={() => openRow(r)} run={runRow} />}
             filters={toolbar}
+            selection={{ selected: pickedKeys, onChange: onPick }}
+            actions={downloadButton}
             footer={pager}
             rowHeight={{ comfortable: 58, compact: 48 }}
           />
