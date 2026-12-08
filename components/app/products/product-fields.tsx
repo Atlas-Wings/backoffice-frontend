@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ITEM_MAX } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconClock, IconCross, IconMenu, IconPlus } from "./icons";
-import { newKey, type Draft, type Problems, type TextItem } from "./product-model";
+import { IconAddSquare, IconBadge, IconChart, IconClock, IconCross, IconDocument, IconGallery, IconLayer, IconMenu, IconPeople, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
+import { newKey, type Draft, type Problems, type SectionId, type TextItem } from "./product-model";
 
 // The product page's building blocks: the section card, a field, number and money
 // boxes, the start-time chips, and the short-list editor (type + ↵, drag, ×).
@@ -22,17 +22,36 @@ export type SectionProps = { draft: Draft; set: SetDraft; issues: Problems; chan
 
 // ---------------- frame ----------------
 
+export type SectionIcon = typeof IconGallery;
+
+/** One Iconsax icon per section: on the card titles and in the section menu. */
+export const SECTION_ICONS: Record<SectionId, SectionIcon> = {
+  info: IconGallery,
+  highlights: IconStar,
+  options: IconLayer,
+  people: IconPeople,
+  included: IconTickSquare,
+  know: IconDocument,
+  trust: IconBadge,
+  cancel: IconShield,
+  capacity: IconChart,
+  deposit: IconCard,
+  extras: IconAddSquare,
+};
+
 /** One card of the long page. `bad`: "N to fix" (red border). */
-export function Card({ id, title, sub, bad, soon, error, children, className }: { id?: string; title: string; sub?: string; bad?: number; soon?: boolean; error?: string; children: ReactNode; className?: string }) {
+export function Card({ id, title, icon, sub, bad, soon, error, children, className }: { id?: string; title: string; icon?: SectionIcon; sub?: string; bad?: number; soon?: boolean; error?: string; children: ReactNode; className?: string }) {
+  const Icon = icon ?? (id ? SECTION_ICONS[id as SectionId] : undefined);
   return (
     <section
       id={id ? `sec-${id}` : undefined}
       data-section={id}
       aria-labelledby={id ? `sec-${id}-title` : undefined}
-      className={cn("min-w-0 scroll-mt-4 rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4 max-md:scroll-mt-16", bad && "border-destructive/60 ring-1 ring-destructive/20", className)}
+      className={cn("min-w-0 scroll-mt-(--sec-offset) rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4", bad && "border-destructive/60 ring-1 ring-destructive/20", className)}
     >
       <header className="mb-4">
         <h2 id={id ? `sec-${id}-title` : undefined} className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+          {Icon && <Icon className="size-4 text-muted-foreground" />}
           {title}
           {soon && (
             <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">

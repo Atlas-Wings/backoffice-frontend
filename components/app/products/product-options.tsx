@@ -161,7 +161,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, defs }: Secti
             </div>
           );
         })}
-        <Button type="button" variant="outline" size="sm" className="self-start" disabled={draft.options.length >= OPTIONS_MAX} onClick={add}>
+        <Button type="button" variant="ghost" size="sm" className="self-start" disabled={draft.options.length >= OPTIONS_MAX} onClick={add}>
           <IconPlus />
           Add an option
         </Button>

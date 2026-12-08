@@ -164,10 +164,29 @@ export const PRODUCT_PATHS = {
   classOrder: "/config/vehicle-classes/order",
 };
 
+// ---------------- booking link ----------------
+
+/**
+ * The public booking form (design/bookings/public-api-contract.md). The one place for its
+ * address: NEXT_PUBLIC_BOOKING_FORM_URL overrides it (e.g. a test form).
+ */
+export const BOOKING_FORM_URL = (process.env.NEXT_PUBLIC_BOOKING_FORM_URL || "https://book.atlaswings.ma").replace(/\/+$/, "");
+/** "https://book.atlaswings.ma/?aw_brand=<brand publicId>&aw_product=<product id>". */
+export const bookingLink = (brandPublicId: string, productId: string) =>
+  `${BOOKING_FORM_URL}/?aw_brand=${encodeURIComponent(brandPublicId)}&aw_product=${encodeURIComponent(productId)}`;
+/** A brand for the link picker (from GET /config/brands, Owner only). */
+export type LinkBrand = { id: string; publicId: string; name: string; websiteUrl: string; active: boolean };
+
 // ---------------- calls (mock or real) ----------------
 
 export const productsApi = {
   options: (): Promise<ProductOptions> => (PRODUCTS_MOCK ? mock.options() : api<ProductOptions>(PRODUCT_PATHS.options)),
+  /** The ACTIVE brands, for "Copy booking link" (the list may come as an array or a page). */
+  brands: async (): Promise<LinkBrand[]> => {
+    const data = PRODUCTS_MOCK ? await mock.brands() : await api<unknown>("/config/brands");
+    const list = Array.isArray(data) ? (data as LinkBrand[]) : ((data as { items?: LinkBrand[] })?.items ?? []);
+    return list.filter((b) => b.active && b.publicId);
+  },
   /** The lists are small for now: one page of 100, then search / filter / sort in the browser. */
   list: async (year = new Date().getFullYear()): Promise<ProductRow[]> => (PRODUCTS_MOCK ? mock.list(year) : (await api<ProductPage>(`${PRODUCT_PATHS.list}&year=${year}`)).items),
   get: (id: string): Promise<Product> => (PRODUCTS_MOCK ? mock.get(id) : api<Product>(PRODUCT_PATHS.product(id))),

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, PICKUP_NOTE_MAX, type CategoryOption, type ExtraType, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconArrowLeft, IconArrowRight, IconCross, IconGalleryAdd, IconInfoCircle, IconLocation, IconLock, IconMenu, IconPlus, IconStar, IconTick, IconTrash } from "./icons";
+import { IconArrowLeft, IconArrowRight, IconCloseSquare, IconCross, IconGalleryAdd, IconInfoCircle, IconLocation, IconLock, IconMenu, IconPlus, IconStar, IconTick, IconTickSquare, IconTrash } from "./icons";
 import { CategoryPicker } from "./parts";
 import { AREA, CHANGED, Card, Err, Field, ListEditor, MoneyBox, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
 import { KNOW, badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type ImageItem, type PeopleCell } from "./product-model";
@@ -20,9 +20,15 @@ import { KNOW, badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type
 
 // ---------------- Info ----------------
 
-export function InfoSection({ draft, set, issues, changed, roots, bad }: SectionProps & { roots: CategoryOption[] | null; bad: number }) {
+/**
+ * Info and images: one card (owner). Desktop and medium: the fields on the left, the
+ * images on the right at the same height. Phones: the fields, then the images.
+ */
+export function InfoSection({ draft, set, issues, changed, roots, bad, images }: SectionProps & { roots: CategoryOption[] | null; bad: number; images: ReactNode }) {
   return (
-    <Card id="info-fields" title="Info" bad={bad} error={issues["section:info"]}>
+    <Card id="info" title="Info and images" bad={bad} error={issues["section:info"]}>
+      <div className="grid grid-cols-2 items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+      <div className="flex min-w-0 flex-col gap-4">
       <Field id="p-name" label="Name" error={issues.name}>
         <Input
           id="p-name"
@@ -57,6 +63,7 @@ export function InfoSection({ draft, set, issues, changed, roots, bad }: Section
             rows={2}
             value={draft.overview}
             maxLength={OVERVIEW_MAX + 40}
+            placeholder="One or two lines about the trip, e.g. A day in the Atlas Mountains with lunch in a Berber village."
             onChange={(e) => set("overview", e.target.value.replace(/\n/g, " "))}
             aria-invalid={issues.overview ? true : undefined}
             className={cn(AREA, "resize-none pr-16 max-md:min-h-28", changed.has("overview") && !issues.overview && CHANGED)}
@@ -72,11 +79,15 @@ export function InfoSection({ draft, set, issues, changed, roots, bad }: Section
           rows={5}
           value={draft.description}
           maxLength={DESCRIPTION_MAX + 100}
+          placeholder="Full details: the program, the stops, what the client will see and do."
           onChange={(e) => set("description", e.target.value)}
           aria-invalid={issues.description ? true : undefined}
           className={cn(AREA, "min-h-28 resize-y", changed.has("description") && CHANGED)}
         />
       </Field>
+      </div>
+      {images}
+      </div>
     </Card>
   );
 }
@@ -98,11 +109,13 @@ function useFinePointer() {
 }
 
 /**
- * Images (owner: under Info, same width). Drop files anywhere on the card to upload them;
- * drag an image onto another to move it there (the first = the cover). "Add" still opens
- * the file picker. Touch screens: no drag, the ‹ › buttons move an image.
+ * The images part of "Info and images" (owner). A dashed drop zone that fills the height
+ * next to the fields; once there are images, the zone on one side and the previews on the
+ * other (stacked when narrow and on phones). Drop files anywhere here to upload them;
+ * drag an image onto another to move it there (the first = the cover). Touch screens: no
+ * drag, the ‹ › buttons move an image.
  */
-export function ImagesSection({ draft, set, upload, changed, canUpload, className }: SectionProps & { upload: (files: File[]) => void; canUpload: boolean; className?: string }) {
+export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionProps & { upload: (files: File[]) => void; canUpload: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [hover, setHover] = useState(false);
   const fine = useFinePointer();
@@ -126,7 +139,7 @@ export function ImagesSection({ draft, set, upload, changed, canUpload, classNam
   const full = list.filter((i) => i.state !== "bad").length >= IMAGES_MAX;
   const pick = () => input.current?.click();
   const isFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
-  // The whole card takes dropped files.
+  // The whole part takes dropped files.
   const drop =
     canUpload && !full
       ? {
@@ -147,65 +160,61 @@ export function ImagesSection({ draft, set, upload, changed, canUpload, classNam
         }
       : {};
   const sub = fine
-    ? `Drop images here or click Add. Drag an image to change the order: the first is the cover. JPG, PNG or WebP, 5 MB, ${IMAGES_MAX} at most.`
+    ? `Drag an image to change the order: the first is the cover. JPG, PNG or WebP, 5 MB, ${IMAGES_MAX} at most.`
     : `The first is the cover. Use the arrows to change the order. JPG, PNG or WebP, 5 MB, ${IMAGES_MAX} at most.`;
+  const zone = (
+    <div
+      className={cn(
+        "flex h-full min-h-44 flex-col items-center justify-center gap-2 rounded-[calc(var(--radius)*0.9)] border border-dashed p-5 text-center text-muted-foreground transition-colors",
+        !empty && "min-h-32",
+        hover && "border-primary bg-primary/5 text-primary"
+      )}
+    >
+      <IconGalleryAdd className="size-7" />
+      {!canUpload ? (
+        <small className="text-[12.5px] leading-snug">Create the product first, then add its images.</small>
+      ) : hover ? (
+        <small className="text-[12.5px] font-medium">Drop to upload</small>
+      ) : (
+        <>
+          {fine && <small className="text-[12.5px]">Drop images here, or</small>}
+          <Button type="button" variant="outline" size="sm" onClick={pick}>
+            Choose files
+          </Button>
+        </>
+      )}
+    </div>
+  );
+  const showZone = empty || (canUpload && !full);
   return (
-    <Card id="images" title="Images" sub={sub} className={className}>
-      <div {...drop} className={cn("relative rounded-[calc(var(--radius)*0.9)]", changed.has("images") && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-[13px] font-medium">Images</span>
+      <p className={cn(NOTE, "-mt-0.5 mb-1")}>{sub}</p>
+      <div {...drop} className={cn("@container flex min-h-0 flex-1 flex-col rounded-[calc(var(--radius)*0.9)]", changed.has("images") && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
         {empty ? (
-          <div className={cn("flex min-h-44 flex-col items-center justify-center gap-2 rounded-[calc(var(--radius)*0.9)] border border-dashed p-6 text-center text-muted-foreground", hover && "border-primary bg-primary/5")}>
-            <IconGalleryAdd className="size-7" />
-            {canUpload ? (
-              <>
-                {fine && <small className="text-[12.5px]">Drop images here, or</small>}
-                <Button type="button" variant="outline" size="sm" onClick={pick}>
-                  Choose files
-                </Button>
-              </>
-            ) : (
-              <small className="text-[12.5px] leading-snug">Create the product first, then add its images.</small>
-            )}
-          </div>
+          zone
         ) : (
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
-            {list.map((im, i) => {
-              const at = okKeys.indexOf(im.key);
-              return (
-                <ImageTile
-                  key={im.key}
-                  im={im}
-                  main={at === 0}
-                  over={order.over === i}
-                  drag={im.state === "ok" && fine ? order.handlers(i) : undefined}
-                  onRemove={() => remove(im.key)}
-                  onMain={() => makeMain(im.key)}
-                  onMove={fine ? undefined : (by) => move(im.key, by)}
-                  first={at <= 0}
-                  last={at === okKeys.length - 1}
-                />
-              );
-            })}
-            {canUpload && !full && (
-              <Tip label="Add images">
-                <button
-                  type="button"
-                  onClick={pick}
-                  aria-label="Add images"
-                  className="flex aspect-4/3 flex-col items-center justify-center gap-1 rounded-[calc(var(--radius)*0.8)] border border-dashed text-[11.5px] text-muted-foreground outline-none hover:border-foreground/40 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <IconGalleryAdd className="size-5" />
-                  Add
-                </button>
-              </Tip>
-            )}
-          </div>
-        )}
-        {hover && !empty && (
-          <div aria-hidden className="pointer-events-none absolute -inset-1.5 grid place-items-center rounded-[calc(var(--radius)*1)] border-2 border-dashed border-primary bg-background/85 text-[13px] font-medium text-primary">
-            <span className="flex items-center gap-2">
-              <IconGalleryAdd className="size-5" />
-              Drop to upload
-            </span>
+          <div className={cn("grid flex-1 gap-2.5", showZone && "@sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+            {showZone && zone}
+            <div className={cn("grid content-start gap-2.5", showZone ? "grid-cols-2" : "grid-cols-2 @sm:grid-cols-3")}>
+              {list.map((im, i) => {
+                const at = okKeys.indexOf(im.key);
+                return (
+                  <ImageTile
+                    key={im.key}
+                    im={im}
+                    main={at === 0}
+                    over={order.over === i}
+                    drag={im.state === "ok" && fine ? order.handlers(i) : undefined}
+                    onRemove={() => remove(im.key)}
+                    onMain={() => makeMain(im.key)}
+                    onMove={fine ? undefined : (by) => move(im.key, by)}
+                    first={at <= 0}
+                    last={at === okKeys.length - 1}
+                  />
+                );
+              })}
+            </div>
           </div>
         )}
         <input
@@ -220,7 +229,7 @@ export function ImagesSection({ draft, set, upload, changed, canUpload, classNam
           }}
         />
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -332,8 +341,8 @@ export function HighlightsSection({ draft, set, issues, changed }: SectionProps)
 
 export function IncludedSections({ draft, set, changed, issues }: SectionProps) {
   return (
-    <div id="sec-included" data-section="included" className="grid scroll-mt-4 grid-cols-2 gap-4 max-lg:grid-cols-1 max-md:scroll-mt-16">
-      <Card title="Included" sub="For every option. Each option can add its own.">
+    <div id="sec-included" data-section="included" className="grid scroll-mt-(--sec-offset) grid-cols-2 gap-4 max-lg:grid-cols-1">
+      <Card title="Included" icon={IconTickSquare} sub="For every option. Each option can add its own.">
         <ListEditor
           label="Included"
           items={draft.included}
@@ -343,7 +352,7 @@ export function IncludedSections({ draft, set, changed, issues }: SectionProps) 
           changed={changed.has("included")}
         />
       </Card>
-      <Card title="Not included" sub="For every option. Each option can add its own." error={issues["section:included"]}>
+      <Card title="Not included" icon={IconCloseSquare} sub="For every option. Each option can add its own." error={issues["section:included"]}>
         <ListEditor
           label="Not included"
           items={draft.notIncluded}

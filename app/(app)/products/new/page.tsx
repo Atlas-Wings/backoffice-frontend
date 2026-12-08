@@ -6,6 +6,6 @@ export const metadata: Metadata = { title: "New product" };
 
 /** Products › New product: a full page (owner: not a sheet). */
 export default async function NewProductPage() {
-  await requireRole(["OWNER", "MANAGER"]);
-  return <ProductEditor id={null} />;
+  const user = await requireRole(["OWNER", "MANAGER"]);
+  return <ProductEditor id={null} owner={user.role === "OWNER"} />;
 }

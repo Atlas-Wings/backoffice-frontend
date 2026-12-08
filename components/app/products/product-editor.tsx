@@ -1,21 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { count } from "@/components/app/config/kit";
 import { Bone } from "@/components/app/data-table/parts";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { IconChevronDown, IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api";
 import { IMAGES_MAX, euro, imageError, optionPath, pathText, productsApi, type Product, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconAddSquare, IconArrowLeft, IconBadge, IconCalendarB, IconCard, IconChart, IconDocument, IconGallery, IconLayer, IconPeople, IconSections, IconShield, IconStar, IconTickSquare } from "./icons";
+import { useBookingLink } from "./booking-link";
+import { IconArrowLeft, IconCalendarB, IconLink, IconSections } from "./icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { useLoad } from "./parts";
 import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
-import { type SetDraft } from "./product-fields";
+import { SECTION_ICONS, type SetDraft } from "./product-fields";
 import { OptionsSection } from "./product-options";
 import {
   CancelPickupSection,
@@ -23,7 +25,7 @@ import {
   DepositSection,
   ExtrasSection,
   HighlightsSection,
-  ImagesSection,
+  ImagesPart,
   IncludedSections,
   InfoSection,
   KnowSection,
@@ -32,19 +34,6 @@ import {
   fileItems,
 } from "./product-sections";
 
-const SECTION_ICONS: Record<SectionId, typeof IconGallery> = {
-  info: IconGallery,
-  highlights: IconStar,
-  options: IconLayer,
-  people: IconPeople,
-  included: IconTickSquare,
-  know: IconDocument,
-  trust: IconBadge,
-  cancel: IconShield,
-  capacity: IconChart,
-  deposit: IconCard,
-  extras: IconAddSquare,
-};
 
 /**
  * Product create / edit (design/products/v2, layout A, owner approved): its own page.
@@ -53,7 +42,8 @@ const SECTION_ICONS: Record<SectionId, typeof IconGallery> = {
  * Images go up at once (a saved product only); their order and removals wait for Save.
  * Leaving with changes asks first (links, ← Products, reload, close).
  */
-export function ProductEditor({ id, loading: forceLoading }: { id: string | null; loading?: boolean }) {
+/** `owner`: shows "Copy booking link" (the brands list is Owner only for now). */
+export function ProductEditor({ id, loading: forceLoading, owner = false }: { id: string | null; loading?: boolean; owner?: boolean }) {
   const router = useRouter();
   const isNew = id === null;
   const options = useLoad<ProductOptions>(() => (forceLoading ? new Promise<never>(() => {}) : productsApi.options()));
@@ -90,10 +80,10 @@ export function ProductEditor({ id, loading: forceLoading }: { id: string | null
       </div>
     );
   if (!product.data || !options.data) return <EditorSkeleton isNew={isNew} />;
-  return <Editor key={product.data.id || "new"} product={product.data} options={options.data} isNew={isNew} />;
+  return <Editor key={product.data.id || "new"} product={product.data} options={options.data} isNew={isNew} owner={owner} />;
 }
 
-function Editor({ product, options, isNew }: { product: Product; options: ProductOptions; isNew: boolean }) {
+function Editor({ product, options, isNew, owner }: { product: Product; options: ProductOptions; isNew: boolean; owner: boolean }) {
   const router = useRouter();
   const defs = options.peopleTypes;
   const roots = options.categories;
@@ -230,10 +220,14 @@ function Editor({ product, options, isNew }: { product: Product; options: Produc
   const path = saved.categoryPath.length ? saved.categoryPath.map((c) => c.name) : optionPath(roots, saved.categoryId);
   const blocked = (tried && Object.keys(all).length > 0) || Object.keys(server).length > 0;
   const props = { draft, set, issues: shown, changed };
-  const spy = useSectionSpy();
+  const top = useTopOffset();
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const seq = useRef(0);
+  const link = useBookingLink((text: ReactNode) => setToast({ id: ++seq.current, text }));
+  const spy = useSectionSpy(top.offset);
 
   return (
-    <div className="pb-24 max-md:pb-40">
+    <div className="pb-24 max-md:pb-40" style={{ "--sec-offset": `${top.offset}px` } as CSSProperties}>
       <EditorHeader
         title={title}
         meta={
@@ -265,6 +259,13 @@ function Editor({ product, options, isNew }: { product: Product; options: Produc
                 Calendar
               </Button>
             )}
+            {saved.id && owner && (
+              <Button variant="outline" onClick={() => void link.copy({ id: saved.id!, name: saved.name, active: saved.active })}>
+                <IconLink />
+                <span className="max-md:hidden">Copy booking link</span>
+                <span className="md:hidden">Copy link</span>
+              </Button>
+            )}
             <Button onClick={save} disabled={pending || (!isNew && n === 0) || uploading}>
               {pending ? (saved.id ? "Saving…" : "Creating…") : saved.id ? "Save" : "Create product"}
             </Button>
@@ -287,16 +288,11 @@ function Editor({ product, options, isNew }: { product: Product; options: Produc
         </p>
       )}
 
-      <SectionChips bad={badBy} spy={spy} />
+      <SectionChips bad={badBy} spy={spy} top={top.header} chipsRef={top.chipsRef} />
       <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-4">
-          {/* Owner: one "Info and images" block, the two cards stacked at the same width. */}
-          <div id="sec-info" data-section="info" className="flex scroll-mt-4 flex-col gap-4 max-md:scroll-mt-16">
-            <InfoSection {...props} roots={roots} bad={badBy.info ?? 0} />
-            <ImagesSection {...props} upload={upload} canUpload={Boolean(saved.id)} />
-          </div>
+          <InfoSection {...props} roots={roots} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
           <HighlightsSection {...props} />
-          <OptionsSection {...props} bad={badBy.options ?? 0} defs={defs} />
           <PeopleSection {...props} bad={badBy.people ?? 0} defs={defs} infantsCount={options.infantsCountTowardMax} />
           <IncludedSections {...props} />
           <KnowSection {...props} />
@@ -305,7 +301,8 @@ function Editor({ product, options, isNew }: { product: Product; options: Produc
           <CapacitySection {...props} bad={badBy.capacity ?? 0} />
           <DepositSection error={shown["section:deposit"]} />
           <ExtrasSection {...props} bad={badBy.extras ?? 0} defs={defs} />
-          <SpyRoom />
+          {/* Owner: the tallest section goes last, so every section above can reach the top without extra room. */}
+          <OptionsSection {...props} bad={badBy.options ?? 0} defs={defs} />
         </div>
         <SectionNav bad={badBy} spy={spy} />
       </div>
@@ -342,6 +339,9 @@ function Editor({ product, options, isNew }: { product: Product; options: Produc
           </span>
         </div>
       )}
+
+      <TableToast toast={toast} onClose={() => setToast(null)} />
+      {link.dialog}
 
       {leaving && (
         <ConfirmDialog
@@ -390,11 +390,52 @@ function scrollBox(el: HTMLElement | null): HTMLElement {
   }
   return document.scrollingElement as HTMLElement;
 }
-/** The reading line: a section is "on screen" once its top passed it. */
-const lineOf = (box: HTMLElement) => {
+/** Space between the sticky bars and a section's top after a jump. */
+const GAP = 12;
+
+/**
+ * The sticky bars over the page: the app's top bar (its real height) and, on phones, the
+ * section chips under it. `offset` = where a section's top lands after a menu click.
+ */
+function useTopOffset() {
+  const chipsRef = useRef<HTMLElement>(null);
+  const [m, setM] = useState({ header: 64, chips: 0 });
+  useEffect(() => {
+    const bar = () => [...document.querySelectorAll("header")].find((e) => getComputedStyle(e).position === "sticky") ?? null;
+    const measure = () => {
+      const h = bar();
+      const header = h ? Math.round(h.getBoundingClientRect().height) : 0;
+      const c = chipsRef.current;
+      const chips = c && c.offsetParent ? Math.round(c.getBoundingClientRect().height) : 0;
+      setM((p) => (p.header === header && p.chips === chips ? p : { header, chips }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    const h = bar();
+    if (h) ro.observe(h);
+    if (chipsRef.current) ro.observe(chipsRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  return { ...m, offset: m.header + m.chips + GAP, chipsRef };
+}
+
+/**
+ * The reading line: a section is "on screen" once its top passed it. It sits just under
+ * the sticky bars (the same offset a menu click scrolls to). Near the end of the page the
+ * line slides down to the bottom of the view, so the sections that can't scroll up to it
+ * are still picked one by one.
+ */
+const lineOf = (box: HTMLElement, offset: number) => {
   const top = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
   const h = box === document.scrollingElement ? window.innerHeight : box.clientHeight;
-  return top + Math.min(160, h * 0.3);
+  const base = Math.min(offset + 24, h * 0.5);
+  const room = h - base;
+  const left = Math.max(0, box.scrollHeight - h - box.scrollTop);
+  return top + base + Math.max(0, room - left);
 };
 
 type Spy = { current: SectionId; jump: (id: SectionId) => void };
@@ -402,11 +443,15 @@ type Spy = { current: SectionId; jump: (id: SectionId) => void };
 /**
  * Which section is on screen: the last one whose top passed the reading line; at the
  * bottom of the page, the last section. A click in the menu wins until the user scrolls
- * by hand (wheel, touch, keys), so the short last sections can be picked too.
+ * by hand (wheel, touch, keys).
  */
-function useSectionSpy(): Spy {
+function useSectionSpy(offset: number): Spy {
   const [current, setCurrent] = useState<SectionId>(SECTIONS[0].id);
   const pinned = useRef<SectionId | null>(null);
+  const off = useRef(offset);
+  useEffect(() => {
+    off.current = offset;
+  }, [offset]);
   useEffect(() => {
     let frame = 0;
     const measure = () => {
@@ -417,7 +462,7 @@ function useSectionSpy(): Spy {
       const box = scrollBox(els[0]);
       const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
       if (atEnd && box.scrollTop > 0) return setCurrent(SECTIONS[SECTIONS.length - 1].id);
-      const line = lineOf(box);
+      const line = lineOf(box, off.current);
       let on: SectionId = SECTIONS[0].id;
       for (const el of els) if (el.getBoundingClientRect().top <= line) on = el.dataset.section as SectionId;
       setCurrent(on);
@@ -453,36 +498,6 @@ function useSectionSpy(): Spy {
     document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
   return { current, jump };
-}
-
-/**
- * Room under the last section, so a click on Capacity, Deposit or Extras can bring its
- * top up to the reading line (the page is too short for that otherwise).
- */
-function SpyRoom() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const fit = () => {
-      const el = ref.current;
-      const last = document.getElementById(`sec-${SECTIONS[SECTIONS.length - 1].id}`);
-      if (!el || !last) return;
-      const box = scrollBox(el);
-      const view = box === document.scrollingElement ? window.innerHeight : box.clientHeight;
-      // The last section's top can reach 16px from the top of the view.
-      setH(Math.max(0, Math.round(view - last.offsetHeight - 16 - 96)));
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    const last = document.getElementById(`sec-${SECTIONS[SECTIONS.length - 1].id}`);
-    if (last) ro.observe(last);
-    window.addEventListener("resize", fit);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", fit);
-    };
-  }, []);
-  return <div ref={ref} aria-hidden style={{ height: h }} className="-mt-4 shrink-0" />;
 }
 
 /** The section menu (v2, owner reference): no card, "Sections" + fold, items on a thin guide line, ⚠ N on errors. */
@@ -537,9 +552,17 @@ function SectionNav({ bad, spy: { current, jump } }: { bad: Partial<Record<Secti
   );
 }
 
-function SectionChips({ bad, spy: { current, jump } }: { bad: Partial<Record<SectionId, number>>; spy: Spy }) {
+function SectionChips({ bad, spy: { current, jump }, top, chipsRef }: { bad: Partial<Record<SectionId, number>>; spy: Spy; top: number; chipsRef: RefObject<HTMLElement | null> }) {
+  // Keep the active chip in view (the row scrolls sideways).
+  useEffect(() => {
+    const nav = chipsRef.current;
+    const on = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!nav || !on || !nav.offsetParent) return;
+    nav.scrollTo({ left: on.offsetLeft - 16, behavior: "smooth" });
+  }, [current, chipsRef]);
   return (
-    <nav aria-label="Sections" className="sticky top-0 z-10 -mx-4 mb-3 flex gap-1.5 overflow-x-auto bg-background/95 px-4 py-2 backdrop-blur md:hidden">
+    // Sticks under the app's top bar (its real height).
+    <nav ref={chipsRef} aria-label="Sections" style={{ top }} className="sticky z-10 -mx-4 mb-3 flex gap-1.5 overflow-x-auto bg-background/95 px-4 py-2 backdrop-blur md:hidden">
       {SECTIONS.map((s) => (
         <button
           key={s.id}
@@ -563,7 +586,10 @@ function SectionChips({ bad, spy: { current, jump } }: { bad: Partial<Record<Sec
 export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
   const card = (rows: number, i: number) => (
     <div key={i} className="rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4">
-      <Bone w={90 + ((i * 23) % 50)} h={13} />
+      <span className="flex items-center gap-2">
+        <Bone w={16} h={16} r={4} />
+        <Bone w={90 + ((i * 23) % 50)} h={13} />
+      </span>
       <div className="mt-5 flex flex-col gap-4">
         {Array.from({ length: rows }, (_, r) => (
           <span key={r} className="flex flex-col gap-2">
@@ -594,15 +620,34 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-4">
-          {card(4, 0)}
+          {/* Info and images: one card, the fields left and the images right (stacked on phones). */}
           <div className="rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4">
-            <Bone w={70} h={13} />
-            <Bone w="60%" h={9} className="mt-2.5" />
-            <span className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-5">
-              {[0, 1, 2, 3].map((i) => (
-                <Bone key={i} w="100%" className="aspect-4/3" r={8} style={{ height: "auto" }} />
-              ))}
+            <span className="flex items-center gap-2">
+              <Bone w={16} h={16} r={4} />
+              <Bone w={120} h={13} />
             </span>
+            <div className="mt-5 grid grid-cols-2 items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+              <div className="flex flex-col gap-4">
+                {[0, 1, 2, 3].map((r) => (
+                  <span key={r} className="flex flex-col gap-2">
+                    <Bone w={70 + ((r * 31) % 40)} h={10} />
+                    <Bone w="100%" h={r > 1 ? 64 : 32} r={8} />
+                  </span>
+                ))}
+              </div>
+              <div className="@container flex flex-col gap-2">
+                <Bone w={56} h={10} />
+                <Bone w="85%" h={9} />
+                <span className="mt-1 grid flex-1 gap-2.5 @sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  <span className="min-h-32 rounded-[calc(var(--radius)*0.9)] border border-dashed" />
+                  <span className="grid content-start grid-cols-2 gap-2.5">
+                    {[0, 1, 2, 3].map((i) => (
+                      <Bone key={i} w="100%" className="aspect-4/3" r={8} style={{ height: "auto" }} />
+                    ))}
+                  </span>
+                </span>
+              </div>
+            </div>
           </div>
           {[1, 2].map((rows, i) => card(rows, i + 1))}
         </div>

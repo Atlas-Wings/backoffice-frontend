@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import {
@@ -38,7 +38,8 @@ import { ApiError } from "@/lib/api";
 import { actionLogUrl } from "@/lib/config";
 import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductStatsLine } from "@/lib/products";
 import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
-import { IconCalendarB, IconProducts, IconTick, IconTrash } from "./icons";
+import { useBookingLink } from "./booking-link";
+import { IconCalendarB, IconLink, IconProducts, IconTick, IconTrash } from "./icons";
 import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, useOptions } from "./parts";
 
 export const PRODUCTS_TITLE = "Products";
@@ -98,7 +99,8 @@ const noun: [string, string] = ["product", "products"];
  * overview) · Category path · Price from · Requests · Active (OFF asks in the
  * popover). ⋯: Edit · Calendar · Show in action log · Delete (only with 0 requests).
  */
-export function ProductsView({ loading: forceLoading }: { loading?: boolean }) {
+/** `owner`: shows "Copy booking link" (the brands list is Owner only for now). */
+export function ProductsView({ loading: forceLoading, owner = false }: { loading?: boolean; owner?: boolean }) {
   const router = useRouter();
   // The loader is prerendered: no clock there (year 0 = not known yet).
   const year = useMemo(() => (forceLoading ? 0 : new Date().getFullYear()), [forceLoading]);
@@ -135,7 +137,8 @@ export function ProductsView({ loading: forceLoading }: { loading?: boolean }) {
   const [asking, setAsking] = useState<ProductRow | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
-  const say = useCallback((text: string) => setToast({ id: ++seq.current, text }), []);
+  const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
+  const link = useBookingLink(say);
 
   const roots = useMemo(() => opts.data?.categories ?? [], [opts.data]);
   const inCat = useMemo(() => (cat ? insideIds(roots, cat) : null), [roots, cat]);
@@ -163,6 +166,7 @@ export function ProductsView({ loading: forceLoading }: { loading?: boolean }) {
   const menu = (p: ProductRow): MenuItem[] => [
     { label: "Edit", icon: <IconEdit />, onClick: () => router.push(`/products/${p.id}`) },
     { label: "Calendar", icon: <IconCalendarB />, onClick: () => router.push(`/products/${p.id}/calendar`) },
+    ...(owner ? [{ label: "Copy booking link", icon: <IconLink />, onClick: () => void link.copy(p) }] : []),
     { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(p.id)) },
     "separator",
     {
@@ -466,6 +470,7 @@ export function ProductsView({ loading: forceLoading }: { loading?: boolean }) {
         </ConfirmDialog>
       )}
       <TableToast toast={toast} onClose={() => setToast(null)} />
+      {link.dialog}
     </>
   );
 }

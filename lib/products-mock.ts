@@ -3,7 +3,7 @@
 // uses it (PRODUCTS_MOCK). The data lives in memory: it resets on a full reload.
 
 import { ApiError } from "./api";
-import type { CategoryOption, PeopleTypeDef, Product, ProductImage, ProductOptionItem, ProductOptions, ProductRequest, ProductRow, TrustSignalDef, VehicleClass } from "./products";
+import type { CategoryOption, LinkBrand, PeopleTypeDef, Product, ProductImage, ProductOptionItem, ProductOptions, ProductRequest, ProductRow, TrustSignalDef, VehicleClass } from "./products";
 
 const wait = (ms = 450) => new Promise((r) => setTimeout(r, ms));
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -224,6 +224,16 @@ const put = (p: Product) => {
 };
 
 // ---------------- calls ----------------
+/** Two active brands (and one off), so the brand picker shows. */
+export async function brands(): Promise<LinkBrand[]> {
+  await wait(250);
+  return [
+    { id: "b-1", publicId: "brand_k3m9x2pq", name: "Datetrip", websiteUrl: "https://datetrip.ma", active: true },
+    { id: "b-2", publicId: "brand_7hd2wq4n", name: "Atlas Wings", websiteUrl: "https://atlaswings.ma", active: true },
+    { id: "b-3", publicId: "brand_old00001", name: "Old brand", websiteUrl: "https://old.example.com", active: false },
+  ];
+}
+
 export async function options(): Promise<ProductOptions> {
   await wait(250);
   return clone({ categories: CATEGORIES, peopleTypes: PEOPLE, trustSignals: TRUST, freeCancellationHours: [24, 48, 72], infantsCountTowardMax: true, currency: "EUR" as const });

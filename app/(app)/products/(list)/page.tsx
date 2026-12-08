@@ -8,10 +8,10 @@ export const metadata: Metadata = { title: "Products" };
 // Owner and Manager (Workspace): Fleet gets the 403 page. The list loads in the
 // browser through lib/products (the mock until the backend sends the endpoints).
 export default async function ProductsPage() {
-  await requireRole(["OWNER", "MANAGER"]);
+  const user = await requireRole(["OWNER", "MANAGER"]);
   return (
     <FillPage>
-      <ProductsView />
+      <ProductsView owner={user.role === "OWNER"} />
     </FillPage>
   );
 }

@@ -89,7 +89,6 @@ export const SECTIONS = [
   // Owner: Info and Images are one item (one block, Info card then Images card).
   { id: "info", label: "Info and images" },
   { id: "highlights", label: "Highlights" },
-  { id: "options", label: "Options and prices" },
   { id: "people", label: "People types" },
   { id: "included", label: "Included / Not included" },
   { id: "know", label: "Need to know" },
@@ -98,6 +97,8 @@ export const SECTIONS = [
   { id: "capacity", label: "Capacity" },
   { id: "deposit", label: "Deposit" },
   { id: "extras", label: "Extras" },
+  // Owner: the tallest section last, so a click on Extras doesn't land in empty space.
+  { id: "options", label: "Options and prices" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
 
