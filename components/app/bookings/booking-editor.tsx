@@ -747,13 +747,13 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                   <Field id="nb-pickup" label="Hotel or pickup address" hint={prod.pickupHint} changed={changed("pickup")}>
                     <span className="relative block">
                       <IconPin className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input id="nb-pickup" value={d.pickup} onChange={(e) => set({ pickup: e.target.value })} maxLength={PICKUP_MAX} placeholder="e.g. Riad Yasmine, 12 Derb Sidi Bouloukat, Medina" className={cn(FIELD, "pl-8")} />
+                      <Input id="nb-pickup" value={d.pickup} onChange={(e) => set({ pickup: e.target.value })} maxLength={PICKUP_MAX} placeholder="Hotel or address" className={cn(FIELD, "pl-8")} />
                     </span>
                   </Field>
                 )}
                 {prod.transfer && (
                   <Field id="nb-flight" label="Flight" optional hint="Number and landing time, e.g. AT 811 · lands 14:05.">
-                    <Input id="nb-flight" value={d.flight} onChange={(e) => set({ flight: e.target.value })} maxLength={FLIGHT_MAX} className={FIELD} />
+                    <Input id="nb-flight" value={d.flight} onChange={(e) => set({ flight: e.target.value })} maxLength={FLIGHT_MAX} placeholder="Flight number (optional)" className={FIELD} />
                   </Field>
                 )}
                 {prod.extras.length > 0 ? (
@@ -789,13 +789,14 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
           </Card>
 
           <Card n={3} title="Customer">
-            <div className={cn("grid gap-4", !phone && "grid-cols-2")}>
+            <div className={cn("grid gap-4", phone ? "grid-cols-1" : "grid-cols-2")}>
               <Field id="nb-name" label="Full name" error={errors.name} changed={changed("customer") && d.name !== orig?.customer.fullName}>
                 <Input
                   id="nb-name"
                   value={d.name}
                   onChange={(e) => set({ name: e.target.value })}
                   maxLength={NAME_MAX}
+                  placeholder="Full name"
                   autoComplete="off"
                   aria-invalid={Boolean(errors.name) || undefined}
                   aria-describedby={errors.name ? "nb-name-error" : undefined}
@@ -815,17 +816,17 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
               </Field>
             </div>
             <Field id="nb-email" label="Email" optional error={errors.email}>
-              <Input id="nb-email" type="email" value={d.email} onChange={(e) => set({ email: e.target.value })} maxLength={254} autoComplete="off" aria-invalid={Boolean(errors.email) || undefined} className={FIELD} />
+              <Input id="nb-email" type="email" value={d.email} onChange={(e) => set({ email: e.target.value })} maxLength={254} placeholder="name@example.com" autoComplete="off" aria-invalid={Boolean(errors.email) || undefined} className={FIELD} />
             </Field>
           </Card>
 
           <Card n={4} title="Booking">
-            <div className={cn("grid gap-4", !phone && "grid-cols-2")}>
+            <div className={cn("grid gap-4", phone ? "grid-cols-1" : "grid-cols-2")}>
               <Field id="nb-channel" label="Channel" hint="Where the booking came from." changed={changed("source") && d.channelId !== (orig?.channel?.id ?? "")}>
-                <OptionSelect id="nb-channel" value={d.channelId} onChange={(channelId) => set({ channelId })} options={[{ value: "", label: "None" }, ...lists.channels.map((c) => ({ value: c.id, label: c.name }))]} className={cn("w-full", FIELD)} />
+                <OptionSelect id="nb-channel" value={d.channelId} onChange={(channelId) => set({ channelId })} options={[{ value: "", label: "None" }, ...lists.channels.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Choose a channel" className={cn("w-full", FIELD)} />
               </Field>
               <Field id="nb-brand" label="Brand" changed={changed("source") && d.brandId !== (orig?.brand?.id ?? "")}>
-                <OptionSelect id="nb-brand" value={d.brandId} onChange={(brandId) => set({ brandId })} options={[{ value: "", label: "None" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name }))]} className={cn("w-full", FIELD)} />
+                <OptionSelect id="nb-brand" value={d.brandId} onChange={(brandId) => set({ brandId })} options={[{ value: "", label: "None" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name }))]} placeholder="Choose a brand" className={cn("w-full", FIELD)} />
               </Field>
             </div>
             {!orig && (
@@ -853,6 +854,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                 onChange={(e) => set({ note: e.target.value })}
                 maxLength={NOTE_MAX}
                 rows={2}
+                placeholder="A note for the team"
                 className="block w-full resize-none rounded-(--radius-control) border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:text-base dark:bg-input/30"
               />
             </Field>

@@ -107,11 +107,12 @@ const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentSt
 const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
 
 // ---------------- the status tabs (desktop) / chips (phone) ----------------
+// Never a scroll bar (owner): the tabs fit (tighter below 1280px) and wrap if they still do not.
 function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; phone?: boolean }) {
   const tabs: Tab[] = ["", "NEW", ...((counts?.toCheck ?? 0) > 0 || value === "TO_CHECK" ? (["TO_CHECK"] as Tab[]) : []), ...BOOKING_STATUSES.slice(1)];
   if (phone)
     return (
-      <div role="tablist" aria-label="Status" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+      <div role="tablist" aria-label="Status" className="flex flex-wrap gap-1.5">
         {tabs.map((s) => {
           const on = value === s;
           return (
@@ -134,7 +135,7 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
       </div>
     );
   return (
-    <div role="tablist" aria-label="Status" className="mb-3 flex gap-1 overflow-x-auto border-b">
+    <div role="tablist" aria-label="Status" className="mb-3 flex flex-wrap gap-x-1 border-b">
       {tabs.map((s) => {
         const on = value === s;
         const n = counts ? tabCount(counts, s) : null;
@@ -146,7 +147,7 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
             aria-selected={on}
             onClick={() => onPick(s)}
             className={cn(
-              "relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 text-[length:calc(13px*var(--aw-text-scale))] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              "relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 max-xl:gap-1.5 max-xl:px-2 text-[length:calc(13px*var(--aw-text-scale))] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
               on ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
@@ -697,7 +698,7 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
         open={chip === "more"}
         onOpenChange={(o) => setChip(o ? "more" : null)}
         popover={
-          <div className="w-[248px] space-y-2.5 p-1.5">
+          <div className="space-y-2.5 p-1">
             {(
               [
                 ["Category", "categoryId", options?.categories ?? [], "All categories"],

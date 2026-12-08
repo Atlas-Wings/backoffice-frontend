@@ -212,34 +212,18 @@ export function DataTable<T>({
 
   const closeToast = useCallback(() => setToast(null), []);
 
-  // Sideways scroll: data-more-left / data-more-right on the wrapper show the edge fades.
-  const edgeRef = useRef<HTMLDivElement>(null);
-  const updateEdges = useCallback(() => {
-    const box = scrollRef.current;
-    const wrap = edgeRef.current;
-    if (!box || !wrap) return;
-    const max = box.scrollWidth - box.clientWidth;
-    wrap.toggleAttribute("data-more-left", box.scrollLeft > 1);
-    wrap.toggleAttribute("data-more-right", box.scrollLeft < max - 1);
-    // The right fade sits left of the pinned ⋯ column and of the vertical bar.
-    wrap.style.setProperty("--dt-vbar", `${box.offsetWidth - box.clientWidth}px`);
-  }, []);
-
-  // The visible width of the rows box (--dt-view): full-width rows (details, notes) stay in view
-  // when the table scrolls sideways. Also re-checks the edge fades when the size changes.
+  // The visible width of the rows box (--dt-view): full-width rows (details, notes) and the
+  // empty / no results message stay in view when the table scrolls sideways.
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
-    const set = () => {
-      box.style.setProperty("--dt-view", `${box.clientWidth}px`);
-      updateEdges();
-    };
+    const set = () => box.style.setProperty("--dt-view", `${box.clientWidth}px`);
     set();
     const watch = new ResizeObserver(set);
     watch.observe(box);
     if (tableRef.current) watch.observe(tableRef.current);
     return () => watch.disconnect();
-  }, [updateEdges]);
+  }, []);
 
   // Loading: count the skeleton rows that fill the top half of the body (again when the size changes).
   const loadingRows = rows === null;
@@ -598,10 +582,10 @@ export function DataTable<T>({
           />
         )}
         {/* Loading: the skeleton rows fill the top half (see halfRows); no scroll. Otherwise rows scroll, and sideways below minTableWidth. */}
-        {/* Sideways scroll made obvious (owner): a thin bar that is always there, soft edge fades while
-            columns are hidden on that side, and the pinned ⋯ column stays at the right (fill.css). */}
-        <div ref={edgeRef} className="group/edges relative flex min-h-0 flex-1 flex-col">
-        <div ref={scrollRef} data-dt-scroll onScroll={updateEdges} className={cn("-mb-px flex min-h-0 flex-1 flex-col overscroll-contain [--aw-sticky-top:0px]", rows === null && !message ? "overflow-hidden" : "overflow-auto")}>
+        {/* Sideways scroll made obvious (owner): a thin bar that is always there, and the pinned ⋯
+            column stays at the right (fill.css). No edge shade (owner): only the 1px column lines. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={scrollRef} data-dt-scroll className={cn("-mb-px flex min-h-0 flex-1 flex-col overscroll-contain [--aw-sticky-top:0px]", rows === null && !message ? "overflow-hidden" : "overflow-auto")}>
         <table
           ref={tableRef}
           aria-busy={rows === null || undefined}
@@ -858,17 +842,9 @@ export function DataTable<T>({
             </tbody>
           )}
         </table>
-        {message && <div data-dt-message className="flex flex-1 items-center justify-center">{message}</div>}
+        {/* Empty / no results / error: centered in the VISIBLE part, whatever the sideways scroll (VIEW). */}
+        {message && <div data-dt-message className={cn("flex flex-1 items-center justify-center", VIEW)}>{message}</div>}
         </div>
-        <span
-          aria-hidden
-          className="pointer-events-none absolute top-0 bottom-2 left-0 z-[5] w-7 bg-linear-to-r from-black/12 to-transparent opacity-0 transition-opacity duration-150 group-data-[more-left]/edges:opacity-100 dark:from-black/70"
-        />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute top-0 bottom-2 z-[5] w-7 bg-linear-to-l from-black/12 to-transparent opacity-0 transition-opacity duration-150 group-data-[more-right]/edges:opacity-100 dark:from-black/70"
-          style={{ right: `calc(${renderRowActions ? 48 : 0}px + var(--dt-vbar, 0px))` }}
-        />
         </div>
         {footer}
         {!ready && rows === null && !message && (

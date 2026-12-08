@@ -128,7 +128,7 @@ export function PhoneInput({
         type="tel"
         inputMode="tel"
         autoComplete="off"
-        placeholder="6 12 34 56 78"
+        placeholder="6 00 00 00 00"
         value={number}
         onChange={(e) => type(e.target.value)}
         aria-invalid={invalid || undefined}

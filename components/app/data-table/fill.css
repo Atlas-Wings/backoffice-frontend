@@ -32,7 +32,7 @@
  * that is always there (also on macOS, where ::-webkit-scrollbar turns off the
  * overlay bars). The pinned ⋯ column stays at the right edge: its cells get
  * opaque backgrounds (the row tints mixed with the card), so scrolled cells
- * never show through, and a soft shadow while columns are hidden behind it.
+ * never show through. No shadow (owner): only its 1px column line.
  */
 [data-dt-scroll]::-webkit-scrollbar { height: 8px; width: 8px; }
 [data-dt-scroll]::-webkit-scrollbar-thumb {
@@ -56,5 +56,3 @@
 [data-dt-scroll] tr[data-tint] > td[data-pin-end] { background-color: color-mix(in oklab, var(--primary-soft), var(--card)); }
 /* The header cell: sticky at the top (globals.css) and at the right, above both. */
 :root [data-dt-scroll] thead th[data-pin-end] { position: sticky; right: 0; z-index: 4; }
-[data-more-right] [data-dt-scroll] td[data-pin-end] { box-shadow: -10px 0 12px -10px rgb(0 0 0 / 0.3); }
-:root [data-more-right] [data-dt-scroll] thead th[data-pin-end] { box-shadow: inset 0 -1px 0 var(--border), -10px 0 12px -10px rgb(0 0 0 / 0.3); }
