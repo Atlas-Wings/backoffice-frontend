@@ -51,6 +51,14 @@ export const ACTIONS: Record<string, string> = {
   PASSWORD_RESET_ALLOWED_CHANGED: "Changed “forgot password allowed”",
   TWO_FACTOR_RESET: "Reset two-factor",
   OWNER_CREATED: "Created the owner account",
+  // Product calendar (one product's days).
+  PRODUCT_DAYS_CHANGED: "Changed some days (product calendar)",
+  PRODUCT_DAYS_RESET: "Reset some days (product calendar)",
+  // Calendar quick functions (global calendar). A removed rule is a reopened stop or a removed raise / lower.
+  CALENDAR_STOP_ADDED: "Stopped sales (calendar)",
+  CALENDAR_RAISE_ADDED: "Raised the price (calendar)",
+  CALENDAR_LOWER_ADDED: "Lowered the price (calendar)",
+  CALENDAR_RULE_REMOVED: "Removed a calendar rule",
 };
 
 export function actionLabel(action: string): string {

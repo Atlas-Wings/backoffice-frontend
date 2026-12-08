@@ -9,19 +9,19 @@ import type { BookingLists } from "@/lib/bookings";
 import { addRules, calError, previewOf, raiseText, runs, RAISE_AMOUNT_MAX, RAISE_PERCENT_MAX, type Raise, type RuleInput, type RulePreview, type ScopeType } from "@/lib/calendar";
 import { euro } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconCross, IconLock, IconMoneyChange, IconRotateLeft, IconUnlock } from "@/components/app/products/icons";
+import { IconArrowDown, IconArrowUp, IconCross, IconLock, IconMoneyChange, IconRotateLeft, IconUnlock } from "@/components/app/products/icons";
 import { Err, Modal, Note, Pending, Seg, daysText, selectionLong, selectionText } from "@/components/app/products/calendar/cal-actions";
 
 // ---------------- selection bar ----------------
 
-/** "2 days · Wed 30 – Thu 31 Dec" · Stop reservations · Raise price · (Reopen / Remove the +20%) · ×. */
+/** "2 days · Wed 30 – Thu 31 Dec" · Stop reservations · Change price · (Reopen / Remove the +20% or −20%) · ×. */
 export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, onReopen, onRemoveRaise, onClear }: { dates: string[]; today: string; stops: number; raises: Raise[]; onStop: () => void; onRaise: () => void; onReopen: () => void; onRemoveRaise: () => void; onClear: () => void }) {
   const btn = "h-8 gap-1.5 px-2.5 text-[12.5px] max-md:h-11 max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[11px] [&_svg]:size-[15px]";
   return (
     <div
       role="toolbar"
       aria-label="Selected days"
-      className="awc z-30 flex items-center gap-1 rounded-[calc(var(--radius)*1.3)] border bg-card py-2 pr-2 pl-4 shadow-lg max-md:fixed max-md:inset-x-2 max-md:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-md:flex-wrap max-md:px-2 md:sticky md:bottom-4 md:mx-auto md:mt-3 md:w-fit"
+      className="awc z-30 flex items-center gap-1 rounded-[calc(var(--radius)*1.3)] border bg-card py-2 pr-2 pl-4 shadow-lg max-md:fixed max-md:inset-x-2 max-md:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-md:flex-wrap max-md:px-2 md:absolute md:-bottom-4 md:left-1/2 md:w-max md:max-w-full md:-translate-x-1/2"
     >
       <span className="mr-2 flex min-w-0 flex-col leading-tight max-md:w-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:px-1 max-md:pb-1">
         <b className="text-[13px] font-semibold tabular-nums">{daysText(dates.length)}</b>
@@ -34,7 +34,7 @@ export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, o
         </Button>
         <Button variant="ghost" className={btn} onClick={onRaise}>
           <IconMoneyChange />
-          Raise price
+          Change price
         </Button>
         {stops > 0 && (
           <Button variant="ghost" className={btn} onClick={onReopen}>
@@ -45,7 +45,7 @@ export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, o
         {raises.length > 0 && (
           <Button variant="ghost" className={btn} onClick={onRemoveRaise}>
             <IconRotateLeft />
-            Remove the {raises.length === 1 ? raiseText(raises[0]) : "rises"}
+            Remove the {raises.length === 1 ? raiseText(raises[0]) : "price changes"}
           </Button>
         )}
       </span>
@@ -231,10 +231,16 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
   );
 }
 
-// ---------------- raise the price ----------------
+// ---------------- change the price (raise or lower) ----------------
 
-export function RaiseDialog({ dates, today, lists, onClose, onDone }: { dates: string[]; today: string; lists: BookingLists | null; onClose: () => void; onDone: (r: Raise, n: number) => void }) {
+/**
+ * Owner: Raise or Lower by % or €, same look and rules as the product calendar's PriceDialog.
+ * A lower is a RAISE rule with a negative value (design/calendar/api-contract.md): −100% at most;
+ * a lower in € is cut at €0 per product by the server. The newest rule wins.
+ */
+export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { dates: string[]; today: string; lists: BookingLists | null; onClose: () => void; onDone: (r: Raise, n: number) => void }) {
   const [scope, setScope] = useState<Scope>({ type: "ALL", id: "" });
+  const [mode, setMode] = useState<"raise" | "lower">("raise");
   const [unit, setUnit] = useState<"percent" | "amount">("percent");
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
@@ -242,26 +248,28 @@ export function RaiseDialog({ dates, today, lists, onClose, onDone }: { dates: s
   const [tried, setTried] = useState(false);
   const errId = useId();
 
+  const lower = mode === "lower";
   const v = Number(text.replace(",", "."));
   const ok = text.trim() !== "" && Number.isFinite(v) && v > 0;
   const missing = scope.type !== "ALL" && !scope.id;
   let problem: string | null = null;
   if (missing) problem = `Choose the ${NOUN[scope.type]}.`;
   else if (!ok) problem = "Type an amount above 0.";
+  else if (unit === "percent" && lower && v > 100) problem = "Lower by 100% at most (100% = free).";
   else if (unit === "percent" && v > RAISE_PERCENT_MAX) problem = `Raise by ${RAISE_PERCENT_MAX}% at most.`;
   else if (unit === "amount" && v > RAISE_AMOUNT_MAX) problem = "This amount is too big.";
   else if (Math.round(v * 100) !== v * 100) problem = "Use at most 2 decimals.";
-  const raise: Raise | null = ok && !problem ? { type: unit, value: v } : null;
-  const pv = usePreview(raise ? { kind: "RAISE", ...scopeBody(scope), priceChange: raise } : null, dates);
+  const change: Raise | null = ok && !problem ? { type: unit, value: lower ? -v : v } : null;
+  const pv = usePreview(change ? { kind: "RAISE", ...scopeBody(scope), priceChange: change } : null, dates);
 
   async function apply() {
     setTried(true);
-    if (problem || !raise) return;
+    if (problem || !change) return;
     setPending(true);
     setError(null);
     try {
-      await addRules({ kind: "RAISE", ...scopeBody(scope), priceChange: raise }, dates);
-      onDone(raise, dates.length);
+      await addRules({ kind: "RAISE", ...scopeBody(scope), priceChange: change }, dates);
+      onDone(change, dates.length);
     } catch (e) {
       setError(calError(e));
       setPending(false);
@@ -269,13 +277,14 @@ export function RaiseDialog({ dates, today, lists, onClose, onDone }: { dates: s
   }
 
   const ex = pv.data?.example;
+  const verb = lower ? "Lower" : "Raise";
   return (
     <Modal
       open
       wide
       onOpenChange={(o) => !o && onClose()}
       pending={pending}
-      title="Raise the price"
+      title="Change the price"
       sub={`${selectionLong(dates, today)} · ${daysText(dates.length)}`}
       foot={
         <>
@@ -283,31 +292,31 @@ export function RaiseDialog({ dates, today, lists, onClose, onDone }: { dates: s
             Cancel
           </Button>
           <Button onClick={apply} disabled={pending}>
-            <Pending on={pending} idle={raise ? `Raise price ${raiseText(raise)}` : "Raise price"} busy="Raising…" />
+            <Pending on={pending} idle={change ? `${verb} price ${raiseText(change)}` : `${verb} price`} busy={lower ? "Lowering…" : "Raising…"} />
           </Button>
         </>
       }
     >
       <b className="text-[12.5px] font-semibold">For</b>
       <ScopePicker value={scope} onChange={setScope} lists={lists} invalid={tried} />
-      <b className="text-[12.5px] font-semibold">Increase</b>
+      <b className="text-[12.5px] font-semibold">Change</b>
       <div className="flex flex-wrap items-center gap-2.5">
         <Seg
-          label="Percent or euros"
-          value={unit}
-          onChange={setUnit}
+          label="Raise or lower"
+          value={mode}
+          onChange={setMode}
           options={[
-            ["percent", "%"],
-            ["amount", "€"],
+            ["raise", "Raise"],
+            ["lower", "Lower"],
           ]}
         />
         <span className="inline-flex h-9 items-center overflow-hidden rounded-md border bg-background max-md:h-11">
           <span aria-hidden className="grid h-full w-8 place-items-center border-r bg-muted/60 text-[13px] text-muted-foreground">
-            +
+            {lower ? "\u2212" : "+"}
           </span>
           <input
             inputMode="decimal"
-            aria-label={unit === "percent" ? "Increase in percent" : "Increase in euros"}
+            aria-label={`${lower ? "Decrease" : "Increase"} in ${unit === "percent" ? "percent" : "euros"}`}
             aria-invalid={tried && !!problem}
             aria-describedby={tried && problem ? errId : undefined}
             value={text}
@@ -320,41 +329,60 @@ export function RaiseDialog({ dates, today, lists, onClose, onDone }: { dates: s
             {unit === "percent" ? "%" : "€"}
           </span>
         </span>
+        <Seg
+          label="Percent or euros"
+          value={unit}
+          onChange={setUnit}
+          options={[
+            ["percent", "%"],
+            ["amount", "€"],
+          ]}
+        />
       </div>
-      <small className="-mt-1 text-[12px] text-muted-foreground">On top of the product price (all options, all people types).</small>
+      <small className="-mt-1 text-[12px] text-muted-foreground">
+        {lower ? "Off the product price (all options, all people types). A price never goes below €0." : "On top of the product price (all options, all people types)."}
+      </small>
       {tried && problem && <Err id={errId}>{problem}</Err>}
       <div className="overflow-hidden rounded-[var(--radius)] border text-[12.5px]">
-        <div className="grid grid-cols-[minmax(0,1fr)_70px_80px] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground">
+        <div className="grid grid-cols-[minmax(0,1fr)_70px_110px] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground">
           <span>The form shows (adult, cheapest option)</span>
           <span className="text-right">Normal</span>
-          <span className="text-right">Raised</span>
+          <span className="text-right">New</span>
         </div>
         {pv.loading ? (
-          <div className="grid grid-cols-[minmax(0,1fr)_70px_80px] items-center gap-2 px-3 py-2.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_70px_110px] items-center gap-2 px-3 py-2.5">
             <Bone w={160} h={11} />
             <Bone w={36} h={11} className="justify-self-end" />
-            <Bone w={40} h={11} className="justify-self-end" />
+            <Bone w={60} h={11} className="justify-self-end" />
           </div>
-        ) : ex ? (
+        ) : ex && change ? (
           <>
-            <div className="grid grid-cols-[minmax(0,1fr)_70px_80px] items-center gap-2 border-b px-3 py-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_70px_110px] items-center gap-2 border-b px-3 py-2">
               <span className="truncate" title={ex.productName}>
                 {ex.productName}
               </span>
               <s className="text-right text-muted-foreground tabular-nums">{euro(ex.price)}</s>
-              <b className="text-right font-semibold tabular-nums">{euro(ex.raisedPrice)}</b>
+              <b className="flex items-center justify-end gap-1.5 font-semibold tabular-nums">
+                {euro(ex.raisedPrice)}
+                {ex.raisedPrice !== ex.price && (
+                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[10.5px] font-semibold", ex.raisedPrice > ex.price ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300")}>
+                    {ex.raisedPrice > ex.price ? <IconArrowUp className="size-2.5" /> : <IconArrowDown className="size-2.5" />}
+                    {change.type === "percent" ? `${Math.abs(change.value)}%` : euro(Math.abs(ex.raisedPrice - ex.price))}
+                  </span>
+                )}
+              </b>
             </div>
             <p className="px-3 py-2 text-muted-foreground">
-              {pv.data && pv.data.productsAffected > 1 ? `+ ${pv.data.productsAffected - 1} more ${pv.data.productsAffected - 1 === 1 ? "product" : "products"}, raised the same way` : "1 product"}
+              {pv.data && pv.data.productsAffected > 1 ? `+ ${pv.data.productsAffected - 1} more ${pv.data.productsAffected - 1 === 1 ? "product" : "products"}, ${lower ? "lowered" : "raised"} the same way` : "1 product"}
             </p>
           </>
         ) : (
-          <p className="px-3 py-3 text-muted-foreground">{missing ? "Choose who it is for to see the prices." : raise ? "No product with a price here." : "Type the increase to see the new price."}</p>
+          <p className="px-3 py-3 text-muted-foreground">{missing ? "Choose who it is for to see the prices." : change ? "No product with a price here." : `Type the ${lower ? "decrease" : "increase"} to see the new price.`}</p>
         )}
       </div>
       <div className="rounded-[var(--radius)] bg-muted/60 px-3 py-2.5">
         <Note>
-          Bookings already received <b className="font-semibold text-foreground">keep their price</b>. A product&apos;s own day price (its calendar) applies on top of the raise. Remove the rule at any time: prices go back to normal.
+          Bookings already received <b className="font-semibold text-foreground">keep their price</b>. A product&apos;s own day price (its calendar) applies on top of this change. Remove the rule at any time: prices go back to normal.
         </Note>
       </div>
       {error && <Err id={`${errId}-s`}>{error}</Err>}

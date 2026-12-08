@@ -91,3 +91,8 @@
 .awc .awc-good { color: var(--good); }
 .awc .awc-bad { color: var(--bad); }
 .awc .awc-acc-bg { background: var(--acc); color: var(--acc-fg); }
+/* Sundays in red (owner): the weekday label and the day number. Text only, no background.
+   Not used on today / picked days (they keep their accent block). Faded days add an opacity. */
+.awc .awc-sun { color: oklch(0.55 0.2 27); }
+:root.dark .awc .awc-sun,
+.dark .awc .awc-sun { color: oklch(0.72 0.16 22); }

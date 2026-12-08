@@ -13,6 +13,9 @@ import { IconArrowLeft, IconArrowRight, IconInfoCircle, IconTicket } from "../ic
 // ---------------- text ----------------
 
 export const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Sunday = the last column (owner: shown in red, class "awc-sun" in calendar.css). */
+export const SUN = 6;
+export const isSunday = (date: string) => weekday(date) === SUN;
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o });
 const F = {
@@ -186,8 +189,8 @@ export function MiniMonth({
         </div>
       )}
       <div className="grid grid-cols-7 justify-items-center gap-0.5" role="grid" aria-label={monthName(month)}>
-        {WD.map((w) => (
-          <span key={w} className="grid h-[22px] place-items-center text-[10.5px] font-semibold text-muted-foreground" aria-hidden>
+        {WD.map((w, i) => (
+          <span key={w} className={cn("grid h-[22px] place-items-center text-[10.5px] font-semibold text-muted-foreground", i === SUN && "awc-sun")} aria-hidden>
             {w[0]}
           </span>
         ))}
@@ -208,6 +211,8 @@ export function MiniMonth({
               className={cn(
                 "relative grid size-[30px] place-items-center rounded-full text-[12px] tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
                 date < today && "text-muted-foreground",
+                isSunday(date) && !isPicked && "awc-sun",
+                isSunday(date) && !isPicked && date < today && "opacity-60",
                 date === today && "font-bold shadow-[inset_0_0_0_1.5px_var(--acc)]",
                 isPicked && "awc-acc-bg hover:bg-primary"
               )}

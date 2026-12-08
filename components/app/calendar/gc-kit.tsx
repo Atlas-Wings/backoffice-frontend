@@ -4,7 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { useCallback, useEffect, useState } from "react";
 import { Assigned, RefText, STATUS } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
-import { calApi, calError, raiseText, type CalDay, type CalQuery, type CalRange, type DayBooking, type Raise } from "@/lib/calendar";
+import { calApi, calError, isLower, raiseText, type CalDay, type CalQuery, type CalRange, type DayBooking, type Raise } from "@/lib/calendar";
 import type { CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
@@ -77,6 +77,8 @@ export function StopTag({ scope, className }: { scope?: string | null; className
   );
 }
 export function RaiseTag({ raise, className }: { raise: Raise; className?: string }) {
+  // A lower (promo) is green with ↓, as the product calendar's price preview.
+  if (isLower(raise)) return <span className={cn(TAG, "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950", className)}>↓ {raiseText(raise)}</span>;
   return <span className={cn(TAG, "awc-acc-bg", className)}>↑ {raiseText(raise)}</span>;
 }
 export function FullTag({ n, className }: { n: number; className?: string }) {

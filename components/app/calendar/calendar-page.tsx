@@ -21,7 +21,7 @@ import { daysText } from "@/components/app/products/calendar/cal-actions";
 import { useDayInput } from "@/components/app/products/calendar/cal-input";
 import { LegendButton, MiniMonth, PrevNext, WD, dayNum, longDay, monthName, shortDay } from "@/components/app/products/calendar/cal-kit";
 import { weekTitle } from "@/components/app/products/calendar/cal-agenda";
-import { GcSelectionBar, RaiseDialog, StopDialog } from "./gc-actions";
+import { GcSelectionBar, PriceChangeDialog, StopDialog } from "./gc-actions";
 import { DayCards, DayList, dayTitle } from "./gc-day";
 import { BookingPeek, bookingsBy, daysBy, miniDays, useCal, type Peek } from "./gc-kit";
 import { MonthGrid, PhoneMonthGrid, monthRange } from "./gc-month";
@@ -104,7 +104,7 @@ type Toast = { id: number; text: string; bad?: boolean } | null;
 /**
  * Workspace › Calendar (Module 5, design/calendar/v1): every booking of every product,
  * Day · Week · Month, filters, a booking → Open booking (the Bookings side panel), and
- * on selected days: Stop reservations / Raise the price (the rules, listed in the rail).
+ * on selected days: Stop reservations / Change the price (raise or lower) (the rules, listed in the rail).
  */
 export function GlobalCalendarView({ userId, skeleton }: { userId: string; skeleton?: boolean }) {
   const router = useRouter();
@@ -305,7 +305,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
               Filtered: <b className="font-semibold text-foreground">{oneProduct.name}</b>{oneSeats ? ` · seats limit ${oneSeats} a day` : ""}
             </>
           ) : (
-            "All bookings of all products. Select days to stop reservations or raise prices."
+            "All bookings of all products. Select days to stop reservations or change prices."
           )}
         </p>
       </div>
@@ -468,9 +468,13 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
           {selBar}
         </>
       ) : (
-        <div className="grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 max-lg:grid-cols-1">
-          {/* Never taller than the screen (the month fits the screen; the rail scrolls on its own). */}
-          <aside className="sticky top-3 flex max-h-[calc(100svh-16rem)] flex-col gap-3.5 overflow-y-auto overscroll-contain [scrollbar-width:thin] max-lg:hidden">
+        <div className="grid grid-cols-[248px_minmax(0,1fr)] items-stretch gap-6 [--hint-h:30px] max-lg:grid-cols-1">
+          {/* Owner: the rail lines up with the calendar, top and bottom. The column takes the
+              calendar's height (its content is absolute, so it never makes the row taller) and
+              stops above the hint line (fixed height: --hint-h = its 10px margin + 20px); a longer rail scrolls inside,
+              with a gap before its scrollbar. */}
+          <aside className="relative min-h-0 max-lg:hidden">
+          <div className="absolute inset-x-0 top-0 bottom-(--hint-h) flex flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">
             <MiniMonth
               month={railMonth}
               days={miniDays(rail.data)}
@@ -494,18 +498,22 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
               <FiltersForm f={f} set={set} lists={lists.data} />
             </section>
             <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
-              <h4 className="mb-2.5 text-[12.5px] font-semibold text-muted-foreground">Stops and price rises{rules ? ` · ${live.length}` : ""}</h4>
+              <h4 className="mb-2.5 text-[12.5px] font-semibold text-muted-foreground">Stops and price changes{rules ? ` · ${live.length}` : ""}</h4>
               <RulesList rules={rules} today={today} busy={null} onUndo={(r) => setUndo([r])} />
             </section>
+          </div>
           </aside>
           <section className="min-w-0">
             {toolbar}
             {body}
-            <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-muted-foreground">
+            <p className="mt-2.5 flex h-5 items-start gap-1.5 overflow-hidden text-[12px] text-muted-foreground">
               <IconMouse className="mt-px size-[13px]" />
               {HINT[view]}
             </p>
-            {selBar}
+            {/* The dock floats over the calendar (owner): a 0-height sticky holder, so opening or
+                closing it never moves or shrinks the calendar. It sits over the hint line and the
+                page's bottom space, and stays on screen when a tall view scrolls. */}
+            <div className="sticky bottom-7 z-30 h-0">{selBar}</div>
           </section>
         </div>
       )}
@@ -538,7 +546,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
       </Sheet>
 
       {dlg?.kind === "stop" && <StopDialog dates={dlg.dates} today={today} lists={lists.data} onClose={() => setDlg(null)} onDone={(n) => done(`Reservations stopped for ${daysText(n)}.`)} />}
-      {dlg?.kind === "raise" && <RaiseDialog dates={dlg.dates} today={today} lists={lists.data} onClose={() => setDlg(null)} onDone={(r, n) => done(`Price raised ${raiseText(r)} for ${daysText(n)}.`)} />}
+      {dlg?.kind === "raise" && <PriceChangeDialog dates={dlg.dates} today={today} lists={lists.data} onClose={() => setDlg(null)} onDone={(r, n) => done(`Price ${r.value < 0 ? "lowered" : "raised"} ${raiseText(r)} for ${daysText(n)}.`)} />}
       {undo && (
         <ConfirmDialog
           open

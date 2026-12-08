@@ -407,8 +407,8 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         </>
       ) : (
         <div className="grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 max-lg:grid-cols-1">
-          {/* Never taller than the screen (the month fits the screen; the rail scrolls on its own). */}
-          <aside className="sticky top-3 flex max-h-[calc(100svh-16rem)] flex-col gap-3.5 overflow-y-auto overscroll-contain [scrollbar-width:thin] max-lg:hidden">
+          {/* Never taller than the screen (the month fits the screen; the rail scrolls on its own, with a gap before its scrollbar). */}
+          <aside className="sticky top-3 flex max-h-[calc(100svh-16rem)] flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable] max-lg:hidden">
             <MiniMonth
               month={railMonth}
               days={rail.data ? byDate(rail.data) : null}
@@ -433,7 +433,10 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
               <IconMouse className="mt-px size-[13px]" />
               {HINT[view]}
             </p>
-            {selBar}
+            {/* The dock floats over the calendar (owner): a 0-height sticky holder, so opening or
+                closing it never moves or shrinks the calendar. It sits over the hint line and the
+                page's bottom space, and stays on screen when a tall view scrolls. */}
+            <div className="sticky bottom-7 z-30 h-0">{selBar}</div>
           </section>
         </div>
       )}

@@ -6,7 +6,7 @@ import { addDays, dayStatus, isCustom, mondayOf, monthEnd, monthStart, type Cale
 import { cn } from "@/lib/utils";
 import { IconMore, IconTickSquare } from "../icons";
 import type { DayInput } from "./cal-input";
-import { Bookings, DayPrice, InactiveTag, MONTHS, Ring, Seats, WD, dayLabel, dayNum, ks, useFitRows } from "./cal-kit";
+import { Bookings, DayPrice, InactiveTag, MONTHS, Ring, SUN, Seats, WD, dayLabel, dayNum, isSunday, ks, useFitRows } from "./cal-kit";
 
 /** The days the month grid shows: full weeks, Monday first (other months fill the gaps). */
 export function monthGrid(month: string) {
@@ -54,8 +54,8 @@ export function MonthGrid({
   return (
     <div ref={ref} className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="grid grid-cols-7 border-b" aria-hidden>
-        {WD.map((w) => (
-          <span key={w} className="px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase max-md:px-0 max-md:text-center">
+        {WD.map((w, i) => (
+          <span key={w} className={cn("px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase max-md:px-0 max-md:text-center", i === SUN && "awc-sun")}>
             <span className="max-md:hidden">{w}</span>
             <span className="md:hidden">{w[0]}</span>
           </span>
@@ -80,7 +80,7 @@ export function MonthGrid({
               >
                 {days ? (
                   <>
-                    <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums max-md:text-[15px]", tight && "text-[18px]")}>{dayNum(date)}</span>
+                    <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums max-md:text-[15px]", tight && "text-[18px]", isSunday(date) && "awc-sun opacity-45")}>{dayNum(date)}</span>
                     <small className={cn("text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase max-md:hidden", tight && "hidden")}>{mm.slice(0, 3)}</small>
                   </>
                 ) : (
@@ -144,6 +144,8 @@ function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; in
             "text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums max-md:text-[17px]",
             tight && "text-[22px]",
             past && "text-muted-foreground",
+            isSunday(d.date) && !isToday && "awc-sun",
+            isSunday(d.date) && !isToday && past && "opacity-60",
             isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] max-md:rounded-md max-md:px-1"
           )}
         >

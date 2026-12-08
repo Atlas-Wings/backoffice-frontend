@@ -6,7 +6,7 @@ import { addDays, dayStatus, isCustom, type CalendarDay } from "@/lib/product-ca
 import { cn } from "@/lib/utils";
 import { IconTickSquare } from "../icons";
 import type { DayInput } from "./cal-input";
-import { Bookings, DayPrice, InactiveTag, Ring, Seats, WD, bookingsText, dayLabel, seatsText, dayNum, ks } from "./cal-kit";
+import { Bookings, DayPrice, InactiveTag, Ring, SUN, Seats, WD, bookingsText, dayLabel, seatsText, dayNum, ks } from "./cal-kit";
 
 const COLS = "grid grid-cols-[70px_repeat(7,minmax(0,1fr))] max-md:grid-cols-[52px_repeat(7,minmax(84px,1fr))]";
 
@@ -50,8 +50,8 @@ export function WeekGrid({ monday, days, today, times, seatsPerDay, input }: { m
                 )}
               >
                 <span className="flex flex-col">
-                  <b className={cn("text-[24px] leading-none font-bold tracking-[-0.045em] tabular-nums", past && "text-muted-foreground", date === today && "awc-acc-bg -ml-[3px] self-start rounded-[7px] px-[5px] pt-0.5 pb-[3px]")}>{dayNum(date)}</b>
-                  <small className="mt-1 text-[11px] text-muted-foreground">{WD[i]}</small>
+                  <b className={cn("text-[24px] leading-none font-bold tracking-[-0.045em] tabular-nums", past && "text-muted-foreground", i === SUN && date !== today && "awc-sun", i === SUN && date !== today && past && "opacity-60", date === today && "awc-acc-bg -ml-[3px] self-start rounded-[7px] px-[5px] pt-0.5 pb-[3px]")}>{dayNum(date)}</b>
+                  <small className={cn("mt-1 text-[11px] text-muted-foreground", i === SUN && "awc-sun")}>{WD[i]}</small>
                 </span>
                 {d.active ? (
                   <span className="ml-auto flex min-w-0 flex-col items-end gap-1">

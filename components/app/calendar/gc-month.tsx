@@ -8,7 +8,7 @@ import { euro } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconTickSquare } from "@/components/app/products/icons";
 import type { DayInput } from "@/components/app/products/calendar/cal-input";
-import { MONTHS, WD, dayMonth, dayNum, useFitRows } from "@/components/app/products/calendar/cal-kit";
+import { MONTHS, SUN, WD, dayMonth, dayNum, isSunday, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { Counts, FullTag, LINE, NEW_TINT, RaiseTag, StopTag, bookingsWord, peopleText } from "./gc-kit";
 
 export function monthRange(month: string) {
@@ -29,7 +29,7 @@ export function DayTags({ d, one, className }: { d: CalDay; one?: boolean; class
   const full = d.past ? 0 : d.fullProducts;
   if (!stops.length && !d.raise && !full) return null;
   return (
-    <span className={cn("flex min-w-0 flex-wrap gap-1", className)} title={[...stops.map((r) => `Stopped${r.scope === "ALL" ? "" : ` · ${r.scopeName}`}`), d.raise && !d.stopped ? "Raised price" : "", !one && full > 0 && !d.stopped ? `${full} full` : ""].filter(Boolean).join(", ")}>
+    <span className={cn("flex min-w-0 flex-wrap gap-1", className)} title={[...stops.map((r) => `Stopped${r.scope === "ALL" ? "" : ` · ${r.scopeName}`}`), d.raise && !d.stopped ? (d.raise.value < 0 ? "Lowered price" : "Raised price") : "", !one && full > 0 && !d.stopped ? `${full} full` : ""].filter(Boolean).join(", ")}>
       {stops.map((r) => (
         <StopTag key={r.id} scope={r.scope === "ALL" ? (one ? "All" : null) : r.scopeName} />
       ))}
@@ -112,8 +112,8 @@ export function MonthGrid({
   return (
     <div ref={ref} className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="grid grid-cols-7 border-b" aria-hidden>
-        {WD.map((w) => (
-          <span key={w} className="px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+        {WD.map((w, i) => (
+          <span key={w} className={cn("px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase", i === SUN && "awc-sun")}>
             {w}
           </span>
         ))}
@@ -133,7 +133,7 @@ export function MonthGrid({
                 aria-label={`${dayNum(date)} ${MONTHS[Number(date.slice(5, 7)) - 1]}, go to that month`}
                 className={cn(CELL, tight && TIGHT, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
               >
-                <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums", tight && "text-[18px]")}>{dayNum(date)}</span>
+                <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums", tight && "text-[18px]", isSunday(date) && "awc-sun opacity-45")}>{dayNum(date)}</span>
                 <small className={cn("text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase", tight && "hidden")}>{MON3(date)}</small>
               </button>
             );
@@ -146,13 +146,13 @@ export function MonthGrid({
   );
 }
 
-/** The loading cell: the number left, the counts right, then chips (as many as fit). */
+/** The loading cell: the number left, the counts right (a column), then chips (as many as fit). */
 function SkeletonCell({ tight }: { tight: boolean }) {
   return (
     <div className={cn(CELL, tight && TIGHT, "awc-top ks-sk")} aria-hidden>
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2">
         <Bone w={tight ? 26 : 34} h={tight ? 20 : 26} r={6} />
-        <span className="ml-auto flex items-center gap-1.5">
+        <span className={cn("ml-auto flex flex-col items-end", tight ? "gap-1" : "gap-1.5 pt-0.5")}>
           <Bone w={22} h={10} />
           <Bone w={30} h={9} />
         </span>
@@ -194,7 +194,7 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
         multi && "msel"
       )}
     >
-      {/* The top row: the day number left, the counts right. */}
+      {/* The top row: the day number left, the counts right (tickets over people). */}
       <div className="flex min-w-0 shrink-0 items-start gap-1.5">
         <button
           type="button"
@@ -209,6 +209,8 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
             "shrink-0 rounded-md text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
             tight && "text-[22px]",
             d.past && "text-muted-foreground",
+            isSunday(d.date) && !isToday && "awc-sun",
+            isSunday(d.date) && !isToday && d.past && "opacity-60",
             isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] hover:no-underline"
           )}
         >
@@ -225,7 +227,9 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
             <Counts d={d} row className="[&>span:last-child]:hidden" />
           </span>
         ) : (
-          <Counts d={d} row className={cn("mt-1 ml-auto min-w-0 justify-end overflow-hidden whitespace-nowrap [&>span:last-child]:min-w-0 [&>span:last-child]:truncate", tight && "mt-0.5", multi && "invisible")} />
+          // Owner: a column on the right, tickets on top, people below. Same height as the number
+          // (smaller text in compact rows), so the cell does not grow.
+          <Counts d={d} className={cn("ml-auto min-w-0 items-end overflow-hidden text-right whitespace-nowrap [&>span]:max-w-full [&>span:last-child]:truncate", tight && "text-[10.5px] leading-[1.05] [&_svg]:size-[11px]", multi && "invisible")} />
         )}
         {multi && <IconTickSquare strong className="absolute top-2 right-2 size-4 text-primary" />}
       </div>
@@ -259,7 +263,7 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
   );
 }
 
-/** Phone: a small month (number + bookings), top border, a dot = raised price, hatched = stopped. */
+/** Phone: a small month (number + bookings), top border, a dot = price changed (raised or lowered), hatched = stopped. */
 export function PhoneMonthGrid({ month, days, today, input }: { month: string; days: Map<string, CalDay> | null; today: string; input: DayInput }) {
   const first = monthStart(month);
   const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -269,7 +273,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
     <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-3">
       <div className="grid grid-cols-7 gap-1.5 select-none">
         {WD.map((w) => (
-          <span key={w} className="pb-1 text-center text-[11.5px] font-semibold text-muted-foreground" aria-hidden>
+          <span key={w} className={cn("pb-1 text-center text-[11.5px] font-semibold text-muted-foreground", w === WD[SUN] && "awc-sun")} aria-hidden>
             {w[0]}
           </span>
         ))}
@@ -284,7 +288,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
               key={date}
               type="button"
               {...input.bind(date)}
-              aria-label={`${dayMonth(date)}, ${bookingsWord(d.bookingCount)}${d.stopped ? ", stopped" : ""}${d.raise ? ", raised price" : ""}`}
+              aria-label={`${dayMonth(date)}, ${bookingsWord(d.bookingCount)}${d.stopped ? ", stopped" : ""}${d.raise ? (d.raise.value < 0 ? ", lowered price" : ", raised price") : ""}`}
               aria-pressed={on}
               className={cn(
                 "awc-cell relative flex h-[52px] flex-col items-center justify-center overflow-hidden rounded-lg bg-muted/40 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -294,7 +298,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
                 on && "shadow-[inset_0_0_0_2px_var(--foreground)]"
               )}
             >
-              <b className={cn("text-[16px] leading-none font-bold", date === today && "underline underline-offset-2")}>{dayNum(date)}</b>
+              <b className={cn("text-[16px] leading-none font-bold", date === today && "underline underline-offset-2", isSunday(date) && "awc-sun", isSunday(date) && d.past && "opacity-60")}>{dayNum(date)}</b>
               <small className="mt-1 text-[11px] text-muted-foreground">{d.stopped ? "—" : d.bookingCount}</small>
               {d.raise && !d.stopped && <i className="absolute right-1 bottom-1 size-1.5 rounded-full bg-foreground" />}
             </button>
@@ -307,7 +311,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
         </span>
         <span className="inline-flex items-center gap-1.5">
           <i className="size-1.5 rounded-full bg-foreground" />
-          Raised price
+          Price changed
         </span>
         <span className="inline-flex items-center gap-1.5">
           <i className="awc-hatch size-3 rounded-[3px] border" />

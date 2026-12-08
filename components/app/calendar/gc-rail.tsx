@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BOOKING_STATUSES, type BookingLists, type BookingStatus } from "@/lib/bookings";
 import { DEFAULT_STATUSES, rangeText, scopeLabel, type CalRule } from "@/lib/calendar";
+import { BrandLogo } from "@/components/app/config/brand-logo";
 import { cn } from "@/lib/utils";
 import { Counts, FullTag, LINE, RaiseTag, StopTag } from "./gc-kit";
 
@@ -60,7 +61,7 @@ export function FiltersForm({ f, set, lists, phone }: { f: Filters; set: (p: Par
         <OptionSelect id="gc-category" value={f.categoryId} onChange={(v) => set({ categoryId: v, productId: "" })} options={[{ value: "", label: "All categories" }, ...lists.categories.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
       </Row>
       <Row id="gc-brand" label="Brand">
-        <OptionSelect id="gc-brand" value={f.brandId} onChange={(v) => set({ brandId: v })} options={[{ value: "", label: "All brands" }, ...lists.brands.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
+        <OptionSelect id="gc-brand" value={f.brandId} onChange={(v) => set({ brandId: v })} options={[{ value: "", label: "All brands" }, ...lists.brands.map((b) => ({ value: b.id, label: b.name, icon: <BrandLogo brand={b} size={16} /> }))]} className={field} />
       </Row>
       <Row id="gc-product" label="Product">
         <OptionSelect id="gc-product" value={f.productId} onChange={(v) => set({ productId: v })} options={[{ value: "", label: "All products" }, ...products.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
@@ -107,14 +108,14 @@ export function FiltersForm({ f, set, lists, phone }: { f: Filters; set: (p: Par
   );
 }
 
-// ---------------- stops and price rises ----------------
+// ---------------- stops and price changes ----------------
 
 export function scopeText(r: CalRule) {
   const s = scopeLabel(r.scope, r.scopeName);
   return r.reason ? `${s} · ${r.reason}` : s;
 }
 
-/** The active rules, each with Reopen (stop) or Remove (raise). */
+/** The active rules, each with Reopen (stop) or Remove (price change). */
 export function RulesList({ rules, today, busy, onUndo }: { rules: CalRule[] | null; today: string; busy: string | null; onUndo: (r: CalRule) => void }) {
   if (!rules)
     return (
@@ -129,7 +130,7 @@ export function RulesList({ rules, today, busy, onUndo }: { rules: CalRule[] | n
       </div>
     );
   const live = rules.filter((r) => r.to >= today);
-  if (!live.length) return <p className="text-[12.5px] text-muted-foreground">None. Select days to stop reservations or raise prices.</p>;
+  if (!live.length) return <p className="text-[12.5px] text-muted-foreground">None. Select days to stop reservations or change prices.</p>;
   return (
     <ul className="flex flex-col">
       {live.map((r) => (
@@ -177,6 +178,7 @@ export function GcLegend() {
       <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Tags</b>
       <L icon={<StopTag className="px-1" />}>Reservations stopped</L>
       <L icon={<RaiseTag raise={{ type: "percent", value: 20 }} />}>Raised price</L>
+      <L icon={<RaiseTag raise={{ type: "percent", value: -20 }} />}>Lowered price (promo)</L>
       <L icon={<FullTag n={2} />}>Products full that day</L>
       <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">In the day</b>
       <L icon={<Counts d={{ bookingCount: 9, peopleCount: 24 }} row />}>Bookings · people</L>

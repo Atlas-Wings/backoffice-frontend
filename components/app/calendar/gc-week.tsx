@@ -8,7 +8,7 @@ import { addDays } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { IconPeople, IconTickSquare } from "@/components/app/products/icons";
 import type { DayInput } from "@/components/app/products/calendar/cal-input";
-import { WD, dayMonth, dayNum, useFitRows } from "@/components/app/products/calendar/cal-kit";
+import { SUN, WD, dayMonth, dayNum, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { Counts, LINE, NEW_TINT, Thumb, bookingsWord, peopleText } from "./gc-kit";
 import { DayTags } from "./gc-month";
 
@@ -81,15 +81,15 @@ export function WeekGrid({ monday, days, bookings, today, input, onPeek, onDay }
                   className="flex flex-col items-start rounded-md text-left outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={`Open ${dayMonth(date)} in the Day view`}
                 >
-                  <b className={cn("text-[24px] leading-none font-bold tracking-[-0.04em] tabular-nums", date === today && "awc-acc-bg rounded-md px-1", date < today && "text-muted-foreground")}>{dayNum(date)}</b>
-                  <small className="mt-0.5 text-[11px] text-muted-foreground">{WD[i]}</small>
+                  <b className={cn("text-[24px] leading-none font-bold tracking-[-0.04em] tabular-nums", date === today && "awc-acc-bg rounded-md px-1", date < today && "text-muted-foreground", i === SUN && date !== today && "awc-sun", i === SUN && date < today && "opacity-60")}>{dayNum(date)}</b>
+                  <small className={cn("mt-0.5 text-[11px] text-muted-foreground", i === SUN && "awc-sun")}>{WD[i]}</small>
                 </button>
                 {d ? <Counts d={d} className="items-end text-right [&>span]:justify-end" /> : <Bone w={28} h={20} />}
               </span>
               {d && <DayTags d={d} />}
               {multi && <IconTickSquare strong className="absolute right-2 bottom-2 size-4 text-primary" />}
             </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin] [&>*]:shrink-0">
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain p-1.5 [&>*]:shrink-0">
               {!d
                 ? [0, 1, 2].map((k) => <Bone key={k} w="100%" h={64} r={6} />)
                 : (bookings.get(date) ?? []).map((b) => <WeekCard key={b.id} b={b} onPeek={onPeek} />)}

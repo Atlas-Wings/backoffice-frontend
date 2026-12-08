@@ -13,7 +13,7 @@ const wait = (ms = 320) => new Promise((r) => setTimeout(r, ms));
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const bad = (...reasons: string[]) => new ApiError(400, "invalid_rule", "Some information is not valid.", { reasons });
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const raisedBy = (p: number, r: Raise | null) => (!r ? p : round2(r.type === "percent" ? (p * (100 + r.value)) / 100 : p + r.value));
+const raisedBy = (p: number, r: Raise | null) => (!r ? p : Math.max(0, round2(r.type === "percent" ? (p * (100 + r.value)) / 100 : p + r.value)));
 const dom = (d: string) => Number(d.slice(8, 10));
 const dow = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
 const span = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
@@ -95,7 +95,9 @@ async function check(body: RuleInput) {
   if (body.scope !== "ALL" && !name) reasons.push("scopeId: choose one");
   if (body.kind === "RAISE") {
     const r = body.priceChange;
-    if (!r || !(r.value > 0)) reasons.push("priceChange.value: above 0");
+    // A lower is a negative value (owner: promos; api-contract.md): zero refused, -100% at most.
+    if (!r || !Number.isFinite(r.value) || r.value === 0) reasons.push("priceChange.value: not 0");
+    else if (r.type === "percent" && r.value < -100) reasons.push("priceChange.value: -100% at least");
     else if (r.type === "percent" && r.value > 1000) reasons.push("priceChange.value: 1000% at most");
     else if (r.type === "amount" && r.value > 1_000_000) reasons.push("priceChange.value: too big");
   }

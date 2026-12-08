@@ -167,9 +167,16 @@ export const WARN_AT = 0.75;
 
 /** Half up to 2 decimals. */
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-export const raised = (price: number, r: Raise | null | undefined) => (!r ? price : round2(r.type === "percent" ? (price * (100 + r.value)) / 100 : price + r.value));
-/** "+20%", "+€10". */
-export const raiseText = (r: Raise) => (r.type === "percent" ? `+${Number(r.value)}%` : `+€${Number(r.value)}`);
+/** The new price; a lower never goes below €0. */
+export const raised = (price: number, r: Raise | null | undefined) => (!r ? price : Math.max(0, round2(r.type === "percent" ? (price * (100 + r.value)) / 100 : price + r.value)));
+/** "+20%", "+€10"; a lower (negative value): "−20%", "−€10". */
+export const raiseText = (r: Raise) => {
+  const sign = r.value < 0 ? "−" : "+";
+  const n = Math.abs(Number(r.value));
+  return r.type === "percent" ? `${sign}${n}%` : `${sign}€${n}`;
+};
+/** A lower = a negative value (owner: promos). */
+export const isLower = (r: Raise) => r.value < 0;
 
 export type Load = "ok" | "warn" | "full" | "past";
 /** The top border (owner): the busiest product. Null = no seats taken (or stopped). */
