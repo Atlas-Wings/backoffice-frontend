@@ -42,30 +42,35 @@ export const SECTION_ICONS: Record<SectionId, SectionIcon> = {
 /** One card of the long page. `bad`: "N to fix" (red border). */
 export function Card({ id, title, icon, sub, bad, soon, error, children, className }: { id?: string; title: string; icon?: SectionIcon; sub?: string; bad?: number; soon?: boolean; error?: string; children: ReactNode; className?: string }) {
   const Icon = icon ?? (id ? SECTION_ICONS[id as SectionId] : undefined);
+  // No card (owner): a plain section like the Settings pages. The title row ends in a
+  // line; the line turns red when the section has problems.
   return (
     <section
       id={id ? `sec-${id}` : undefined}
       data-section={id}
       aria-labelledby={id ? `sec-${id}-title` : undefined}
-      className={cn("min-w-0 scroll-mt-(--sec-offset) rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4", bad && "border-destructive/60 ring-1 ring-destructive/20", className)}
+      className={cn("min-w-0 scroll-mt-(--sec-offset)", className)}
     >
       <header className="mb-4">
-        <h2 id={id ? `sec-${id}-title` : undefined} className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
-          {Icon && <Icon className="size-4 text-muted-foreground" />}
-          {title}
-          {soon && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">
-              <IconClock className="size-3" />
-              Coming soon
-            </span>
-          )}
-          {bad ? (
-            <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-destructive">
-              <IconDanger className="size-3.5" />
-              {bad} to fix
-            </span>
-          ) : null}
-        </h2>
+        <div className="flex items-center gap-3">
+          <h2 id={id ? `sec-${id}-title` : undefined} className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+            {Icon && <Icon className="size-4 text-muted-foreground" />}
+            {title}
+            {soon && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">
+                <IconClock className="size-3" />
+                Coming soon
+              </span>
+            )}
+            {bad ? (
+              <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-destructive">
+                <IconDanger className="size-3.5" />
+                {bad} to fix
+              </span>
+            ) : null}
+          </h2>
+          <span aria-hidden className={cn("h-px min-w-6 flex-1", bad ? "bg-destructive/50" : "bg-border")} />
+        </div>
         {sub && <p className="mt-1 text-[12.5px] text-muted-foreground">{sub}</p>}
       </header>
       <div className="flex flex-col gap-4">
@@ -194,7 +199,7 @@ const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).
 export function TimeChips({ value, onChange, changed, label = "Add a start time" }: { value: string[]; onChange: (next: string[]) => void; changed?: boolean; label?: string }) {
   const free = TIMES.filter((t) => !value.includes(t));
   return (
-    <div className={cn("flex flex-wrap gap-1.5 rounded-lg", changed && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+    <div className={cn("flex flex-wrap gap-1.5 rounded-lg", changed && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
       {value.map((t) => (
         <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-[13px] font-medium tabular-nums max-md:h-10">
           {t}

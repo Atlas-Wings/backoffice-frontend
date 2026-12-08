@@ -21,13 +21,13 @@ import { KNOW, badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type
 // ---------------- Info ----------------
 
 /**
- * Info and images: one card (owner). Desktop and medium: the fields on the left, the
- * images on the right at the same height. Phones: the fields, then the images.
+ * Info and images: one section (owner). Desktop and medium: the fields on the left (2/3),
+ * the images on the right (1/3) at the same height. Phones: the fields, then the images.
  */
 export function InfoSection({ draft, set, issues, changed, roots, bad, images }: SectionProps & { roots: CategoryOption[] | null; bad: number; images: ReactNode }) {
   return (
     <Card id="info" title="Info and images" bad={bad} error={issues["section:info"]}>
-      <div className="grid grid-cols-2 items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
       <div className="flex min-w-0 flex-col gap-4">
       <Field id="p-name" label="Name" error={issues.name}>
         <Input
@@ -109,9 +109,9 @@ function useFinePointer() {
 }
 
 /**
- * The images part of "Info and images" (owner). A dashed drop zone that fills the height
- * next to the fields; once there are images, the zone on one side and the previews on the
- * other (stacked when narrow and on phones). Drop files anywhere here to upload them;
+ * The images part of "Info and images" (owner): about one third of the width. A dashed drop
+ * zone that fills the height next to the fields, the previews in ONE row under it (side
+ * scroll when there are many). Drop files anywhere here to upload them;
  * drag an image onto another to move it there (the first = the cover). Touch screens: no
  * drag, the ‹ › buttons move an image.
  */
@@ -165,8 +165,8 @@ export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionPr
   const zone = (
     <div
       className={cn(
-        "flex h-full min-h-44 flex-col items-center justify-center gap-2 rounded-[calc(var(--radius)*0.9)] border border-dashed p-5 text-center text-muted-foreground transition-colors",
-        !empty && "min-h-32",
+        "flex min-h-44 flex-1 flex-col items-center justify-center gap-2 rounded-[calc(var(--radius)*0.9)] border border-dashed p-5 text-center text-muted-foreground transition-colors",
+        !empty && "min-h-28",
         hover && "border-primary bg-primary/5 text-primary"
       )}
     >
@@ -190,31 +190,39 @@ export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionPr
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-[13px] font-medium">Images</span>
       <p className={cn(NOTE, "-mt-0.5 mb-1")}>{sub}</p>
-      <div {...drop} className={cn("@container flex min-h-0 flex-1 flex-col rounded-[calc(var(--radius)*0.9)]", changed.has("images") && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
-        {empty ? (
-          zone
-        ) : (
-          <div className={cn("grid flex-1 gap-2.5", showZone && "@sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
-            {showZone && zone}
-            <div className={cn("grid content-start gap-2.5", showZone ? "grid-cols-2" : "grid-cols-2 @sm:grid-cols-3")}>
-              {list.map((im, i) => {
-                const at = okKeys.indexOf(im.key);
-                return (
-                  <ImageTile
-                    key={im.key}
-                    im={im}
-                    main={at === 0}
-                    over={order.over === i}
-                    drag={im.state === "ok" && fine ? order.handlers(i) : undefined}
-                    onRemove={() => remove(im.key)}
-                    onMain={() => makeMain(im.key)}
-                    onMove={fine ? undefined : (by) => move(im.key, by)}
-                    first={at <= 0}
-                    last={at === okKeys.length - 1}
-                  />
-                );
-              })}
-            </div>
+      <div {...drop} className={cn("flex min-h-0 min-w-0 flex-1 flex-col rounded-[calc(var(--radius)*0.9)]", changed.has("images") && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
+        {showZone && zone}
+        {/* The ready images: one row under the zone, side scroll when there are many. */}
+        {okKeys.length > 0 && (
+          <div className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pt-1 pb-1.5 [scrollbar-width:thin]", showZone && "mt-2")}>
+            {list.map((im, i) => {
+              if (im.state !== "ok") return null;
+              const at = okKeys.indexOf(im.key);
+              return (
+                <ImageTile
+                  key={im.key}
+                  im={im}
+                  main={at === 0}
+                  over={order.over === i}
+                  drag={fine ? order.handlers(i) : undefined}
+                  onRemove={() => remove(im.key)}
+                  onMain={() => makeMain(im.key)}
+                  onMove={fine ? undefined : (by) => move(im.key, by)}
+                  first={at <= 0}
+                  last={at === okKeys.length - 1}
+                />
+              );
+            })}
+          </div>
+        )}
+        {/* Uploads in progress and refused files: full-width lines under the row. */}
+        {list.some((im) => im.state !== "ok") && (
+          <div className="mt-2 flex flex-col gap-1.5">
+            {list.map((im) =>
+              im.state === "ok" ? null : (
+                <ImageTile key={im.key} im={im} main={false} over={false} onRemove={() => remove(im.key)} onMain={() => {}} first last />
+              )
+            )}
           </div>
         )}
         <input
@@ -239,7 +247,7 @@ const TILE_BTN = "grid size-6 place-items-center rounded-md bg-background/90 tex
 function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last }: { im: ImageItem; main: boolean; over: boolean; drag?: object; onRemove: () => void; onMain: () => void; onMove?: (by: -1 | 1) => void; first: boolean; last: boolean }) {
   if (im.state === "bad")
     return (
-      <div className="col-span-full flex min-w-0 items-center gap-2 rounded-[calc(var(--radius)*0.8)] border border-destructive/50 bg-destructive/5 py-1.5 pr-1 pl-2.5 text-[11.5px]">
+      <div className="flex min-w-0 items-center gap-2 rounded-[calc(var(--radius)*0.8)] border border-destructive/50 bg-destructive/5 py-1.5 pr-1 pl-2.5 text-[11.5px]">
         <IconDanger className="size-4 shrink-0 text-destructive" />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="truncate">{im.fileName}</span>
@@ -252,7 +260,7 @@ function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last
     );
   if (im.state === "uploading")
     return (
-      <div className="col-span-full flex flex-col gap-1.5 rounded-[calc(var(--radius)*0.8)] border bg-muted/50 px-2.5 py-2">
+      <div className="flex flex-col gap-1.5 rounded-[calc(var(--radius)*0.8)] border bg-muted/50 px-2.5 py-2">
         <span className="flex justify-between gap-2 text-[11.5px] text-muted-foreground">
           <span className="truncate">{im.fileName}</span>
           <span className="tabular-nums">{im.pct ?? 0}%</span>
@@ -266,7 +274,7 @@ function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last
     <div
       {...drag}
       className={cn(
-        "group/img relative overflow-hidden rounded-[calc(var(--radius)*0.8)] border bg-muted",
+        "group/img relative w-28 shrink-0 overflow-hidden rounded-[calc(var(--radius)*0.8)] border bg-muted max-md:w-32",
         drag && "cursor-grab active:cursor-grabbing",
         "aspect-4/3",
         main && "outline-2 outline-offset-2 outline-foreground",
@@ -341,7 +349,7 @@ export function HighlightsSection({ draft, set, issues, changed }: SectionProps)
 
 export function IncludedSections({ draft, set, changed, issues }: SectionProps) {
   return (
-    <div id="sec-included" data-section="included" className="grid scroll-mt-(--sec-offset) grid-cols-2 gap-4 max-lg:grid-cols-1">
+    <div id="sec-included" data-section="included" className="grid scroll-mt-(--sec-offset) grid-cols-2 gap-x-8 gap-y-(--aw-section-gap) max-lg:grid-cols-1">
       <Card title="Included" icon={IconTickSquare} sub="For every option. Each option can add its own.">
         <ListEditor
           label="Included"
@@ -371,7 +379,7 @@ export function IncludedSections({ draft, set, changed, issues }: SectionProps) 
 export function KnowSection({ draft, set, changed, issues }: SectionProps) {
   return (
     <Card id="know" title="Need to know" sub="Four short lists, shown at the bottom of the form. Leave a list empty to hide it." error={issues["section:know"]}>
-      <div className={cn("grid grid-cols-2 gap-4 max-md:grid-cols-1", changed.has("know") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <div className={cn("grid grid-cols-2 gap-4 max-md:grid-cols-1", changed.has("know") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {KNOW.map((k) => (
           <Field key={k.key} label={k.label}>
             <ListEditor
@@ -394,7 +402,7 @@ export function KnowSection({ draft, set, changed, issues }: SectionProps) {
 export function TrustSection({ draft, set, changed, issues, defs }: SectionProps & { defs: ProductOptions["trustSignals"] }) {
   return (
     <Card id="trust" title="Trust signals" sub="Short badges near the price. Turn on the ones that are true for this product." error={issues["section:trust"]}>
-      <ul className={cn("grid grid-cols-2 gap-x-6 max-md:grid-cols-1", changed.has("trust") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <ul className={cn("grid grid-cols-2 gap-x-6 max-md:grid-cols-1", changed.has("trust") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {defs.map((t) => {
           const on = draft.trust.includes(t.code);
           return (
@@ -427,7 +435,7 @@ export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsC
   const GRID = "grid grid-cols-[minmax(0,1fr)_120px_120px_90px_90px] gap-2";
   return (
     <Card id="people" title="People types" sub="Turn on the types this product takes. Min and max are per booking." bad={bad} error={issues["section:people"]}>
-      <div className={cn("flex flex-col gap-2", changed.has("people") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <div className={cn("flex flex-col gap-2", changed.has("people") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         <div className={cn(GRID, "text-[12px] text-muted-foreground max-md:hidden")}>
           <span>Type</span>
           <span>From age</span>
@@ -507,7 +515,7 @@ function Preview({ children }: { children: ReactNode }) {
 export function CancelPickupSection({ draft, set, issues, changed, hours }: SectionProps & { hours: number[] }) {
   return (
     <Card id="cancel" title="Cancellation and pickup" error={issues["section:cancel"]}>
-      <div className={cn("grid grid-cols-2 gap-5 max-md:grid-cols-1", changed.has("cancel") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <div className={cn("grid grid-cols-2 gap-5 max-md:grid-cols-1", changed.has("cancel") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         <div className="flex flex-col gap-2.5">
           <label className="flex items-center gap-2.5 text-[13px] font-semibold">
             <Switch checked={draft.cancelOn} onCheckedChange={(on) => set("cancelOn", on)} aria-label="Free cancellation" />
@@ -534,7 +542,7 @@ export function CancelPickupSection({ draft, set, issues, changed, hours }: Sect
         </Preview>
       </div>
       <div className="border-t border-dashed" />
-      <div className={cn("grid grid-cols-2 gap-5 max-md:grid-cols-1", changed.has("pickup") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <div className={cn("grid grid-cols-2 gap-5 max-md:grid-cols-1", changed.has("pickup") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         <div className="flex flex-col gap-2.5">
           <label className="flex items-center gap-2.5 text-[13px] font-semibold">
             <Switch checked={draft.pickupOn} onCheckedChange={(on) => set("pickupOn", on)} aria-label="Pickup available" />
@@ -641,7 +649,7 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
   const GRID = "grid grid-cols-[minmax(0,1fr)_112px_130px_minmax(0,1.2fr)_36px] gap-2";
   return (
     <Card id="extras" title="Extras" sub="Things the customer can add on the form. The total includes them." bad={bad} error={issues["section:extras"]}>
-      <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {draft.extras.length > 0 && (
           <div className={cn(GRID, "text-[12px] text-muted-foreground max-md:hidden")}>
             <span>Extra</span>

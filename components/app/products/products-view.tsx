@@ -240,6 +240,8 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     {
       id: "seats",
       label: "Seats per day",
+      // Owner: hidden at first; the Columns menu shows it again.
+      hiddenByDefault: true,
       width: "116px",
       sortable: true,
       sort: table.sortOf("seats"),
@@ -249,6 +251,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     {
       id: "pickup",
       label: "Pickup",
+      hiddenByDefault: true,
       width: "80px",
       cell: (p) =>
         p.pickupAvailable ? (
@@ -263,15 +266,6 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
       skeleton: () => <Bone w={16} h={16} r={8} />,
     },
     {
-      id: "updated",
-      label: "Last updated",
-      width: "128px",
-      sortable: true,
-      sort: table.sortOf("updated"),
-      cell: (p) => (p.updatedAt ? <Truncate text={day(p.updatedAt)}>{ago(p.updatedAt)}</Truncate> : <span className="text-muted-foreground">—</span>),
-      skeleton: () => <Bone w={70} h={10} />,
-    },
-    {
       // The same cell as Brands / Channels (owner): number + the quarter chart.
       id: "requests",
       label: `Requests · ${year}`,
@@ -280,6 +274,15 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
       sort: table.sortOf("requests"),
       cell: (p, { compact }) => requestsCell(p, compact),
       skeleton: requestBones,
+    },
+    {
+      id: "updated",
+      label: "Last updated",
+      width: "128px",
+      sortable: true,
+      sort: table.sortOf("updated"),
+      cell: (p) => (p.updatedAt ? <Truncate text={day(p.updatedAt)}>{ago(p.updatedAt)}</Truncate> : <span className="text-muted-foreground">—</span>),
+      skeleton: () => <Bone w={70} h={10} />,
     },
     { id: "status", label: "Active", width: "96px", sortable: true, sort: table.sortOf("status"), cell: activeSwitch, skeleton: () => <Bone w={36} h={20} r={10} /> },
   ];
@@ -381,7 +384,9 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     <>
       <PageHeader title={PRODUCTS_TITLE} description={PRODUCTS_DESCRIPTION} action={newButton} />
       <DataTable
-        tableId="products"
+        // "-v2": new default order and hidden columns (owner). A new key, so the column
+        // settings saved before in this browser can not keep the old layout.
+        tableId="products-v2"
         label="Products"
         columns={columns}
         rows={busy ? null : message ? [] : table.shown}

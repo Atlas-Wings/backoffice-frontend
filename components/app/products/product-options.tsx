@@ -67,7 +67,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, defs }: Secti
       bad={bad}
       error={issues["section:options"]}
     >
-      <div className={cn("flex flex-col gap-2.5", changed.has("options") && "rounded-xl ring-3 ring-amber-500/15 ring-offset-4 ring-offset-card")}>
+      <div className={cn("flex flex-col gap-2.5", changed.has("options") && "rounded-xl ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {draft.options.map((o, i) => {
           const isOpen = openNow.has(o.key);
           const nBad = optionProblems(issues, o.key);

@@ -290,7 +290,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
 
       <SectionChips bad={badBy} spy={spy} top={top.header} chipsRef={top.chipsRef} />
       <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1">
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
           <InfoSection {...props} roots={roots} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
           <HighlightsSection {...props} />
           <PeopleSection {...props} bad={badBy.people ?? 0} defs={defs} infantsCount={options.infantsCountTowardMax} />
@@ -584,12 +584,19 @@ function SectionChips({ bad, spy: { current, jump }, top, chipsRef }: { bad: Par
 
 /** The loader: the same header, section menu and cards, as bones. */
 export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
-  const card = (rows: number, i: number) => (
-    <div key={i} className="rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4">
+  // No cards (owner): the title row ends in a line, like the sections.
+  const title = (w: number) => (
+    <span className="flex items-center gap-3">
       <span className="flex items-center gap-2">
         <Bone w={16} h={16} r={4} />
-        <Bone w={90 + ((i * 23) % 50)} h={13} />
+        <Bone w={w} h={13} />
       </span>
+      <span aria-hidden className="h-px flex-1 bg-border" />
+    </span>
+  );
+  const card = (rows: number, i: number) => (
+    <div key={i}>
+      {title(90 + ((i * 23) % 50))}
       <div className="mt-5 flex flex-col gap-4">
         {Array.from({ length: rows }, (_, r) => (
           <span key={r} className="flex flex-col gap-2">
@@ -619,14 +626,11 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
         ))}
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1">
-        <div className="flex min-w-0 flex-col gap-4">
-          {/* Info and images: one card, the fields left and the images right (stacked on phones). */}
-          <div className="rounded-[calc(var(--radius)*1.2)] border bg-card p-5 max-md:p-4">
-            <span className="flex items-center gap-2">
-              <Bone w={16} h={16} r={4} />
-              <Bone w={120} h={13} />
-            </span>
-            <div className="mt-5 grid grid-cols-2 items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+        <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
+          {/* Info and images: one section, the fields left (2/3) and the images right (1/3), stacked on phones. */}
+          <div>
+            {title(120)}
+            <div className="mt-5 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
               <div className="flex flex-col gap-4">
                 {[0, 1, 2, 3].map((r) => (
                   <span key={r} className="flex flex-col gap-2">
@@ -635,16 +639,14 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
                   </span>
                 ))}
               </div>
-              <div className="@container flex flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-2">
                 <Bone w={56} h={10} />
                 <Bone w="85%" h={9} />
-                <span className="mt-1 grid flex-1 gap-2.5 @sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                  <span className="min-h-32 rounded-[calc(var(--radius)*0.9)] border border-dashed" />
-                  <span className="grid content-start grid-cols-2 gap-2.5">
-                    {[0, 1, 2, 3].map((i) => (
-                      <Bone key={i} w="100%" className="aspect-4/3" r={8} style={{ height: "auto" }} />
-                    ))}
-                  </span>
+                <span className="mt-1 min-h-28 flex-1 rounded-[calc(var(--radius)*0.9)] border border-dashed" />
+                <span className="flex gap-2 overflow-hidden pt-1">
+                  {[0, 1, 2].map((i) => (
+                    <Bone key={i} w={112} h={84} r={8} className="shrink-0" />
+                  ))}
                 </span>
               </div>
             </div>
