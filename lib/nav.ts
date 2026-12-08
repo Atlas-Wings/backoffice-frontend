@@ -74,11 +74,15 @@ const NAV: NavCategory[] = [
     items: [{ id: "my-trips", label: "My trips", icon: IconTrips, href: "/trips" }],
   },
   {
-    // The daily work (owner): Products now, Bookings and Calendar are "Coming soon".
+    // The daily work (owner), in this order: Calendar, Bookings, Products.
     id: "workspace",
     label: "Workspace",
     roles: OFFICE,
     items: [
+      // Owner order: Calendar, Bookings, Products.
+      { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar" },
+      // New booking, a booking's page and its edit page stay under Bookings.
+      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/] },
       {
         // Module 3 (owner): one item with a chevron. "All products" holds the list, a
         // product's page (/products/new, /products/{id}) and its calendar.
@@ -99,9 +103,6 @@ const NAV: NavCategory[] = [
           { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", roles: OWNER },
         ],
       },
-      // New booking, a booking's page and its edit page stay under Bookings.
-      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/] },
-      { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar" },
     ],
   },
   {
