@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
+import { Popover } from "@base-ui/react/popover";
 import { Bone } from "@/components/app/data-table/parts";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { calendarApi, calendarError, dayStatus, isCustom, STATUS_TEXT, utc, weekday, type CalendarDay, type CalendarRange, type DayStatus } from "@/lib/product-calendar";
 import { euro } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconArrowLeft, IconArrowRight, IconTicket } from "../icons";
+import { IconArrowLeft, IconArrowRight, IconInfoCircle, IconTicket } from "../icons";
 
 // ---------------- text ----------------
 
@@ -47,7 +48,7 @@ export const ks = (d: CalendarDay, today: string): `ks-${DayStatus}` => `ks-${da
 // ---------------- small parts ----------------
 
 /** The day price as a tag; changed = the product price crossed out above + the new price in an accent tag. */
-export function DayPrice({ d, small, row }: { d: CalendarDay; small?: boolean; row?: boolean }) {
+export function DayPrice({ d, small, row, noOld }: { d: CalendarDay; small?: boolean; row?: boolean; noOld?: boolean }) {
   if (d.price == null) return null;
   const changed = d.basePrice != null && d.price !== d.basePrice;
   return (
@@ -55,7 +56,7 @@ export function DayPrice({ d, small, row }: { d: CalendarDay; small?: boolean; r
       className={cn("awc-pt", row && "flex-row items-center gap-1.5")}
       title={changed ? `Price changed for this day: ${euro(d.price)} (product price ${euro(d.basePrice)})` : `Day price ${euro(d.price)} (adult, cheapest option)`}
     >
-      {changed && <s className="awc-old">{euro(d.basePrice)}</s>}
+      {changed && !noOld && <s className="awc-old">{euro(d.basePrice)}</s>}
       <span className={cn("awc-tg", changed && "ch", small && "sm")}>{euro(d.price)}</span>
     </span>
   );
@@ -293,9 +294,109 @@ export function Legend() {
       <LegendRow icon={<Ring />}>Custom day (price, seats or status)</LegendRow>
       <LegendRow icon={<i className="awc-hatch block size-3 rounded-[3px] border" />}>Inactive (not on the form)</LegendRow>
       <LegendRow icon={<i className="awc-acc-bg rounded-md px-1.5 py-px text-[13px] font-bold not-italic">6</i>}>Today</LegendRow>
+      <LegendRow icon={<i className="text-[15px] font-bold text-muted-foreground not-italic">5</i>}>Past day (grey)</LegendRow>
       <LegendRow icon={<i className="text-[15px] font-semibold text-muted-foreground/50 not-italic">30</i>}>Other month</LegendRow>
     </div>
   );
+}
+
+/**
+ * The legend behind a small (i) next to the calendar title (owner: no Legend card).
+ * Hover opens it; a click, a tap or keyboard focus opens it as a popover.
+ */
+export function LegendButton({ children, title = "How to read the calendar" }: { children: ReactNode; title?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        openOnHover
+        delay={120}
+        closeDelay={150}
+        aria-label="Legend: how to read the calendar"
+        onFocus={(e) => e.currentTarget.matches(":focus-visible") && setOpen(true)}
+        className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted data-popup-open:text-foreground"
+      >
+        <IconInfoCircle className="size-[18px]" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={12} className="isolate z-50 outline-none">
+          <Popover.Popup className="awc max-h-(--available-height) w-[300px] origin-(--transform-origin) overflow-y-auto rounded-[calc(var(--radius)*1.1)] border bg-popover p-3.5 text-popover-foreground shadow-lg outline-none transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
+            <Popover.Title className="mb-2.5 text-[13px] font-semibold">{title}</Popover.Title>
+            {children}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** The box that scrolls the page (the app shell scrolls an inner box, not the window). */
+function scrollParent(el: HTMLElement): HTMLElement {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if (y === "auto" || y === "scroll") return p;
+  }
+  return document.scrollingElement as HTMLElement;
+}
+const px = (v: string) => parseFloat(v) || 0;
+
+/**
+ * Fit the screen (owner, 13-inch laptops): the row height that lets `rows` rows of the
+ * element fill the height left in the view, so the whole month shows with no page
+ * scroll. Never under `min` (very short windows scroll). null = off (phones) or not
+ * measured yet.
+ */
+export function useFitRows(ref: RefObject<HTMLElement | null>, rows: number, min: number, on = true): number | null {
+  const [h, setH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !on) {
+      setH(null);
+      return;
+    }
+    const wide = window.matchMedia("(min-width: 768px)");
+    const box = scrollParent(el);
+    const fit = () => {
+      if (!wide.matches) return setH(null);
+      const page = box === document.scrollingElement;
+      const view = page ? window.innerHeight : box.clientHeight;
+      const r = el.getBoundingClientRect();
+      const top = r.top - (page ? 0 : box.getBoundingClientRect().top) + box.scrollTop;
+      // What sits under the grid, level by level up to the scroll box: the siblings after
+      // it (hint line, empty parts with a gap), then each parent's bottom padding.
+      let below = 0;
+      for (let p: HTMLElement = el; p.parentElement && p !== box; p = p.parentElement) {
+        const parent = p.parentElement;
+        const bottom = p.getBoundingClientRect().bottom;
+        let end = bottom + px(getComputedStyle(p).marginBottom);
+        for (let sib = p.nextElementSibling as HTMLElement | null; sib; sib = sib.nextElementSibling as HTMLElement | null) {
+          const cs = getComputedStyle(sib);
+          if (cs.position === "absolute" || cs.position === "fixed" || cs.display === "none") continue;
+          end = Math.max(end, sib.getBoundingClientRect().bottom + px(cs.marginBottom));
+        }
+        const ps = getComputedStyle(parent);
+        below += end - bottom + px(ps.paddingBottom) + px(ps.borderBottomWidth);
+        if (parent === box) break;
+      }
+      // The grid's own head row and borders.
+      const head = el.offsetHeight - (el.lastElementChild as HTMLElement | null)!.offsetHeight;
+      const next = Math.max(min, Math.floor((view - top - below - head - 2) / rows));
+      setH((p) => (p === next ? p : next));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    // Things above the grid can change height later (the toolbar wraps, a note shows up).
+    for (let p = el.parentElement; p && p !== box; p = p.parentElement) ro.observe(p);
+    window.addEventListener("resize", fit);
+    wide.addEventListener("change", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+      wide.removeEventListener("change", fit);
+    };
+  }, [ref, rows, min, on]);
+  return h;
 }
 
 export function YearLegend() {

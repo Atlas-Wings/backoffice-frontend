@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { BOOKING_STATUSES, type BookingLists, type BookingStatus } from "@/lib/bookings";
 import { DEFAULT_STATUSES, rangeText, scopeLabel, type CalRule } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
-import { LINE, RaiseTag, StopTag } from "./gc-kit";
+import { Counts, FullTag, LINE, RaiseTag, StopTag } from "./gc-kit";
 
 // ---------------- filters ----------------
 
@@ -155,7 +155,7 @@ export function RulesList({ rules, today, busy, onUndo }: { rules: CalRule[] | n
 function L({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
     <span className="flex items-center gap-2.5 text-[12px] leading-snug">
-      <i className="inline-flex w-[46px] shrink-0 items-center not-italic">{icon}</i>
+      <i className="inline-flex w-[70px] shrink-0 items-center not-italic">{icon}</i>
       <span className="min-w-0">{children}</span>
     </span>
   );
@@ -177,6 +177,15 @@ export function GcLegend() {
       <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">Tags</b>
       <L icon={<StopTag className="px-1" />}>Reservations stopped</L>
       <L icon={<RaiseTag raise={{ type: "percent", value: 20 }} />}>Raised price</L>
+      <L icon={<FullTag n={2} />}>Products full that day</L>
+      <b className="mt-0.5 text-[11px] font-semibold text-muted-foreground">In the day</b>
+      <L icon={<Counts d={{ bookingCount: 9, peopleCount: 24 }} row />}>Bookings · people</L>
+      <L icon={<span className="text-[11.5px] font-medium text-muted-foreground">+3 more</span>}>More bookings: open the day</L>
+      <L icon={<i className="block h-3.5 w-[22px] rounded-[3px] border border-l-[3px] border-l-muted-foreground/35 bg-card" />}>Cancelled (only with that filter)</L>
+      <L icon={<i className="awc-hatch block size-3 rounded-[3px] border" />}>Hatched day: stopped</L>
+      <L icon={<i className="awc-acc-bg rounded-md px-1.5 py-px text-[13px] font-bold not-italic">6</i>}>Today</L>
+      <L icon={<i className="text-[15px] font-bold text-muted-foreground not-italic">5</i>}>Past day (grey)</L>
+      <L icon={<i className="text-[15px] font-semibold text-muted-foreground/50 not-italic">30</i>}>Other month: click to go there</L>
     </div>
   );
 }

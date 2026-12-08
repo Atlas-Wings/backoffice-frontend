@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { Assigned } from "@/components/app/bookings/parts";
 import { dayLoad, type CalDay, type DayBooking } from "@/lib/calendar";
@@ -7,7 +8,7 @@ import { addDays } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { IconPeople, IconTickSquare } from "@/components/app/products/icons";
 import type { DayInput } from "@/components/app/products/calendar/cal-input";
-import { WD, dayMonth, dayNum } from "@/components/app/products/calendar/cal-kit";
+import { WD, dayMonth, dayNum, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { Counts, LINE, NEW_TINT, Thumb, bookingsWord, peopleText } from "./gc-kit";
 import { DayTags } from "./gc-month";
 
@@ -48,15 +49,18 @@ export function WeekCard({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking,
  */
 export function WeekGrid({ monday, days, bookings, today, input, onPeek, onDay }: { monday: string; days: Map<string, CalDay> | null; bookings: Map<string, DayBooking[]>; today: string; input: DayInput; onPeek: (b: DayBooking, el: HTMLElement) => void; onDay: (date: string) => void }) {
   const list = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  // Fit the screen: the columns fill the height left; a long day scrolls inside its column.
+  const ref = useRef<HTMLDivElement>(null);
+  const h = useFitRows(ref, 1, 300);
   return (
-    <div className="grid grid-cols-7 overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none" role="grid">
+    <div ref={ref} className="grid grid-cols-7 overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none" role="grid">
       {list.map((date, i) => {
         const d = days?.get(date);
         const load = d ? dayLoad(d, today) : null;
         const stopped = !!d?.stopped;
         const multi = input.sel.has(date);
         return (
-          <div key={date} className={cn("flex min-h-[420px] min-w-0 flex-col border-r last:border-r-0", stopped && "awc-hatch", date < today && "bg-muted/25")}>
+          <div key={date} style={h ? { height: h } : undefined} className={cn("flex min-h-[300px] min-w-0 flex-col border-r last:border-r-0", stopped && "awc-hatch", date < today && "bg-muted/25")}>
             <div
               role="columnheader"
               tabIndex={0}
@@ -85,7 +89,7 @@ export function WeekGrid({ monday, days, bookings, today, input, onPeek, onDay }
               {d && <DayTags d={d} />}
               {multi && <IconTickSquare strong className="absolute right-2 bottom-2 size-4 text-primary" />}
             </div>
-            <div className="flex flex-col gap-1.5 p-1.5">
+            <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin] [&>*]:shrink-0">
               {!d
                 ? [0, 1, 2].map((k) => <Bone key={k} w="100%" h={64} r={6} />)
                 : (bookings.get(date) ?? []).map((b) => <WeekCard key={b.id} b={b} onPeek={onPeek} />)}

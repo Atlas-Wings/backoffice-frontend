@@ -1,11 +1,12 @@
 "use client";
 
+import { useRef, type CSSProperties } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { addDays, dayStatus, isCustom, mondayOf, monthEnd, monthStart, type CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { IconMore, IconTickSquare } from "../icons";
 import type { DayInput } from "./cal-input";
-import { Bookings, DayPrice, InactiveTag, MONTHS, Ring, Seats, WD, dayLabel, dayNum, ks } from "./cal-kit";
+import { Bookings, DayPrice, InactiveTag, MONTHS, Ring, Seats, WD, dayLabel, dayNum, ks, useFitRows } from "./cal-kit";
 
 /** The days the month grid shows: full weeks, Monday first (other months fill the gaps). */
 export function monthGrid(month: string) {
@@ -15,7 +16,13 @@ export function monthGrid(month: string) {
   return { from, to };
 }
 
-const CELL = "relative flex min-h-[124px] min-w-0 flex-col gap-1.5 border-r border-b px-2.5 pt-3 pb-2 nth-[7n]:border-r-0 max-md:min-h-[64px] max-md:px-1.5 max-md:pt-2.5 max-md:pb-1";
+// Desktop: the row height comes from the window (useFitRows), so a cell never grows with its content.
+const CELL = "relative flex min-w-0 flex-col gap-1.5 overflow-hidden border-r border-b px-2.5 pt-3 pb-2 nth-[7n]:border-r-0 max-md:min-h-[64px] max-md:px-1.5 max-md:pt-2.5 max-md:pb-1";
+/** Short rows (laptops): smaller number, tighter padding; the bookings move to the bottom line. */
+const TIGHT = "gap-1 pt-2 pb-1.5";
+/** Rows under this height use the tight cell; no row goes under ROW_MIN (the page scrolls then). */
+const ROW_TIGHT = 100;
+const ROW_MIN = 60;
 
 /**
  * Month (design v3 day cell): big number top-left, the price tag top-right (old price
@@ -40,9 +47,12 @@ export function MonthGrid({
   for (let d = from; d <= to; d = addDays(d, 1)) list.push(d);
   const m = month.slice(0, 7);
   const rows = list.length / 7;
+  const ref = useRef<HTMLDivElement>(null);
+  const rowH = useFitRows(ref, rows, ROW_MIN);
+  const tight = rowH !== null && rowH < ROW_TIGHT;
 
   return (
-    <div className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
+    <div ref={ref} className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="grid grid-cols-7 border-b" aria-hidden>
         {WD.map((w) => (
           <span key={w} className="px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase max-md:px-0 max-md:text-center">
@@ -51,7 +61,11 @@ export function MonthGrid({
           </span>
         ))}
       </div>
-      <div className={cn("grid grid-cols-7", rows === 6 ? "[&>*:nth-last-child(-n+7)]:border-b-0" : "[&>*:nth-last-child(-n+7)]:border-b-0")} role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
+      <div
+        className="grid grid-cols-7 md:[grid-template-rows:var(--rows)] [&>*:nth-last-child(-n+7)]:border-b-0"
+        // Before it is measured (first paint, the loader): a close guess from the window height.
+        style={{ "--rows": rowH ? `repeat(${rows}, ${rowH}px)` : `repeat(${rows}, max(${ROW_MIN}px, calc((100svh - 350px) / ${rows})))` } as CSSProperties}
+        role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
         {list.map((date) => {
           if (date.slice(0, 7) !== m) {
             const mm = MONTHS[Number(date.slice(5, 7)) - 1];
@@ -62,12 +76,12 @@ export function MonthGrid({
                 onClick={() => onMonth(date)}
                 title={`Go to ${mm}`}
                 aria-label={`${dayNum(date)} ${mm}, go to ${mm}`}
-                className={cn(CELL, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
+                className={cn(CELL, tight && TIGHT, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
               >
                 {days ? (
                   <>
-                    <span className="text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums max-md:text-[15px]">{dayNum(date)}</span>
-                    <small className="text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase max-md:hidden">{mm.slice(0, 3)}</small>
+                    <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums max-md:text-[15px]", tight && "text-[18px]")}>{dayNum(date)}</span>
+                    <small className={cn("text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase max-md:hidden", tight && "hidden")}>{mm.slice(0, 3)}</small>
                   </>
                 ) : (
                   <Bone w={24} h={20} r={5} />
@@ -76,21 +90,21 @@ export function MonthGrid({
             );
           }
           const d = days?.get(date);
-          if (!d) return <SkeletonCell key={date} />;
-          return <DayCell key={date} d={d} today={today} input={input} />;
+          if (!d) return <SkeletonCell key={date} tight={tight} />;
+          return <DayCell key={date} d={d} today={today} input={input} tight={tight} />;
         })}
       </div>
     </div>
   );
 }
 
-function SkeletonCell() {
+function SkeletonCell({ tight }: { tight?: boolean }) {
   return (
-    <div className={cn(CELL, "awc-top ks-sk")} aria-hidden>
+    <div className={cn(CELL, tight && TIGHT, "awc-top ks-sk")} aria-hidden>
       <div className="flex items-start gap-1">
-        <Bone w={34} h={26} r={6} className="max-md:h-4 max-md:w-5" />
+        <Bone w={34} h={tight ? 20 : 26} r={6} className="max-md:h-4 max-md:w-5" />
         <span className="ml-auto flex flex-col items-end gap-1.5 max-md:hidden">
-          <Bone w={46} h={22} r={5} />
+          <Bone w={46} h={tight ? 18 : 22} r={5} />
           <Bone w={28} h={11} />
         </span>
       </div>
@@ -101,7 +115,7 @@ function SkeletonCell() {
   );
 }
 
-function DayCell({ d, today, input }: { d: CalendarDay; today: string; input: DayInput }) {
+function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; input: DayInput; tight: boolean }) {
   const st = dayStatus(d, today);
   const past = d.date < today;
   const isToday = d.date === today;
@@ -115,6 +129,7 @@ function DayCell({ d, today, input }: { d: CalendarDay; today: string; input: Da
       {...input.bind(d.date)}
       className={cn(
         CELL,
+        tight && TIGHT,
         "awc-cell awc-top cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
         ks(d, today),
         past && "past awc-dim",
@@ -127,6 +142,7 @@ function DayCell({ d, today, input }: { d: CalendarDay; today: string; input: Da
         <span
           className={cn(
             "text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums max-md:text-[17px]",
+            tight && "text-[22px]",
             past && "text-muted-foreground",
             isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] max-md:rounded-md max-md:px-1"
           )}
@@ -135,18 +151,22 @@ function DayCell({ d, today, input }: { d: CalendarDay; today: string; input: Da
         </span>
         {d.active && (
           <span className="ml-auto flex min-w-0 flex-col items-end gap-1 max-md:hidden">
-            <DayPrice d={d} />
-            <Bookings n={d.bookings} />
+            {/* Short rows: the new price only (its tag shows it changed); the bookings go to the bottom line. */}
+            <DayPrice d={d} small={tight} noOld={tight} />
+            {!tight && <Bookings n={d.bookings} />}
           </span>
         )}
       </div>
-      <div className="mt-auto flex min-h-[22px] min-w-0 items-center gap-1.5 max-md:min-h-0">
+      <div className={cn("mt-auto flex min-h-[22px] min-w-0 items-center gap-1.5 max-md:min-h-0", tight && "min-h-5")}>
         {d.active ? (
-          <Seats d={d} today={today} className="max-md:text-[10px]" />
+          <>
+            <Seats d={d} today={today} className="max-md:text-[10px]" />
+            {tight && <Bookings n={d.bookings} className="max-md:hidden" />}
+          </>
         ) : (
           <span className="flex min-w-0 flex-col items-start gap-1 max-md:hidden">
             <InactiveTag />
-            <small className="max-w-full truncate text-[11px] text-muted-foreground" title="Not offered on the form">
+            <small hidden={tight} className="max-w-full truncate text-[11px] text-muted-foreground" title="Not offered on the form">
               Not on the form
             </small>
           </span>

@@ -19,7 +19,7 @@ import { IconAddSquare, IconCalendarB, IconMouse, IconTickSquare } from "@/compo
 import { useLoad } from "@/components/app/products/parts";
 import { daysText } from "@/components/app/products/calendar/cal-actions";
 import { useDayInput } from "@/components/app/products/calendar/cal-input";
-import { MiniMonth, PrevNext, WD, dayNum, longDay, monthName, shortDay } from "@/components/app/products/calendar/cal-kit";
+import { LegendButton, MiniMonth, PrevNext, WD, dayNum, longDay, monthName, shortDay } from "@/components/app/products/calendar/cal-kit";
 import { weekTitle } from "@/components/app/products/calendar/cal-agenda";
 import { GcSelectionBar, RaiseDialog, StopDialog } from "./gc-actions";
 import { DayCards, DayList, dayTitle } from "./gc-day";
@@ -341,9 +341,14 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         Today
       </Button>
       <PrevNext onPrev={() => step(-1)} onNext={() => step(1)} prev={`Last ${stepWord}`} next={`Next ${stepWord}`} size={phone ? "icon" : "icon-sm"} />
-      <h2 className="text-[19px] font-semibold tracking-[-0.01em] tabular-nums max-md:order-first max-md:w-full max-md:text-[17px]" aria-live="polite">
-        {title}
-      </h2>
+      <span className="flex items-center gap-1 max-md:order-first max-md:w-full">
+        <h2 className="text-[19px] font-semibold tracking-[-0.01em] tabular-nums max-md:text-[17px]" aria-live="polite">
+          {title}
+        </h2>
+        <LegendButton>
+          <GcLegend />
+        </LegendButton>
+      </span>
       <span className="ml-auto flex items-center gap-2.5">
         {selectBtn}
         {!phone && <ViewSwitch view={view} onChange={setView} />}
@@ -464,7 +469,8 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         </>
       ) : (
         <div className="grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 max-lg:grid-cols-1">
-          <aside className="sticky top-3 flex flex-col gap-3.5 max-lg:hidden">
+          {/* Never taller than the screen (the month fits the screen; the rail scrolls on its own). */}
+          <aside className="sticky top-3 flex max-h-[calc(100svh-16rem)] flex-col gap-3.5 overflow-y-auto overscroll-contain [scrollbar-width:thin] max-lg:hidden">
             <MiniMonth
               month={railMonth}
               days={miniDays(rail.data)}
@@ -490,10 +496,6 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
             <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
               <h4 className="mb-2.5 text-[12.5px] font-semibold text-muted-foreground">Stops and price rises{rules ? ` · ${live.length}` : ""}</h4>
               <RulesList rules={rules} today={today} busy={null} onUndo={(r) => setUndo([r])} />
-            </section>
-            <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
-              <h4 className="mb-2.5 text-[12.5px] font-semibold text-muted-foreground">Legend</h4>
-              <GcLegend />
             </section>
           </aside>
           <section className="min-w-0">

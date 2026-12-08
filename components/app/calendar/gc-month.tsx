@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent, PointerEvent } from "react";
+import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { dayLoad, seatsLoad, shortName, type CalDay, type DayBooking, type ProductCell } from "@/lib/calendar";
 import { addDays, mondayOf, monthEnd, monthStart } from "@/lib/product-calendar";
@@ -8,7 +8,7 @@ import { euro } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconTickSquare } from "@/components/app/products/icons";
 import type { DayInput } from "@/components/app/products/calendar/cal-input";
-import { MONTHS, WD, dayMonth, dayNum } from "@/components/app/products/calendar/cal-kit";
+import { MONTHS, WD, dayMonth, dayNum, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { Counts, FullTag, LINE, NEW_TINT, RaiseTag, StopTag, bookingsWord, peopleText } from "./gc-kit";
 
 export function monthRange(month: string) {
@@ -17,13 +17,19 @@ export function monthRange(month: string) {
 }
 const MON3 = (d: string) => MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3);
 
+/** True when the day shows tags (DayTags renders something). */
+export function hasTags(d: CalDay, one?: boolean) {
+  const full = d.past ? 0 : d.fullProducts;
+  return d.rules.some((r) => r.kind === "STOP") || (!!d.raise && !d.stopped) || (!one && full > 0 && !d.stopped);
+}
+
 /** The rules of a day as tags: "Stopped" (+ scope), "↑ +20%", "2 full". */
 export function DayTags({ d, one, className }: { d: CalDay; one?: boolean; className?: string }) {
   const stops = d.rules.filter((r) => r.kind === "STOP");
   const full = d.past ? 0 : d.fullProducts;
   if (!stops.length && !d.raise && !full) return null;
   return (
-    <span className={cn("flex min-w-0 flex-wrap gap-1", className)}>
+    <span className={cn("flex min-w-0 flex-wrap gap-1", className)} title={[...stops.map((r) => `Stopped${r.scope === "ALL" ? "" : ` · ${r.scopeName}`}`), d.raise && !d.stopped ? "Raised price" : "", !one && full > 0 && !d.stopped ? `${full} full` : ""].filter(Boolean).join(", ")}>
       {stops.map((r) => (
         <StopTag key={r.id} scope={r.scope === "ALL" ? (one ? "All" : null) : r.scopeName} />
       ))}
@@ -33,7 +39,20 @@ export function DayTags({ d, one, className }: { d: CalDay; one?: boolean; class
   );
 }
 
-const CELL = "relative flex min-h-[138px] min-w-0 flex-col gap-1.5 border-r border-b px-2 pt-3 pb-2 nth-[7n]:border-r-0";
+// The row height comes from the window (useFitRows): a cell never grows with its content.
+const CELL = "relative flex min-w-0 flex-col gap-1.5 overflow-hidden border-r border-b px-2 pt-3 pb-2 nth-[7n]:border-r-0";
+/** Short rows (laptops): smaller number, tighter padding. */
+const TIGHT = "gap-1 pt-2 pb-1.5";
+const ROW_TIGHT = 104;
+const ROW_MIN = 64;
+/** How many booking chips fit in a row of `h` px (null = not measured: 2). */
+function chipsFit(h: number | null, tags: boolean, seats: boolean) {
+  if (h === null) return 2;
+  const tight = h < ROW_TIGHT;
+  const gap = tight ? 4 : 6;
+  const room = h - (tight ? 14 : 20) - (tight ? 22 : 28) - gap - (tags ? 19 + gap : 0) - (seats ? 16 + gap : 0);
+  return Math.max(0, Math.floor((room + 4) / 25));
+}
 const stop = (e: MouseEvent | PointerEvent) => e.stopPropagation();
 
 /** A booking line in a cell: time · short product name (the left line = status). */
@@ -86,8 +105,12 @@ export function MonthGrid({
   const list: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) list.push(d);
   const m = month.slice(0, 7);
+  const rows = list.length / 7;
+  const ref = useRef<HTMLDivElement>(null);
+  const rowH = useFitRows(ref, rows, ROW_MIN);
+  const tight = rowH !== null && rowH < ROW_TIGHT;
   return (
-    <div className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
+    <div ref={ref} className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="grid grid-cols-7 border-b" aria-hidden>
         {WD.map((w) => (
           <span key={w} className="px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase">
@@ -95,7 +118,11 @@ export function MonthGrid({
           </span>
         ))}
       </div>
-      <div className="grid grid-cols-7 [&>*:nth-last-child(-n+7)]:border-b-0" role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
+      <div
+        className="grid grid-cols-7 [&>*:nth-last-child(-n+7)]:border-b-0"
+        // Before it is measured (first paint, the loader): a close guess from the window height.
+        style={{ gridTemplateRows: rowH ? `repeat(${rows}, ${rowH}px)` : `repeat(${rows}, max(${ROW_MIN}px, calc((100svh - 320px) / ${rows})))` }}
+        role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
         {list.map((date) => {
           if (date.slice(0, 7) !== m)
             return (
@@ -104,45 +131,50 @@ export function MonthGrid({
                 type="button"
                 onClick={() => onMonth(date)}
                 aria-label={`${dayNum(date)} ${MONTHS[Number(date.slice(5, 7)) - 1]}, go to that month`}
-                className={cn(CELL, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
+                className={cn(CELL, tight && TIGHT, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
               >
-                <span className="text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums">{dayNum(date)}</span>
-                <small className="text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase">{MON3(date)}</small>
+                <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums", tight && "text-[18px]")}>{dayNum(date)}</span>
+                <small className={cn("text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase", tight && "hidden")}>{MON3(date)}</small>
               </button>
             );
           const d = days?.get(date);
-          if (!d) return <SkeletonCell key={date} />;
-          return <Cell key={date} d={d} list={bookings.get(date) ?? []} cell={cells?.get(date)} one={cells !== null} today={today} input={input} onPeek={onPeek} onDay={onDay} />;
+          if (!d) return <SkeletonCell key={date} tight={tight} />;
+          return <Cell key={date} d={d} list={bookings.get(date) ?? []} cell={cells?.get(date)} one={cells !== null} rowH={rowH} today={today} input={input} onPeek={onPeek} onDay={onDay} />;
         })}
       </div>
     </div>
   );
 }
 
-function SkeletonCell() {
+/** The loading cell: the number left, the counts right, then chips (as many as fit). */
+function SkeletonCell({ tight }: { tight: boolean }) {
   return (
-    <div className={cn(CELL, "awc-top ks-sk")} aria-hidden>
-      <div className="flex items-start gap-2">
-        <Bone w={34} h={26} r={6} />
-        <span className="flex flex-col gap-1.5">
+    <div className={cn(CELL, tight && TIGHT, "awc-top ks-sk")} aria-hidden>
+      <div className="flex items-center gap-2">
+        <Bone w={tight ? 26 : 34} h={tight ? 20 : 26} r={6} />
+        <span className="ml-auto flex items-center gap-1.5">
           <Bone w={22} h={10} />
           <Bone w={30} h={9} />
         </span>
       </div>
-      <Bone w="100%" h={21} r={4} />
-      <Bone w="100%" h={21} r={4} />
+      <Bone w="100%" h={21} r={4} className="shrink-0" />
+      <Bone w="100%" h={21} r={4} className="shrink-0" />
     </div>
   );
 }
 
-function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; list: DayBooking[]; cell: ProductCell | undefined; one: boolean; today: string; input: DayInput; onPeek: (b: DayBooking, el: HTMLElement) => void; onDay: (date: string) => void }) {
+function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: CalDay; list: DayBooking[]; cell: ProductCell | undefined; one: boolean; rowH: number | null; today: string; input: DayInput; onPeek: (b: DayBooking, el: HTMLElement) => void; onDay: (date: string) => void }) {
   // One product: the border = that product's seats (as its own calendar).
   const load = one && cell ? (d.past ? "past" : d.stopped || !cell.active ? null : seatsLoad(cell)) : dayLoad(d, today);
   const isToday = d.date === today;
   const multi = input.sel.has(d.date);
   const hatched = d.stopped || (one && cell && !cell.active);
-  const shown = list.slice(0, 2);
-  const more = list.length - shown.length;
+  const tight = rowH !== null && rowH < ROW_TIGHT;
+  const seats = one && !!cell && !hatched;
+  // As many chips as the row has room for; when some don't fit, one line goes to "+N more".
+  const fit = chipsFit(rowH, hasTags(d, one), seats);
+  const shown = list.length <= fit ? list : list.slice(0, Math.max(0, fit - 1));
+  const more = fit > 0 ? list.length - shown.length : 0;
   const changed = cell && cell.price != null && cell.basePrice != null && cell.price !== cell.basePrice;
   const label = `${dayMonth(d.date)}, ${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}${hatched ? ", reservations stopped" : ""}${load === "full" ? ", a product is full" : ""}`;
   return (
@@ -154,6 +186,7 @@ function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; 
       {...input.bind(d.date)}
       className={cn(
         CELL,
+        tight && TIGHT,
         "awc-cell cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
         load && !hatched && `awc-top ks-${load}`,
         d.past && "past",
@@ -161,7 +194,8 @@ function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; 
         multi && "msel"
       )}
     >
-      <div className="flex min-w-0 items-start gap-1.5">
+      {/* The top row: the day number left, the counts right. */}
+      <div className="flex min-w-0 shrink-0 items-start gap-1.5">
         <button
           type="button"
           onPointerDown={stop}
@@ -172,7 +206,8 @@ function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; 
           }}
           aria-label={`Open ${dayMonth(d.date)} in the Day view`}
           className={cn(
-            "rounded-md text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+            "shrink-0 rounded-md text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+            tight && "text-[22px]",
             d.past && "text-muted-foreground",
             isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] hover:no-underline"
           )}
@@ -180,7 +215,7 @@ function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; 
           {dayNum(d.date)}
         </button>
         {one ? (
-          <span className="ml-auto flex min-w-0 flex-col items-end gap-1">
+          <span className={cn("ml-auto flex min-w-0 flex-col items-end gap-1", tight && "flex-row-reverse items-center gap-1.5")}>
             {cell && !hatched && cell.price != null && (
               <span className="awc-pt">
                 {changed && <s className="awc-old">{euro(cell.basePrice)}</s>}
@@ -190,11 +225,11 @@ function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; 
             <Counts d={d} row className="[&>span:last-child]:hidden" />
           </span>
         ) : (
-          <Counts d={d} className="mt-0.5" />
+          <Counts d={d} row className={cn("mt-1 ml-auto min-w-0 justify-end overflow-hidden whitespace-nowrap [&>span:last-child]:min-w-0 [&>span:last-child]:truncate", tight && "mt-0.5", multi && "invisible")} />
         )}
         {multi && <IconTickSquare strong className="absolute top-2 right-2 size-4 text-primary" />}
       </div>
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1 [&>*]:shrink-0">
         {shown.map((b) => (
           <Chip key={b.id} b={b} onPeek={onPeek} />
         ))}
@@ -212,8 +247,8 @@ function Cell({ d, list, cell, one, today, input, onPeek, onDay }: { d: CalDay; 
           </button>
         )}
       </div>
-      <div className="mt-auto flex min-w-0 flex-col gap-1">
-        <DayTags d={d} one={one} />
+      <div className="mt-auto flex min-w-0 shrink-0 flex-col gap-1">
+        <DayTags d={d} one={one} className="h-[19px] flex-nowrap overflow-hidden" />
         {one && cell && !hatched && (
           <span className={cn("text-[11.5px] text-muted-foreground tabular-nums", seatsLoad(cell) === "full" && !d.past && "awc-bad font-semibold")} title={`${cell.seatsTaken} of ${cell.seatsLimit} seats taken`}>
             {cell.seatsTaken}/{cell.seatsLimit}
