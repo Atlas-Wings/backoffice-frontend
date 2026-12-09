@@ -11,7 +11,6 @@ import {
   IconKey,
   IconLoadError,
   IconLogin,
-  IconLogout,
   IconMaintenance,
   IconNoAccess,
   IconNotFound,
@@ -21,7 +20,6 @@ import {
   IconTimer,
   type AppIcon,
 } from "@/components/app/icons";
-import { LogoutDialog } from "@/components/auth/logout-buttons";
 import { goToLogin } from "@/lib/api";
 import { applyPrefs, normalizePrefs, PREFS_COOKIE } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
@@ -96,10 +94,15 @@ function Frame({ title, alert, children }: { title: string; alert?: boolean; chi
   );
 }
 
-function Message({ icon: Icon, red, title, text }: { icon: AppIcon; red?: boolean; title: string; text: string }) {
+/**
+ * One layout for every error screen (owner): icon, the error line ("Error 404",
+ * "No connection"), title, one short line, then ONE main button.
+ */
+function Message({ icon: Icon, red, code, title, text }: { icon: AppIcon; red?: boolean; code: string; title: string; text: string }) {
   return (
     <>
       <Icon className={cn("mb-3.5 size-10", red ? "text-destructive" : "text-muted-foreground")} />
+      <p className="mb-1.5 text-[11.5px] font-medium tracking-[0.04em] text-muted-foreground/85 uppercase tabular-nums">{code}</p>
       <h1 className="text-[19px] leading-tight font-[650] tracking-[-0.015em] md:text-[20px]">{title}</h1>
       <p className="mt-1.5 text-[13.5px] leading-normal text-muted-foreground">{text}</p>
     </>
@@ -110,7 +113,7 @@ function Actions({ children }: { children: ReactNode }) {
   return <div className="mt-[18px] flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:justify-center">{children}</div>;
 }
 
-/** "Error 404", "Error 500 · Ref …" */
+/** "Ref …" under the 500 screen, for support. */
 function Code({ children }: { children: ReactNode }) {
   return <p className="mt-3.5 inline-flex items-center gap-1 text-[11.5px] text-muted-foreground/85 tabular-nums">{children}</p>;
 }
@@ -155,17 +158,18 @@ export function NotFoundScreen() {
   );
   return (
     <Frame title="Page not found">
-      <Message icon={IconNotFound} title="Page not found" text="This page does not exist, or it moved." />
+      <Message icon={IconNotFound} code="Error 404" title="Page not found" text="This page does not exist, or it moved." />
+      {/* One button (dialogs standard): back when there is a page to go back to, else the dashboard. */}
       <Actions>
-        {canGoBack && (
+        {canGoBack ? (
           <Button className={BUTTON} onClick={() => router.back()}>
             <IconChevronLeft />
             Go back
           </Button>
+        ) : (
+          <DashboardButton main />
         )}
-        <DashboardButton main={!canGoBack} />
       </Actions>
-      <Code>Error 404</Code>
     </Frame>
   );
 }
@@ -186,19 +190,18 @@ export function ServerErrorScreen({ retry, reference }: { retry: () => void; ref
   }
   return (
     <Frame title="Something went wrong" alert>
-      <Message icon={IconLoadError} red title="Something went wrong" text="The server did not answer. Please try again." />
+      <Message icon={IconLoadError} red code="Error 500" title="Something went wrong" text="The server did not answer. Please try again." />
       <Actions>
         <Button className={BUTTON} onClick={retry}>
           <IconRefresh />
           Try again
         </Button>
-        <DashboardButton />
       </Actions>
-      <Code>
-        Error 500
-        {reference && (
+      {/* The reference, for support (the error line is above the title). */}
+      {reference && (
+        <Code>
           <>
-            {" · Ref "}
+            {"Ref "}
             <span className="select-all">{reference}</span>
             <button
               type="button"
@@ -209,8 +212,8 @@ export function ServerErrorScreen({ retry, reference }: { retry: () => void; ref
               {copied ? <IconSuccess className="size-3" /> : <IconCopy className="size-3" />}
             </button>
           </>
-        )}
-      </Code>
+        </Code>
+      )}
     </Frame>
   );
 }
@@ -218,19 +221,12 @@ export function ServerErrorScreen({ retry, reference }: { retry: () => void; ref
 // ---- 403 -------------------------------------------------------------------
 
 export function NoAccessScreen() {
-  const [logoutOpen, setLogoutOpen] = useState(false);
   return (
     <Frame title="No access">
-      <Message icon={IconNoAccess} title="No access" text="You do not have permission to see this page." />
+      <Message icon={IconNoAccess} code="Error 403" title="No access" text="You do not have permission to see this page." />
       <Actions>
         <DashboardButton main />
-        <Button variant="ghost" className={BUTTON} onClick={() => setLogoutOpen(true)}>
-          <IconLogout />
-          Log out
-        </Button>
       </Actions>
-      <Code>Error 403</Code>
-      <LogoutDialog kind="one" open={logoutOpen} onOpenChange={setLogoutOpen} />
     </Frame>
   );
 }
@@ -240,7 +236,7 @@ export function NoAccessScreen() {
 export function SessionEndedScreen() {
   return (
     <Frame title="Your session ended">
-      <Message icon={IconKey} title="Your session ended" text="For your safety, please log in again." />
+      <Message icon={IconKey} code="Error 401" title="Your session ended" text="For your safety, please log in again." />
       <Actions>
         {/* /login?next=<this page>: after login, back here. */}
         <Button className={BUTTON} onClick={goToLogin}>
@@ -248,7 +244,6 @@ export function SessionEndedScreen() {
           Log in again
         </Button>
       </Actions>
-      <Code>Error 401</Code>
     </Frame>
   );
 }
@@ -301,7 +296,7 @@ export function OfflineScreen({ onBack }: { onBack: () => void }) {
   const left = wait.left;
   return (
     <Frame title="No internet" alert>
-      <Message icon={IconOffline} title="No internet" text="Check your connection. We try again by ourselves." />
+      <Message icon={IconOffline} code="No connection" title="No internet" text="Check your connection. We try again by ourselves." />
       <Actions>
         <Button className={BUTTON} disabled={checking} onClick={() => void check()}>
           <IconRefresh />
@@ -340,7 +335,7 @@ export function MaintenanceScreen({ backAt }: { backAt?: string }) {
   }, []);
   return (
     <Frame title="We are making updates">
-      <Message icon={IconMaintenance} title="We are making updates" text="The back office is back soon. Thank you for waiting." />
+      <Message icon={IconMaintenance} code="Error 503" title="We are making updates" text="The back office is back soon. Thank you for waiting." />
       <Actions>
         <Button className={BUTTON} disabled={checking} onClick={() => void check()}>
           <IconRefresh />
@@ -369,14 +364,13 @@ export function TooManyScreen({ retryAfterSeconds }: { retryAfterSeconds?: numbe
   const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
   return (
     <Frame title="Too many tries">
-      <Message icon={IconTimer} title="Too many tries" text="Please wait a moment, then try again." />
+      <Message icon={IconTimer} code="Error 429" title="Too many tries" text="Please wait a moment, then try again." />
       <Actions>
         <Button className={BUTTON} disabled={waiting} onClick={() => window.location.reload()}>
           {waiting ? <IconTimer /> : <IconRefresh />}
           <span className="tabular-nums">{waiting ? `Try again in ${clock}` : "Try again"}</span>
         </Button>
       </Actions>
-      <Code>Error 429</Code>
     </Frame>
   );
 }

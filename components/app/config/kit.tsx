@@ -190,10 +190,10 @@ export function useConfigActions(kind: ConfigKind, firstToast?: string) {
         <ConfirmDialog
           open
           onOpenChange={(o) => !o && setAsk(null)}
-          title={`Deactivate ${ask.name}?`}
+          title={`Turn off ${ask.name}?`}
           description={ask.text}
-          confirmLabel="Deactivate"
-          pendingLabel="Deactivating…"
+          confirmLabel="Turn off"
+          pendingLabel="Turning off…"
           destructive
           onConfirm={async () => {
             await api(activePath(kind, ask.id, false), { method: "POST" });
@@ -439,7 +439,7 @@ export function ConfigPhone<T>({
                   Clear all
                 </Button>
                 <Button type="submit" size="lg" className="flex-1">
-                  Show {noun[1]}
+                  Show results
                 </Button>
               </div>
             </form>

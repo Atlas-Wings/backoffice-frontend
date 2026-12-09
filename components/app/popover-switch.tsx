@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
 import { Tip } from "@/components/app/tip";
@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * A setting switch (Users SPEC §3c, Categories v2.1): On saves at once; Off asks
- * first, in a small popover on the switch. While saving it is disabled; on an
+ * first, in a small popover on the switch (owner: not a dialog). The popover
+ * follows the dialogs standard (design/dialogs.md): same title and text style,
+ * "Cancel" + a red "Turn off"; phones: Turn off on top, Cancel below. While saving it is disabled; on an
  * error it goes back and the toast explains. `lockedReason` = read-only, with
  * the reason as a tooltip. `dim` = shown faded (e.g. on, but hidden by its parent).
  */
@@ -76,37 +78,75 @@ export function PopoverSwitch({
     <span className="inline-flex min-w-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
       {tip ? <Tip label={tip}>{sw}</Tip> : sw}
       {text && <span className="truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">{text}</span>}
-      <Popover.Root open={asking} onOpenChange={(o) => !o && setAsking(false)}>
-        <Popover.Portal>
-          <Popover.Positioner anchor={anchor} side="bottom" align="start" sideOffset={8} className="isolate z-50 outline-none">
-            <Popover.Popup
-              aria-label={confirmTitle}
-              className={cn(
-                "w-[268px] rounded-[calc(var(--radius)*1.1)] bg-popover p-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
-                "duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95"
-              )}
-            >
-              <p className="text-[length:calc(12.5px*var(--aw-text-scale))] font-semibold">{confirmTitle}</p>
-              <p className="mt-1 text-xs leading-normal text-muted-foreground">{confirmText}</p>
-              <div className="mt-2.5 flex justify-end gap-1.5">
-                <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    setAsking(false);
-                    void run(false);
-                  }}
-                >
-                  Turn off
-                </Button>
-              </div>
-            </Popover.Popup>
-          </Popover.Positioner>
-        </Popover.Portal>
-      </Popover.Root>
+      <ConfirmPopover
+        anchor={anchor}
+        open={asking}
+        onOpenChange={setAsking}
+        title={confirmTitle}
+        text={confirmText}
+        confirmLabel="Turn off"
+        destructive
+        onConfirm={() => void run(false)}
+      />
     </span>
+  );
+}
+
+/**
+ * The small "Are you sure?" popover on a switch (owner: not a dialog). Same look
+ * as a confirm (design/dialogs.md): title, one or two short sentences, "Cancel"
+ * + the main button (red when it turns something off). Phones: main on top.
+ * Used by PopoverSwitch and the users' two-factor switch.
+ */
+export function ConfirmPopover({
+  anchor,
+  open,
+  onOpenChange,
+  title,
+  text,
+  confirmLabel,
+  destructive = false,
+  onConfirm,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  text: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  /** Runs after the popover closes (save + toast there). */
+  onConfirm: () => void;
+}) {
+  return (
+    <Popover.Root open={open} onOpenChange={(o) => !o && onOpenChange(false)}>
+      <Popover.Portal>
+        <Popover.Positioner anchor={anchor} side="bottom" align="start" sideOffset={8} className="isolate z-50 outline-none">
+          <Popover.Popup
+            className={cn(
+              "w-[300px] max-w-[calc(100vw-2rem)] rounded-xl bg-popover p-4 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+              "duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95"
+            )}
+          >
+            <Popover.Title className="font-heading text-base font-medium">{title}</Popover.Title>
+            <Popover.Description className="mt-1.5 text-sm text-pretty text-muted-foreground">{text}</Popover.Description>
+            <div className="mt-4 flex flex-col-reverse gap-2 max-md:*:w-full md:flex-row md:justify-end">
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant={destructive ? "destructive" : "default"}
+                onClick={() => {
+                  onOpenChange(false);
+                  onConfirm();
+                }}
+              >
+                {confirmLabel}
+              </Button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

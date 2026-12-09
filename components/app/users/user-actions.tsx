@@ -73,19 +73,17 @@ export function useUserActions(firstToast?: string) {
   const confirmText = confirm && {
     cancel: {
       title: "Cancel this invite?",
-      description: `${confirm.user.email} will not be able to use the invite link.`,
+      description: `${confirm.user.email} can no longer use the invite link.`,
       confirmLabel: "Cancel invite",
       pendingLabel: "Cancelling…",
-      cancelLabel: "Keep invite",
       run: () => api(`/users/${confirm.user.id}/invitation`, { method: "DELETE" }),
       done: `Invite to ${confirm.user.email} cancelled.`,
     },
     disable: {
       title: `Disable ${userName(confirm.user)}?`,
-      description: "They are logged out everywhere and cannot log in until you enable them again.",
+      description: "They are logged out everywhere. They cannot log in until you enable them.",
       confirmLabel: "Disable",
       pendingLabel: "Disabling…",
-      cancelLabel: "Cancel",
       run: () => api(`/users/${confirm.user.id}/disable`, { method: "POST" }),
       done: `${userName(confirm.user)} is disabled.`,
     },
@@ -94,16 +92,14 @@ export function useUserActions(firstToast?: string) {
       description: "They can log in again with their password.",
       confirmLabel: "Enable",
       pendingLabel: "Enabling…",
-      cancelLabel: "Cancel",
       run: () => api(`/users/${confirm.user.id}/enable`, { method: "POST" }),
       done: `${userName(confirm.user)} is enabled.`,
     },
     reset2fa: {
       title: `Reset ${userName(confirm.user)}'s two-factor?`,
-      description: "Their authenticator app stops working; they set it up again at the next login. They are logged out everywhere.",
+      description: "Their code app stops working. They set it up again at the next login, and are logged out everywhere.",
       confirmLabel: "Reset two-factor",
       pendingLabel: "Resetting…",
-      cancelLabel: "Cancel",
       run: () => api(`/users/${confirm.user.id}/two-factor/reset`, { method: "POST" }),
       done: `Two-factor reset for ${userName(confirm.user)}.`,
     },
@@ -119,7 +115,7 @@ export function useUserActions(firstToast?: string) {
           description={confirmText.description}
           confirmLabel={confirmText.confirmLabel}
           pendingLabel={confirmText.pendingLabel}
-          cancelLabel={confirmText.cancelLabel}
+          // Red: cancel invite, disable, reset two-factor (they end something). Enable = dark.
           destructive={confirm.kind !== "enable"}
           onConfirm={async () => {
             await confirmText.run();

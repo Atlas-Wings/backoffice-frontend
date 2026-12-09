@@ -4,8 +4,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
-import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { CloseX } from "@/components/ui/close-x"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -41,10 +40,14 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  closeDisabled = false,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left"
+  /** The shared Close (X), top right (design/dialogs.md). On for every sheet. */
   showCloseButton?: boolean
+  /** Keep the X but disable it (e.g. while saving). */
+  closeDisabled?: boolean
 }) {
   return (
     <SheetPortal>
@@ -59,22 +62,7 @@ function SheetContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-3 right-3"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon
-            />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
-        )}
+        {showCloseButton && <CloseX disabled={closeDisabled} />}
       </SheetPrimitive.Popup>
     </SheetPortal>
   )

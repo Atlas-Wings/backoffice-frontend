@@ -172,14 +172,20 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
     );
     router.refresh();
   };
-  /** Ask first only when the booking form changes (it follows the new main category). */
-  const move = (item: Category, parentId: string | null, index: number | undefined) => {
-    if (!roots) return;
+  /** The booking form after the move, when it changes (it follows the new main category); undefined = no change. */
+  const formAfter = (item: Category, parentId: string | null): string | null | undefined => {
+    if (!roots) return undefined;
     const from = locate(roots, item.id);
     const oldForm = from?.top.bookingFormKey ?? null;
     const newForm = parentId ? (locate(roots, parentId)?.top.bookingFormKey ?? null) : from?.parent ? null : (item.bookingFormKey ?? null);
+    return oldForm !== newForm ? newForm : undefined;
+  };
+  /** Ask first only when the booking form changes. Every move goes here (drag, keys, menu, "Move to…"). */
+  const move = (item: Category, parentId: string | null, index: number | undefined) => {
+    if (!roots) return;
+    const newForm = formAfter(item, parentId);
     const run = () => doMove(item, parentId, index).catch((err) => say(errorMessage(err)));
-    if (oldForm !== newForm) {
+    if (newForm !== undefined) {
       const products = item.productCount;
       setConfirm({
         text: `${item.name} will use the ${formLabel(newForm)}.${products ? ` Its ${count(products)} ${products === 1 ? "product stays" : "products stay"}.` : ""}`,
@@ -747,7 +753,16 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
           onOpenChange={(open) => !open && setMoveItem(null)}
           item={moveItem.item}
           roots={roots ?? []}
-          onMove={(parentId, index) => doMove(moveItem.item, parentId, index)}
+          onMove={async (parentId, index) => {
+            const item = moveItem.item;
+            // The booking form changes: close "Move to…" and ask, like every other move.
+            if (formAfter(item, parentId) !== undefined) {
+              setMoveItem(null);
+              move(item, parentId, index);
+              return;
+            }
+            await doMove(item, parentId, index);
+          }}
         />
       )}
       {confirm && (

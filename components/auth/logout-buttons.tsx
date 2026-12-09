@@ -26,12 +26,12 @@ export function LogoutDialog({
       title={all ? "Log out from all devices?" : "Log out?"}
       description={
         all
-          ? "This ends your session on every phone and computer, this one too."
-          : "You will need your password to log in again."
+          ? "Your session ends on every phone and computer, this one too."
+          : "You need your password to log in again."
       }
       confirmLabel={all ? "Log out everywhere" : "Log out"}
       pendingLabel="Logging out…"
-      // Owner: log out reads as destructive (red confirm), no icon in the dialog.
+      // Owner: both log-out confirms are red (they end a session).
       destructive
       onConfirm={async () => {
         try {

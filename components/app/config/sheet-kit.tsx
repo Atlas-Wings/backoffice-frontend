@@ -7,7 +7,6 @@
 
 import { type FormEvent, type ReactNode } from "react";
 import { IconDanger } from "@/components/app/icons";
-import { Tip } from "@/components/app/tip";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -16,7 +15,6 @@ import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { SIDE_SHEET_WIDTH } from "@/components/app/side-sheet";
-import * as Isx from "iconsax-react";
 
 export const LABEL = "text-[length:calc(12.5px*var(--aw-text-scale))] font-medium";
 export const HELP = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
@@ -24,7 +22,6 @@ export const FIELD = "h-[38px]";
 /** A field that can't be edited (e.g. the Brand ID): muted, no focus ring, not typeable (readOnly), still selectable. */
 export const READONLY_FIELD = "cursor-default bg-muted/60 text-muted-foreground focus-visible:border-input focus-visible:ring-0 dark:bg-muted/40";
 
-const CloseIcon = Isx.CloseCircle as unknown as React.ComponentType<{ variant: "Bulk"; color: string; className?: string; "aria-hidden"?: boolean }>;
 
 /** Section title with a line to the right edge (no numbers); `note` sits after the line. */
 export function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
@@ -160,7 +157,6 @@ export function ConfigSheet({
   title,
   sub,
   pending = false,
-  submitDisabled = false,
   submitLabel,
   pendingLabel,
   onSubmit,
@@ -173,8 +169,6 @@ export function ConfigSheet({
   title: string;
   sub: string;
   pending?: boolean;
-  /** The submit button is off (e.g. until the website is read). */
-  submitDisabled?: boolean;
   submitLabel?: string;
   pendingLabel?: string;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
@@ -187,7 +181,7 @@ export function ConfigSheet({
       <SheetClose render={<Button type="button" variant="outline" size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")} />} disabled={pending}>
         Cancel
       </SheetClose>
-      <Button type="submit" disabled={pending || submitDisabled} size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")}>
+      <Button type="submit" disabled={pending} size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")}>
         {pending && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
         {pending ? pendingLabel : submitLabel}
       </Button>
@@ -197,7 +191,7 @@ export function ConfigSheet({
     <Sheet open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <SheetContent
         side={phone ? "bottom" : "right"}
-        showCloseButton={false}
+        closeDisabled={pending}
         className={cn(
           "gap-0 p-0 motion-reduce:transition-none [:root[data-reduce-motion=true]_&]:transition-none",
           phone
@@ -206,19 +200,12 @@ export function ConfigSheet({
         )}
       >
         {phone && <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />}
-        <div className="flex shrink-0 items-start gap-3 px-6 pt-5 pb-4">
+        <div className="flex shrink-0 items-start gap-3 pt-5 pr-12 pb-4 pl-6">
           {icon && <span className="shrink-0 text-muted-foreground [&_svg]:size-7">{icon}</span>}
           <div className="min-w-0 flex-1">
             <SheetTitle className="text-base font-semibold break-words">{title}</SheetTitle>
             <SheetDescription className="mt-0.5 text-[length:calc(12.5px*var(--aw-text-scale))] break-words">{sub}</SheetDescription>
           </div>
-          {!phone && (
-            <Tip label="Close">
-              <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" className="-mt-1 -mr-1 text-muted-foreground" />} disabled={pending}>
-                <CloseIcon variant="Bulk" color="currentColor" aria-hidden className="size-[18px]" />
-              </SheetClose>
-            </Tip>
-          )}
         </div>
         <form onSubmit={onSubmit} noValidate aria-busy={pending} className="flex min-h-0 flex-1 flex-col">
           {body}

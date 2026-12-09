@@ -219,7 +219,7 @@ export function UserFiltersForm({ filters, onChange }: { filters: UserFilters; o
           Clear all
         </Button>
         <Button type="submit" size="lg" className="flex-1">
-          Show users
+          Show results
         </Button>
       </div>
     </form>

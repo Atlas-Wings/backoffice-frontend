@@ -179,6 +179,11 @@ export function BrandSheet({
       (el.elements.namedItem("website") as HTMLInputElement).focus();
       return;
     }
+    if (!canSubmit) {
+      // The main button stays on (dialogs standard): say why it cannot save yet.
+      setError("Wait a moment: we are still reading the website.");
+      return;
+    }
     if (cleanName && cleanName.length < 2) {
       setNameError("Use 2 characters or more, or leave it empty.");
       (el.elements.namedItem("name") as HTMLInputElement).focus();
@@ -250,7 +255,6 @@ export function BrandSheet({
       pending={pending}
       submitLabel={edit ? "Save changes" : "Add brand"}
       pendingLabel={edit ? "Saving…" : "Adding…"}
-      submitDisabled={!canSubmit}
       onSubmit={onSubmit}
     >
       {error && <SheetAlert>{error}</SheetAlert>}
@@ -424,7 +428,7 @@ export function BrandSheet({
         <ActiveRow checked={active} onChange={setActive} disabled={pending} help="Off: its website can't send new requests. Old requests keep the brand." />
       </Section>
       {!canSubmit && !pending && (
-        <p className={HELP}>{siteOk ? "Reading the website… Add brand turns on when it is done." : "Enter the website address to add the brand."}</p>
+        <p className={HELP}>{siteOk ? "Reading the website…" : "Enter the website address to add the brand."}</p>
       )}
     </ConfigSheet>
   );

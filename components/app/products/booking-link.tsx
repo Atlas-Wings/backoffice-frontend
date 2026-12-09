@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { IconDanger } from "@/components/app/icons";
+import { IconCopy, IconDanger, IconSuccess } from "@/components/app/icons";
+import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -49,7 +49,8 @@ export function useBookingLink(say: (text: ReactNode) => void) {
     product: LinkProduct;
     brands: LinkBrand[];
   } | null>(null);
-  const [problem, setProblem] = useState<{ text: string; url?: string } | null>(
+  // `copy`: the Copy button next to the link: not tried yet, worked, or failed.
+  const [problem, setProblem] = useState<{ text: string; url?: string; copy?: "idle" | "ok" | "failed" } | null>(
     null,
   );
 
@@ -62,10 +63,9 @@ export function useBookingLink(say: (text: ReactNode) => void) {
     try {
       await writeClipboard(url);
     } catch {
-      setProblem({
-        text: "The browser did not let us copy. Select the link and copy it (Ctrl+C).",
-        url,
-      });
+      // The first try (without a click) was refused: offer the Copy button. The
+      // "did not let us copy" text shows only if that button fails too.
+      setProblem({ text: "Use the copy button next to the link.", url, copy: "idle" });
       return;
     }
     const forBrand = many ? ` for ${brand.name}` : "";
@@ -105,38 +105,45 @@ export function useBookingLink(say: (text: ReactNode) => void) {
         open={problem !== null}
         onOpenChange={(o) => !o && setProblem(null)}
       >
-        <DialogContent className="gap-3 sm:max-w-[440px]">
+        <DialogContent size="md" className="gap-3">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <IconDanger className="size-4 text-destructive" />
-              {problem?.url ? "Copy the link" : "Can't copy the link"}
+              {problem?.url ? (
+                problem.copy === "ok" ? (
+                  <>
+                    <IconSuccess className="size-4 text-emerald-600 dark:text-emerald-400" />
+                    Link copied
+                  </>
+                ) : (
+                  <>
+                    {problem.copy === "failed" ? <IconDanger className="size-4 text-destructive" /> : <IconLink className="size-4 text-muted-foreground" />}
+                    Copy the link
+                  </>
+                )
+              ) : (
+                <>
+                  <IconDanger className="size-4 text-destructive" />
+                  Can&apos;t copy the link
+                </>
+              )}
             </DialogTitle>
-            <DialogDescription>{problem?.text}</DialogDescription>
+            <DialogDescription>
+              {problem?.copy === "ok"
+                ? "Paste it where you need it."
+                : problem?.copy === "failed"
+                  ? "The browser did not let us copy. Select the link and copy it (Ctrl+C)."
+                  : problem?.text}
+            </DialogDescription>
           </DialogHeader>
-          {problem?.url && (
-            <input
-              readOnly
-              value={problem.url}
-              aria-label="Booking link"
-              onFocus={(e) => e.currentTarget.select()}
-              autoFocus
-              className="h-9 w-full min-w-0 rounded-lg border border-input bg-muted/40 px-2.5 font-mono text-[12px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setProblem(null)}>
-              Close
-            </Button>
-          </DialogFooter>
+          {problem?.url && <CopyRow url={problem.url} onResult={(ok) => setProblem((p) => p && { ...p, copy: ok ? "ok" : "failed" })} />}
         </DialogContent>
       </Dialog>
       <Dialog open={pick !== null} onOpenChange={(o) => !o && setPick(null)}>
-        <DialogContent className="gap-3 sm:max-w-[400px]">
+        <DialogContent size="md" className="gap-3">
           <DialogHeader>
             <DialogTitle>Copy booking link</DialogTitle>
             <DialogDescription>
-              Which brand&apos;s website is the link for? The form shows that
-              brand.
+              Which brand&apos;s website is the link for?
             </DialogDescription>
           </DialogHeader>
           <ul className="flex flex-col gap-1.5">
@@ -178,4 +185,51 @@ export function useBookingLink(say: (text: ReactNode) => void) {
   );
 
   return { copy, dialog };
+}
+
+/**
+ * The link + a Copy button (icon only, outside the input, same row). The button
+ * is a new click, so the browser often allows the copy now; if not, the old
+ * select-and-copy way is tried. "Copied" shows for a moment.
+ */
+function CopyRow({ url, onResult }: { url: string; onResult: (ok: boolean) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    const input = inputRef.current;
+    input?.select();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      ok = true;
+    } catch {
+      ok = document.execCommand?.("copy") ?? false;
+    }
+    onResult(ok);
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  }
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <input
+        ref={inputRef}
+        readOnly
+        value={url}
+        aria-label="Booking link"
+        onFocus={(e) => e.currentTarget.select()}
+        autoFocus
+        className="h-9 w-full min-w-0 flex-1 rounded-lg border border-input bg-muted/40 px-2.5 font-mono text-[12px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      />
+      <Tip label={copied ? "Copied" : "Copy"}>
+        <Button type="button" variant="outline" size="icon" aria-label={copied ? "Copied" : "Copy"} onClick={() => void copy()} className="shrink-0">
+          {copied ? <IconSuccess className="text-emerald-600 dark:text-emerald-400" /> : <IconCopy />}
+        </Button>
+      </Tip>
+      <span aria-live="polite" className="sr-only">
+        {copied ? "Copied" : ""}
+      </span>
+    </div>
+  );
 }

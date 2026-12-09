@@ -180,7 +180,7 @@ export function FiltersForm({ filters, users, onChange }: Props) {
           Clear all
         </Button>
         <Button type="submit" size="lg" className="flex-1">
-          Show actions
+          Show results
         </Button>
       </div>
     </form>

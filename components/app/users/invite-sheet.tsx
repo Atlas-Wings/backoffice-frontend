@@ -3,7 +3,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import * as Isx from "iconsax-react";
 import { IconDanger } from "@/components/app/icons";
-import { Tip } from "@/components/app/tip";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -223,7 +222,7 @@ export function InviteSheet({
     <Sheet open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <SheetContent
         side={phone ? "bottom" : "right"}
-        showCloseButton={false}
+        closeDisabled={pending}
         className={cn(
           "gap-0 p-0 motion-reduce:transition-none [:root[data-reduce-motion=true]_&]:transition-none",
           phone
@@ -233,22 +232,12 @@ export function InviteSheet({
       >
         {phone && <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />}
         {/* Header (fixed) */}
-        <div className="flex shrink-0 items-start gap-3 px-6 pt-5 pb-4">
+        <div className="flex shrink-0 items-start gap-3 pt-5 pr-12 pb-4 pl-6">
           {bulk(Isx.UserAdd, "size-7 shrink-0 text-muted-foreground")}
           <div className="min-w-0 flex-1">
             <SheetTitle className="text-base font-semibold">Invite a user</SheetTitle>
             <SheetDescription className="mt-0.5 text-[length:calc(12.5px*var(--aw-text-scale))]">Add someone to your team.</SheetDescription>
           </div>
-          {!phone && (
-            <Tip label="Close">
-              <SheetClose
-                render={<Button variant="ghost" size="icon-sm" aria-label="Close" className="-mt-1 -mr-1 text-muted-foreground" />}
-                disabled={pending}
-              >
-                {bulk(Isx.CloseCircle, "size-[18px]")}
-              </SheetClose>
-            </Tip>
-          )}
         </div>
 
         <form ref={formRef} onSubmit={onSubmit} noValidate aria-busy={pending} className="flex min-h-0 flex-1 flex-col">

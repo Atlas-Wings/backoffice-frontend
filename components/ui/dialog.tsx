@@ -4,8 +4,19 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
-import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { CloseX } from "@/components/ui/close-x"
+
+/**
+ * The three dialog widths (design/dialogs.md): sm ≈ 400px (confirms),
+ * md ≈ 520px (small forms, pickers), lg ≈ 600px (bigger forms). Phones: the
+ * screen width minus 1rem each side.
+ */
+const DIALOG_SIZES = {
+  sm: "sm:max-w-[400px]",
+  md: "sm:max-w-[520px]",
+  lg: "sm:max-w-[600px]",
+} as const
+type DialogSize = keyof typeof DIALOG_SIZES
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -42,39 +53,34 @@ function DialogOverlay({
 function DialogContent({
   className,
   children,
+  size = "md",
   showCloseButton = true,
+  closeDisabled = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
+  /** sm 400 · md 520 (default) · lg 600. */
+  size?: DialogSize
+  /** The shared Close (X), top right. On for every dialog that is not a confirm. */
   showCloseButton?: boolean
+  /** Keep the X but disable it (e.g. while saving). */
+  closeDisabled?: boolean
 }) {
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        data-size={size}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-5 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          DIALOG_SIZES[size],
+          showCloseButton && "[&_[data-slot=dialog-header]]:pr-8",
           className
         )}
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-2 right-2"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon
-            />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        )}
+        {showCloseButton && <CloseX disabled={closeDisabled} />}
       </DialogPrimitive.Popup>
     </DialogPortal>
   )
@@ -90,30 +96,21 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function DialogFooter({
-  className,
-  showCloseButton = false,
-  children,
-  ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean
-}) {
+/**
+ * The buttons row (design/dialogs.md): one section, no band. Put Cancel FIRST
+ * and the main action LAST: desktop shows Cancel · Main on the right; phones
+ * show the main action on top and Cancel below, both full width.
+ */
+function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "flex flex-col-reverse gap-2 max-md:*:w-full md:flex-row md:justify-end",
         className
       )}
       {...props}
-    >
-      {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
-        </DialogPrimitive.Close>
-      )}
-    </div>
+    />
   )
 }
 
@@ -147,6 +144,8 @@ function DialogDescription({
 }
 
 export {
+  DIALOG_SIZES,
+  type DialogSize,
   Dialog,
   DialogClose,
   DialogContent,

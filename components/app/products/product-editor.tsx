@@ -348,10 +348,9 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
           open
           onOpenChange={(o) => !o && setLeaving(null)}
           title="Leave without saving?"
-          description={`You have ${n === 1 ? "1 change" : `${n} changes`} that are not saved. They will be lost.`}
+          description={n === 1 ? "1 change is not saved. It will be lost." : `${n} changes are not saved. They will be lost.`}
           confirmLabel="Leave"
           pendingLabel="Leaving…"
-          cancelLabel="Stay here"
           destructive
           onConfirm={async () => {
             const to = leaving;
