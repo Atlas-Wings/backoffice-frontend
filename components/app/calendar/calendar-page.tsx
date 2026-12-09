@@ -469,12 +469,13 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         </>
       ) : (
         <div className="grid grid-cols-[248px_minmax(0,1fr)] items-stretch gap-6 [--hint-h:30px] max-lg:grid-cols-1">
-          {/* Owner: the rail lines up with the calendar, top and bottom. The column takes the
-              calendar's height (its content is absolute, so it never makes the row taller) and
-              stops above the hint line (fixed height: --hint-h = its 10px margin + 20px); a longer rail scrolls inside,
-              with a gap before its scrollbar. */}
-          <aside className="relative min-h-0 max-lg:hidden">
-          <div className="absolute inset-x-0 top-0 bottom-(--hint-h) flex flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">
+          {/* Owner: the rail lines up with the calendar, top and bottom, and stops above the hint
+              line (--hint-h = its 10px margin + 20px). The small month is never cut: it is in the
+              flow, so the row is at least as tall as it. Only the parts under it (filters, stops)
+              sit in an absolute box: they never make the row taller and scroll inside when the
+              screen is really small, with a gap before the scrollbar. */}
+          <aside className="flex min-h-0 flex-col gap-3.5 pb-(--hint-h) max-lg:hidden">
+          <div className="shrink-0 overflow-hidden pr-2 [scrollbar-gutter:stable]">
             <MiniMonth
               month={railMonth}
               days={miniDays(rail.data)}
@@ -486,6 +487,9 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
                 clear();
               }}
             />
+          </div>
+          <div className="relative min-h-24 flex-1">
+          <div className="absolute inset-0 flex flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">
             <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
               <h4 className="mb-2.5 flex items-center justify-between text-[12.5px] font-semibold text-muted-foreground">
                 Filters
@@ -501,6 +505,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
               <h4 className="mb-2.5 text-[12.5px] font-semibold text-muted-foreground">Stops and price changes{rules ? ` · ${live.length}` : ""}</h4>
               <RulesList rules={rules} today={today} busy={null} onUndo={(r) => setUndo([r])} />
             </section>
+          </div>
           </div>
           </aside>
           <section className="min-w-0">
@@ -520,27 +525,30 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
       <BookingPeek peek={peek} onClose={() => setPeek(null)} onOpen={openBooking} onAssign={assign} />
       <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" showCloseButton={false} className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
+        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
           <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
           <SheetDescription className="sr-only">The booking details.</SheetDescription>
-          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} onClose={() => setOpen(null)} /> : <DetailsSkeleton />}
+          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}
         </SheetContent>
       </Sheet>
       {actions.dialogs}
 
       <Sheet open={phoneFilters} onOpenChange={setPhoneFilters}>
-        <SheetContent side="bottom" showCloseButton={false} className="awc max-h-[90svh] gap-4 overflow-y-auto rounded-t-[calc(var(--radius)*1.8)] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <SheetContent side="bottom" className="awc max-h-[90svh] gap-4 overflow-y-auto rounded-t-[calc(var(--radius)*1.8)] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <span aria-hidden className="mx-auto mt-1 h-1 w-10 shrink-0 rounded-full bg-border" />
-          <div>
+          <div className="pr-12">
             <SheetTitle className="text-base font-semibold">Filters</SheetTitle>
             <SheetDescription className="text-[13px]">Choose which bookings to show.</SheetDescription>
           </div>
           <FiltersForm f={f} set={set} lists={lists.data} phone />
-          <div className="flex gap-2 [&>*]:h-11 [&>*]:flex-1">
-            <Button variant="outline" onClick={() => set(START)} disabled={fc === 0}>
-              Clear
+          {/* Filter sheets (design/dialogs.md): Clear all left, Show results right. */}
+          <div className="flex gap-2 pt-1 [&>*]:h-11 [&>*]:flex-1">
+            <Button variant="outline" size="lg" onClick={() => set(START)}>
+              Clear all
             </Button>
-            <Button onClick={() => setPhoneFilters(false)}>Show</Button>
+            <Button size="lg" onClick={() => setPhoneFilters(false)}>
+              Show results
+            </Button>
           </div>
         </SheetContent>
       </Sheet>
@@ -551,7 +559,8 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         <ConfirmDialog
           open
           onOpenChange={(o) => !o && setUndo(null)}
-          title={undo.length > 1 ? `Remove these ${undo.length} rules for all their days?` : "Remove this rule for all its days?"}
+          // Reopen (stops only) has its own title; a price change (or a mix) is "Remove".
+          title={undo.every((r) => r.kind === "STOP") ? (undo.length > 1 ? `Reopen these ${undo.length} stops?` : "Reopen these days?") : undo.length > 1 ? `Remove these ${undo.length} rules?` : "Remove this price change?"}
           description={
             <span className="flex flex-col gap-1.5">
               {undo.map((r) => (
@@ -563,8 +572,9 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
             </span>
           }
           confirmLabel={undo.every((r) => r.kind === "STOP") ? "Reopen" : "Remove"}
-          pendingLabel="Removing…"
-          cancelLabel="Keep"
+          // Owner: Remove (a price change) is red; Reopen gives the days back, so it stays dark.
+          destructive={!undo.every((r) => r.kind === "STOP")}
+          pendingLabel={undo.every((r) => r.kind === "STOP") ? "Reopening…" : "Removing…"}
           onConfirm={async () => {
             const list = undo;
             await removeRules(list);

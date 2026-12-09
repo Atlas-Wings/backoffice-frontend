@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRef } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { Assigned } from "@/components/app/bookings/parts";
 import { seatsLoad, type CalDay, type DayBooking } from "@/lib/calendar";
 import { cn } from "@/lib/utils";
-import { Bar, shortDay } from "@/components/app/products/calendar/cal-kit";
+import { Bar, shortDay, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { LINE, StatusDot, Thumb, bookingsWord, peopleText } from "./gc-kit";
 import { DayTags } from "./gc-month";
 
@@ -16,9 +17,15 @@ const ROW = "grid grid-cols-[72px_minmax(0,1.6fr)_minmax(0,1fr)_104px] items-cen
  * driver or car · status), and on the right the seats per product that day.
  */
 export function DayList({ date, day, list, imageOf, today, onPeek }: { date: string; day: CalDay | null; list: DayBooking[] | null; imageOf: (productId: string) => string | null; today: string; onPeek: (b: DayBooking, el: HTMLElement) => void }) {
+  // Fill the screen like Week and Month (owner): the box is at least as tall as the space
+  // left under the toolbar; a long day just makes it taller. The wrapper is what gets
+  // measured, so the box itself is the "row" and has no head.
+  const ref = useRef<HTMLDivElement>(null);
+  const h = useFitRows(ref, 1, 360);
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_280px] overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card max-xl:grid-cols-1">
-      <div className="min-w-0 border-r max-xl:border-r-0 max-xl:border-b">
+    <div ref={ref}>
+    <div style={h ? { minHeight: h } : undefined} className="grid min-h-[360px] grid-cols-[minmax(0,1fr)_280px] overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card max-xl:grid-cols-1 max-xl:grid-rows-[minmax(0,1fr)_auto]">
+      <div className="flex min-w-0 flex-col border-r max-xl:border-r-0 max-xl:border-b">
         {!list ? (
           Array.from({ length: 6 }, (_, i) => (
             <div key={i} className={cn(ROW, "border-l-transparent")} aria-hidden>
@@ -59,10 +66,11 @@ export function DayList({ date, day, list, imageOf, today, onPeek }: { date: str
             </button>
           ))
         ) : (
-          <p className="px-4 py-10 text-center text-[13px] text-muted-foreground">{day?.stopped ? "Reservations are stopped this day. No bookings." : "No bookings this day."}</p>
+          <p className="my-auto px-4 py-10 text-center text-[13px] text-muted-foreground">{day?.stopped ? "Reservations are stopped this day. No bookings." : "No bookings this day."}</p>
         )}
       </div>
       <SeatsPanel date={date} day={day} imageOf={imageOf} today={today} />
+    </div>
     </div>
   );
 }
