@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { calApi, calError, isLower, raiseText, type CalDay, type CalQuery, type CalRange, type DayBooking, type Raise } from "@/lib/calendar";
 import type { CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
-import { IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
+import { IconCross, IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
+import { Tip } from "@/components/app/tip";
 import { shortDay } from "@/components/app/products/calendar/cal-kit";
 import type { BookingStatus } from "@/lib/bookings";
 
@@ -156,10 +157,16 @@ export function BookingPeek({ peek, onClose, onOpen, onAssign }: { peek: Peek; o
     <Popover.Root open={!!peek} onOpenChange={(o) => !o && onClose()}>
       <Popover.Portal>
         <Popover.Positioner anchor={peek?.el} side="bottom" align="start" sideOffset={6} collisionPadding={12} className="isolate z-50 outline-none">
-          <Popover.Popup className="awc w-[260px] origin-(--transform-origin) rounded-[calc(var(--radius)*1.1)] border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-ending-style:opacity-0 data-starting-style:opacity-0">
+          <Popover.Popup className="awc relative w-[260px] origin-(--transform-origin) rounded-[calc(var(--radius)*1.1)] border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-ending-style:opacity-0 data-starting-style:opacity-0">
             {b && (
               <div className="flex flex-col gap-1.5 text-[12.5px]">
-                <span className="flex items-center justify-between gap-2">
+                {/* The same X as the shared CloseX (CloseCircle, top right, "Close"), for a popover. */}
+                <Tip label="Close">
+                  <Popover.Close render={<Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-2 right-2 text-muted-foreground" />}>
+                    <IconCross className="size-[18px]" />
+                  </Popover.Close>
+                </Tip>
+                <span className="flex items-center justify-between gap-2 pr-8">
                   <RefText reference={b.reference} />
                   <StatusDot status={b.status} />
                 </span>

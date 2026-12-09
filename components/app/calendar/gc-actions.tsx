@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Bone } from "@/components/app/data-table/parts";
+import { CommandPalette, type PaletteGroup } from "@/components/app/command-palette";
+import { BrandLogo } from "@/components/app/config/brand-logo";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
@@ -117,11 +119,6 @@ function ScopePicker({ value, onChange, lists, invalid }: { value: Scope; onChan
   );
 }
 
-const nameOf = (s: Scope, lists: BookingLists | null) => {
-  const list = s.type === "CATEGORY" ? lists?.categories : s.type === "BRAND" ? lists?.brands : lists?.products;
-  return list?.find((x) => x.id === s.id)?.name ?? "";
-};
-
 /** POST /calendar/rules/preview for the dialog text (bookings kept, products, the example price). */
 function usePreview(base: Omit<RuleInput, "from" | "to"> | null, dates: string[]) {
   const key = base ? JSON.stringify([base, dates]) : "";
@@ -146,26 +143,50 @@ function usePreview(base: Omit<RuleInput, "from" | "to"> | null, dates: string[]
 
 const scopeBody = (s: Scope) => ({ scope: s.type, scopeId: s.type === "ALL" ? null : s.id });
 
-// ---------------- stop reservations ----------------
+// ---------------- stop reservations (the shared palette) ----------------
 
+type StopRow = { key: string; scope: Scope; name: string };
+
+/**
+ * Stop reservations (owner): the shared CommandPalette (design/dialogs.md §10), mode "pick".
+ * The title and the days above the search; the list: All products, categories, brands (logos),
+ * products. A click or ↵ marks the row; the red "Stop reservations" acts on the picked one.
+ */
 export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: string[]; today: string; lists: BookingLists | null; onClose: () => void; onDone: (n: number) => void }) {
-  const [scope, setScope] = useState<Scope>({ type: "ALL", id: "" });
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tried, setTried] = useState(false);
-  const errId = useId();
-  const missing = scope.type !== "ALL" && !scope.id;
-  const pv = usePreview(missing ? null : { kind: "STOP", ...scopeBody(scope) }, dates);
-  const n = pv.data?.bookingsKept ?? 0;
 
-  async function apply() {
-    setTried(true);
-    if (missing) return;
+  const n = lists?.products.length ?? 0;
+  const rows = useMemo<StopRow[]>(
+    () => [
+      { key: "ALL:", scope: { type: "ALL", id: "" }, name: "All products" },
+      ...(lists?.categories ?? []).map((c): StopRow => ({ key: `CATEGORY:${c.id}`, scope: { type: "CATEGORY", id: c.id }, name: c.name })),
+      ...(lists?.brands ?? []).map((b): StopRow => ({ key: `BRAND:${b.id}`, scope: { type: "BRAND", id: b.id }, name: b.name })),
+      ...(lists?.products ?? []).map((p): StopRow => ({ key: `PRODUCT:${p.id}`, scope: { type: "PRODUCT", id: p.id }, name: p.name })),
+    ],
+    [lists]
+  );
+  const rowOf = (key: string | null) => rows.find((r) => r.key === key) ?? rows[0];
+
+  const groups = (query: string): PaletteGroup[] | null => {
+    if (!lists) return null;
+    const hit = (name: string) => !query || name.toLowerCase().includes(query);
+    return [
+      { key: "quick", label: "Quick", hideOnSearch: false, items: hit("All products") ? [{ key: "ALL:", label: "All products", sub: `${n} ${n === 1 ? "product" : "products"}, every brand`, strong: true }] : [] },
+      { key: "categories", label: "Categories", items: lists.categories.filter((c) => hit(c.name)).map((c) => ({ key: `CATEGORY:${c.id}`, label: c.name })) },
+      { key: "brands", label: "Brands", items: lists.brands.filter((b) => hit(b.name)).map((b) => ({ key: `BRAND:${b.id}`, label: b.name, leading: <BrandLogo brand={b} size={16} /> })) },
+      { key: "products", label: "Products", items: lists.products.filter((p) => hit(p.name)).map((p) => ({ key: `PRODUCT:${p.id}`, label: p.name, sub: p.categoryPath.join(" › ") || undefined })) },
+    ];
+  };
+
+  /** The red button: stop for the picked row (the palette's state). */
+  async function apply(key: string | null) {
+    if (pending) return;
     setPending(true);
     setError(null);
     try {
-      await addRules({ kind: "STOP", ...scopeBody(scope), reason: reason.trim() || null }, dates);
+      await addRules({ kind: "STOP", ...scopeBody(rowOf(key).scope), reason: reason.trim() || null }, dates);
       onDone(dates.length);
     } catch (e) {
       setError(calError(e));
@@ -173,52 +194,81 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
     }
   }
 
+  const runsN = runs(dates).length;
   return (
-    <Modal
-      open
-      wide
-      onOpenChange={(o) => !o && onClose()}
-      pending={pending}
+    <CommandPalette
+      onClose={onClose}
       title="Stop reservations"
-      sub={`${selectionLong(dates, today)} · ${daysText(dates.length)}${runs(dates).length > 1 ? ` · ${runs(dates).length} rules (the days are not in a row)` : ""}`}
-      foot={
+      description={`${selectionLong(dates, today)} · ${daysText(dates.length)}${runsN > 1 ? ` · ${runsN} rules (the days are not in a row)` : ""}`}
+      showTitle
+      placeholder="Stop for… type a category, brand or product"
+      phonePlaceholder="Type a category, brand or product"
+      searchLabel="Stop for"
+      listLabel="What to stop"
+      groups={groups}
+      emptyText={(q) => `Nothing matches “${q}”.`}
+      mode="pick"
+      defaultPicked="ALL:"
+      onPick={() => setError(null)}
+      pending={pending}
+      error={error}
+      onErrorClear={() => setError(null)}
+      below={(st) => <StopBelow row={rowOf(st.picked)} dates={dates} reason={reason} setReason={setReason} pending={pending} />}
+      enterHint="pick"
+      actions={(st) => (
         <>
           <Button variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button onClick={apply} disabled={pending}>
+          <Button variant="destructive" onClick={() => void apply(st.picked)} disabled={pending}>
             <Pending on={pending} idle="Stop reservations" busy="Stopping…" />
           </Button>
         </>
-      }
-    >
-      <b className="text-[12.5px] font-semibold">For</b>
-      <ScopePicker value={scope} onChange={setScope} lists={lists} invalid={tried} />
-      {tried && missing && <Err id={errId}>Choose the {NOUN[scope.type]}.</Err>}
-      <label className="flex flex-col gap-1.5 text-[12.5px]">
-        <span>
-          <b className="font-semibold">Reason</b> <span className="text-muted-foreground">Optional · only the team sees it</span>
-        </span>
-        <input
-          value={reason}
-          maxLength={200}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="e.g. Christmas holiday"
-          className="h-9 rounded-md border bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 max-md:text-base"
-        />
-      </label>
-      <div className="rounded-[var(--radius)] bg-muted/60 px-3 py-2.5">
+      )}
+      phoneAction={{ label: () => "Stop reservations", pendingLabel: "Stopping…", destructive: true, onClick: (st) => void apply(st.picked) }}
+    />
+  );
+}
+
+/** Under the list: what is picked, the reason, and what happens (bookings kept). */
+function StopBelow({ row, dates, reason, setReason, pending }: { row: StopRow; dates: string[]; reason: string; setReason: (v: string) => void; pending: boolean }) {
+  const pv = usePreview({ kind: "STOP", ...scopeBody(row.scope) }, dates);
+  const kept = pv.data?.bookingsKept ?? 0;
+  const type = row.scope.type;
+  return (
+    <div className="flex flex-col gap-2.5 px-4 py-3">
+      {/* Desktop: "Stop for" and the reason on one row, to keep the palette short. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-end gap-3 max-md:grid-cols-1">
+        <p className="flex min-w-0 flex-col gap-1 text-[12.5px]">
+          <span className="text-[10.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Stop for</span>
+          <b className="truncate leading-9 font-semibold max-md:leading-normal">{row.name}</b>
+        </p>
+        <label className="flex min-w-0 flex-col gap-1 text-[12.5px]">
+          <span>
+            <b className="font-semibold">Reason</b> <span className="text-muted-foreground">Optional · only the team sees it</span>
+          </span>
+          <input
+            value={reason}
+            maxLength={200}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="e.g. Christmas holiday"
+            disabled={pending}
+            className="h-9 rounded-md border bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 max-md:text-base"
+          />
+        </label>
+      </div>
+      <div className="rounded-[var(--radius)] bg-muted/60 px-3 py-2">
         <Note>
-          {scope.type === "BRAND" ? (
-            <>The {nameOf(scope, lists) || "brand"}&apos;s booking form stops showing these dates. The office can still add a booking by hand (with a warning). </>
+          {type === "BRAND" ? (
+            <>The {row.name}&apos;s booking form stops showing these dates. The office can still add a booking by hand (with a warning). </>
           ) : (
-            <>The booking forms and the manual booking form can&apos;t pick these dates{scope.type === "ALL" ? "" : ` for ${nameOf(scope, lists) || `the ${NOUN[scope.type]}`}`}. </>
+            <>The booking forms and the manual booking form can&apos;t pick these dates{type === "ALL" ? "" : ` for ${row.name}`}. </>
           )}
           {pv.loading ? (
             <Bone w={120} h={10} className="inline-block align-middle" />
-          ) : n > 0 ? (
+          ) : kept > 0 ? (
             <>
-              The <b className="font-semibold text-foreground">{n === 1 ? "1 booking" : `${n} bookings`}</b> already on these dates {n === 1 ? "is" : "are"} kept.
+              The <b className="font-semibold text-foreground">{kept === 1 ? "1 booking" : `${kept} bookings`}</b> already on these dates {kept === 1 ? "is" : "are"} kept.
             </>
           ) : (
             "No booking is on these dates."
@@ -226,8 +276,7 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
           You can reopen at any time.
         </Note>
       </div>
-      {error && <Err id={`${errId}-s`}>{error}</Err>}
-    </Modal>
+    </div>
   );
 }
 
@@ -277,11 +326,10 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
   }
 
   const ex = pv.data?.example;
-  const verb = lower ? "Lower" : "Raise";
   return (
     <Modal
       open
-      wide
+      size="lg"
       onOpenChange={(o) => !o && onClose()}
       pending={pending}
       title="Change the price"
@@ -292,7 +340,8 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
             Cancel
           </Button>
           <Button onClick={apply} disabled={pending}>
-            <Pending on={pending} idle={change ? `${verb} price ${raiseText(change)}` : `${verb} price`} busy={lower ? "Lowering…" : "Raising…"} />
+            {/* The same words as the product calendar's Change price and Seats limit (owner). */}
+            <Pending on={pending} idle={dates.length === 1 ? "Apply to this day" : `Apply to ${daysText(dates.length)}`} busy="Applying…" />
           </Button>
         </>
       }

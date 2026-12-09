@@ -1,17 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Menu } from "@base-ui/react/menu";
 import { SIDE_SHEET_WIDTH } from "@/components/app/side-sheet";
-import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { Bone } from "@/components/app/data-table/parts";
+import { LINE, StatusDot } from "@/components/app/calendar/gc-kit";
+import { BOOKING_STATUSES } from "@/lib/bookings";
+import { calApi, calError, type CalBooking } from "@/lib/calendar";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { applyChange, changeText, dayTimes, productTimes, dayStatus, isCustom, type CalendarDay } from "@/lib/product-calendar";
 import { euro, type Product } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconCalendar, IconCopy, IconCross, IconEye, IconLock, IconMoneyChange, IconPeople, IconRotateLeft, IconTicket, IconTickSquare, IconUnlock } from "../icons";
+import { IconCalendar, IconCopy, IconEye, IconLock, IconMoneyChange, IconPeople, IconRotateLeft, IconTickSquare, IconUnlock } from "../icons";
 import type { Anchor } from "./cal-input";
 import { Bar, InactiveTag, Ring, bookingsText, longDay, seatsText } from "./cal-kit";
 import { daysText } from "./cal-actions";
@@ -35,7 +39,6 @@ export function DayPanel({ day, product, today, onClose, actions }: { day: Calen
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
       <SheetContent
         side={phone ? "bottom" : "right"}
-        showCloseButton={false}
         className={cn("awc gap-0 p-0 motion-reduce:transition-none", phone ? "max-h-[92svh] rounded-t-[calc(var(--radius)*1.8)]" : SIDE_SHEET_WIDTH)}
       >
         {phone && <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />}
@@ -61,19 +64,13 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
 
   return (
     <>
-      <div className="flex shrink-0 items-start gap-3 px-6 pt-5 pb-3 max-md:px-4">
+      {/* The shared X sits top right (design/dialogs.md): room for it with pr-12. */}
+      <div className="flex shrink-0 items-start gap-3 pt-5 pr-12 pb-3 pl-6 max-md:pl-4">
         <IconCalendar className="mt-0.5 size-7 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <SheetTitle className="text-[17px] leading-snug font-semibold">{longDay(d.date)}</SheetTitle>
           <SheetDescription className="mt-0.5 truncate text-[12.5px]">{product?.name ?? "…"}</SheetDescription>
         </div>
-        {!phone && (
-          <Tip label="Close">
-            <SheetClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" className="-mt-1 -mr-1 text-muted-foreground" />}>
-              <IconCross className="size-[18px]" />
-            </SheetClose>
-          </Tip>
-        )}
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-6 pb-6 max-md:px-4">
         <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]", `ks-${st}`)}>
@@ -149,11 +146,7 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
         </div>
 
         <h4 className={H4}>Bookings</h4>
-        <div className="flex flex-col items-center gap-1.5 rounded-[var(--radius)] border border-dashed px-6 py-7 text-center">
-          <IconTicket className="size-[30px] text-muted-foreground" />
-          <b className="text-[13px] font-semibold">Bookings come with Module 4</b>
-          <p className="max-w-sm text-[12.5px] text-muted-foreground">This list will show each booking of the day: time, name, people, option and status.</p>
-        </div>
+        {product?.id ? <DayBookings key={d.date} date={d.date} productId={product.id} phone={phone} /> : <Bone w="100%" h={48} r={8} />}
       </div>
       <div className={cn("flex shrink-0 flex-wrap gap-2 border-t px-6 py-3.5 max-md:px-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] max-md:[&_button]:h-11 max-md:[&_button]:flex-1")}>
         {past ? (
@@ -236,9 +229,9 @@ export function DayMenu({
   if (phone)
     return (
       <Sheet open onOpenChange={(o) => !o && onClose()}>
-        <SheetContent side="bottom" showCloseButton={false} className="awc gap-0 rounded-t-[calc(var(--radius)*1.8)] p-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <SheetContent side="bottom" className="awc gap-0 rounded-t-[calc(var(--radius)*1.8)] p-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
-          <div className="flex items-baseline justify-between gap-3 px-4 pt-3 pb-2">
+          <div className="flex items-baseline justify-between gap-3 pt-3 pr-12 pb-2 pl-4">
             <SheetTitle className="text-[15px] font-semibold">{title}</SheetTitle>
             <SheetDescription className="text-[12px] tabular-nums">{sub}</SheetDescription>
           </div>
@@ -291,5 +284,57 @@ export function DayMenu({
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+// ---------------- the day's bookings (from the Calendar API) ----------------
+
+/** Not cancelled: the bookings that take seats this day. */
+const LIVE = BOOKING_STATUSES.filter((x) => x !== "CANCELLED");
+
+/** This product's bookings on this day: time, customer, people, option, status. Click = open the booking. */
+function DayBookings({ date, productId, phone }: { date: string; productId: string; phone: boolean }) {
+  const [res, setRes] = useState<{ list: CalBooking[] | null; error: string | null }>({ list: null, error: null });
+  useEffect(() => {
+    let live = true;
+    calApi.range({ from: date, to: date, productId, statuses: LIVE }).then(
+      (r) => live && setRes({ list: [...(r.days[0]?.bookings ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime)), error: null }),
+      (e) => live && setRes({ list: [], error: calError(e) })
+    );
+    return () => {
+      live = false;
+    };
+  }, [date, productId]);
+  const { list, error } = res;
+  if (!list)
+    return (
+      <div className="flex flex-col gap-1.5" aria-busy="true" aria-label="Loading the bookings">
+        {[0, 1].map((i) => (
+          <Bone key={i} w="100%" h={52} r={8} />
+        ))}
+      </div>
+    );
+  if (error) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[12.5px] text-destructive">{error}</p>;
+  if (!list.length) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[12.5px] text-muted-foreground">No bookings this day.</p>;
+  return (
+    <div className="overflow-hidden rounded-[var(--radius)] border text-[13px]">
+      {list.map((b) => (
+        <Link
+          key={b.id}
+          href={phone ? `/bookings/${b.id}` : `/bookings?open=${b.id}`}
+          className={cn("grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-l-4 px-3.5 py-2.5 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
+        >
+          <b className="font-semibold tabular-nums">{b.startTime}</b>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">{b.customerName}</span>
+            <small className="truncate text-[12px] text-muted-foreground">
+              {b.peopleCount} {b.peopleCount === 1 ? "person" : "people"}
+              {b.optionName ? ` · ${b.optionName}` : ""}
+            </small>
+          </span>
+          <StatusDot status={b.status} />
+        </Link>
+      ))}
+    </div>
   );
 }

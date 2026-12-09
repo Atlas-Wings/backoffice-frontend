@@ -3,7 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { AMOUNT_MAX, applyChange, calendarError, monthEnd, monthStart, RAISE_PERCENT_MAX, SEATS_LIMIT_MAX, weekday as _wd, type CalendarDay, type PriceChange } from "@/lib/product-calendar";
@@ -124,32 +124,37 @@ export function SelectionBar({
 
 // ---------------- a dialog on desktop, a bottom sheet on phone ----------------
 
-export function Modal({ open, onOpenChange, pending, title, sub, children, foot, wide }: { open: boolean; onOpenChange: (o: boolean) => void; pending?: boolean; title: string; sub: string; children: ReactNode; foot: ReactNode; wide?: boolean }) {
+/**
+ * The calendar dialogs (design/dialogs.md): one section, Cancel first and the main action last in
+ * `foot`, the shared X (none on a `confirm`), the size from the standard (sm 400 · md 520 · lg 600).
+ * Phone: a bottom sheet, main action on top and Cancel below, full width.
+ */
+export function Modal({ open, onOpenChange, pending, title, sub, children, foot, size = "md", confirm }: { open: boolean; onOpenChange: (o: boolean) => void; pending?: boolean; title: string; sub: string; children: ReactNode; foot: ReactNode; size?: "sm" | "md" | "lg"; confirm?: boolean }) {
   const phone = useIsMobile();
   const set = (o: boolean) => !pending && onOpenChange(o);
   if (phone)
     return (
       <Sheet open={open} onOpenChange={set}>
-        <SheetContent side="bottom" showCloseButton={false} className="awc max-h-[92svh] gap-0 rounded-t-[calc(var(--radius)*1.8)] p-0">
+        <SheetContent side="bottom" showCloseButton={!confirm} closeDisabled={pending} className="awc max-h-[92svh] gap-0 rounded-t-[calc(var(--radius)*1.8)] p-0">
           <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
-          <div className="px-4 pt-3 pb-2">
+          <div className={cn("px-4 pt-3 pb-2", !confirm && "pr-12")}>
             <SheetTitle className="text-base font-semibold">{title}</SheetTitle>
             <SheetDescription className="mt-0.5 text-[12.5px]">{sub}</SheetDescription>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">{children}</div>
-          <div className="flex flex-col-reverse gap-2 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] [&_button]:h-11">{foot}</div>
+          <div className="flex flex-col-reverse gap-2 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] [&_button]:h-11 [&_button]:w-full">{foot}</div>
         </SheetContent>
       </Sheet>
     );
   return (
     <Dialog open={open} onOpenChange={set}>
-      <DialogContent showCloseButton={false} className={cn("awc gap-3 p-5", wide ? "sm:max-w-[560px]" : "sm:max-w-[400px]")}>
-        <div>
+      <DialogContent size={size} showCloseButton={!confirm} closeDisabled={pending} className="awc gap-3">
+        <DialogHeader className="gap-1">
           <DialogTitle className="text-base leading-snug font-semibold">{title}</DialogTitle>
-          <DialogDescription className="mt-1 text-[12.5px]">{sub}</DialogDescription>
-        </div>
+          <DialogDescription className="text-[12.5px]">{sub}</DialogDescription>
+        </DialogHeader>
         {children}
-        <div className="mt-1 flex justify-end gap-2">{foot}</div>
+        <DialogFooter className="mt-1">{foot}</DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -262,7 +267,7 @@ export function PriceDialog({
       open={open}
       onOpenChange={onOpenChange}
       pending={pending}
-      wide
+      size="lg"
       title={`Change the price · ${daysText(n)}`}
       sub={selectionLong(dates, today)}
       foot={
@@ -408,7 +413,7 @@ export function SeatsDialog({
             Cancel
           </Button>
           <Button onClick={apply} disabled={pending}>
-            <Pending on={pending} idle="Save" busy="Saving…" />
+            <Pending on={pending} idle={n === 1 ? "Apply to this day" : `Apply to ${daysText(n)}`} busy="Applying…" />
           </Button>
         </>
       }
@@ -459,6 +464,8 @@ export function InactiveDialog({ open, onOpenChange, dates, bookings, today, onA
       open={open}
       onOpenChange={onOpenChange}
       pending={pending}
+      size="sm"
+      confirm
       title={n === 1 ? "Make this day inactive?" : `Make ${daysText(n)} inactive?`}
       sub={selectionLong(dates, today)}
       foot={

@@ -490,9 +490,9 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
   );
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" showCloseButton={false} className="max-h-[90svh] gap-4 overflow-y-auto rounded-t-[calc(var(--radius)*1.8)] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <SheetContent side="bottom" className="max-h-[90svh] gap-4 overflow-y-auto rounded-t-[calc(var(--radius)*1.8)] px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <span aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-border" />
-        <div>
+        <div className="pr-12">
           <SheetTitle className="text-base font-semibold">Filters</SheetTitle>
           <SheetDescription className="text-[length:calc(12.5px*var(--aw-text-scale))]">Choose which bookings to show.</SheetDescription>
         </div>
@@ -512,7 +512,7 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
             Clear all
           </Button>
           <Button size="lg" className="h-11 flex-1" onClick={() => onOpenChange(false)}>
-            Show bookings
+            Show results
           </Button>
         </div>
       </SheetContent>
@@ -859,10 +859,10 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
           />
       </div>
       <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" showCloseButton={false} className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
+        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
           <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
           <SheetDescription className="sr-only">The booking details.</SheetDescription>
-          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} onClose={() => setOpen(null)} /> : <DetailsSkeleton />}
+          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}
         </SheetContent>
       </Sheet>
       {actions.dialogs}

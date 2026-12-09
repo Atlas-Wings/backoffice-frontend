@@ -23,7 +23,6 @@ import {
   IconCar,
   IconCard,
   IconChannel,
-  IconClose,
   IconCopy,
   IconDriving,
   IconEdit,
@@ -303,7 +302,7 @@ function HistoryItem({ h }: { h: HistoryLine }) {
  * the full phone page (`page`: a bottom bar with Edit + the next step).
  * Locked (trip day + 1): read only, a grey banner, no menus.
  */
-export function BookingDetails({ b, actions, onChanged, onClose, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; onClose?: () => void; page?: boolean }) {
+export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; page?: boolean }) {
   const locked = b.locked;
   const ended = b.status === "CANCELLED" || b.status === "DONE";
   const left = b.price.leftToPay;
@@ -331,7 +330,8 @@ export function BookingDetails({ b, actions, onChanged, onClose, page }: { b: Bo
   return (
     <div className={cn("flex min-h-0 flex-col", page ? "pb-24" : "h-full")}>
       {/* Head */}
-      <div className={cn("shrink-0 space-y-2", page ? "pb-3" : "border-b px-5 pt-4 pb-3")}>
+      {/* In the side sheet the shared X (top right) closes it: the head leaves room for it (pr-12). */}
+      <div className={cn("shrink-0 space-y-2", page ? "pb-3" : "border-b pt-4 pr-12 pb-3 pl-5")}>
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <h2 className="leading-none">
@@ -345,13 +345,6 @@ export function BookingDetails({ b, actions, onChanged, onClose, page }: { b: Bo
               </span>
             )}
           </div>
-          {onClose && (
-            <TableTip label="Close">
-              <button type="button" aria-label="Close" onClick={onClose} className="inline-grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4.5">
-                <IconClose />
-              </button>
-            </TableTip>
-          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StatusMenu b={b} actions={actions} locked={locked} />
