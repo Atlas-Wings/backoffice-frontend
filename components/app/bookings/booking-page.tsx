@@ -33,8 +33,8 @@ export function BookingPage({ id, loading }: { id: string; loading?: boolean }) 
   // "Workspace › Bookings › AW-7K3P9" in the top bar.
   usePageCrumbs(b ? [{ label: b.reference }] : null);
   return (
-    <div className="mx-auto w-full max-w-[720px]">
-      <Link href="/bookings" className="mb-4 inline-flex items-center gap-1 rounded-sm text-[length:calc(13px*var(--aw-text-scale))] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+    <div className="mx-auto w-full max-w-[calc(var(--aw-px)*720)]">
+      <Link href="/bookings" className="mb-4 inline-flex items-center gap-1 rounded-sm text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         <IconBack className="size-3.5" />
         Bookings
       </Link>

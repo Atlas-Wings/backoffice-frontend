@@ -53,13 +53,13 @@ export function CancelDialog({ booking, onClose, onSaved }: { booking: Booking; 
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-1.5">
-            <label htmlFor="cancel-reason" className="text-[length:calc(12.5px*var(--aw-text-scale))] font-medium">
+            <label htmlFor="cancel-reason" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
               Reason
             </label>
             <OptionSelect id="cancel-reason" value={reason} onChange={(v) => setReason(v as CancelReason)} options={CANCEL_REASONS} disabled={pending} className="w-full" />
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="cancel-note" className="text-[length:calc(12.5px*var(--aw-text-scale))] font-medium">
+            <label htmlFor="cancel-note" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
               Note {reason !== "other" && <span className="font-normal text-muted-foreground">Optional</span>}
             </label>
             <textarea
@@ -78,20 +78,20 @@ export function CancelDialog({ booking, onClose, onSaved }: { booking: Booking; 
               className="block w-full resize-none rounded-(--radius-control) border bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive max-md:text-base"
             />
             {noteError && (
-              <p id="cancel-note-error" className="flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-destructive">
+              <p id="cancel-note-error" className="flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-destructive">
                 <IconWarn className="size-3" />
                 Write a short note for the reason Other.
               </p>
             )}
           </div>
-          <p className="flex items-start gap-2 rounded-(--radius) bg-muted/70 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+          <p className="flex items-start gap-2 rounded-(--radius) bg-muted/70 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
             <IconInfo className="mt-px size-3.5 shrink-0 text-muted-foreground" />
             <span>
               The customer is <b>not</b> told by the app. Tell them yourself (phone or WhatsApp).
             </span>
           </p>
           {error && (
-            <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))] text-destructive">
+            <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-destructive">
               <IconWarn className="size-3.5 shrink-0" />
               {error}
             </p>

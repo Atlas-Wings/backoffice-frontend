@@ -7,6 +7,7 @@ import { errorMessage } from "@/lib/api";
 import { discountOf, euro, pathText, productsApi, walkOptions, type CategoryOption } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconArrowRight, IconImage } from "./icons";
+import { sp } from "@/lib/px";
 
 /** Load once on the client (the mock and the real API go through lib/products). `reload` asks again. */
 export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
@@ -31,7 +32,13 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
     setRes((r) => ({ ...r, data: typeof next === "function" ? (next as (v: T | null) => T | null)(r.data) : next }));
   }, []);
   const reload = useCallback(() => setN((x) => x + 1), []);
-  return { data, setData, error, loadError: fresh ? res.raw : undefined, reload, loading: !fresh };
+  /** Ask again but keep the rows on screen meanwhile (the Reload button). A failure shows like a first load's. */
+  const refresh = () =>
+    load().then(
+      (data) => setRes((r) => (r.key === key ? { key, data, error: null } : r)),
+      (e) => setRes((r) => (r.key === key ? { key, data: null, error: errorMessage(e), raw: e } : r))
+    );
+  return { data, setData, error, loadError: fresh ? res.raw : undefined, reload, refresh, loading: !fresh };
 }
 
 /** "Tours › Day trips › Ourika valley": the last part stronger, cut with "…" + the full path in a tooltip. */
@@ -54,7 +61,7 @@ export function Thumb({ url, size = 40, className }: { url: string | null | unde
   return (
     <span
       className={cn("grid shrink-0 place-items-center overflow-hidden rounded-[calc(var(--radius)*0.8)] border bg-muted text-muted-foreground/70", className)}
-      style={{ width: size, height: size }}
+      style={{ width: sp(size), height: sp(size) }}
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
@@ -112,8 +119,8 @@ export function CategoryPicker({
         <ComboboxEmpty>No category matches.</ComboboxEmpty>
         <ComboboxList>
           {(item: CatItem) => (
-            <ComboboxItem key={item.value} value={item} disabled={item.off && item.value !== value} style={{ paddingLeft: 8 + item.depth * 16 }}>
-              {item.depth > 0 && <span aria-hidden className="h-3.5 w-2 shrink-0 -translate-y-1 rounded-bl-[4px] border-b border-l border-muted-foreground/50" />}
+            <ComboboxItem key={item.value} value={item} disabled={item.off && item.value !== value} style={{ paddingLeft: sp(8 + item.depth * 16) }}>
+              {item.depth > 0 && <span aria-hidden className="h-3.5 w-2 shrink-0 -translate-y-1 rounded-bl-[calc(var(--aw-px)*4)] border-b border-l border-muted-foreground/50" />}
               <span className={item.depth === 0 ? "truncate font-medium" : "truncate"}>{item.label}</span>
               {item.off && <span className="shrink-0 text-xs text-muted-foreground">· Off</span>}
             </ComboboxItem>

@@ -29,6 +29,7 @@ function make(Icon: unknown, linear = false) {
 // Menu
 export const IconProducts = make(Isx.Box);
 export const IconVehicleClasses = make(Isx.Car);
+export const IconLabels = make(Isx.Tag);
 export const IconBookings = make(Isx.Receipt2);
 export const IconCalendar = make(Isx.Calendar1);
 // Page parts
@@ -64,6 +65,7 @@ export const IconChart = make(Isx.Chart);
 export const IconLocation = make(Isx.Location);
 export const IconSections = make(Isx.Category);
 export const IconBadge = make(Isx.Verify);
+export const IconFaq = make(Isx.MessageQuestion);
 // Calendar
 export const IconTicket = make(Isx.Ticket);
 export const IconMoneyChange = make(Isx.MoneyChange);

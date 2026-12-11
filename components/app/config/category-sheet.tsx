@@ -7,6 +7,7 @@ import { ApiError, api, errorMessage } from "@/lib/api";
 import { BOOKING_FORMS, CONFIG_PATHS, categoryMovePath, categoryParentPath, formLabel, itemPath, type Category } from "@/lib/config";
 import { locate, subtreeIds, walk } from "./category-tree";
 import { ActiveRow, ConfigSheet, FIELD, Field, Note, RadioRows, Section, SheetAlert } from "./sheet-kit";
+import { sp } from "@/lib/px";
 
 const NAME_MAX = 60;
 const DESC_MAX = 200;
@@ -154,8 +155,8 @@ export function CategorySheet({
               <ComboboxEmpty>No category matches.</ComboboxEmpty>
               <ComboboxList>
                 {(item: ParentItem) => (
-                  <ComboboxItem key={item.value || "__top"} value={item} disabled={item.disabled} style={{ paddingLeft: 8 + Math.max(0, item.depth) * 16 }}>
-                    {item.depth > 0 && <span aria-hidden className="h-3.5 w-2 shrink-0 -translate-y-1 rounded-bl-[4px] border-b border-l border-muted-foreground/50" />}
+                  <ComboboxItem key={item.value || "__top"} value={item} disabled={item.disabled} style={{ paddingLeft: sp(8 + Math.max(0, item.depth) * 16) }}>
+                    {item.depth > 0 && <span aria-hidden className="h-3.5 w-2 shrink-0 -translate-y-1 rounded-bl-[calc(var(--aw-px)*4)] border-b border-l border-muted-foreground/50" />}
                     <span className={item.depth === 0 ? "truncate font-medium" : "truncate"}>{item.label}</span>
                     {item.off && <span className="shrink-0 text-xs text-muted-foreground">· Off</span>}
                   </ComboboxItem>
@@ -200,9 +201,9 @@ export function CategorySheet({
       {top ? (
         <Section
           title="Booking form"
-          note={<span className="shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold text-amber-700 dark:text-amber-400">To confirm</span>}
+          note={<span className="shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold text-amber-700 dark:text-amber-400">To confirm</span>}
         >
-          <p className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">Which form on book.atlaswings.ma this category uses. Everything inside it uses it too.</p>
+          <p className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">Which form on book.atlaswings.ma this category uses. Everything inside it uses it too.</p>
           <RadioRows name="bookingForm" label="Booking form" value={form} options={[...BOOKING_FORMS]} onChange={setForm} disabled={pending} />
         </Section>
       ) : (

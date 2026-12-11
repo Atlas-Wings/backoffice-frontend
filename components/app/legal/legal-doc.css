@@ -1,0 +1,83 @@
+/* The legal page editor's document look (design/legal-pages): a clean page, like a Word document. */
+.aw-doc {
+  max-width: calc(var(--aw-px) * 760);
+  margin: 0 auto;
+  padding: calc(var(--aw-px) * 40) calc(var(--aw-px) * 48) calc(var(--aw-px) * 64);
+  font-size: calc(var(--aw-px) * 15);
+  line-height: 1.7;
+  color: var(--foreground);
+  outline: none;
+  min-height: calc(var(--aw-px) * 420);
+}
+@media (max-width: 767px) {
+  .aw-doc { padding: 20px 16px 40px; font-size: 16px; }
+}
+.aw-doc > * + * { margin-top: 0.75em; }
+.aw-doc h1 { font-size: 1.9em; line-height: 1.2; font-weight: 700; letter-spacing: -0.015em; margin-top: 0.2em; }
+.aw-doc h2 { font-size: 1.35em; line-height: 1.3; font-weight: 650; margin-top: 1.6em; }
+.aw-doc h3 { font-size: 1.08em; line-height: 1.4; font-weight: 650; margin-top: 1.3em; }
+.aw-doc p:empty::before, .aw-doc p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.aw-doc ul { list-style: disc; padding-left: 1.5em; }
+.aw-doc ol { list-style: decimal; padding-left: 1.5em; }
+.aw-doc ul ul { list-style: circle; }
+.aw-doc ol ol { list-style: lower-alpha; }
+.aw-doc li > p { margin: 0; }
+.aw-doc li + li { margin-top: 0.25em; }
+.aw-doc blockquote {
+  border-left: calc(var(--aw-px) * 3) solid var(--border);
+  padding: 0.25em 0 0.25em 1em;
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+.aw-doc hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }
+.aw-doc a { color: var(--primary); text-decoration: underline; text-underline-offset: calc(var(--aw-px) * 2); }
+.aw-doc code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.88em;
+  background: var(--muted);
+  border-radius: calc(var(--aw-px) * 4);
+  padding: 0.1em 0.35em;
+}
+/* Highlights are light colours: dark text on them, in both themes. */
+.aw-doc mark { border-radius: calc(var(--aw-px) * 3); padding: 0 0.15em; }
+/* Tiptap writes "color: inherit" on the mark itself. */
+.aw-doc mark, .aw-doc mark * { color: #111827 !important; }
+/* Tables */
+.aw-doc .tableWrapper { overflow-x: auto; margin: 1.2em 0; }
+.aw-doc table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 0.93em; }
+.aw-doc th, .aw-doc td { border: 1px solid var(--border); padding: calc(var(--aw-px) * 6) calc(var(--aw-px) * 10); vertical-align: top; position: relative; min-width: calc(var(--aw-px) * 60); }
+.aw-doc th { background: var(--muted); font-weight: 600; text-align: left; }
+.aw-doc td > p, .aw-doc th > p { margin: 0; }
+.aw-doc .selectedCell::after { content: ""; position: absolute; inset: 0; background: color-mix(in oklab, var(--primary) 14%, transparent); pointer-events: none; }
+.aw-doc .column-resize-handle { position: absolute; right: calc(var(--aw-px) * -2); top: 0; bottom: 0; width: calc(var(--aw-px) * 4); background: var(--primary); pointer-events: none; }
+/* Images by URL: width keyword, alignment */
+.aw-doc img { display: block; max-width: 100%; height: auto; border-radius: calc(var(--aw-px) * 6); }
+.aw-doc img[width="small"] { width: 33%; }
+.aw-doc img[width="medium"] { width: 60%; }
+.aw-doc img[width="full"] { width: 100%; }
+.aw-doc img[align="center"] { margin-left: auto; margin-right: auto; }
+.aw-doc img[align="right"] { margin-left: auto; }
+.aw-doc img.ProseMirror-selectednode { outline: calc(var(--aw-px) * 2) solid var(--ring); }
+/* The HTML source view */
+.aw-source {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--aw-px) * 460);
+  padding: calc(var(--aw-px) * 20) calc(var(--aw-px) * 24);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: calc(var(--aw-px) * 12.5);
+  line-height: 1.6;
+  background: transparent;
+  color: var(--foreground);
+  outline: none;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}

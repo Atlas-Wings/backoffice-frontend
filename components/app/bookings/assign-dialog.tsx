@@ -88,15 +88,15 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
       strong: true,
       leading: <FleetAvatar fleet={f} size={28} />,
       sub: (
-        <span className="truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+        <span className="truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
           {fleetKind(f.fleetType)}
           {f.phone ? "" : " · no phone"}
         </span>
       ),
       trailing: current ? (
-        <span className="shrink-0 rounded-[5px] border bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium text-muted-foreground">Now</span>
+        <span className="shrink-0 rounded-[calc(var(--aw-px)*5)] border bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium text-muted-foreground">Now</span>
       ) : (
-        <span title={d.text} className={cn("flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] font-medium", TONE[d.day])}>
+        <span title={d.text} className={cn("flex max-w-[55%] min-w-0 shrink-0 items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium", TONE[d.day])}>
           <i aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[d.day])} />
           <span className="truncate">{phone ? d.short : d.text}</span>
         </span>
@@ -108,10 +108,10 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
 
   const classPick = vehicleClasses.length > 0 && (
     <span className="flex min-w-0 items-center gap-2">
-      <label htmlFor="asg-class" className="shrink-0 text-[length:calc(12px*var(--aw-text-scale))] font-medium">
+      <label htmlFor="asg-class" className="shrink-0 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium">
         Vehicle class <span className="font-normal text-muted-foreground">· optional</span>
       </label>
-      <OptionSelect id="asg-class" value={vclass} onChange={setVclass} disabled={pending} options={[{ value: "", label: "None" }, ...vehicleClasses.map((c) => ({ value: c.id, label: c.name }))]} className={phone ? "min-w-0 flex-1" : "h-7 w-[150px] text-xs"} />
+      <OptionSelect id="asg-class" value={vclass} onChange={setVclass} disabled={pending} options={[{ value: "", label: "None" }, ...vehicleClasses.map((c) => ({ value: c.id, label: c.name }))]} className={phone ? "min-w-0 flex-1" : "h-7 w-[calc(var(--aw-px)*150)] text-xs"} />
     </span>
   );
 
@@ -126,14 +126,14 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className="truncate">{sub}</DialogDescription>
           </DialogHeader>
-          <p className="flex items-start gap-2.5 rounded-(--radius) bg-emerald-500/10 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+          <p className="flex items-start gap-2.5 rounded-(--radius) bg-emerald-500/10 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
             <IconWhatsapp className="mt-px size-4 text-emerald-600" />
             <span>
               <b>{done.booking.reference}</b> is assigned to <b>{to.name}</b>.{done.whatsappUrl ? " Send them the booking card on WhatsApp." : " They have no phone number: tell them yourself."}
             </span>
           </p>
           {done.busy && (
-            <p className="flex items-start gap-2 rounded-(--radius) bg-amber-500/12 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+            <p className="flex items-start gap-2 rounded-(--radius) bg-amber-500/12 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
               <IconInfo className="mt-px size-3.5 shrink-0 text-amber-600" />
               <span>
                 {to.name} has {done.busyTrips.length} other {done.busyTrips.length === 1 ? "trip" : "trips"} that day: {done.busyTrips.map((t) => `${t.startTime} ${t.reference}`).join(", ")}.
@@ -188,7 +188,7 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
       pending={pending}
       error={error}
       onErrorClear={() => setError(null)}
-      above={!phone && <p className="truncate border-b px-4 py-2 text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">{sub}</p>}
+      above={!phone && <p className="truncate border-b px-4 py-2 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">{sub}</p>}
       footer={() => classPick}
       enterHint={verb.toLowerCase()}
       pendingHint="saving…"

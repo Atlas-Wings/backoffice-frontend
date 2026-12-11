@@ -160,10 +160,10 @@ export function useBookingLink(say: (text: ReactNode) => void) {
                 >
                   <IconLink className="size-4 text-muted-foreground" />
                   <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="truncate text-[13.5px] font-medium">
+                    <span className="truncate text-[calc(var(--aw-px)*13.5)] font-medium">
                       {b.name}
                     </span>
-                    <span className="truncate text-[12px] text-muted-foreground">
+                    <span className="truncate text-[calc(var(--aw-px)*12)] text-muted-foreground">
                       {b.websiteUrl
                         .replace(/^https?:\/\//, "")
                         .replace(/\/+$/, "")}
@@ -174,7 +174,7 @@ export function useBookingLink(say: (text: ReactNode) => void) {
             ))}
           </ul>
           {pick && !pick.product.active && (
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
               {pick.product.name} is off: the form says &ldquo;not
               available&rdquo; until you turn it on.
             </p>
@@ -220,7 +220,7 @@ function CopyRow({ url, onResult }: { url: string; onResult: (ok: boolean) => vo
         aria-label="Booking link"
         onFocus={(e) => e.currentTarget.select()}
         autoFocus
-        className="h-9 w-full min-w-0 flex-1 rounded-lg border border-input bg-muted/40 px-2.5 font-mono text-[12px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="h-9 w-full min-w-0 flex-1 rounded-lg border border-input bg-muted/40 px-2.5 font-mono text-[calc(var(--aw-px)*12)] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
       <Tip label={copied ? "Copied" : "Copy"}>
         <Button type="button" variant="outline" size="icon" aria-label={copied ? "Copied" : "Copy"} onClick={() => void copy()} className="shrink-0">

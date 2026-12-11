@@ -15,6 +15,7 @@ import { TableTip } from "@/components/app/data-table/table-tip";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { IconFilter } from "@/components/app/icons";
+import { ReloadButton, type ReloadAction } from "@/components/app/reload-button";
 import { Tip } from "@/components/app/tip";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button } from "@/components/ui/button";
@@ -53,7 +54,7 @@ export const IconMoreLine = make(Isx.More, "Linear");
 export const IconCloudCross = make(Isx.CloudCross);
 export const IconSearchStatus = make(Isx.SearchStatus);
 
-export const SMALL = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+export const SMALL = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Casablanca", day: "numeric", month: "short", year: "numeric" });
 const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Casablanca", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export const day = (v?: string | null) => (v ? dayFmt.format(new Date(v)) : "—");
@@ -67,7 +68,7 @@ export function ActiveStatus({ active, small }: { active: boolean; small?: boole
     <span
       className={cn(
         "inline-flex min-w-0 items-center gap-1 font-medium whitespace-nowrap",
-        small ? "text-[length:calc(11.5px*var(--aw-text-scale))]" : "text-[length:calc(12px*var(--aw-text-scale))]",
+        small ? "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]" : "text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))]",
         !active && "text-muted-foreground"
       )}
     >
@@ -114,7 +115,7 @@ export function TwoLines({ top, sub, compact }: { top: ReactNode; topText: strin
 export const bones2 = (a: number, b: number) =>
   function TwoBones(i: number, { compact }: { compact: boolean }) {
     return (
-      <span className="flex flex-col gap-[5px]">
+      <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
         <Bone w={a - ((i * 13) % 40)} />
         {!compact && <Bone w={b - ((i * 23) % 70)} h={8} />}
       </span>
@@ -138,7 +139,7 @@ export function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
           <IconMoreLine />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[230px]">
+      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*230)]">
         {items.map((it, i) =>
           it === "separator" ? (
             <DropdownMenuSeparator key={i} />
@@ -147,7 +148,7 @@ export function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
               <span className={cn(it.reason && "mt-px")}>{it.icon}</span>
               <span className="flex min-w-0 flex-col">
                 {it.label}
-                {it.reason && <small className="mt-0.5 text-[length:calc(11px*var(--aw-text-scale))] leading-snug whitespace-normal text-muted-foreground">{it.reason}</small>}
+                {it.reason && <small className="mt-0.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug whitespace-normal text-muted-foreground">{it.reason}</small>}
               </span>
             </DropdownMenuItem>
           )
@@ -301,7 +302,7 @@ export function ConfigFilterBar<T>({ table, filters, placeholder, first }: { tab
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
-      <SearchBox key={table.version} value={table.q} onSearch={table.setQ} placeholder={placeholder} className="w-[280px]" />
+      <SearchBox key={table.version} value={table.q} onSearch={table.setQ} placeholder={placeholder} className="w-[calc(var(--aw-px)*280)]" />
       {first}
       {filters.map((f) => {
         const v = table.picked[f.id];
@@ -376,9 +377,12 @@ export function ConfigPhone<T>({
   loading,
   message,
   countExtra,
+  onReload,
 }: {
   /** Next to the count (e.g. the date chip). */
   countExtra?: ReactNode;
+  /** The toolbar's last item: Reload (the rows, not the page). */
+  onReload?: ReloadAction;
   table: ClientTable<T>;
   filters: FilterSpec<T>[];
   placeholder: string;
@@ -394,7 +398,8 @@ export function ConfigPhone<T>({
   return (
     <div data-phone-list className="flex min-h-0 flex-1 flex-col md:hidden">
       <div className="flex shrink-0 gap-1.5">
-        <SearchBox key={table.version} value={table.q} onSearch={table.setQ} placeholder={placeholder} className="h-11 flex-1" />
+        {/* min-w-0: the search shrinks at 390 wide, so Filters and Reload keep their full size. */}
+        <SearchBox key={table.version} value={table.q} onSearch={table.setQ} placeholder={placeholder} className="h-11 min-w-0 flex-1" />
         <Sheet
           open={sheet}
           onOpenChange={(o) => {
@@ -402,10 +407,10 @@ export function ConfigPhone<T>({
             setSheet(o);
           }}
         >
-          <SheetTrigger render={<Button variant="outline" className="h-11" />}>
+          <SheetTrigger render={<Button variant="outline" className="h-11 shrink-0" />}>
             <IconFilter />
             Filters
-            {chosen > 0 && <span className="ml-0.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background">{chosen}</span>}
+            {chosen > 0 && <span className="ml-0.5 grid size-5 place-items-center rounded-full bg-foreground text-[calc(var(--aw-px)*11)] font-semibold text-background">{chosen}</span>}
           </SheetTrigger>
           <SheetContent side="bottom" className="max-h-[85svh] overflow-y-auto rounded-t-[calc(var(--radius)*1.6)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <SheetHeader className="px-0">
@@ -445,8 +450,9 @@ export function ConfigPhone<T>({
             </form>
           </SheetContent>
         </Sheet>
+        {onReload && <ReloadButton phone action={onReload} disabled={loading} />}
       </div>
-      <div className={cn("mx-0.5 mt-2.5 mb-2 flex shrink-0 items-center gap-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground tabular-nums", countExtra ? "min-h-8" : "h-4")}>
+      <div className={cn("mx-0.5 mt-2.5 mb-2 flex shrink-0 items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground tabular-nums", countExtra ? "min-h-8" : "h-4")}>
         {!loading && !message && (
           <span>
             {table.total} {table.total === 1 ? noun[0] : noun[1]}
@@ -478,8 +484,8 @@ export function ConfigPhone<T>({
             {cards.map((c) => {
               const open = opened === c.key;
               return (
-                <li key={c.key} className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(12.5px*var(--aw-text-scale))]", open && "bg-muted/40")}>
-                  <div className={cn("flex flex-col gap-1 px-3 pt-[11px]", c.faded && "*:opacity-60")}>
+                <li key={c.key} className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]", open && "bg-muted/40")}>
+                  <div className={cn("flex flex-col gap-1 px-3 pt-[calc(var(--aw-px)*11)]", c.faded && "*:opacity-60")}>
                     <span className="flex min-w-0 items-center justify-between gap-2">
                       <button
                         type="button"
@@ -493,7 +499,7 @@ export function ConfigPhone<T>({
                     </span>
                     {c.line && <Truncate text={c.line} className="text-xs text-muted-foreground" />}
                   </div>
-                  <div className={cn("flex min-w-0 items-center gap-2 pr-1 pl-3 text-[length:calc(11.5px*var(--aw-text-scale))]", c.faded && "[&>:not(:last-child)]:opacity-60")}>
+                  <div className={cn("flex min-w-0 items-center gap-2 pr-1 pl-3 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]", c.faded && "[&>:not(:last-child)]:opacity-60")}>
                     {typeof c.meta === "function" ? c.meta({ open, toggle: () => setOpened(open ? null : c.key) }) : c.meta}
                     <span className="ml-auto">{c.menu}</span>
                   </div>
@@ -509,6 +515,6 @@ export function ConfigPhone<T>({
 }
 
 // ---------------- opened row (same look as Users) ----------------
-export const HEAD = "mb-1.5 flex items-baseline justify-between text-[length:calc(11px*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
-export const KV = "grid grid-cols-[104px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1";
-export const detailsGrid = (stacked: boolean) => cn("grid gap-3 text-xs", stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[52px] lg:grid-cols-2 lg:gap-x-6");
+export const HEAD = "mb-1.5 flex items-baseline justify-between text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
+export const KV = "grid grid-cols-[calc(var(--aw-px)*104)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1";
+export const detailsGrid = (stacked: boolean) => cn("grid gap-3 text-xs", stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[calc(var(--aw-px)*52)] lg:grid-cols-2 lg:gap-x-6");

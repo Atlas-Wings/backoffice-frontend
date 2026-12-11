@@ -74,7 +74,7 @@ export function SelectionBar({
 }) {
   const allOff = days.length > 0 && days.every((d) => !d.active);
   const anyCustom = days.some((d) => d.custom);
-  const btn = "h-8 gap-1.5 px-2.5 text-[12.5px] max-md:h-11 max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[11px] [&_svg]:size-[15px]";
+  const btn = "h-8 gap-1.5 px-2.5 text-[calc(var(--aw-px)*12.5)] max-md:h-11 max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[calc(var(--aw-px)*11)] [&_svg]:size-[calc(var(--aw-px)*15)]";
   return (
     <div
       role="toolbar"
@@ -82,8 +82,8 @@ export function SelectionBar({
       className="awc z-30 flex items-center gap-1 rounded-[calc(var(--radius)*1.3)] border bg-card py-2 pr-2 pl-4 shadow-lg max-md:fixed max-md:inset-x-2 max-md:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-md:flex-wrap max-md:px-2 md:absolute md:-bottom-4 md:left-1/2 md:w-max md:max-w-full md:-translate-x-1/2"
     >
       <span className="mr-2 flex min-w-0 flex-col leading-tight max-md:w-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:px-1 max-md:pb-1">
-        <b className="text-[13px] font-semibold tabular-nums">{daysText(dates.length)}</b>
-        <small className="truncate text-[11.5px] text-muted-foreground">{selectionText(dates, today)}</small>
+        <b className="text-[calc(var(--aw-px)*13)] font-semibold tabular-nums">{daysText(dates.length)}</b>
+        <small className="truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{selectionText(dates, today)}</small>
       </span>
       <span className="flex items-center gap-1 max-md:grid max-md:flex-1 max-md:grid-cols-5">
         <Button variant="ghost" className={btn} onClick={onPrice}>
@@ -115,7 +115,7 @@ export function SelectionBar({
       </span>
       <Tip label="Clear the selection">
         <Button variant="ghost" size="icon-sm" aria-label="Clear the selection" onClick={onClear} className="text-muted-foreground max-md:absolute max-md:top-1.5 max-md:right-1.5">
-          <IconCross className="size-[17px]" />
+          <IconCross className="size-[calc(var(--aw-px)*17)]" />
         </Button>
       </Tip>
     </div>
@@ -139,7 +139,7 @@ export function Modal({ open, onOpenChange, pending, title, sub, children, foot,
           <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
           <div className={cn("px-4 pt-3 pb-2", !confirm && "pr-12")}>
             <SheetTitle className="text-base font-semibold">{title}</SheetTitle>
-            <SheetDescription className="mt-0.5 text-[12.5px]">{sub}</SheetDescription>
+            <SheetDescription className="mt-0.5 text-[calc(var(--aw-px)*12.5)]">{sub}</SheetDescription>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">{children}</div>
           <div className="flex flex-col-reverse gap-2 px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] [&_button]:h-11 [&_button]:w-full">{foot}</div>
@@ -151,7 +151,7 @@ export function Modal({ open, onOpenChange, pending, title, sub, children, foot,
       <DialogContent size={size} showCloseButton={!confirm} closeDisabled={pending} className="awc gap-3">
         <DialogHeader className="gap-1">
           <DialogTitle className="text-base leading-snug font-semibold">{title}</DialogTitle>
-          <DialogDescription className="text-[12.5px]">{sub}</DialogDescription>
+          <DialogDescription className="text-[calc(var(--aw-px)*12.5)]">{sub}</DialogDescription>
         </DialogHeader>
         {children}
         <DialogFooter className="mt-1">{foot}</DialogFooter>
@@ -170,7 +170,7 @@ export function Seg<T extends string>({ value, options, onChange, label, classNa
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={cn("flex-1 rounded-md px-3.5 py-1.5 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring", value === v ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground")}
+          className={cn("flex-1 rounded-md px-3.5 py-1.5 text-[calc(var(--aw-px)*12.5)] outline-none focus-visible:ring-2 focus-visible:ring-ring", value === v ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground")}
         >
           {t}
         </button>
@@ -189,14 +189,14 @@ export function Pending({ on, idle, busy }: { on: boolean; idle: string; busy: s
 }
 
 export const Err = ({ id, children }: { id: string; children: ReactNode }) => (
-  <p id={id} role="alert" className="text-[12px] text-destructive">
+  <p id={id} role="alert" className="text-[calc(var(--aw-px)*12)] text-destructive">
     {children}
   </p>
 );
 
 export const Note = ({ children }: { children: ReactNode }) => (
-  <p className="flex items-start gap-1.5 text-[12px] text-muted-foreground">
-    <IconInfoCircle className="mt-0.5 size-[13px]" />
+  <p className="flex items-start gap-1.5 text-[calc(var(--aw-px)*12)] text-muted-foreground">
+    <IconInfoCircle className="mt-0.5 size-[calc(var(--aw-px)*13)]" />
     <span>{children}</span>
   </p>
 );
@@ -212,6 +212,8 @@ export function PriceDialog({
   today,
   product,
   onApply,
+  applyTo,
+  optionIds,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -220,6 +222,10 @@ export function PriceDialog({
   today: string;
   product: Product | null;
   onApply: (c: PriceChange) => Promise<void>;
+  /** "Apply to" (options): shown at the top. */
+  applyTo?: ReactNode;
+  /** The options the change goes to: only their prices are listed. */
+  optionIds?: string[];
 }) {
   const [mode, setMode] = useState<"raise" | "lower">("raise");
   const [unit, setUnit] = useState<"percent" | "amount">("percent");
@@ -233,7 +239,7 @@ export function PriceDialog({
   const change: PriceChange | null = text.trim() && Number.isFinite(v) && v > 0 ? { type: unit, value: mode === "raise" ? v : -v } : null;
   const enabled = new Set((product?.peopleTypes ?? []).filter((p) => p.enabled).map((p) => p.code));
   const label = (code: string) => product?.peopleTypes.find((p) => p.code === code)?.label ?? code.charAt(0).toUpperCase() + code.slice(1);
-  const rows = (product?.options ?? []).flatMap((o) => o.prices.filter((p) => (enabled.has(p.peopleType) || !enabled.size) && p.price > 0).map((p, i) => ({ key: `${o.id ?? o.name}-${p.peopleType}`, option: i === 0 ? o.name : "", type: label(p.peopleType), price: p.price })));
+  const rows = (product?.options ?? []).filter((o) => !optionIds || !o.id || optionIds.includes(o.id)).flatMap((o) => o.prices.filter((p) => (enabled.has(p.peopleType) || !enabled.size) && p.price > 0).map((p, i) => ({ key: `${o.id ?? o.name}-${p.peopleType}`, option: i === 0 ? o.name : "", type: label(p.peopleType), price: p.price })));
   const lowest = Math.min(...(product?.options ?? []).flatMap((o) => o.prices.map((p) => p.price)));
 
   let problem: string | null = null;
@@ -281,6 +287,7 @@ export function PriceDialog({
         </>
       }
     >
+      {applyTo}
       <Seg
         label="Raise or lower"
         value={mode}
@@ -302,7 +309,7 @@ export function PriceDialog({
           onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ""))}
           onKeyDown={(e) => e.key === "Enter" && apply()}
           placeholder="20"
-          className="h-9 w-[90px] rounded-md border bg-background px-3 text-[13px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive max-md:h-11"
+          className="h-9 w-[calc(var(--aw-px)*90)] rounded-md border bg-background px-3 text-[calc(var(--aw-px)*13)] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive max-md:h-11"
         />
         <Seg
           label="Unit"
@@ -313,11 +320,11 @@ export function PriceDialog({
             ["amount", "€"],
           ]}
         />
-        <span className="text-[12px] text-muted-foreground">for every option and people type</span>
+        <span className="text-[calc(var(--aw-px)*12)] text-muted-foreground">for every option and people type</span>
       </div>
       {tried && problem && <Err id={errId}>{problem}</Err>}
-      <div className="overflow-hidden rounded-[var(--radius)] border text-[12.5px]">
-        <div className="grid grid-cols-[minmax(0,1fr)_70px_70px_110px] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_50px_50px_90px]">
+      <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*12.5)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*50)_calc(var(--aw-px)*50)_calc(var(--aw-px)*90)]">
           <span>Option</span>
           <span>Type</span>
           <span>Normal</span>
@@ -326,7 +333,7 @@ export function PriceDialog({
         {rows.map((r) => {
           const next = change ? applyChange(r.price, change) : r.price;
           return (
-            <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_70px_70px_110px] items-center gap-2 border-b px-3 py-2 last:border-b-0 max-md:grid-cols-[minmax(0,1fr)_50px_50px_90px]">
+            <div key={r.key} className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] items-center gap-2 border-b px-3 py-2 last:border-b-0 max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*50)_calc(var(--aw-px)*50)_calc(var(--aw-px)*90)]">
               <span className="truncate" title={r.option}>
                 {r.option}
               </span>
@@ -335,7 +342,7 @@ export function PriceDialog({
               <b className="flex items-center gap-1.5 font-semibold tabular-nums">
                 {euro(next)}
                 {change && next !== r.price && (
-                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[10.5px] font-semibold", next > r.price ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300")}>
+                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[calc(var(--aw-px)*10.5)] font-semibold", next > r.price ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300")}>
                     {next > r.price ? <IconArrowUp className="size-2.5" /> : <IconArrowDown className="size-2.5" />}
                     {change.type === "percent" ? `${Math.abs(change.value)}%` : euro(Math.abs(next - r.price))}
                   </span>
@@ -365,6 +372,7 @@ export function SeatsDialog({
   today,
   seatsPerDay,
   onApply,
+  applyTo,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -373,6 +381,7 @@ export function SeatsDialog({
   today: string;
   seatsPerDay: number | null;
   onApply: (limit: number) => Promise<void>;
+  applyTo?: ReactNode;
 }) {
   const limits = new Set(days.map((d) => d.seatsLimit));
   const start = limits.size === 1 ? [...limits][0] : (seatsPerDay ?? 30);
@@ -418,7 +427,8 @@ export function SeatsDialog({
         </>
       }
     >
-      <label className="flex flex-col gap-1.5 text-[12.5px] font-medium">
+      {applyTo}
+      <label className="flex flex-col gap-1.5 text-[calc(var(--aw-px)*12.5)] font-medium">
         Seats a day
         <input
           inputMode="numeric"
@@ -428,7 +438,7 @@ export function SeatsDialog({
           aria-describedby={tried && problem ? errId : undefined}
           onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 5))}
           onKeyDown={(e) => e.key === "Enter" && apply()}
-          className="h-9 w-[110px] rounded-md border bg-background px-3 text-[13px] font-normal tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive max-md:h-11"
+          className="h-9 w-[calc(var(--aw-px)*110)] rounded-md border bg-background px-3 text-[calc(var(--aw-px)*13)] font-normal tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive max-md:h-11"
         />
       </label>
       {tried && problem && <Err id={errId}>{problem}</Err>}
@@ -443,7 +453,7 @@ export function SeatsDialog({
 
 // ---------------- make inactive (with bookings) ----------------
 
-export function InactiveDialog({ open, onOpenChange, dates, bookings, today, onApply }: { open: boolean; onOpenChange: (o: boolean) => void; dates: string[]; bookings: number; today: string; onApply: () => Promise<void> }) {
+export function InactiveDialog({ open, onOpenChange, dates, bookings, today, onApply, applyTo }: { open: boolean; onOpenChange: (o: boolean) => void; dates: string[]; bookings: number; today: string; onApply: () => Promise<void>; applyTo?: ReactNode }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const n = dates.length;
@@ -479,7 +489,8 @@ export function InactiveDialog({ open, onOpenChange, dates, bookings, today, onA
         </>
       }
     >
-      <p className="text-[13px]">
+      {applyTo}
+      <p className="text-[calc(var(--aw-px)*13)]">
         {n === 1 ? `This day has ${bookings} ${bookings === 1 ? "booking" : "bookings"}.` : `These days have ${bookings} ${bookings === 1 ? "booking" : "bookings"}.`} They stay; the {n === 1 ? "day is" : "days are"} hidden from the form.
       </p>
       {error && <Err id="inactive-err">{error}</Err>}

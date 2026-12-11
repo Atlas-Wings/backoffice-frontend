@@ -18,6 +18,7 @@ import { ApiError, api } from "@/lib/api";
 import { actionLogUrl, activePath, brandRefetchPath, siteOf, type Brand, type BrandStats, type BrandStatsLine, type StatPoint } from "@/lib/config";
 import { BrandLogo } from "./brand-logo";
 import { BrandSheet } from "./brand-sheet";
+import { useCanMany } from "@/components/app/permissions";
 import { Sparkline, TrendCell } from "./sparkline";
 import {
   ConfigFilterBar,
@@ -64,7 +65,7 @@ function quarterLine(l: BrandStatsLine, year: number): string {
 function requestBones(i: number, { compact }: { compact: boolean }) {
   return (
     <span className="flex items-center gap-3">
-      <span className="flex flex-1 flex-col gap-[5px]">
+      <span className="flex flex-1 flex-col gap-[calc(var(--aw-px)*5)]">
         <Bone w={44 - ((i * 7) % 12)} h={11} />
         {!compact && <Bone w={100 - ((i * 13) % 30)} h={8} />}
       </span>
@@ -77,14 +78,14 @@ function requestBones(i: number, { compact }: { compact: boolean }) {
 function YearChip({ year, years, onChange }: { year: number; years: number[]; onChange: (y: number) => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <span data-aw-control className="inline-flex h-[30px] items-center rounded-(--radius-control) border border-dashed border-foreground/22 text-xs whitespace-nowrap text-muted-foreground hover:bg-muted">
+    <span data-aw-control className="inline-flex h-[calc(var(--aw-px)*30)] items-center rounded-(--radius-control) border border-dashed border-foreground/22 text-xs whitespace-nowrap text-muted-foreground hover:bg-muted">
       <ToolbarPopover
         label="Year"
         open={open}
         onOpenChange={setOpen}
         className="w-40"
         trigger={
-          <button type="button" aria-label={`Requests year: ${year}`} className="flex h-full items-center gap-[5px] rounded-(--radius-control) pr-1.5 pl-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <button type="button" aria-label={`Requests year: ${year}`} className="flex h-full items-center gap-[calc(var(--aw-px)*5)] rounded-(--radius-control) pr-1.5 pl-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <IconCalendar className="size-3.5" />
             <b className="font-semibold text-foreground tabular-nums">{year}</b>
             <IconChevronDown className="size-3" />
@@ -127,6 +128,8 @@ export function BrandsView({
   loading?: boolean;
 }) {
   const router = useRouter();
+  // Permissions: hide what this user can't do (the server checks again).
+  const may = useCanMany({ create: "brands.create", edit: "brands.edit", disable: "brands.disable", log: "action-log.view" });
   const [yearPending, startYear] = useTransition();
   const statsBusy = Boolean(loading || yearPending);
   const lines = useMemo(() => new Map((stats?.brands ?? []).map((l) => [l.brandId, l])), [stats]);
@@ -187,6 +190,7 @@ export function BrandsView({
         key={`${b.id}:${b.active}`}
         value={b.active}
         label={`${b.name} active`}
+        lockedReason={may.disable ? null : "You can't turn brands on or off"}
         confirmTitle={`Turn off ${b.name}?`}
         confirmText={`Its website can't send new requests.${n ? ` Its ${count(n)} ${n === 1 ? "request keeps" : "requests keep"} the brand.` : ""} You can turn it on again.`}
         save={(on) => api(activePath("brands", b.id, on), { method: "POST" })}
@@ -229,7 +233,7 @@ export function BrandsView({
       sortable: true,
       sort: table.sortOf("name"),
       cell: (b, { compact }) => (
-        <span className="flex min-w-0 items-center gap-[9px]">
+        <span className="flex min-w-0 items-center gap-[calc(var(--aw-px)*9)]">
           <BrandLogo brand={b} size={compact ? 20 : 26} version={logoVersion[b.id]} />
           <span className="flex min-w-0 flex-col leading-tight">
             <Truncate text={b.name} className="font-medium" />
@@ -238,9 +242,9 @@ export function BrandsView({
         </span>
       ),
       skeleton: (i, { compact }) => (
-        <span className="flex items-center gap-[9px]">
+        <span className="flex items-center gap-[calc(var(--aw-px)*9)]">
           <Bone w={compact ? 20 : 26} h={compact ? 20 : 26} r={6} />
-          <span className="flex flex-col gap-[5px]">
+          <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
             <Bone w={110 - ((i * 13) % 40)} />
             {!compact && <Bone w={120 - ((i * 23) % 40)} h={8} />}
           </span>
@@ -255,7 +259,7 @@ export function BrandsView({
       sort: table.sortOf("key"),
       cell: (b) => (
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-mono text-[length:calc(12px*var(--aw-text-scale))]">{b.publicId}</span>
+          <span className="truncate font-mono text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))]">{b.publicId}</span>
           <CopyButton text={b.publicId} label="Copy brand ID" done={`Copied ${b.publicId}.`} say={say} />
         </span>
       ),
@@ -283,10 +287,14 @@ export function BrandsView({
   ];
 
   const menu = (b: Brand): MenuItem[] => [
-    { label: "Edit", icon: <IconEdit />, onClick: () => openSheet(b) },
-    { label: "Fetch again", icon: <IconRefresh />, onClick: () => void fetchAgain(b) },
+    ...(may.edit
+      ? [
+          { label: "Edit", icon: <IconEdit />, onClick: () => openSheet(b) },
+          { label: "Fetch again", icon: <IconRefresh />, onClick: () => void fetchAgain(b) },
+        ]
+      : []),
     { label: "Copy brand ID", icon: <IconCopyB />, onClick: () => copyKey(b) },
-    { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(b.id)) },
+    ...(may.log ? [{ label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(b.id)) }] : []),
   ];
 
   const details = (stacked: boolean) =>
@@ -317,11 +325,11 @@ export function BrandsView({
           </section>
           <section aria-label="Send it with every request" className="min-w-0">
             <h3 className={HEAD}>Send it with every request</h3>
-            <p className="text-[length:calc(12.5px*var(--aw-text-scale))] leading-normal text-muted-foreground">
+            <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] leading-normal text-muted-foreground">
               The booking form on this website sends the Brand ID with each request. Give it to the person who builds the website.
             </p>
             <div className="mt-2 flex min-w-0 items-center gap-2 rounded-(--radius-control) border bg-background py-1.5 pr-1.5 pl-3">
-              <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[length:calc(11.5px*var(--aw-text-scale))] whitespace-nowrap">
+              <code className="min-w-0 flex-1 overflow-x-auto font-mono text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] whitespace-nowrap">
                 <span className="text-muted-foreground">&lt;input type=&quot;hidden&quot; name=&quot;brand&quot; value=&quot;</span>
                 {b.publicId}
                 <span className="text-muted-foreground">&quot; /&gt;</span>
@@ -333,7 +341,7 @@ export function BrandsView({
       );
     };
 
-  const newButton = <MainButton label="New brand" onClick={() => openSheet(null)} />;
+  const newButton = may.create ? <MainButton label="New brand" onClick={() => openSheet(null)} /> : undefined;
   const busy = Boolean(loading);
   const message = busy ? undefined : failed ? (
     <TableMessage
@@ -381,8 +389,10 @@ export function BrandsView({
         rowHeight={{ comfortable: 58, compact: 36 }}
         filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search name or website" first={year ? <YearChip year={year} years={years} onChange={onYear} /> : <Bone w={78} h={30} r={6} />} />}
         footer={<Pager page={table.page} pageSize={PAGE_SIZE} total={failed ? 0 : table.total} noun={noun} href={(p) => `?page=${p}`} onPage={table.setPage} loading={busy} />}
+        onReload="refresh"
       />
       <ConfigPhone
+        onReload="refresh"
         table={table}
         filters={FILTERS}
         placeholder="Search name or website"

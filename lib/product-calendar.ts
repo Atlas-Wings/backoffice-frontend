@@ -50,6 +50,10 @@ export type CalendarRange = {
   to: string;
   today: string;
   currency: "EUR";
+  /** The option shown (V34: seats and day changes are per option). */
+  optionId?: string | null;
+  optionName?: string | null;
+  /** The option's seats per day and base price (its Adult price, else its lowest). */
   seatsPerDay: number;
   basePrice: number | null;
   /** Product switch off = no day is on the form. */
@@ -58,12 +62,12 @@ export type CalendarRange = {
 };
 
 /** PUT /products/{id}/calendar/days: only what is sent changes. */
-export type DaysChange = { dates: string[]; active?: boolean; seatsLimit?: number; priceChange?: PriceChange };
+export type DaysChange = { dates: string[]; active?: boolean; seatsLimit?: number; priceChange?: PriceChange; /** The options it applies to (left out = every option). */ optionIds?: string[] };
 
 type ApiOverride = { active: boolean; seatsLimit: number | null; priceChange: ApiPriceChange | null };
 export type ApiDay = Omit<CalendarDay, "override"> & { override: ApiOverride | null };
 export type ApiCalendar = Omit<CalendarRange, "days"> & { days: ApiDay[] };
-export type ApiDaysChange = { dates: string[]; active?: boolean; seatsLimit?: number; price?: ApiPriceChange };
+export type ApiDaysChange = { dates: string[]; active?: boolean; seatsLimit?: number; price?: ApiPriceChange; optionIds?: string[] };
 
 export const toApiChange = (c: PriceChange): ApiPriceChange => ({ direction: c.value < 0 ? "lower" : "raise", type: c.type, value: Math.abs(c.value) });
 export const fromApiChange = (c: ApiPriceChange): PriceChange => ({ type: c.type, value: c.direction === "lower" ? -c.value : c.value });
@@ -74,23 +78,24 @@ const fromApiCalendar = (c: ApiCalendar): CalendarRange => ({ ...c, days: c.days
 
 const enc = encodeURIComponent;
 export const CALENDAR_PATHS = {
-  range: (id: string, from: string, to: string) => `/products/${enc(id)}/calendar?from=${from}&to=${to}`,
+  range: (id: string, from: string, to: string, optionId?: string | null) => `/products/${enc(id)}/calendar?from=${from}&to=${to}${optionId ? `&optionId=${enc(optionId)}` : ""}`,
   days: (id: string) => `/products/${enc(id)}/calendar/days`,
 };
 /** The API's limit for one GET and one change. */
 export const MAX_RANGE_DAYS = 366;
 
 export const calendarApi = {
-  range: async (id: string, from: string, to: string): Promise<CalendarRange> =>
-    fromApiCalendar(CALENDAR_MOCK ? await mock.range(id, from, to) : await api<ApiCalendar>(CALENDAR_PATHS.range(id, from, to))),
+  /** `optionId` left out = the first option. */
+  range: async (id: string, from: string, to: string, optionId?: string | null): Promise<CalendarRange> =>
+    fromApiCalendar(CALENDAR_MOCK ? await mock.range(id, from, to) : await api<ApiCalendar>(CALENDAR_PATHS.range(id, from, to, optionId))),
   change: async (id: string, c: DaysChange): Promise<CalendarDay[]> => {
-    const body: ApiDaysChange = { dates: c.dates, active: c.active, seatsLimit: c.seatsLimit, price: c.priceChange ? toApiChange(c.priceChange) : undefined };
+    const body: ApiDaysChange = { dates: c.dates, active: c.active, seatsLimit: c.seatsLimit, price: c.priceChange ? toApiChange(c.priceChange) : undefined, optionIds: c.optionIds };
     const r = CALENDAR_MOCK ? await mock.change(id, body) : await api<{ days: ApiDay[] }>(CALENDAR_PATHS.days(id), { method: "PUT", body });
     return r.days.map(fromApiDay);
   },
   /** Back to the product settings (price, seats limit, active). */
-  reset: async (id: string, dates: string[]): Promise<CalendarDay[]> => {
-    const r = CALENDAR_MOCK ? await mock.reset(id, dates) : await api<{ days: ApiDay[] }>(CALENDAR_PATHS.days(id), { method: "DELETE", body: { dates } });
+  reset: async (id: string, dates: string[], optionIds?: string[]): Promise<CalendarDay[]> => {
+    const r = CALENDAR_MOCK ? await mock.reset(id, dates) : await api<{ days: ApiDay[] }>(CALENDAR_PATHS.days(id), { method: "DELETE", body: { dates, optionIds } });
     return r.days.map(fromApiDay);
   },
 };

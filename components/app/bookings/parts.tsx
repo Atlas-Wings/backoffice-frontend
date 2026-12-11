@@ -12,6 +12,7 @@ import { initials } from "@/components/app/users/cells";
 import type { Assignee, BookingStatus, PaymentStatus } from "@/lib/bookings";
 import { addDays, todayKey } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { sp } from "@/lib/px";
 
 // ---------------- icons (Iconsax Bulk in the text colour) ----------------
 type IconsaxIcon = ComponentType<{ variant?: "Bulk" | "Bold" | "Linear"; color?: string; className?: string; "aria-hidden"?: boolean }>;
@@ -77,7 +78,7 @@ export const PAYMENT: Record<PaymentStatus, { label: string; icon: ComponentType
   FULLY_PAID: { label: "Fully paid", icon: IconPaid, text: "text-emerald-700 dark:text-emerald-400" },
 };
 
-const PILL = "inline-flex h-[22px] items-center gap-1 rounded-[min(var(--radius-control),6px)] px-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] font-medium whitespace-nowrap [&_svg]:size-3";
+const PILL = "inline-flex h-[calc(var(--aw-px)*22)] items-center gap-1 rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] px-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium whitespace-nowrap [&_svg]:size-3";
 
 export function StatusPill({ status, caret, className }: { status: BookingStatus; caret?: boolean; className?: string }) {
   const s = STATUS[status];
@@ -94,7 +95,7 @@ export function StatusPill({ status, caret, className }: { status: BookingStatus
 export function PayPill({ status, caret, bySystem, boxed, className }: { status: PaymentStatus; caret?: boolean; bySystem?: boolean; boxed?: boolean; className?: string }) {
   const p = PAYMENT[status];
   return (
-    <span className={cn("inline-flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] font-medium whitespace-nowrap [&_svg]:size-3", p.text, boxed && cn(PILL, "border bg-background"), className)}>
+    <span className={cn("inline-flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium whitespace-nowrap [&_svg]:size-3", p.text, boxed && cn(PILL, "border bg-background"), className)}>
       <p.icon />
       {p.label}
       {bySystem && <span className="font-normal text-muted-foreground">· by the system</span>}
@@ -104,14 +105,14 @@ export function PayPill({ status, caret, bySystem, boxed, className }: { status:
 }
 
 export function RefText({ reference, big, className }: { reference: string; big?: boolean; className?: string }) {
-  return <span className={cn("font-mono font-semibold tracking-[0.02em]", big ? "text-[length:calc(20px*var(--aw-text-scale))]" : "text-[length:calc(12px*var(--aw-text-scale))]", className)}>{reference}</span>;
+  return <span className={cn("font-mono font-semibold tracking-[0.02em]", big ? "text-[length:calc(calc(var(--aw-px)*20)*var(--aw-text-scale))]" : "text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))]", className)}>{reference}</span>;
 }
 
 export function FleetAvatar({ fleet, size = 22 }: { fleet: Pick<Assignee, "name" | "fleetType">; size?: number }) {
   return (
     <span
       aria-hidden
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
+      style={{ width: sp(size), height: sp(size), fontSize: sp(Math.round(size * 0.36)) }}
       className="inline-grid shrink-0 place-items-center rounded-full border bg-muted font-semibold text-foreground/80"
     >
       {fleet.fleetType === "CAR" ? <IconCar className="size-[55%]" /> : initials(fleet.name)}
@@ -189,9 +190,9 @@ export const mapLink = (place: string) => `https://www.google.com/maps/search/?a
 /** Small grey uppercase section title (details panel). */
 export function SectionTitle({ children, note }: { children: ReactNode; note?: ReactNode }) {
   return (
-    <h3 className="mb-2.5 flex items-baseline gap-1.5 text-[length:calc(11px*var(--aw-text-scale))] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+    <h3 className="mb-2.5 flex items-baseline gap-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
       {children}
-      {note && <span className="text-[length:calc(10.5px*var(--aw-text-scale))] font-normal tracking-normal normal-case">{note}</span>}
+      {note && <span className="text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-normal tracking-normal normal-case">{note}</span>}
     </h3>
   );
 }
@@ -199,7 +200,7 @@ export function SectionTitle({ children, note }: { children: ReactNode; note?: R
 /** The product photo (a tile when there is none). */
 export function Thumb({ url, size = 36, className }: { url: string | null; size?: number; className?: string }) {
   return (
-    <span style={{ width: size, height: size }} className={cn("inline-block shrink-0 overflow-hidden rounded-[calc(var(--radius-control)*0.9)] border bg-muted", className)}>
+    <span style={{ width: sp(size), height: sp(size) }} className={cn("inline-block shrink-0 overflow-hidden rounded-[calc(var(--radius-control)*0.9)] border bg-muted", className)}>
       {/* eslint-disable-next-line @next/next/no-img-element -- product photos from the server (any size) */}
       {url && <img src={url} alt="" className="size-full object-cover" />}
     </span>

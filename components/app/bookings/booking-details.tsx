@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { errorMessage } from "@/lib/api";
 import { bookingsApi, cancelReasonLabel, eur, inputFrom, PAYMENT_STATUSES, peopleText, type Booking, type BookingStatus, type HistoryLine } from "@/lib/bookings";
 import { actionLogUrl, todayKey } from "@/lib/config";
+import { dropoffText, guideText } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import type { BookingActions } from "./actions";
 import {
@@ -55,7 +56,7 @@ import {
   waLink,
 } from "./parts";
 
-const ROW = "grid grid-cols-[120px_minmax(0,1fr)] items-start gap-x-3 py-[7px] text-[length:calc(13px*var(--aw-text-scale))] max-md:grid-cols-[108px_minmax(0,1fr)]";
+const ROW = "grid grid-cols-[calc(var(--aw-px)*120)_minmax(0,1fr)] items-start gap-x-3 py-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] max-md:grid-cols-[calc(var(--aw-px)*108)_minmax(0,1fr)]";
 const KEY = "flex items-center gap-2 text-muted-foreground [&_svg]:size-3.5";
 const SECTION = "border-b border-dashed py-4 last:border-b-0";
 const editUrl = (b: Booking) => `/bookings/${b.id}/edit`;
@@ -74,7 +75,7 @@ function Row({ k, icon, children }: { k: string; icon: ReactNode; children: Reac
 
 const MENU_ITEM = "items-start";
 function Sub({ children }: { children: ReactNode }) {
-  return <small className="mt-0.5 block text-[length:calc(11px*var(--aw-text-scale))] leading-snug whitespace-normal text-muted-foreground">{children}</small>;
+  return <small className="mt-0.5 block text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug whitespace-normal text-muted-foreground">{children}</small>;
 }
 
 /** Click the status pill = change it (design 06). The flow line shows where it is. */
@@ -85,15 +86,15 @@ function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingAction
   const ended = b.status === "CANCELLED" || b.status === "DONE";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`Status: ${b.status.toLowerCase()}. Change it`} className="rounded-[min(var(--radius-control),6px)] outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <DropdownMenuTrigger aria-label={`Status: ${b.status.toLowerCase()}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <StatusPill status={b.status} caret />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[290px]">
-        <div aria-hidden className="flex flex-wrap items-center gap-1 px-2 pt-1.5 pb-2 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+      <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*290)]">
+        <div aria-hidden className="flex flex-wrap items-center gap-1 px-2 pt-1.5 pb-2 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
           {flow.map((s, i) => (
             <span key={s} className="flex items-center gap-1">
               {i > 0 && <span className="opacity-60">›</span>}
-              <span className={cn("rounded-[5px] px-1.5 py-0.5", b.status === s && "bg-muted font-semibold text-foreground")}>{s[0] + s.slice(1).toLowerCase()}</span>
+              <span className={cn("rounded-[calc(var(--aw-px)*5)] px-1.5 py-0.5", b.status === s && "bg-muted font-semibold text-foreground")}>{s[0] + s.slice(1).toLowerCase()}</span>
             </span>
           ))}
         </div>
@@ -133,10 +134,10 @@ function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActio
   if (locked) return <PayPill status={b.paymentStatus} bySystem={b.paidBySystem} />;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),6px)] outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <DropdownMenuTrigger aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <PayPill status={b.paymentStatus} caret boxed />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[260px]">
+      <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*260)]">
         {PAYMENT_STATUSES.map((s) => (
           <DropdownMenuItem key={s} onClick={() => void actions.payment(b, s)}>
             <PayPill status={s} />
@@ -144,7 +145,7 @@ function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActio
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        <p className="flex items-start gap-1.5 px-2 py-1.5 text-[length:calc(11px*var(--aw-text-scale))] leading-snug text-muted-foreground">
+        <p className="flex items-start gap-1.5 px-2 py-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug text-muted-foreground">
           <IconInfo className="mt-px size-3" />
           Set by hand when the driver gets the cash. Online payment links come later.
         </p>
@@ -163,7 +164,7 @@ function MoreMenu({ b, actions, locked, page }: { b: Booking; actions: BookingAc
           <IconMore />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[260px]">
+      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*260)]">
         <DropdownMenuItem onClick={() => actions.copy(b)}>
           <IconCopy />
           Copy the booking details
@@ -234,7 +235,7 @@ function NoteBox({ b, locked, onSaved, say }: { b: Booking; locked: boolean; onS
       rows={2}
       placeholder="Only the team sees this note."
       className={cn(
-        "block w-full resize-none rounded-(--radius-control) border bg-background px-2.5 py-2 text-[length:calc(13px*var(--aw-text-scale))] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:text-base",
+        "block w-full resize-none rounded-(--radius-control) border bg-background px-2.5 py-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:text-base",
         locked && "bg-muted/50 text-muted-foreground"
       )}
     />
@@ -284,12 +285,12 @@ function HistoryItem({ h }: { h: HistoryLine }) {
   const who = h.system ? "The system" : h.actor ? h.actor.name : "Booking form";
   return (
     <li className="relative flex gap-2.5 pb-3 last:pb-0">
-      <span aria-hidden className="relative z-[1] inline-grid size-[22px] shrink-0 place-items-center rounded-full border bg-background text-[9px] font-semibold text-muted-foreground [&_svg]:size-3">
+      <span aria-hidden className="relative z-[1] inline-grid size-[calc(var(--aw-px)*22)] shrink-0 place-items-center rounded-full border bg-background text-[calc(var(--aw-px)*9)] font-semibold text-muted-foreground [&_svg]:size-3">
         {h.system ? <IconRobot /> : h.actor ? h.actor.name.slice(0, 1).toUpperCase() : <IconBrand />}
       </span>
       <span className="flex min-w-0 flex-col leading-snug">
-        <span className="text-[length:calc(12.5px*var(--aw-text-scale))]">{historyText(h)}</span>
-        <small className="text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">
+        <span className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">{historyText(h)}</span>
+        <small className="text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">
           {stamp(h.at)} · {who}
         </small>
       </span>
@@ -339,7 +340,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             </h2>
             <CopyRef b={b} say={actions.say} />
             {locked && (
-              <span className="inline-flex h-5 items-center gap-1 rounded-[5px] border bg-muted px-1.5 text-[length:calc(11px*var(--aw-text-scale))] font-medium text-muted-foreground [&_svg]:size-3">
+              <span className="inline-flex h-5 items-center gap-1 rounded-[calc(var(--aw-px)*5)] border bg-muted px-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-medium text-muted-foreground [&_svg]:size-3">
                 <IconLock />
                 Locked
               </span>
@@ -350,11 +351,11 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
           <StatusMenu b={b} actions={actions} locked={locked} />
           <PaymentMenu b={b} actions={actions} locked={locked} />
         </div>
-        <p className="text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground">
+        <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
           {source} · {received(b.createdAt)}
         </p>
         {locked && (
-          <p className="flex items-start gap-2.5 rounded-(--radius) bg-muted px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+          <p className="flex items-start gap-2.5 rounded-(--radius) bg-muted px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
             <IconLock className="mt-px size-4 text-muted-foreground" />
             <span>
               <b>Locked.</b> The trip was on {tripDay(b.tripDate)}. You can see it, but not change it.
@@ -368,7 +369,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
           </p>
         )}
         {b.toCheck && (
-          <p className="flex items-start gap-2.5 rounded-(--radius) bg-amber-500/12 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+          <p className="flex items-start gap-2.5 rounded-(--radius) bg-amber-500/12 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
             <IconInfo className="mt-px size-4 text-amber-600" />
             <span>
               <b>To check.</b> The trip was on {tripDay(b.tripDate)} and the booking is still New. Confirm it, or cancel it.
@@ -412,10 +413,10 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
           <div className="mb-2 flex items-center gap-3">
             <Thumb url={b.product.mainImageUrl} size={44} />
             <span className="flex min-w-0 flex-col leading-tight">
-              <b className="line-clamp-2 text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold" title={b.product.name}>
+              <b className="line-clamp-2 text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold" title={b.product.name}>
                 {b.product.name}
               </b>
-              <small className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">{b.optionName}</small>
+              <small className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">{b.optionName}</small>
             </span>
           </div>
           <Row k="Date" icon={<IconCalendarB />}>
@@ -447,9 +448,21 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
               {b.pickupAddress}
             </Row>
           )}
+          {dropoffText(b.dropoff) && (
+            <Row k="Drop-off" icon={<IconPin />}>
+              {dropoffText(b.dropoff)}
+              {b.dropoff?.mode === "other" && b.dropoff.place && b.dropoff.address == null && <span className="text-muted-foreground"> · map point</span>}
+            </Row>
+          )}
           {b.flight && (
             <Row k="Flight" icon={<IconPlane />}>
               {b.flight}
+            </Row>
+          )}
+          {b.guide && (
+            <Row k="Guide" icon={<IconSeats />}>
+              {guideText(b.guide)}
+              <span className="text-muted-foreground"> · {b.guide.included ? "included" : b.price.guidePrice != null ? `${eur(b.price.guidePrice)} per booking` : "not taken"}</span>
             </Row>
           )}
           {b.vehicleClass && (
@@ -496,7 +509,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
 
         <section className={SECTION}>
           <SectionTitle note="· fixed when booked">Price</SectionTitle>
-          <div className="overflow-hidden rounded-(--radius) border text-[length:calc(13px*var(--aw-text-scale))]">
+          <div className="overflow-hidden rounded-(--radius) border text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))]">
             {b.price.people
               .filter((p) => p.count > 0)
               .map((p) => (
@@ -513,7 +526,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                     ) : p.basePrice !== p.unitPrice ? (
                       <>
                         <s className="text-muted-foreground">{eur(p.basePrice)}</s> {eur(p.unitPrice)}{" "}
-                        <span className="ml-0.5 rounded-full bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium">day price</span>
+                        <span className="ml-0.5 rounded-full bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium">day price</span>
                       </>
                     ) : (
                       eur(p.unitPrice)
@@ -530,15 +543,26 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                     {e.name} <span className="text-muted-foreground">{e.pricing === "perGroup" && e.quantity > 1 ? `× ${e.quantity}` : "extra"}</span>
                   </>
                 }
-                b={<span className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "perPerson" ? "per person" : "per group"}</span>}
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "perPerson" ? "per person" : "per group"}</span>}
                 c={eur(e.amount)}
               />
             ))}
+            {b.price.guidePrice != null && (
+              <PriceRow
+                a={
+                  <>
+                    Guide <span className="text-muted-foreground">{b.guide ? guideText(b.guide).replace(/^[^·]*· ?/, "") : ""}</span>
+                  </>
+                }
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">per booking</span>}
+                c={eur(b.price.guidePrice)}
+              />
+            )}
             <PriceRow a={<b>Total</b>} c={eur(b.price.total)} strong />
             <PriceRow a={<span className="text-muted-foreground">Paid</span>} c={<span className="font-normal text-muted-foreground">{eur(b.price.amountPaid)}</span>} />
             <PriceRow
               a="Left to pay"
-              b={<span className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">to the driver, in cash</span>}
+              b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">to the driver, in cash</span>}
               c={<span className={left > 0 ? "text-amber-700 dark:text-amber-400" : undefined}>{eur(left)}</span>}
             />
           </div>
@@ -550,13 +574,13 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             <div className="flex items-center gap-3 rounded-(--radius) border px-3 py-2.5">
               <FleetAvatar fleet={b.assignedTo} size={36} />
               <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                <b className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold">{b.assignedTo.name}</b>
-                <small className="truncate text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">
+                <b className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold">{b.assignedTo.name}</b>
+                <small className="truncate text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
                   {fleetKind(b.assignedTo.fleetType)}
                   {b.vehicleClass && ` · ${b.vehicleClass.name}`}
                 </small>
                 {b.assignedAt && (
-                  <small className="flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-emerald-700 dark:text-emerald-400 [&_svg]:size-3">
+                  <small className="flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-emerald-700 dark:text-emerald-400 [&_svg]:size-3">
                     <IconWhatsapp />
                     Assigned · {stamp(b.assignedAt)}
                   </small>
@@ -574,8 +598,8 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 <IconDriving />
               </span>
               <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                <b className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold">Not assigned</b>
-                <small className="text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">Assign a driver or a car. They get the booking on WhatsApp.</small>
+                <b className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold">Not assigned</b>
+                <small className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">Assign a driver or a car. They get the booking on WhatsApp.</small>
               </span>
               {!locked && !ended && (
                 <Button variant="outline" size="sm" onClick={() => actions.assign(b)}>
@@ -614,7 +638,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
 
         <section className={SECTION}>
           <SectionTitle>History</SectionTitle>
-          <ol className="relative before:absolute before:top-2 before:bottom-2 before:left-[10.5px] before:w-px before:bg-border">
+          <ol className="relative before:absolute before:top-2 before:bottom-2 before:left-[calc(var(--aw-px)*10.5)] before:w-px before:bg-border">
             {b.history.map((h, i) => (
               <HistoryItem key={i} h={h} />
             ))}
@@ -643,10 +667,10 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
 
 function PriceRow({ a, b, c, strong }: { a: ReactNode; b?: ReactNode; c: ReactNode; strong?: boolean }) {
   return (
-    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_72px] items-center gap-3 border-b px-3 py-2 last:border-b-0", strong && "bg-muted/50")}>
+    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_calc(var(--aw-px)*72)] items-center gap-3 border-b px-3 py-2 last:border-b-0", strong && "bg-muted/50")}>
       <span className="min-w-0 truncate">{a}</span>
       <span className="text-right tabular-nums">{b}</span>
-      <b className={cn("text-right font-semibold tabular-nums", strong && "text-[length:calc(14px*var(--aw-text-scale))]")}>{c}</b>
+      <b className={cn("text-right font-semibold tabular-nums", strong && "text-[length:calc(calc(var(--aw-px)*14)*var(--aw-text-scale))]")}>{c}</b>
     </div>
   );
 }
@@ -693,7 +717,7 @@ export function DetailsSkeleton({ page }: { page?: boolean }) {
           <section key={i} className={SECTION}>
             <Bone w={70} h={10} />
             {Array.from({ length: n }, (_, k) => (
-              <div key={k} className={cn(ROW, "py-[10px]")}>
+              <div key={k} className={cn(ROW, "py-[calc(var(--aw-px)*10)]")}>
                 <Bone w={80} h={9} />
                 <Bone w={150 - k * 16} h={10} />
               </div>

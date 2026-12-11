@@ -15,6 +15,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
 import { bookingsApi, eur, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormProductRow, type Quote } from "@/lib/bookings";
 import { todayKey } from "@/lib/config";
+import { guideText } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
@@ -24,8 +25,8 @@ const NAME_MAX = 100;
 const NOTE_MAX = 2000;
 const PICKUP_MAX = 200;
 const FLIGHT_MAX = 40;
-const LABEL = "flex items-center gap-2 text-[length:calc(13px*var(--aw-text-scale))] font-medium";
-const HINT = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+const LABEL = "flex items-center gap-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium";
+const HINT = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 const FIELD = "h-9 max-md:h-11";
 // The quote is for the price and the seats. The real API still checks the customer
 // there (price null for an empty one): until Backend fixes it, a neutral customer
@@ -40,6 +41,8 @@ type Draft = {
   time: string;
   people: Record<string, number>;
   extras: Record<string, number>;
+  /** The option's guide when it is not included: added (its price once per booking). */
+  guide: boolean;
   pickup: string;
   flight: string;
   name: string;
@@ -71,6 +74,7 @@ function fromBooking(b: Booking): Draft {
     time: b.startTime,
     people: Object.fromEntries(b.people.map((p) => [p.code, p.count])),
     extras: Object.fromEntries(b.price.extras.map((e) => [e.id, e.quantity])),
+    guide: b.price.guidePrice != null,
     pickup: b.pickupAddress ?? "",
     flight: b.flight ?? "",
     name: b.customer.fullName,
@@ -92,6 +96,7 @@ function blank(l: BookingLists): Draft {
     time: "",
     people: {},
     extras: {},
+    guide: false,
     pickup: "",
     flight: "",
     name: "",
@@ -105,6 +110,12 @@ function blank(l: BookingLists): Draft {
     note: "",
   };
 }
+/** The option's guide when it can be added for a price (provided, not included). */
+const paidGuide = (p: FormProduct | null, optionId: string) => {
+  const g = p?.options.find((o) => o.id === optionId)?.guide;
+  return g?.provided && !g.included ? g : null;
+};
+
 /** The draft as the API's input (the quote takes an empty customer). */
 function toInput(d: Draft, p: FormProduct | null): BookingInput {
   return {
@@ -116,6 +127,8 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     extras: Object.entries(d.extras)
       .filter(([, q]) => q > 0)
       .map(([id, quantity]) => ({ id, quantity })),
+    // Only for an option whose guide is not included (else the server says "this option has no guide").
+    ...(paidGuide(p, d.optionId) ? { guide: d.guide } : {}),
     pickupAddress: p?.pickup ? d.pickup.trim() || null : null,
     flight: p?.transfer ? d.flight.trim() || null : null,
     customer: { fullName: d.name.trim(), phone: toE164(d.country, d.phone) ?? d.phone.trim(), email: d.email.trim() || null },
@@ -131,8 +144,8 @@ function Card({ n, title, children }: { n: number; title: string; children: Reac
   return (
     <section aria-labelledby={`nb-s${n}`} className="rounded-[calc(var(--radius)*1.2)] border bg-card">
       <header className="px-5 pt-4 pb-1 max-md:px-4">
-        <h2 id={`nb-s${n}`} className="flex items-center gap-2.5 text-[length:calc(15px*var(--aw-text-scale))] font-semibold">
-          <span aria-hidden className="inline-grid size-[22px] place-items-center rounded-full bg-muted text-[length:calc(11.5px*var(--aw-text-scale))] font-semibold">
+        <h2 id={`nb-s${n}`} className="flex items-center gap-2.5 text-[length:calc(calc(var(--aw-px)*15)*var(--aw-text-scale))] font-semibold">
+          <span aria-hidden className="inline-grid size-[calc(var(--aw-px)*22)] place-items-center rounded-full bg-muted text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-semibold">
             {n}
           </span>
           {title}
@@ -149,11 +162,11 @@ function Field({ id, label, hint, error, optional, changed, children }: { id?: s
       <label htmlFor={id} className={LABEL}>
         {label}
         {optional && <span className="font-normal text-muted-foreground">Optional</span>}
-        {changed && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold text-amber-800 dark:text-amber-300">Changed</span>}
+        {changed && <span className="rounded-full bg-amber-500/15 px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold text-amber-800 dark:text-amber-300">Changed</span>}
       </label>
       {children}
       {error ? (
-        <p id={id ? `${id}-error` : undefined} className="flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-destructive">
+        <p id={id ? `${id}-error` : undefined} className="flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-destructive">
           <IconWarn className="size-3" />
           {error}
         </p>
@@ -174,11 +187,11 @@ function Stepper({ label, sub, price, value, onChange, min = 0, max, bad, name }
     <div className={cn("flex items-center gap-3 px-3 py-2.5", bad && "bg-destructive/5")}>
       {label && (
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
-          <b className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{label}</b>
+          <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{label}</b>
           {sub && <small className={HINT}>{sub}</small>}
         </span>
       )}
-      {price !== undefined && <span className="text-[length:calc(13px*var(--aw-text-scale))] text-muted-foreground tabular-nums">{price}</span>}
+      {price !== undefined && <span className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] text-muted-foreground tabular-nums">{price}</span>}
       <span className="flex items-center gap-2">
         <button type="button" className={btn} aria-label={`One ${name} less`} disabled={value <= min} onClick={() => onChange(value - 1)}>
           <IconMinus />
@@ -207,14 +220,14 @@ function MiniCal({ month, days, value, onPick, onMonth }: { month: string; days:
         <button type="button" className={nav} aria-label="Month before" disabled={month <= monthOf(today)} onClick={() => onMonth(addMonth(month, -1))}>
           <IconPrevM />
         </button>
-        <b className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{monthName(month)}</b>
+        <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{monthName(month)}</b>
         <button type="button" className={nav} aria-label="Next month" onClick={() => onMonth(addMonth(month, 1))}>
           <IconNextM />
         </button>
       </div>
       <div role="grid" aria-label={monthName(month)} aria-busy={!days} className="grid grid-cols-7 gap-0.5 text-center">
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-          <span key={i} aria-hidden className="py-1 text-[length:calc(10.5px*var(--aw-text-scale))] text-muted-foreground">
+          <span key={i} aria-hidden className="py-1 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] text-muted-foreground">
             {d}
           </span>
         ))}
@@ -248,16 +261,16 @@ function MiniCal({ month, days, value, onPick, onMonth }: { month: string; days:
                 on && "bg-foreground text-background",
                 d.state === "PAST" && "text-muted-foreground/50",
                 d.state === "FULL" && "bg-destructive/8 text-destructive",
-                d.state === "CLOSED" && "bg-[repeating-linear-gradient(135deg,transparent_0_4px,var(--border)_4px_5px)] text-muted-foreground"
+                d.state === "CLOSED" && "bg-[repeating-linear-gradient(135deg,transparent_0_calc(var(--aw-px)*4),var(--border)_calc(var(--aw-px)*4)_calc(var(--aw-px)*5))] text-muted-foreground"
               )}
             >
-              <b className={cn("text-[length:calc(12.5px*var(--aw-text-scale))] font-semibold tabular-nums", d.date === today && !on && "underline underline-offset-4")}>{Number(d.date.slice(8))}</b>
-              {tag && <small className={cn("text-[length:calc(9.5px*var(--aw-text-scale))] leading-none tabular-nums", changed && can ? "font-bold" : !on && "text-muted-foreground", on && "text-background/80")}>{tag}</small>}
+              <b className={cn("text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-semibold tabular-nums", d.date === today && !on && "underline underline-offset-4")}>{Number(d.date.slice(8))}</b>
+              {tag && <small className={cn("text-[length:calc(calc(var(--aw-px)*9.5)*var(--aw-text-scale))] leading-none tabular-nums", changed && can ? "font-bold" : !on && "text-muted-foreground", on && "text-background/80")}>{tag}</small>}
             </button>
           );
         })}
       </div>
-      <div aria-hidden className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[length:calc(10.5px*var(--aw-text-scale))] text-muted-foreground">
+      <div aria-hidden className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] text-muted-foreground">
         <span className="flex items-center gap-1">
           <b className="text-foreground">€</b>Day price (bold = changed)
         </span>
@@ -266,7 +279,7 @@ function MiniCal({ month, days, value, onPick, onMonth }: { month: string; days:
           Full
         </span>
         <span className="flex items-center gap-1">
-          <i className="size-2 rounded-full bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--muted-foreground)_2px_3px)]" />
+          <i className="size-2 rounded-full bg-[repeating-linear-gradient(135deg,transparent_0_calc(var(--aw-px)*2),var(--muted-foreground)_calc(var(--aw-px)*2)_calc(var(--aw-px)*3))]" />
           Closed
         </span>
       </div>
@@ -304,7 +317,7 @@ function ProductPicker({ products, value, onChange, invalid }: { products: FormP
 
 function SumRow({ a, b, c, strong }: { a: ReactNode; b?: ReactNode; c: ReactNode; strong?: boolean }) {
   return (
-    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_64px] items-center gap-2 border-b px-3 py-2 last:border-b-0", strong && "bg-muted/50")}>
+    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_calc(var(--aw-px)*64)] items-center gap-2 border-b px-3 py-2 last:border-b-0", strong && "bg-muted/50")}>
       <span className="min-w-0 truncate">{a}</span>
       <span className="text-right tabular-nums">{b}</span>
       <b className="text-right font-semibold tabular-nums">{c}</b>
@@ -378,12 +391,13 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
   const option = prod?.options.find((o) => o.id === d?.optionId) ?? null;
 
   // The month: day prices, open / full / closed, seats left.
-  const monthKey = productId && d ? `${productId}|${d.month}|${fresh}` : "";
+  // Seats are per option (V34): the chosen option's days.
+  const monthKey = productId && d ? `${productId}|${d.month}|${fresh}|${d.optionId}` : "";
   useEffect(() => {
     if (!monthKey) return;
     let live = true;
-    const [p, m] = monthKey.split("|");
-    bookingsApi.month(p, m).then(
+    const [p, m, , o] = monthKey.split("|");
+    bookingsApi.month(p, m, o || null).then(
       (list) => live && setDays({ key: monthKey, list }),
       () => live && setDays({ key: monthKey, list: [] })
     );
@@ -419,7 +433,9 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
   const seatsChosen = prod && d ? prod.peopleTypes.reduce((s, t) => s + (t.countsSeat ? (d.people[t.code] ?? 0) : 0), 0) : 0;
   const seatsLeft = q?.seatsLeft ?? dayInfo?.seatsLeft ?? null;
   const notEnough = Boolean(d?.time && seatsLeft !== null && seatsChosen > seatsLeft);
-  const tooMany = Boolean(prod && seatsChosen > prod.maxPeople);
+  // Min / max people are the option's (V33), else the product's.
+  const maxPeople = option?.maxPeople ?? prod?.maxPeople ?? 0;
+  const tooMany = Boolean(prod && seatsChosen > maxPeople);
   // "tripDate: this day is stopped" (Module 5) goes on the date; seats and times have their own place.
   const dateProblem = (q?.problems ?? []).find((x) => x.startsWith("tripDate:"))?.replace(/^tripDate:\s*/, "") ?? null;
   const otherProblems = (q?.problems ?? []).filter((x) => !/seats? left/.test(x) && !/start times/.test(x) && !x.startsWith("tripDate:") && !x.startsWith("customer."));
@@ -438,6 +454,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (prod && peopleText(orig.people) !== peopleText(now)) out.push({ key: "people", text: `People ${peopleText(orig.people)} → ${peopleText(now)}` });
     const ex = (x: Record<string, number>) => JSON.stringify(Object.entries(x).filter(([, n]) => n > 0).sort());
     if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Extras" });
+    if (o.guide !== d.guide) out.push({ key: "guide", text: d.guide ? "Guide added" : "Guide removed" });
     if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
     if (o.name !== d.name || o.phone !== d.phone || o.country !== d.country || o.email !== d.email) out.push({ key: "customer", text: "Customer" });
     if (o.channelId !== d.channelId || o.brandId !== d.brandId) out.push({ key: "source", text: "Channel or brand" });
@@ -457,7 +474,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
   if (!lists || !d) return <EditorSkeleton edit={Boolean(bookingId)} />;
   if (orig && (orig.locked || orig.status === "CANCELLED" || orig.status === "DONE"))
     return (
-      <div className="mx-auto max-w-[560px] space-y-3 py-10 text-center">
+      <div className="mx-auto max-w-[calc(var(--aw-px)*560)] space-y-3 py-10 text-center">
         <p className="text-sm font-semibold">{orig.reference} can&apos;t be changed.</p>
         <p className="text-sm text-muted-foreground">{orig.locked ? "It is locked after the trip." : `It is ${orig.status === "DONE" ? "done" : "cancelled"}.`}</p>
         <Link href={`/bookings?open=${orig.id}`} className="text-sm font-medium text-primary hover:underline">
@@ -519,12 +536,12 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
 
   const summary = (
     <aside aria-label="Summary" className={cn("space-y-3 rounded-[calc(var(--radius)*1.2)] border bg-card p-4", !phone && "sticky top-4")}>
-      <h2 className="text-[length:calc(15px*var(--aw-text-scale))] font-semibold">Summary</h2>
+      <h2 className="text-[length:calc(calc(var(--aw-px)*15)*var(--aw-text-scale))] font-semibold">Summary</h2>
       {prod ? (
         <div className="flex items-center gap-3">
           <Thumb url={prod.imageUrl} size={40} />
           <span className="flex min-w-0 flex-col leading-tight">
-            <b className="line-clamp-2 text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{prod.name}</b>
+            <b className="line-clamp-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{prod.name}</b>
             <small className={HINT}>{option?.name}</small>
           </span>
         </div>
@@ -532,7 +549,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
         <p className={HINT}>Choose a product to see the price.</p>
       )}
       {d.date && (
-        <p className="flex items-center gap-2 text-[length:calc(13px*var(--aw-text-scale))]">
+        <p className="flex items-center gap-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))]">
           <IconCalendarB className="size-3.5 text-muted-foreground" />
           <span className="text-muted-foreground">Date</span>
           <b className="ml-2 font-semibold">{tripDayLong(d.date)}</b>
@@ -540,7 +557,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
         </p>
       )}
       {shownPrice && d.date && (
-        <div aria-busy={!q} className={cn("overflow-hidden rounded-(--radius) border text-[length:calc(13px*var(--aw-text-scale))] transition-opacity", !q && "opacity-60")}>
+        <div aria-busy={!q} className={cn("overflow-hidden rounded-(--radius) border text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] transition-opacity", !q && "opacity-60")}>
           {shownPrice.people
             .filter((p) => p.count > 0)
             .map((p) => (
@@ -568,6 +585,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
           {shownPrice.extras.map((e) => (
             <SumRow key={e.id} a={`${e.name}${e.pricing === "perGroup" && e.quantity > 1 ? ` × ${e.quantity}` : ""}`} c={eur(e.amount)} />
           ))}
+          {shownPrice.guidePrice != null && <SumRow a="Guide (per booking)" c={eur(shownPrice.guidePrice)} />}
           <SumRow
             a={<b>Total</b>}
             c={
@@ -605,9 +623,9 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
   );
 
   return (
-    <div className={cn("mx-auto w-full max-w-[1120px]", phone ? "pb-24" : orig && changes.length ? "pb-20" : "pb-6")}>
+    <div className={cn("mx-auto w-full max-w-[calc(var(--aw-px)*1120)]", phone ? "pb-24" : orig && changes.length ? "pb-20" : "pb-6")}>
       <div className="mb-5 space-y-1">
-        <Link href={orig ? `/bookings?open=${orig.id}` : "/bookings"} className="inline-flex items-center gap-1 rounded-sm text-[length:calc(13px*var(--aw-text-scale))] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <Link href={orig ? `/bookings?open=${orig.id}` : "/bookings"} className="inline-flex items-center gap-1 rounded-sm text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           <IconBack className="size-3.5" />
           {orig ? orig.reference : "Bookings"}
         </Link>
@@ -615,7 +633,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
         <p className="text-sm text-muted-foreground">{orig ? "Same rules as the booking form: calendar, seats, prices and extras." : "For a booking by phone, email or in person. Same rules as the booking form."}</p>
       </div>
       {(notEnough || alert || otherProblems.length > 0) && (
-        <p role="alert" className="mb-4 flex items-start gap-2.5 rounded-(--radius) bg-destructive/10 px-3.5 py-3 text-[length:calc(13px*var(--aw-text-scale))] text-destructive">
+        <p role="alert" className="mb-4 flex items-start gap-2.5 rounded-(--radius) bg-destructive/10 px-3.5 py-3 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] text-destructive">
           <IconWarn className="mt-px size-4 shrink-0" />
           <span>
             {notEnough ? (
@@ -629,12 +647,12 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
         </p>
       )}
       {warnings.length > 0 && (
-        <p role="status" className="mb-4 flex items-start gap-2.5 rounded-(--radius) bg-amber-500/12 px-3.5 py-3 text-[length:calc(13px*var(--aw-text-scale))]">
+        <p role="status" className="mb-4 flex items-start gap-2.5 rounded-(--radius) bg-amber-500/12 px-3.5 py-3 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))]">
           <IconInfo className="mt-px size-4 shrink-0 text-amber-600" />
           <span>{warnings.map(warningText).join(" ")}</span>
         </p>
       )}
-      <form id="nb-form" onSubmit={onSubmit} noValidate aria-busy={pending} className={cn("grid items-start gap-5", !phone && "grid-cols-[minmax(0,1fr)_320px]")}>
+      <form id="nb-form" onSubmit={onSubmit} noValidate aria-busy={pending} className={cn("grid items-start gap-5", !phone && "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*320)]")}>
         <div className="min-w-0 space-y-5">
           <Card n={1} title="Trip">
             <Field id="nb-product" label="Product" error={errors.productId}>
@@ -656,7 +674,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                       <label key={o.id} className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50", on && "border-foreground bg-muted/60")}>
                         <input type="radio" name="option" checked={on} onChange={() => set({ optionId: o.id, time: o.startTimes.includes(d.time) ? d.time : "" })} className="size-4 shrink-0 accent-primary" />
                         <span className="flex min-w-0 flex-col leading-tight">
-                          <b className="truncate text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{o.name}</b>
+                          <b className="truncate text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{o.name}</b>
                           <small className={HINT}>
                             {[o.sub, paid.length ? `from ${eur(Math.min(...paid))}` : ""].filter(Boolean).join(" · ")}
                           </small>
@@ -668,7 +686,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
               </Field>
             )}
             {prod && option && (
-              <div className={cn("grid gap-5", !phone && "grid-cols-[minmax(0,300px)_minmax(0,1fr)]")}>
+              <div className={cn("grid gap-5", !phone && "grid-cols-[minmax(0,calc(var(--aw-px)*300))_minmax(0,1fr)]")}>
                 <Field id="nb-date" label="Date" error={errors.date ?? dateProblem} changed={changed("date")}>
                   <MiniCal month={d.month} days={monthDays} value={d.date} onMonth={(month) => set({ month })} onPick={(x) => set({ date: x.date, time: option.startTimes.includes(d.time) ? d.time : (option.startTimes[0] ?? "") })} />
                 </Field>
@@ -692,7 +710,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                               aria-checked={on}
                               onClick={() => set({ time: t })}
                               className={cn(
-                                "min-w-[68px] rounded-(--radius-control) border px-3 py-2 text-[length:calc(13px*var(--aw-text-scale))] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                                "min-w-[calc(var(--aw-px)*68)] rounded-(--radius-control) border px-3 py-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                                 on && "border-foreground bg-muted/70",
                                 on && notEnough && "border-destructive bg-destructive/8 text-destructive"
                               )}
@@ -710,7 +728,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     id="nb-people"
                     label="People"
                     changed={changed("people")}
-                    error={errors.people ?? (tooMany ? `At most ${prod.maxPeople} people per booking.` : notEnough ? `Only ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left that day.` : null)}
+                    error={errors.people ?? (tooMany ? `At most ${maxPeople} people per booking.` : notEnough ? `Only ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left that day.` : null)}
                   >
                     <div id="nb-people" tabIndex={-1} className={cn("divide-y rounded-(--radius) border outline-none", (notEnough || tooMany) && "border-destructive/50")}>
                       {prod.peopleTypes.map((t) => {
@@ -726,7 +744,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                             sub={t.ages}
                             price={unit === 0 ? "Free" : eur(unit)}
                             value={n}
-                            max={Math.min(t.maxCount, t.countsSeat ? n + Math.max(0, prod.maxPeople - seatsChosen) : t.maxCount)}
+                            max={Math.min(t.maxCount, t.countsSeat ? n + Math.max(0, maxPeople - seatsChosen) : t.maxCount)}
                             bad={(notEnough || tooMany) && t.countsSeat && n > 0}
                             onChange={(v) => set({ people: { ...d.people, [t.code]: v } })}
                           />
@@ -757,6 +775,25 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     <Input id="nb-flight" value={d.flight} onChange={(e) => set({ flight: e.target.value })} maxLength={FLIGHT_MAX} placeholder="Flight number (optional)" className={FIELD} />
                   </Field>
                 )}
+                {/* The option's guide (V33): not included → "Add a guide (+€X)"; included → shown. */}
+                {option?.guide?.provided && (
+                  <Field label="Guide" changed={changed("guide")}>
+                    {option.guide.included ? (
+                      <p className="flex items-center gap-2 rounded-(--radius) border px-3 py-2 text-sm">
+                        <span className="font-medium">Guide included</span>
+                        <span className={HINT}>{guideText(option.guide)}</span>
+                      </p>
+                    ) : (
+                      <label className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2", d.guide && "border-foreground/40")}>
+                        <input type="checkbox" checked={d.guide} onChange={(e) => set({ guide: e.target.checked })} className="size-4 shrink-0 accent-primary" />
+                        <span className="flex min-w-0 flex-col leading-tight">
+                          <b className="text-sm font-semibold">Add a guide (+{eur(option.guide.price ?? 0)})</b>
+                          <small className={HINT}>{guideText(option.guide)} · once per booking</small>
+                        </span>
+                      </label>
+                    )}
+                  </Field>
+                )}
                 {prod.extras.length > 0 ? (
                   <Field label="Extras" changed={changed("extras")}>
                     <div className="space-y-2">
@@ -767,7 +804,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                             <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-0.5">
                               <input type="checkbox" checked={qn > 0} onChange={(e) => set({ extras: { ...d.extras, [x.id]: e.target.checked ? 1 : 0 } })} className="size-4 shrink-0 accent-primary" />
                               <span className="flex min-w-0 flex-col leading-tight">
-                                <b className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold">{x.name}</b>
+                                <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{x.name}</b>
                                 <small className={HINT}>{x.sub}</small>
                               </span>
                             </label>
@@ -840,7 +877,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                       role="radio"
                       aria-checked={d.status === s}
                       onClick={() => set({ status: s })}
-                      className={cn("rounded-[calc(var(--radius-control)*0.8)] px-4 text-[length:calc(13px*var(--aw-text-scale))] font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring", d.status === s && "bg-background text-foreground shadow-xs")}
+                      className={cn("rounded-[calc(var(--radius-control)*0.8)] px-4 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring", d.status === s && "bg-background text-foreground shadow-xs")}
                     >
                       {s === "NEW" ? "New" : "Confirmed"}
                     </button>
@@ -879,7 +916,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       {!phone && orig && changes.length > 0 && (
         <div className="sticky bottom-4 z-10 mt-5 flex items-center gap-3 rounded-(--radius) border bg-popover px-4 py-2.5 shadow-lg">
           <IconInfo className="size-4 text-amber-600" />
-          <span className="min-w-0 flex-1 truncate text-[length:calc(13px*var(--aw-text-scale))]">
+          <span className="min-w-0 flex-1 truncate text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))]">
             <b>
               {changes.filter((c) => c.key !== "total").length || 1} {changes.filter((c) => c.key !== "total").length === 1 ? "change" : "changes"}
             </b>{" "}
@@ -900,13 +937,13 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
 /** Same frame as the page (cards and summary), with bones. */
 export function EditorSkeleton({ edit }: { edit?: boolean }) {
   return (
-    <div aria-busy className="mx-auto w-full max-w-[1120px]">
+    <div aria-busy className="mx-auto w-full max-w-[calc(var(--aw-px)*1120)]">
       <div className="mb-5 space-y-2">
         <Bone w={70} h={10} />
         <Bone w={edit ? 170 : 160} h={22} />
         <Bone w={320} h={10} />
       </div>
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*320)]">
         <div className="space-y-5">
           {[5, 3, 3, 3].map((n, i) => (
             <div key={i} className="space-y-4 rounded-[calc(var(--radius)*1.2)] border bg-card p-5">

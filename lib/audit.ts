@@ -59,6 +59,9 @@ export const ACTIONS: Record<string, string> = {
   CALENDAR_RAISE_ADDED: "Raised the price (calendar)",
   CALENDAR_LOWER_ADDED: "Lowered the price (calendar)",
   CALENDAR_RULE_REMOVED: "Removed a calendar rule",
+  // Workspace favicon (Settings › General).
+  FAVICON_CHANGED: "Changed the favicon",
+  FAVICON_REMOVED: "Removed the favicon",
 };
 
 export function actionLabel(action: string): string {

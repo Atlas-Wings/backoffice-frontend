@@ -2,7 +2,7 @@
 
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { Bone } from "@/components/app/data-table/parts";
-import { dayLoad, seatsLoad, shortName, type CalDay, type DayBooking, type ProductCell } from "@/lib/calendar";
+import { dayLoad, lineName, seatsLoad, shortName, type CalDay, type DayBooking, type ProductCell } from "@/lib/calendar";
 import { addDays, mondayOf, monthEnd, monthStart } from "@/lib/product-calendar";
 import { euro } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ import { IconTickSquare } from "@/components/app/products/icons";
 import type { DayInput } from "@/components/app/products/calendar/cal-input";
 import { MONTHS, SUN, WD, dayMonth, dayNum, isSunday, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { Counts, FullTag, LINE, NEW_TINT, RaiseTag, StopTag, bookingsWord, peopleText } from "./gc-kit";
+import { sp } from "@/lib/px";
 
 export function monthRange(month: string) {
   const from = mondayOf(monthStart(month));
@@ -66,7 +67,7 @@ export function Chip({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking, el:
         onPeek(b, e.currentTarget);
       }}
       title={`${b.startTime} · ${b.productName} · ${peopleText(b.peopleCount)} · ${b.customerName}`}
-      className={cn("flex h-[21px] w-full min-w-0 items-center gap-1.5 rounded-[4px] border border-l-[3px] bg-card px-1.5 text-left text-[11.5px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", LINE[b.status], b.status === "NEW" && NEW_TINT)}
+      className={cn("flex h-[calc(var(--aw-px)*21)] w-full min-w-0 items-center gap-1.5 rounded-[calc(var(--aw-px)*4)] border border-l-[calc(var(--aw-px)*3)] bg-card px-1.5 text-left text-[calc(var(--aw-px)*11.5)] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", LINE[b.status], b.status === "NEW" && NEW_TINT)}
     >
       <b className="font-semibold tabular-nums">{b.startTime}</b>
       <span className="min-w-0 truncate">{shortName(b.productName)}</span>
@@ -113,7 +114,7 @@ export function MonthGrid({
     <div ref={ref} className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="grid grid-cols-7 border-b" aria-hidden>
         {WD.map((w, i) => (
-          <span key={w} className={cn("px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase", i === SUN && "awc-sun")}>
+          <span key={w} className={cn("px-3 py-2.5 text-[calc(var(--aw-px)*11.5)] font-semibold tracking-[0.04em] text-muted-foreground uppercase", i === SUN && "awc-sun")}>
             {w}
           </span>
         ))}
@@ -121,7 +122,7 @@ export function MonthGrid({
       <div
         className="grid grid-cols-7 [&>*:nth-last-child(-n+7)]:border-b-0"
         // Before it is measured (first paint, the loader): a close guess from the window height.
-        style={{ gridTemplateRows: rowH ? `repeat(${rows}, ${rowH}px)` : `repeat(${rows}, max(${ROW_MIN}px, calc((100svh - 320px) / ${rows})))` }}
+        style={{ gridTemplateRows: rowH ? `repeat(${rows}, ${rowH}px)` : `repeat(${rows}, max(${sp(ROW_MIN)}, calc((100svh - ${sp(320)}) / ${rows})))` }}
         role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
         {list.map((date) => {
           if (date.slice(0, 7) !== m)
@@ -133,8 +134,8 @@ export function MonthGrid({
                 aria-label={`${dayNum(date)} ${MONTHS[Number(date.slice(5, 7)) - 1]}, go to that month`}
                 className={cn(CELL, tight && TIGHT, "items-start bg-muted/30 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset")}
               >
-                <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums", tight && "text-[18px]", isSunday(date) && "awc-sun opacity-45")}>{dayNum(date)}</span>
-                <small className={cn("text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase", tight && "hidden")}>{MON3(date)}</small>
+                <span className={cn("text-[calc(var(--aw-px)*22)] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums", tight && "text-[calc(var(--aw-px)*18)]", isSunday(date) && "awc-sun opacity-45")}>{dayNum(date)}</span>
+                <small className={cn("text-[calc(var(--aw-px)*10.5)] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase", tight && "hidden")}>{MON3(date)}</small>
               </button>
             );
           const d = days?.get(date);
@@ -176,18 +177,19 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
   const shown = list.length <= fit ? list : list.slice(0, Math.max(0, fit - 1));
   const more = fit > 0 ? list.length - shown.length : 0;
   const changed = cell && cell.price != null && cell.basePrice != null && cell.price !== cell.basePrice;
-  const label = `${dayMonth(d.date)}, ${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}${hatched ? ", reservations stopped" : ""}${load === "full" ? ", a product is full" : ""}`;
+  const label = `${dayMonth(d.date)}, ${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}${hatched ? ", reservations stopped" : ""}${load === "full" ? ", an option is full" : ""}${d.busiest && !hatched ? `, busiest: ${lineName(d.busiest)} ${d.busiest.seatsTaken}/${d.busiest.seatsLimit}` : ""}`;
   return (
     <div
       role="gridcell"
       tabIndex={0}
       aria-label={label}
+      title={d.busiest && !hatched ? `Busiest: ${lineName(d.busiest)} · ${d.busiest.seatsTaken}/${d.busiest.seatsLimit} seats` : undefined}
       aria-selected={multi}
       {...input.bind(d.date)}
       className={cn(
         CELL,
         tight && TIGHT,
-        "awc-cell cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+        "awc-cell cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--ring)]",
         load && !hatched && `awc-top ks-${load}`,
         d.past && "past",
         hatched && "awc-hatch",
@@ -206,12 +208,12 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
           }}
           aria-label={`Open ${dayMonth(d.date)} in the Day view`}
           className={cn(
-            "shrink-0 rounded-md text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
-            tight && "text-[22px]",
+            "shrink-0 rounded-md text-[calc(var(--aw-px)*28)] leading-none font-bold tracking-[-0.045em] tabular-nums outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring",
+            tight && "text-[calc(var(--aw-px)*22)]",
             d.past && "text-muted-foreground",
             isSunday(d.date) && !isToday && "awc-sun",
             isSunday(d.date) && !isToday && d.past && "opacity-60",
-            isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] hover:no-underline"
+            isToday && "awc-acc-bg -mt-0.5 -ml-[calc(var(--aw-px)*3)] rounded-lg px-1.5 pt-0.5 pb-[calc(var(--aw-px)*3)] hover:no-underline"
           )}
         >
           {dayNum(d.date)}
@@ -229,7 +231,7 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
         ) : (
           // Owner: a column on the right, tickets on top, people below. Same height as the number
           // (smaller text in compact rows), so the cell does not grow.
-          <Counts d={d} className={cn("ml-auto min-w-0 items-end overflow-hidden text-right whitespace-nowrap [&>span]:max-w-full [&>span:last-child]:truncate", tight && "text-[10.5px] leading-[1.05] [&_svg]:size-[11px]", multi && "invisible")} />
+          <Counts d={d} className={cn("ml-auto min-w-0 items-end overflow-hidden text-right whitespace-nowrap [&>span]:max-w-full [&>span:last-child]:truncate", tight && "text-[calc(var(--aw-px)*10.5)] leading-[1.05] [&_svg]:size-[calc(var(--aw-px)*11)]", multi && "invisible")} />
         )}
         {multi && <IconTickSquare strong className="absolute top-2 right-2 size-4 text-primary" />}
       </div>
@@ -245,16 +247,16 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
               stop(e);
               onDay(d.date);
             }}
-            className="self-start rounded-sm px-0.5 text-[11.5px] font-medium text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="self-start rounded-sm px-0.5 text-[calc(var(--aw-px)*11.5)] font-medium text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             +{more} more
           </button>
         )}
       </div>
       <div className="mt-auto flex min-w-0 shrink-0 flex-col gap-1">
-        <DayTags d={d} one={one} className="h-[19px] flex-nowrap overflow-hidden" />
+        <DayTags d={d} one={one} className="h-[calc(var(--aw-px)*19)] flex-nowrap overflow-hidden" />
         {one && cell && !hatched && (
-          <span className={cn("text-[11.5px] text-muted-foreground tabular-nums", seatsLoad(cell) === "full" && !d.past && "awc-bad font-semibold")} title={`${cell.seatsTaken} of ${cell.seatsLimit} seats taken`}>
+          <span className={cn("text-[calc(var(--aw-px)*11.5)] text-muted-foreground tabular-nums", seatsLoad(cell) === "full" && !d.past && "awc-bad font-semibold")} title={`${cell.seatsTaken} of ${cell.seatsLimit} seats taken`}>
             {cell.seatsTaken}/{cell.seatsLimit}
           </span>
         )}
@@ -273,7 +275,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
     <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-3">
       <div className="grid grid-cols-7 gap-1.5 select-none">
         {WD.map((w) => (
-          <span key={w} className={cn("pb-1 text-center text-[11.5px] font-semibold text-muted-foreground", w === WD[SUN] && "awc-sun")} aria-hidden>
+          <span key={w} className={cn("pb-1 text-center text-[calc(var(--aw-px)*11.5)] font-semibold text-muted-foreground", w === WD[SUN] && "awc-sun")} aria-hidden>
             {w[0]}
           </span>
         ))}
@@ -291,21 +293,21 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
               aria-label={`${dayMonth(date)}, ${bookingsWord(d.bookingCount)}${d.stopped ? ", stopped" : ""}${d.raise ? (d.raise.value < 0 ? ", lowered price" : ", raised price") : ""}`}
               aria-pressed={on}
               className={cn(
-                "awc-cell relative flex h-[52px] flex-col items-center justify-center overflow-hidden rounded-lg bg-muted/40 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "awc-cell relative flex h-[calc(var(--aw-px)*52)] flex-col items-center justify-center overflow-hidden rounded-lg bg-muted/40 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 load && !d.stopped && `awc-top ks-${load}`,
                 d.stopped && "awc-hatch",
                 d.past && "text-muted-foreground",
-                on && "shadow-[inset_0_0_0_2px_var(--foreground)]"
+                on && "shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--foreground)]"
               )}
             >
-              <b className={cn("text-[16px] leading-none font-bold", date === today && "underline underline-offset-2", isSunday(date) && "awc-sun", isSunday(date) && d.past && "opacity-60")}>{dayNum(date)}</b>
-              <small className="mt-1 text-[11px] text-muted-foreground">{d.stopped ? "—" : d.bookingCount}</small>
+              <b className={cn("text-[calc(var(--aw-px)*16)] leading-none font-bold", date === today && "underline underline-offset-2", isSunday(date) && "awc-sun", isSunday(date) && d.past && "opacity-60")}>{dayNum(date)}</b>
+              <small className="mt-1 text-[calc(var(--aw-px)*11)] text-muted-foreground">{d.stopped ? "—" : d.bookingCount}</small>
               {d.raise && !d.stopped && <i className="absolute right-1 bottom-1 size-1.5 rounded-full bg-foreground" />}
             </button>
           );
         })}
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px]">
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[calc(var(--aw-px)*12)]">
         <span className="inline-flex items-center gap-1.5">
           <i className="h-1 w-5 rounded-sm bg-destructive" />A product full
         </span>
@@ -314,7 +316,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
           Price changed
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="awc-hatch size-3 rounded-[3px] border" />
+          <i className="awc-hatch size-3 rounded-[calc(var(--aw-px)*3)] border" />
           Stopped
         </span>
         <span className="w-full text-muted-foreground">Number = bookings</span>

@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { forbidden } from "next/navigation";
-import { requireRole, serverGet } from "@/lib/auth";
+import { requirePermission, serverGet } from "@/lib/auth";
 import { CONFIG_PATHS, readRange, statsPath, toList, type Brand, type Channel, type ChannelStats } from "@/lib/config";
 import { FillPage } from "@/components/app/data-table/fill-page";
 import { ChannelsView } from "@/components/app/config/channels-view";
 
 export const metadata: Metadata = { title: "Channels" };
 
-// Owner only: Managers and Fleet get the 403 page, even by URL (the backend refuses them too).
+// Owner, and managers with this page's View (permissions); others get "No access", even by URL (the backend refuses them too).
 // Also: the visits for the date range (?range= or ?from=&to=), and the brands for the link per brand.
 export default async function ChannelsPage({ searchParams }: PageProps<"/configuration/channels">) {
-  await requireRole(["OWNER"]);
+  await requirePermission("channels.view");
   // Today's date is read at request time, never in the prerendered shell (Cache Components).
   await connection();
   const range = readRange(await searchParams);

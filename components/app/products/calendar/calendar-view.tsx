@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Bone } from "@/components/app/data-table/parts";
 import { IconLoadError, IconRefresh } from "@/components/app/icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
+import { ReloadButton, useReloadUntilLoaded } from "@/components/app/reload-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { addDays, addMonths, calendarApi, calendarError, casablancaToday, mondayOf, monthEnd, monthStart, productTimes, type CalendarDay, type DaysChange } from "@/lib/product-calendar";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconEdit, IconLock, IconMouse, IconTickSquare } from "../icons";
 import { useLoad } from "../parts";
 import { InactiveDialog, PriceDialog, SeatsDialog, SelectionBar, daysText } from "./cal-actions";
+import { APPLY_THIS, ApplyToControl, OptionSwitcher, applyIds, applyText, type ApplyTo, type CalOption } from "./cal-options";
 import { AgendaCards, AgendaRows, useAgenda, weekTitle } from "./cal-agenda";
 import { DayMenu, DayPanel, type DayActions, type MenuState } from "./cal-day";
 import { useDayInput, type Anchor } from "./cal-input";
@@ -86,7 +88,7 @@ function ViewSwitch({ view, onChange, className }: { view: CalView; onChange: (v
           aria-selected={view === k}
           onClick={() => onChange(k)}
           className={cn(
-            "flex-1 rounded-md px-3.5 py-1.5 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:py-2.5 max-md:text-[14px]",
+            "flex-1 rounded-md px-3.5 py-1.5 text-[calc(var(--aw-px)*12.5)] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:py-2.5 max-md:text-[calc(var(--aw-px)*14)]",
             view === k ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
           )}
         >
@@ -123,6 +125,13 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
   const [toast, setToast] = useState<Toast>(null);
 
   const product = useLoad(() => (skeleton ? new Promise<never>(() => {}) : productsApi.get(id)), [id]);
+  // Seats and day changes are per option (V34): the option shown (default: the first), and
+  // which options a day change goes to.
+  const options: CalOption[] = useMemo(() => (product.data?.options ?? []).flatMap((o) => (o.id ? [{ id: o.id, name: o.name }] : [])), [product.data]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const optionId = picked && options.some((o) => o.id === picked) ? picked : (options[0]?.id ?? null);
+  const [applyTo, setApplyTo] = useState<ApplyTo>(APPLY_THIS);
+  const targets = applyIds(applyTo, optionId, options);
 
   // The main range of the view.
   const range =
@@ -133,13 +142,20 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         : view === "year"
           ? yearRange(monthStart(cursor))
           : { from: cursor, to: cursor };
-  const main = useRange(id, range.from, range.to, ver, skeleton || view === "agenda");
-  const agenda = useAgenda(id, cursor, ver, skeleton || view !== "agenda");
+  // Wait for the product (its options) so the first answer is already the right option.
+  const noOption = !product.data;
+  const main = useRange(id, range.from, range.to, ver, skeleton || noOption || view === "agenda", optionId);
+  const agenda = useAgenda(id, cursor, ver, skeleton || noOption || view !== "agenda", optionId);
   const today = main.data?.today ?? localToday;
-  const thisWeek = useRange(id, mondayOf(localToday), addDays(mondayOf(localToday), 6), ver, skeleton);
-  const rail = useRange(id, railMonth, monthEnd(railMonth), ver, skeleton || phone);
+  const thisWeek = useRange(id, mondayOf(localToday), addDays(mondayOf(localToday), 6), ver, skeleton || noOption, optionId);
+  const rail = useRange(id, railMonth, monthEnd(railMonth), ver, skeleton || noOption || phone, optionId);
   const stripWeek = mondayOf(cursor < localToday ? localToday : cursor);
-  const strip = useRange(id, stripWeek, addDays(stripWeek, 6), ver, skeleton || !phone || view !== "agenda");
+  const strip = useRange(id, stripWeek, addDays(stripWeek, 6), ver, skeleton || noOption || !phone || view !== "agenda", optionId);
+
+  // Reload (owner): the days of the current range again; the date, view and selection stay.
+  const bump = useCallback(() => setVer((v) => v + 1), []);
+  const reloadDays = useReloadUntilLoaded(view === "agenda" ? agenda.loading : main.loading, bump);
+  const reload = useCallback(() => Promise.all([reloadDays(), product.refresh()]), [reloadDays, product]);
 
   const mainDays = useMemo(() => (view === "agenda" ? new Map((agenda.days ?? []).map((d) => [d.date, d])) : byDate(main.data)), [view, agenda.days, main.data]);
   const dayOf = useCallback((d: string) => mainDays.get(d) ?? null, [mainDays]);
@@ -168,7 +184,8 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
   const name = product.data?.name;
   usePageCrumbs(name ? [{ label: name, href: `/products/${id}` }, { label: "Calendar" }] : null);
   const times = product.data ? productTimes(product.data) : null;
-  const seatsPerDay = product.data?.capacity.seatsPerDay ?? main.data?.seatsPerDay ?? null;
+  // The option's seats per day (the calendar answer), else the option's own capacity.
+  const seatsPerDay = main.data?.seatsPerDay ?? product.data?.options.find((o) => o.id === optionId)?.capacity?.seatsPerDay ?? null;
 
   // ---- navigation ----
   const move = (to: string) => {
@@ -195,7 +212,12 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
     },
     [clear, say]
   );
-  const change = useCallback((body: DaysChange, done: string) => run(() => calendarApi.change(id, body), done), [id, run]);
+  const targetsKey = targets.join(",");
+  const forWhom = applyText(applyTo, optionId, options);
+  const change = useCallback(
+    (body: DaysChange, done: string) => run(() => calendarApi.change(id, { ...body, optionIds: targetsKey ? targetsKey.split(",") : undefined }), options.length > 1 ? `${done.replace(/\.$/, "")} · ${forWhom}.` : done),
+    [id, run, targetsKey, forWhom, options.length]
+  );
   const daysOf = useCallback((dates: string[]) => dates.map((d) => mainDays.get(d)).filter((d): d is CalendarDay => !!d), [mainDays]);
   const actions: DayActions = useMemo(
     () => ({
@@ -207,10 +229,10 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         change({ dates, active: on }, `${daysText(dates.length)} ${on ? "active again" : "made inactive"}.`).catch((e) => say(calendarError(e), true));
       },
       reset: (dates) => {
-        run(() => calendarApi.reset(id, dates), `${daysText(dates.length)} back to the product settings.`).catch((e) => say(calendarError(e), true));
+        run(() => calendarApi.reset(id, dates, targetsKey ? targetsKey.split(",") : undefined), `${daysText(dates.length)} back to the product settings${options.length > 1 ? ` · ${forWhom}` : ""}.`).catch((e) => say(calendarError(e), true));
       },
     }),
-    [change, daysOf, id, run, say]
+    [change, daysOf, id, run, say, targetsKey, forWhom, options.length]
   );
 
   const selDates = useMemo(() => [...sel].sort(), [sel]);
@@ -219,9 +241,9 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
   const failed = product.error || main.error || agenda.error;
   if (failed)
     return (
-      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[12.5px]">
+      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[calc(var(--aw-px)*12.5)]">
         <IconLoadError className="mb-1 size-10 text-destructive" />
-        <b className="text-[13.5px] font-semibold">Could not load the calendar</b>
+        <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">Could not load the calendar</b>
         <p className="mb-2 text-muted-foreground">{product.error ?? main.error ?? agenda.error}</p>
         <Button
           variant="outline"
@@ -237,21 +259,24 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
       </div>
     );
 
+  const applyBox = <ApplyToControl options={options} current={optionId} value={applyTo} onChange={setApplyTo} />;
   const limits = seatsPerDay != null && times ? `Seats limit ${seatsPerDay} a day · start times ${times.join(", ") || "none"}` : null;
   const head = (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3 max-md:mb-4">
       <div className="min-w-0 flex-1">
-        <Link href={`/products/${id}`} className="mb-1.5 inline-flex max-w-full items-center gap-1 rounded-sm text-[12.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9 max-md:text-[14px]">
+        <Link href={`/products/${id}`} className="mb-1.5 inline-flex max-w-full items-center gap-1 rounded-sm text-[calc(var(--aw-px)*12.5)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9 max-md:text-[calc(var(--aw-px)*14)]">
           <IconArrowLeft className="size-3.5 shrink-0" />
           {name ? <span className="truncate">{name}</span> : <Bone w={140} h={10} />}
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
-        <p className="mt-1 text-[12.5px] text-muted-foreground max-md:text-[14px]">{limits ?? <Bone w={320} h={10} className="mt-1" />}</p>
+        <p className="mt-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:text-[calc(var(--aw-px)*14)]">{limits ?? <Bone w={320} h={10} className="mt-1" />}</p>
       </div>
       <Link href={`/products/${id}`} className={cn(buttonVariants({ variant: "outline" }), "max-md:hidden")}>
         <IconEdit />
         Edit product
       </Link>
+      {/* Phones: Reload in the head (the toolbar is hidden in Agenda). */}
+      {phone && <ReloadButton phone action={reload} disabled={skeleton} />}
     </div>
   );
 
@@ -274,16 +299,16 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
               <Button variant="ghost" size="sm" onClick={() => move(localToday)} className="h-9">
                 Today
               </Button>
-              <button type="button" onClick={() => setStripOpen((o) => !o)} aria-expanded={stripOpen} className="inline-flex items-center gap-1 rounded-sm text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" onClick={() => setStripOpen((o) => !o)} aria-expanded={stripOpen} className="inline-flex items-center gap-1 rounded-sm text-[calc(var(--aw-px)*15)] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {monthName(railMonth)}
                 {stripOpen ? <IconArrowUp className="size-3.5" /> : <IconArrowDown className="size-3.5" />}
               </button>
-              <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">
+              <span className="ml-auto text-[calc(var(--aw-px)*12)] text-muted-foreground tabular-nums">
                 {weekTotal ? `${weekTotal.reduce((n, d) => n + d.seatsTaken, 0)}/${weekTotal.reduce((n, d) => n + d.seatsLimit, 0)} this week` : ""}
               </span>
             </div>
             {stripOpen ? (
-              <PhoneMonth month={railMonth} today={today} picked={input.picked} id={id} ver={ver} onMonth={(by) => setRailMonth(addMonths(railMonth, by))} onPick={(d) => {
+              <PhoneMonth month={railMonth} today={today} picked={input.picked} id={id} optionId={optionId} ver={ver} onMonth={(by) => setRailMonth(addMonths(railMonth, by))} onPick={(d) => {
                 move(d < localToday ? localToday : d);
                 pick.setPicked(d);
                 setStripOpen(false);
@@ -303,11 +328,11 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
                         pick.setPicked(date);
                         document.getElementById(`ag-${date}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
                       }}
-                      className={cn("relative flex h-[52px] w-10 flex-col items-center gap-0.5 rounded-xl pt-1 text-[14px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring", on && "awc-acc-bg", date < today && !on && "text-muted-foreground")}
+                      className={cn("relative flex h-[calc(var(--aw-px)*52)] w-10 flex-col items-center gap-0.5 rounded-xl pt-1 text-[calc(var(--aw-px)*14)] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring", on && "awc-acc-bg", date < today && !on && "text-muted-foreground")}
                     >
-                      <small className={cn("text-[10.5px]", on ? "text-primary-foreground" : "text-muted-foreground")}>{WD[i][0]}</small>
+                      <small className={cn("text-[calc(var(--aw-px)*10.5)]", on ? "text-primary-foreground" : "text-muted-foreground")}>{WD[i][0]}</small>
                       {dayNum(date)}
-                      {dot && <i className={cn("absolute bottom-[5px]", dot === "cl" ? "h-0.5 w-2 rounded-[1px] bg-muted-foreground" : "size-1 rounded-full", dot === "fu" && "bg-destructive", dot === "bk" && (on ? "bg-primary-foreground" : "bg-foreground/45"))} />}
+                      {dot && <i className={cn("absolute bottom-[calc(var(--aw-px)*5)]", dot === "cl" ? "h-0.5 w-2 rounded-[1px] bg-muted-foreground" : "size-1 rounded-full", dot === "fu" && "bg-destructive", dot === "bk" && (on ? "bg-primary-foreground" : "bg-foreground/45"))} />}
                     </button>
                   );
                 })}
@@ -322,7 +347,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
     if (view === "week") return <WeekGrid monday={mondayOf(cursor)} days={main.data ? mainDays : null} today={today} times={times} seatsPerDay={seatsPerDay} input={input} />;
     if (view === "year")
       return (
-        <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[18px] max-md:border-0 max-md:bg-transparent max-md:p-0">
+        <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0">
           <YearGrid
             start={monthStart(cursor)}
             days={main.data ? mainDays : null}
@@ -347,7 +372,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
       </Button>
       <PrevNext onPrev={() => step(-1)} onNext={() => step(1)} prev={`Last ${stepWord}`} next={`Next ${stepWord}`} size={phone ? "icon" : "icon-sm"} />
       <span className="flex items-center gap-1 max-md:w-full">
-        <h2 className="text-[19px] font-semibold tracking-[-0.01em] tabular-nums max-md:text-[16px]" aria-live="polite">
+        <h2 className="text-[calc(var(--aw-px)*19)] font-semibold tracking-[-0.01em] tabular-nums max-md:text-[calc(var(--aw-px)*16)]" aria-live="polite">
           {title}
         </h2>
         {view !== "year" && (
@@ -360,6 +385,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         <span className="ml-auto flex items-center gap-2.5">
           {selectBtn}
           <ViewSwitch view={view} onChange={setView} />
+          <ReloadButton action={reload} disabled={skeleton} />
         </span>
       )}
     </div>
@@ -382,8 +408,19 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
   return (
     <div className={cn("awc pb-6", phone && selDates.length > 0 && "pb-36")}>
       {head}
+      <OptionSwitcher
+        options={options}
+        value={optionId}
+        onChange={(o) => {
+          setPicked(o);
+          setApplyTo(APPLY_THIS);
+          clear();
+        }}
+      />
+      {/* Days selected: the changes from the bar or the menu go to these options. */}
+      {sel.size > 0 && options.length > 1 && <div className="mb-3 max-w-xl">{applyBox}</div>}
       {(main.data?.productActive === false || product.data?.active === false) && (
-        <p role="status" className="mb-4 flex items-center gap-2 rounded-[var(--radius)] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-[12.5px]">
+        <p role="status" className="mb-4 flex items-center gap-2 rounded-[var(--radius)] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-[calc(var(--aw-px)*12.5)]">
           <IconLock className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
           <span>
             This product is off, so no day is on the form. Turn it on in the product to offer these days.
@@ -394,7 +431,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         <>
           <ViewSwitch view={view} onChange={setView} className="mb-3 flex w-full" />
           {pick.selecting && (
-            <p className="mb-2 flex items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-[12.5px]">
+            <p className="mb-2 flex items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-[calc(var(--aw-px)*12.5)]">
               Tap days to select them.
               <button type="button" onClick={clear} className="font-semibold underline underline-offset-2">
                 Done
@@ -406,7 +443,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
           {selBar}
         </>
       ) : (
-        <div className="grid grid-cols-[248px_minmax(0,1fr)] items-start gap-6 max-lg:grid-cols-1">
+        <div className="grid grid-cols-[calc(var(--aw-px)*248)_minmax(0,1fr)] items-start gap-6 max-lg:grid-cols-1">
           {/* Never taller than the screen (the month fits the screen; the rail scrolls on its own, with a gap before its scrollbar). */}
           <aside className="sticky top-3 flex max-h-[calc(100svh-16rem)] flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable] max-lg:hidden">
             <MiniMonth
@@ -422,15 +459,15 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
               }}
             />
             <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
-              <h4 className="mb-2 text-[12.5px] font-semibold text-muted-foreground">This week</h4>
+              <h4 className="mb-2 text-[calc(var(--aw-px)*12.5)] font-semibold text-muted-foreground">This week</h4>
               <WeekSummary days={thisWeek.data?.days ?? null} today={today} />
             </section>
           </aside>
           <section className="min-w-0">
             {toolbar}
             {body}
-            <p className="mt-2.5 flex items-start gap-1.5 text-[12px] text-muted-foreground">
-              <IconMouse className="mt-px size-[13px]" />
+            <p className="mt-2.5 flex items-start gap-1.5 text-[calc(var(--aw-px)*12)] text-muted-foreground">
+              <IconMouse className="mt-px size-[calc(var(--aw-px)*13)]" />
               {HINT[view]}
             </p>
             {/* The dock floats over the calendar (owner): a 0-height sticky holder, so opening or
@@ -473,6 +510,8 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
           days={dlgDays}
           today={today}
           product={product.data}
+          optionIds={targets}
+          applyTo={applyBox}
           onApply={(priceChange) => change({ dates: dlg.dates, priceChange }, `Price changed for ${daysText(dlg.dates.length)}.`)}
         />
       )}
@@ -484,6 +523,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
           days={dlgDays}
           today={today}
           seatsPerDay={seatsPerDay}
+          applyTo={applyBox}
           onApply={(seatsLimit) => change({ dates: dlg.dates, seatsLimit }, `Seats limit ${seatsLimit} for ${daysText(dlg.dates.length)}.`)}
         />
       )}
@@ -494,12 +534,13 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
           dates={dlg.dates}
           bookings={dlg.bookings ?? 0}
           today={today}
+          applyTo={applyBox}
           onApply={() => change({ dates: dlg.dates, active: false }, `${daysText(dlg.dates.length)} made inactive.`)}
         />
       )}
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
         {toast && (
-          <div key={toast.id} className={cn("pointer-events-auto rounded-[calc(var(--radius)*1.1)] px-3.5 py-2 text-[12.5px] shadow-lg animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none", toast.bad ? "bg-destructive text-white" : "bg-foreground text-background")}>
+          <div key={toast.id} className={cn("pointer-events-auto rounded-[calc(var(--radius)*1.1)] px-3.5 py-2 text-[calc(var(--aw-px)*12.5)] shadow-lg animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none", toast.bad ? "bg-destructive text-white" : "bg-foreground text-background")}>
             {toast.text}
           </div>
         )}
@@ -509,8 +550,8 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
 }
 
 /** Phone: the month strip opened (the small month). */
-function PhoneMonth({ month, today, picked, id, ver, onMonth, onPick }: { month: string; today: string; picked: string | null; id: string; ver: number; onMonth: (by: number) => void; onPick: (d: string) => void }) {
-  const r = useRange(id, month, monthEnd(month), ver);
+function PhoneMonth({ month, today, picked, id, optionId, ver, onMonth, onPick }: { month: string; today: string; picked: string | null; id: string; optionId: string | null; ver: number; onMonth: (by: number) => void; onPick: (d: string) => void }) {
+  const r = useRange(id, month, monthEnd(month), ver, false, optionId);
   return (
     <div className="flex flex-col gap-1">
       <span className="flex justify-end">

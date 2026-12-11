@@ -43,6 +43,7 @@ import {
   type MenuItem,
 } from "./kit";
 import { MoveSheet } from "./move-sheet";
+import { sp } from "@/lib/px";
 
 const STEP = 22; // indent per level (px)
 const FILTERS: FilterSpec<Category>[] = [
@@ -439,7 +440,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
         </TableTip>
         <span aria-hidden className="shrink-0" style={{ width: r.depth * STEP }} />
         {/* The └ marker: rows inside another one only. */}
-        {r.depth > 0 && <span aria-hidden className="mr-1 h-5 w-2.5 shrink-0 -translate-y-1.5 rounded-bl-[5px] border-b border-l border-muted-foreground/45" />}
+        {r.depth > 0 && <span aria-hidden className="mr-1 h-5 w-2.5 shrink-0 -translate-y-1.5 rounded-bl-[calc(var(--aw-px)*5)] border-b border-l border-muted-foreground/45" />}
         {r.hasKids ? (
           <button
             type="button"
@@ -449,7 +450,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
               e.stopPropagation();
               setOpen(r.c.id, !open);
             }}
-            className="mr-1 grid size-5 shrink-0 place-items-center rounded-[5px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="mr-1 grid size-5 shrink-0 place-items-center rounded-[calc(var(--aw-px)*5)] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
             <IconChevronRight className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
           </button>
@@ -475,7 +476,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
       cell: (r) => {
         const n = r.c.children?.length ?? 0;
         return n ? (
-          <span className="inline-flex h-[22px] items-center gap-1 rounded-[min(var(--radius-control),6px)] border bg-muted px-1.5 font-semibold tabular-nums" aria-label={kidsText(n)}>
+          <span className="inline-flex h-[calc(var(--aw-px)*22)] items-center gap-1 rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] border bg-muted px-1.5 font-semibold tabular-nums" aria-label={kidsText(n)}>
             <IconHierarchy className="size-3.5 text-muted-foreground" />
             {n}
           </span>
@@ -568,10 +569,10 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
       <ul className="flex flex-col">
         {list.length === 0 && <li className="px-3 py-2.5 text-xs text-muted-foreground">No sub-categories yet. Use ⋯ › Add inside.</li>}
         {list.map((r) => (
-          <li key={r.c.id} className={cn("flex min-h-[52px] min-w-0 items-center gap-2 border-b py-1.5 pr-1", match(r.c) && "bg-primary-soft")} style={{ paddingLeft: 12 + (r.depth - 1) * 16 }}>
-            <span aria-hidden className="h-5 w-2.5 shrink-0 -translate-y-1.5 rounded-bl-[5px] border-b border-l border-muted-foreground/45" />
+          <li key={r.c.id} className={cn("flex min-h-[calc(var(--aw-px)*52)] min-w-0 items-center gap-2 border-b py-1.5 pr-1", match(r.c) && "bg-primary-soft")} style={{ paddingLeft: sp(12 + (r.depth - 1) * 16) }}>
+            <span aria-hidden className="h-5 w-2.5 shrink-0 -translate-y-1.5 rounded-bl-[calc(var(--aw-px)*5)] border-b border-l border-muted-foreground/45" />
             <span className={cn("flex min-w-0 flex-1 flex-col leading-tight", !isVisible(r.c) && "opacity-55")}>
-              <Truncate text={r.c.name} className="text-[length:calc(12.5px*var(--aw-text-scale))] font-semibold" />
+              <Truncate text={r.c.name} className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-semibold" />
               {r.c.description && <Truncate text={r.c.description} className="text-xs text-muted-foreground" />}
             </span>
             {activeSwitch(r.c)}
@@ -601,6 +602,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
         rowTint={(r) => view?.into === r.c.id || view?.bad === r.c.id || match(r.c) || justMoved === r.c.id}
         rowHeight={{ comfortable: 58, compact: 36 }}
         filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search categories" />}
+        onReload="refresh"
         actions={
           view ? (
             <span className="hidden text-xs text-muted-foreground md:inline" role="status">
@@ -650,6 +652,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
           document.body
         )}
       <ConfigPhone
+        onReload="refresh"
         table={table}
         filters={FILTERS}
         placeholder="Search categories"
@@ -672,7 +675,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
                     type="button"
                     aria-expanded={open}
                     onClick={toggle}
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[min(var(--radius-control),8px)] border bg-muted px-2 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[min(var(--radius-control),calc(var(--aw-px)*8))] border bg-muted px-2 font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <IconHierarchy className="size-3.5 text-muted-foreground" />
                     {n ? kidsText(n) : "No sub-categories"}
@@ -696,10 +699,10 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
           <>
             {view.line && view.target && (
               <>
-                <span aria-hidden className="pointer-events-none fixed z-50 h-[3px] rounded-full bg-primary" style={{ top: view.line.y - 1.5, left: view.line.left, width: view.line.width }} />
+                <span aria-hidden className="pointer-events-none fixed z-50 h-[calc(var(--aw-px)*3)] rounded-full bg-primary" style={{ top: view.line.y - 1.5, left: view.line.left, width: view.line.width }} />
                 <span aria-hidden className="pointer-events-none fixed z-50 size-2.5 rounded-full border-2 border-primary bg-background" style={{ top: view.line.y - 5, left: view.line.left - 5 }} />
                 <span
-                  className="pointer-events-none fixed z-50 rounded-md bg-foreground px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-background shadow-lg"
+                  className="pointer-events-none fixed z-50 rounded-md bg-foreground px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-medium whitespace-nowrap text-background shadow-lg"
                   style={{ top: view.line.y - 24, left: view.line.left + 8 }}
                 >
                   {view.target.label}
@@ -708,7 +711,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
             )}
             {(view.into || view.bad) && (
               <span
-                className={cn("pointer-events-none fixed z-50 rounded-md px-2 py-0.5 text-[11px] font-medium whitespace-nowrap shadow-lg", view.bad ? "bg-destructive text-white" : "bg-primary text-primary-foreground")}
+                className={cn("pointer-events-none fixed z-50 rounded-md px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-medium whitespace-nowrap shadow-lg", view.bad ? "bg-destructive text-white" : "bg-primary text-primary-foreground")}
                 style={{ top: view.y + 14, left: view.x + 16 }}
               >
                 {view.bad ? "Can't move into its own child" : "Drop into · becomes its child"}
@@ -718,7 +721,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
               <span
                 aria-hidden
                 className={cn(
-                  "pointer-events-none fixed z-50 flex -translate-y-1/2 items-center gap-2 rounded-[calc(var(--radius)*0.9)] border bg-card px-3 py-1.5 text-[12.5px] font-semibold shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45)]",
+                  "pointer-events-none fixed z-50 flex -translate-y-1/2 items-center gap-2 rounded-[calc(var(--radius)*0.9)] border bg-card px-3 py-1.5 text-[calc(var(--aw-px)*12.5)] font-semibold shadow-[0_calc(var(--aw-px)*14)_calc(var(--aw-px)*28)_calc(var(--aw-px)*-10)_rgb(0_0_0/0.45)]",
                   view.bad ? "ring-2 ring-destructive" : "ring-4 ring-ring/40"
                 )}
                 style={{ top: view.y, left: view.x + 14 }}
@@ -726,7 +729,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
                 <GripDots />
                 {dragged.c.name}
                 {countInside(dragged.c) > 0 && <span className="font-normal text-muted-foreground">+ {countInside(dragged.c)} inside</span>}
-                <span className="rounded-[5px] bg-muted px-1.5 py-px text-[10.5px] font-medium text-muted-foreground">Level {(view.target?.level ?? dragged.depth) + 1}</span>
+                <span className="rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 py-px text-[calc(var(--aw-px)*10.5)] font-medium text-muted-foreground">Level {(view.target?.level ?? dragged.depth) + 1}</span>
               </span>
             )}
           </>,

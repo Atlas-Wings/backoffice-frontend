@@ -6,6 +6,7 @@
 // set PRODUCTS_MOCK = false and delete the mock file.
 
 import { ApiError, api } from "./api";
+import type { ProductLabel } from "./labels";
 import * as mock from "./products-mock";
 
 export const PRODUCTS_MOCK = false;
@@ -60,6 +61,10 @@ export type ProductRow = {
   pickupAvailable?: boolean | null;
   active: boolean;
   updatedAt?: string | null;
+  /** Labels (design/labels): sorted by name. */
+  labels?: ProductLabel[];
+  /** The website URL name (design/product-slug). */
+  slug?: string;
 };
 export type ProductPage = { items: ProductRow[]; page: number; size: number; totalItems: number; totalPages: number };
 
@@ -84,7 +89,68 @@ export type ProductOptionItem = {
   included: string[];
   notIncluded: string[];
   prices: OptionPrice[];
+  /** Pickup of this option (design/pickup-zones). Left out (older data) = none. */
+  pickup?: OptionPickup | null;
+  /** design/option-capacity-guide-dropoff: each option has its own capacity, guide and drop-off. */
+  capacity?: Capacity | null;
+  guide?: OptionGuide | null;
+  dropoff?: OptionDropoff | null;
 };
+
+// ---------------- guide and drop-off per option (design/option-capacity-guide-dropoff) ----------------
+export type GuideType = "driver" | "local" | "certified" | "cookingInstructor";
+export type GuideLanguage = "en" | "fr" | "es" | "it" | "ar" | "other";
+/** provided=false: everything else empty. price: per booking, required (≥ 0) when not included. */
+export type OptionGuide = { provided: boolean; type: GuideType | null; languages: GuideLanguage[]; otherLanguage: string | null; included: boolean; price: number | null };
+export const GUIDE_TYPES: { value: GuideType; label: string }[] = [
+  { value: "driver", label: "Driver" },
+  { value: "local", label: "Local guide" },
+  { value: "certified", label: "Certified guide" },
+  { value: "cookingInstructor", label: "Cooking instructor" },
+];
+/** The flag shown for each language (Arabic = Morocco). */
+export const GUIDE_LANGUAGES: { value: GuideLanguage; label: string; flag: string | null }[] = [
+  { value: "en", label: "English", flag: "GB" },
+  { value: "fr", label: "French", flag: "FR" },
+  { value: "es", label: "Spanish", flag: "ES" },
+  { value: "it", label: "Italian", flag: "IT" },
+  { value: "ar", label: "Arabic", flag: "MA" },
+  { value: "other", label: "Other", flag: null },
+];
+export const OTHER_LANGUAGE_MAX = 40;
+export type DropoffMode = "none" | "samePickup" | "other";
+/** other: exactly one point, a named map pin OR a typed address. Free. */
+export type OptionDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null };
+export const DROPOFF_ADDRESS_MAX = 200;
+export const DROPOFF_NAME_MAX = 80;
+export const OPTION_MAX_PEOPLE = 999;
+export const OPTION_SEATS_MAX = 10000;
+/** "Local guide · English, French, German" (the booking pages). */
+export function guideText(g: { type: GuideType | null; languages: GuideLanguage[]; otherLanguage?: string | null }): string {
+  const type = GUIDE_TYPES.find((t) => t.value === g.type)?.label ?? "Guide";
+  const langs = g.languages.map((l) => (l === "other" ? g.otherLanguage || "Other" : (GUIDE_LANGUAGES.find((x) => x.value === l)?.label ?? l)));
+  return langs.length ? `${type} · ${langs.join(", ")}` : type;
+}
+/** "Same as pickup", the place's name, or the address; null = no drop-off. */
+export function dropoffText(d: { mode: DropoffMode; place: { name: string } | null; address: string | null } | null | undefined): string | null {
+  if (!d || d.mode === "none") return null;
+  if (d.mode === "samePickup") return "Same as pickup";
+  return d.place?.name || d.address || null;
+}
+
+// ---------------- pickup zones per option (design/pickup-zones) ----------------
+export type PickupMode = "none" | "places" | "radius";
+/** price: per booking; null or 0 = free. */
+export type PickupPlace = { id?: string | null; name: string; lat: number; lng: number; price: number | null };
+export type PickupRing = { id?: string | null; radiusKm: number; price: number | null };
+export type PickupCenter = { lat: number; lng: number; label?: string | null };
+export type OptionPickup = { mode: PickupMode; note: string | null; places: PickupPlace[]; center: PickupCenter | null; rings: PickupRing[] };
+export const PICKUP_PLACES_MAX = 30;
+export const PICKUP_PLACE_NAME_MAX = 80;
+export const PICKUP_RINGS_MAX = 10;
+export const PICKUP_RADIUS_MAX_KM = 300;
+/** The map's first view (owner): Marrakech. */
+export const MAP_HOME = { lat: 31.6295, lng: -7.9811, zoom: 11 };
 export type NeedToKnow = { whatToBring: string[]; notAllowed: string[]; accessibility: string[]; additionalInfo: string[] };
 export type Capacity = { minPeople: number; maxPeople: number; seatsPerDay: number };
 export type Payment = { depositType: "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean };
@@ -100,6 +166,10 @@ export type Extra = {
   /** A meal per person: one price per enabled people type. */
   peopleTypePrices?: { peopleType: string; price: number }[] | null;
 };
+
+/** A question and its answer on the product page (design/product-faq). */
+export type ProductFaqInput = { question: string; answer: string };
+export type ProductFaq = ProductFaqInput & { id?: string };
 
 /** POST / PUT /products (always the full product; a list left out = empty). */
 export type ProductRequest = {
@@ -120,6 +190,12 @@ export type ProductRequest = {
   payment?: Payment;
   extras: Extra[];
   active?: boolean;
+  /** Labels (design/labels). Update: left out = they stay as they are; [] removes them all. */
+  labelIds?: string[];
+  /** FAQ (design/product-faq): the full list, in order. */
+  faqs?: ProductFaqInput[];
+  /** The website URL name (design/product-slug). Create: left out = made from the name. Update: left out = stays. */
+  slug?: string | null;
 };
 
 export type ProductImage = { id: string; url: string; contentType?: string; sizeBytes?: number; position: number; main: boolean };
@@ -135,6 +211,10 @@ export type Product = ProductRequest & {
   requestCount: number;
   canDelete: boolean;
   active: boolean;
+  /** Labels (design/labels): sorted by name. */
+  labels?: ProductLabel[];
+  /** FAQ (design/product-faq), in order. */
+  faqs?: ProductFaq[];
   createdAt?: string | null;
   updatedAt?: string | null;
   updatedBy?: By;
@@ -158,6 +238,7 @@ export const PRODUCT_PATHS = {
   images: (id: string) => `/products/${enc(id)}/images`,
   imagesOrder: (id: string) => `/products/${enc(id)}/images/order`,
   image: (id: string, imageId: string) => `/products/${enc(id)}/images/${enc(imageId)}`,
+  slugAvailable: (slug: string, excludeId?: string | null) => `/products/slug-available?${new URLSearchParams({ slug, ...(excludeId ? { excludeId } : {}) })}`,
   classes: "/config/vehicle-classes",
   classItem: (id: string) => `/config/vehicle-classes/${enc(id)}`,
   classActive: (id: string, on: boolean) => `/config/vehicle-classes/${enc(id)}/${on ? "activate" : "deactivate"}`,
@@ -206,6 +287,8 @@ export const productsApi = {
     if (PRODUCTS_MOCK) return mock.removeImage(productId, imageId);
     await api(PRODUCT_PATHS.image(productId, imageId), { method: "DELETE" });
   },
+  /** A hint while typing (the save checks again). Needs products.create or products.edit. */
+  slugAvailable: (slug: string, excludeId?: string | null): Promise<SlugCheck> => api<SlugCheck>(PRODUCT_PATHS.slugAvailable(slug, excludeId)),
   classes: (): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.classes() : api<VehicleClass[]>(PRODUCT_PATHS.classes)),
   saveClass: (id: string | null, body: { name: string; description: string | null }): Promise<VehicleClass> =>
     PRODUCTS_MOCK ? mock.saveClass(id, body) : api<VehicleClass>(id ? PRODUCT_PATHS.classItem(id) : PRODUCT_PATHS.classes, { method: id ? "PUT" : "POST", body }),
@@ -273,19 +356,48 @@ export const OPTION_NAME_MAX = 80;
 export const OPTION_DESCRIPTION_MAX = 160;
 export const PICKUP_NOTE_MAX = 200;
 export const DURATION_MAX = 10080;
+/** The duration boxes (owner): days + hours. 7 days at most (DURATION_MAX). */
+export const DURATION_DAYS_MAX = Math.floor(DURATION_MAX / 1440);
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const IMAGES_MAX = 20;
+/** FAQ (design/product-faq). */
+export const FAQ_MAX = 20;
+export const FAQ_QUESTION_MAX = 200;
+export const FAQ_ANSWER_MAX = 2000;
+
+// ---------------- website URL name (design/product-slug) ----------------
+
+export type SlugCheck = { available: boolean; normalized: string | null; reason: "invalid" | "reserved" | "taken" | null };
+export const SLUG_MIN = 3;
+export const SLUG_MAX = 80;
+export const SLUG_RULE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const SLUG_RESERVED = new Set(["new", "edit", "api", "admin", "login", "logout", "search", "product", "products", "category", "categories", "book", "booking", "bookings", "cart", "checkout", "settings", "public", "static", "assets", "www"]);
+/**
+ * The server's cleaning: lower case, no accents, every other character → "-", no repeats.
+ * `typing`: keep one hyphen at the end (the next word comes); otherwise drop it.
+ * "  Valet  Eureka_Été! " → "valet-eureka-ete".
+ */
+export function slugify(text: string, typing = false): string {
+  const s = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+/, "");
+  return (typing ? s : s.replace(/-+$/, "")).slice(0, SLUG_MAX + (typing ? 1 : 0));
+}
 
 const euroFmt = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 /** "€20", "€12.50" ("—" when there is no price). */
 export const euro = (n: number | null | undefined) => (n == null ? "—" : euroFmt.format(n));
-/** "8 h", "1 h 30 min", "45 min". */
+/** Days + hours (owner): "2 days 3 h", "5 h", "1 day". Older values that aren't whole hours keep their minutes ("1 h 30 min"). */
 export function durationText(minutes: number | null | undefined) {
   if (!minutes) return null;
-  const h = Math.floor(minutes / 60);
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
   const m = minutes % 60;
-  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
+  return [d ? `${d} ${d === 1 ? "day" : "days"}` : "", h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
 }
 /** The form's discount: round((1 − price ÷ old price) × 100), only when old price > price. */
 export const discountOf = (price: number, oldPrice: number | null) => (oldPrice != null && oldPrice > price && oldPrice > 0 ? Math.round((1 - price / oldPrice) * 100) : null);

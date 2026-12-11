@@ -11,6 +11,7 @@ import { IconCross, IconLock, IconPeople, IconTicket } from "@/components/app/pr
 import { Tip } from "@/components/app/tip";
 import { shortDay } from "@/components/app/products/calendar/cal-kit";
 import type { BookingStatus } from "@/lib/bookings";
+import { sp } from "@/lib/px";
 
 // The global calendar's small parts (design/calendar/v1). The v3 product calendar gives
 // the cell rules (calendar.css: status border, price tag, hatch, today block).
@@ -32,7 +33,7 @@ export const NEW_TINT = "bg-amber-500/12 dark:bg-amber-400/12";
 export function StatusDot({ status, className }: { status: BookingStatus; className?: string }) {
   const s = STATUS[status];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap", status === "NEW" && "text-amber-700 dark:text-amber-400", className)}>
+    <span className={cn("inline-flex items-center gap-1.5 text-[calc(var(--aw-px)*12)] font-medium whitespace-nowrap", status === "NEW" && "text-amber-700 dark:text-amber-400", className)}>
       <i className={cn("size-1.5 rounded-full", s.dot)} />
       {s.label}
     </span>
@@ -44,8 +45,8 @@ export function Thumb({ url, size = 14, className }: { url: string | null; size?
   return (
     <span
       aria-hidden
-      style={{ width: size, height: size, backgroundImage: url ? `url("${url}")` : undefined }}
-      className={cn("inline-block shrink-0 rounded-[4px] bg-muted bg-cover bg-center", className)}
+      style={{ width: sp(size), height: sp(size), backgroundImage: url ? `url("${url}")` : undefined }}
+      className={cn("inline-block shrink-0 rounded-[calc(var(--aw-px)*4)] bg-muted bg-cover bg-center", className)}
     />
   );
 }
@@ -58,9 +59,9 @@ export const bookingsWord = (n: number) => `${n} booking${n === 1 ? "" : "s"}`;
 /** Ticket + bookings, then people ("9 · 28 ppl"). */
 export function Counts({ d, className, row }: { d: Pick<CalDay, "bookingCount" | "peopleCount">; className?: string; row?: boolean }) {
   return (
-    <span className={cn("flex text-[11.5px] leading-tight text-muted-foreground tabular-nums", row ? "items-center gap-2" : "flex-col items-start", className)} title={`${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}`}>
-      <span className="inline-flex items-center gap-[3px] font-semibold text-foreground/80">
-        <IconTicket className="size-[13px]" />
+    <span className={cn("flex text-[calc(var(--aw-px)*11.5)] leading-tight text-muted-foreground tabular-nums", row ? "items-center gap-2" : "flex-col items-start", className)} title={`${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}`}>
+      <span className="inline-flex items-center gap-[calc(var(--aw-px)*3)] font-semibold text-foreground/80">
+        <IconTicket className="size-[calc(var(--aw-px)*13)]" />
         {d.bookingCount}
       </span>
       <span>{d.peopleCount} ppl</span>
@@ -68,11 +69,11 @@ export function Counts({ d, className, row }: { d: Pick<CalDay, "bookingCount" |
   );
 }
 
-const TAG = "inline-flex h-[19px] shrink-0 items-center gap-1 rounded-[5px] px-1.5 text-[10.5px] font-semibold whitespace-nowrap";
+const TAG = "inline-flex h-[calc(var(--aw-px)*19)] shrink-0 items-center gap-1 rounded-[calc(var(--aw-px)*5)] px-1.5 text-[calc(var(--aw-px)*10.5)] font-semibold whitespace-nowrap";
 export function StopTag({ scope, className }: { scope?: string | null; className?: string }) {
   return (
     <span className={cn(TAG, "border bg-card text-muted-foreground", className)}>
-      <IconLock className="size-[11px]" />
+      <IconLock className="size-[calc(var(--aw-px)*11)]" />
       Stopped{scope ? ` · ${scope}` : ""}
     </span>
   );
@@ -157,28 +158,28 @@ export function BookingPeek({ peek, onClose, onOpen, onAssign }: { peek: Peek; o
     <Popover.Root open={!!peek} onOpenChange={(o) => !o && onClose()}>
       <Popover.Portal>
         <Popover.Positioner anchor={peek?.el} side="bottom" align="start" sideOffset={6} collisionPadding={12} className="isolate z-50 outline-none">
-          <Popover.Popup className="awc relative w-[260px] origin-(--transform-origin) rounded-[calc(var(--radius)*1.1)] border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-ending-style:opacity-0 data-starting-style:opacity-0">
+          <Popover.Popup className="aw-layer awc relative w-[calc(var(--aw-px)*260)] origin-(--transform-origin) rounded-[calc(var(--radius)*1.1)] border bg-popover p-3 text-popover-foreground shadow-lg outline-none data-ending-style:opacity-0 data-starting-style:opacity-0">
             {b && (
-              <div className="flex flex-col gap-1.5 text-[12.5px]">
+              <div className="flex flex-col gap-1.5 text-[calc(var(--aw-px)*12.5)]">
                 {/* The same X as the shared CloseX (CloseCircle, top right, "Close"), for a popover. */}
                 <Tip label="Close">
                   <Popover.Close render={<Button variant="ghost" size="icon-sm" aria-label="Close" className="absolute top-2 right-2 text-muted-foreground" />}>
-                    <IconCross className="size-[18px]" />
+                    <IconCross className="size-[calc(var(--aw-px)*18)]" />
                   </Popover.Close>
                 </Tip>
                 <span className="flex items-center justify-between gap-2 pr-8">
                   <RefText reference={b.reference} />
                   <StatusDot status={b.status} />
                 </span>
-                <Popover.Title className="text-[13.5px] leading-snug font-semibold">{b.productName}</Popover.Title>
-                <Popover.Description className="text-[12px] text-muted-foreground">
+                <Popover.Title className="text-[calc(var(--aw-px)*13.5)] leading-snug font-semibold">{b.productName}</Popover.Title>
+                <Popover.Description className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
                   {shortDay(b.tripDate)} · {b.startTime}
                 </Popover.Description>
-                <span className="flex items-center gap-1.5 text-[12px]">
+                <span className="flex items-center gap-1.5 text-[calc(var(--aw-px)*12)]">
                   <IconPeople className="size-3.5 text-muted-foreground" />
                   {peopleText(b.peopleCount)} · {b.customerName}
                 </span>
-                <span className="text-[12px]">
+                <span className="text-[calc(var(--aw-px)*12)]">
                   <Assigned fleet={b.assignedTo} />
                 </span>
                 <span className="mt-1.5 flex justify-end gap-1.5">

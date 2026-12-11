@@ -20,8 +20,10 @@ import {
   IconUsers,
   type AppIcon,
 } from "@/components/app/icons";
-import { IconBookings, IconCalendar, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
+import { IconBookings, IconCalendar, IconLabels, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
+import { IconLegal } from "@/components/app/legal/icons";
 import type { Role } from "./auth-types";
+import { can, type PermissionPage } from "./permissions";
 
 const OFFICE: Role[] = ["OWNER", "MANAGER"];
 const OWNER: Role[] = ["OWNER"];
@@ -37,6 +39,8 @@ export type NavLeaf = {
   match?: RegExp[];
   /** Breadcrumb shows only the parent ("Workspace › Users") on this sub-item's own page. */
   isDefault?: boolean;
+  /** Permissions: shown only with "<perm>.view" (lib/permissions.ts); its URL shows "No access" without it. */
+  perm?: PermissionPage;
 };
 
 export type NavItem = {
@@ -49,6 +53,8 @@ export type NavItem = {
   action?: "logout";
   match?: RegExp[];
   children?: NavLeaf[];
+  /** Permissions: shown only with "<perm>.view". */
+  perm?: PermissionPage;
 };
 
 export type NavCategory = {
@@ -65,7 +71,7 @@ const NAV: NavCategory[] = [
     id: "overview",
     label: "Overview",
     roles: OFFICE,
-    items: [{ id: "dashboard", label: "Dashboard", icon: IconDashboard, href: "/dashboard" }],
+    items: [{ id: "dashboard", label: "Dashboard", icon: IconDashboard, href: "/dashboard", perm: "dashboard" }],
   },
   {
     id: "trips",
@@ -80,13 +86,13 @@ const NAV: NavCategory[] = [
     roles: OFFICE,
     items: [
       // Owner order: Calendar, Bookings, Products.
-      { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar" },
+      { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar", perm: "calendar" },
       // New booking, a booking's page and its edit page stay under Bookings.
-      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/] },
+      { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/], perm: "bookings" },
       {
         // Module 3 (owner): one item with a chevron. "All products" holds the list, a
         // product's page (/products/new, /products/{id}) and its calendar.
-        // Categories and Vehicle classes: Owner only for now (Managers: owner deciding).
+        // Each sub-page shows with its own permission (Categories, Vehicle classes: none by default).
         id: "products",
         label: "Products",
         icon: IconProducts,
@@ -97,20 +103,21 @@ const NAV: NavCategory[] = [
             icon: IconProducts,
             href: "/products",
             isDefault: true,
-            match: [/^\/products\/(?!categories$|vehicle-classes$)[^/]+(\/calendar)?$/],
+            perm: "products",
+            match: [/^\/products\/(?!categories$|vehicle-classes$|labels$)[^/]+(\/calendar)?$/],
           },
-          { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", roles: OWNER },
-          { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", roles: OWNER },
+          { id: "products-labels", label: "Labels", icon: IconLabels, href: "/products/labels", perm: "labels" },
+          { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", perm: "categories" },
+          { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", perm: "vehicle-classes" },
         ],
       },
     ],
   },
   {
-    // The Owner only (owner decision): Managers and Fleet never see Users,
-    // Action log or Configuration. The pages guard themselves too (Frontend 3).
+    // Owner: all. Managers: only the pages the owner gave them (permissions).
     id: "management",
     label: "Management",
-    roles: OWNER,
+    roles: OFFICE,
     items: [
       {
         id: "users",
@@ -118,22 +125,24 @@ const NAV: NavCategory[] = [
         icon: IconUsers,
         // A plain link (owner): invitations are in the Users table now.
         href: "/users",
-        // The invite form and a user's own page.
-        match: [/^\/users\/invite$/, /^\/users\/(?!invitations$)[^/]+$/],
+        // The invite form, a user's own page and their permissions page.
+        match: [/^\/users\/invite$/, /^\/users\/(?!invitations$)[^/]+$/, /^\/users\/[^/]+\/permissions$/],
+        perm: "users",
       },
-      { id: "action-log", label: "Action log", icon: IconActionLog, href: "/action-log" },
+      { id: "action-log", label: "Action log", icon: IconActionLog, href: "/action-log", perm: "action-log" },
       {
-        // Module 2: ONE item with a chevron, like Settings (owner). The Owner
-        // only; Managers never see it. Closed by default. Breadcrumbs:
+        // Module 2: ONE item with a chevron, like Settings (owner). Each sub-page
+        // with its permission. Closed by default. Breadcrumbs:
         // "Management › Configuration › Brands".
         id: "configuration",
         label: "Configuration",
         icon: IconConfiguration,
-        roles: OWNER,
         children: [
-          { id: "config-brands", label: "Brands", icon: IconBrands, href: "/configuration/brands" },
-          { id: "config-channels", label: "Channels", icon: IconChannels, href: "/configuration/channels" },
-          { id: "config-form-settings", label: "Form settings", icon: IconFormSettings, href: "/configuration/form-settings" },
+          { id: "config-brands", label: "Brands", icon: IconBrands, href: "/configuration/brands", perm: "brands" },
+          { id: "config-channels", label: "Channels", icon: IconChannels, href: "/configuration/channels", perm: "channels" },
+          // Legal pages (design/legal-pages): the list, a new page and a page's editor.
+          { id: "config-legal", label: "Legal pages", icon: IconLegal, href: "/configuration/legal-pages", perm: "legal", match: [/^\/configuration\/legal-pages\/[^/]+$/] },
+          { id: "config-form-settings", label: "Form settings", icon: IconFormSettings, href: "/configuration/form-settings", perm: "form-settings" },
         ],
       },
     ],
@@ -150,7 +159,8 @@ const NAV: NavCategory[] = [
         icon: IconSettings,
         children: [
           // General first: the theme now, more preferences later (owner).
-          { id: "settings-general", label: "General", href: "/settings/general", icon: IconGeneral },
+          // General: the owner only (permissions LOGIC). Account and Security: everyone.
+          { id: "settings-general", label: "General", href: "/settings/general", icon: IconGeneral, roles: OWNER },
           { id: "settings-account", label: "Account", href: "/settings/account", icon: IconAccount },
           { id: "settings-security", label: "Security", href: "/settings/security", icon: IconSecurity },
         ],
@@ -162,14 +172,20 @@ const NAV: NavCategory[] = [
 
 const allowed = (roles: Role[] | undefined, role: string) => !roles || roles.includes(role as Role);
 
-/** The menu one role sees. Empty parents and empty categories never show. */
-export function navFor(role: string): NavCategory[] {
+/**
+ * The menu one user sees: their role, and (with `permissions`) only the pages they
+ * can view. Empty parents and empty categories never show. Left out: the whole
+ * role menu (breadcrumbs, "where is this page").
+ */
+export function navFor(role: string, permissions?: string[] | null): NavCategory[] {
+  const shown = (entry: { roles?: Role[]; perm?: PermissionPage }) =>
+    allowed(entry.roles, role) && (permissions === undefined || !entry.perm || can({ role, permissions }, entry.perm));
   return NAV.filter((category) => allowed(category.roles, role))
     .map((category) => ({
       ...category,
       items: category.items
-        .filter((item) => allowed(item.roles, role))
-        .map((item) => (item.children ? { ...item, children: item.children.filter((c) => allowed(c.roles, role)) } : item))
+        .filter(shown)
+        .map((item) => (item.children ? { ...item, children: item.children.filter(shown) } : item))
         .filter((item) => !item.children || item.children.length > 0),
     }))
     .filter((category) => category.items.length > 0);
@@ -203,10 +219,13 @@ function extraCrumb(pathname: string): string | null {
   if (pathname === "/users/invite") return "Invite";
   if (pathname === "/products/new") return "New product";
   if (pathname === "/bookings/new") return "New booking";
+  if (pathname === "/configuration/legal-pages/new") return "New legal page";
+  if (/^\/configuration\/legal-pages\/[^/]+$/.test(pathname)) return "Legal page";
   if (/^\/bookings\/[^/]+\/edit$/.test(pathname)) return "Edit";
   if (/^\/bookings\/[^/]+$/.test(pathname)) return "Booking";
   if (/^\/products\/[^/]+\/calendar$/.test(pathname)) return "Calendar";
-  if (/^\/products\/(?!categories$|vehicle-classes$)[^/]+$/.test(pathname)) return "Product";
+  if (/^\/products\/(?!categories$|vehicle-classes$|labels$)[^/]+$/.test(pathname)) return "Product";
+  if (/^\/users\/[^/]+\/permissions$/.test(pathname)) return "Permissions";
   if (/^\/users\/(?!invitations$)[^/]+$/.test(pathname)) return "User";
   return null;
 }

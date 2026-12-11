@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useCan } from "@/components/app/permissions";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,8 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 
 export function FormSettingsView({ initial }: { initial: unknown }) {
   const router = useRouter();
+  // Without Form settings › Edit (permissions): read-only, no save bar.
+  const canEdit = useCan("form-settings.edit");
   const first = initial ? normalize(initial) : null;
   const [saved, setSaved] = useState<FormSettings | null>(first);
   const [draft, setDraft] = useState<Draft | null>(first ? toDraft(first) : null);
@@ -70,9 +73,9 @@ export function FormSettingsView({ initial }: { initial: unknown }) {
     return (
       <div className="pb-4">
         <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-        <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-16 text-center text-[12.5px]">
+        <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-16 text-center text-[calc(var(--aw-px)*12.5)]">
           <IconLoadError className="mb-1 size-10 text-destructive" />
-          <b className="text-[13.5px] font-semibold">Could not load the form settings</b>
+          <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">Could not load the form settings</b>
           <p className="mb-2 max-w-sm text-muted-foreground">The server did not answer. The forms keep working with the last saved settings.</p>
           <Button variant="outline" onClick={() => router.refresh()}>
             <IconRefresh />
@@ -130,13 +133,21 @@ export function FormSettingsView({ initial }: { initial: unknown }) {
           Saved. All forms use the new settings now.
         </p>
       )}
-      <Body draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} />
+      {!canEdit && (
+        <p className={cn(NOTE_LINE, "mb-5")}>
+          <IconInfo className="size-4 flex-none" />
+          You can see these settings. Changing them needs the Form settings › Edit permission.
+        </p>
+      )}
+      <fieldset disabled={!canEdit} className="min-w-0">
+        <Body draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} />
+      </fieldset>
 
-      {n > 0 && (
+      {canEdit && n > 0 && (
         <div
           role="region"
           aria-label="Unsaved changes"
-          className="sticky bottom-4 z-20 mt-6 flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[13px] shadow-lg max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:flex-col max-md:items-stretch"
+          className="sticky bottom-4 z-20 mt-6 flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:flex-col max-md:items-stretch"
         >
           <span className="inline-flex items-center gap-2">
             {error || (tried && blocked) ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
@@ -221,13 +232,13 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, bones }: 
           <NumberField id="max-ahead" label="Book up to" unit="months" value={draft.maxMonthsAhead} onChange={(v) => set?.("maxMonthsAhead", v)} changed={ch("maxMonthsAhead")} invalid={!!issues.maxMonthsAhead} bones={bones} />
         </Row>
         <Row label="Time slots" help="The times a customer can choose, from the first to the last." below={below("firstSlot", "lastSlot", "slotStepMinutes")}>
-          <span className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
+          <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
             <span className="md:sr-only">From</span>
-            <Select id="first-slot" label="First time" value={draft.firstSlot} onChange={(v) => set?.("firstSlot", v)} options={TIME_OPTIONS} changed={ch("firstSlot")} bones={bones} className="w-[96px] max-md:w-full" />
+            <Select id="first-slot" label="First time" value={draft.firstSlot} onChange={(v) => set?.("firstSlot", v)} options={TIME_OPTIONS} changed={ch("firstSlot")} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
             <span>to</span>
-            <Select id="last-slot" label="Last time" value={draft.lastSlot} onChange={(v) => set?.("lastSlot", v)} options={TIME_OPTIONS} changed={ch("lastSlot")} invalid={!!issues.lastSlot} bones={bones} className="w-[96px] max-md:w-full" />
+            <Select id="last-slot" label="Last time" value={draft.lastSlot} onChange={(v) => set?.("lastSlot", v)} options={TIME_OPTIONS} changed={ch("lastSlot")} invalid={!!issues.lastSlot} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
             <span>every</span>
-            <Select id="slot-step" label="Time between slots" value={String(draft.slotStepMinutes)} onChange={(v) => set?.("slotStepMinutes", Number(v))} options={STEP_OPTIONS} changed={ch("slotStepMinutes")} bones={bones} className="w-[96px] max-md:w-full" />
+            <Select id="slot-step" label="Time between slots" value={String(draft.slotStepMinutes)} onChange={(v) => set?.("slotStepMinutes", Number(v))} options={STEP_OPTIONS} changed={ch("slotStepMinutes")} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
           </span>
         </Row>
       </Section>
@@ -267,7 +278,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, bones }: 
       <Section id="help" title="Help">
         <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button. Empty: the form hides the button." below={below("helpNumber")}>
           {bones ? (
-            <span className={cn(BONE, "block h-8 w-[320px] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
+            <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*320)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
           ) : (
             <PhoneField
               id="help-whatsapp"
@@ -288,8 +299,8 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, bones }: 
         </Row>
         <Row label="Payment method" help="Online payment comes later.">
           <span aria-disabled className="inline-flex gap-0.5 rounded-(--radius-control) border p-0.5 opacity-50 max-md:flex max-md:w-full">
-            <span className="h-[26px] rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[13px] leading-[26px] max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Card</span>
-            <span className="h-[26px] rounded-[calc(var(--radius-control)-2px)] bg-muted px-2.5 text-[13px] leading-[26px] font-medium max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Cash</span>
+            <span className="h-[calc(var(--aw-px)*26)] rounded-[calc(var(--radius-control)-calc(var(--aw-px)*2))] px-2.5 text-[calc(var(--aw-px)*13)] leading-[calc(var(--aw-px)*26)] max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Card</span>
+            <span className="h-[calc(var(--aw-px)*26)] rounded-[calc(var(--radius-control)-calc(var(--aw-px)*2))] bg-muted px-2.5 text-[calc(var(--aw-px)*13)] leading-[calc(var(--aw-px)*26)] font-medium max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Cash</span>
           </span>
         </Row>
       </Section>
@@ -309,14 +320,14 @@ function ErrorLine({ text }: { text: string }) {
 }
 
 function ComingSoon() {
-  return <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-[11px] font-medium whitespace-nowrap text-muted-foreground">Coming soon</span>;
+  return <span className="inline-flex h-5 items-center rounded-full bg-muted px-2 text-[calc(var(--aw-px)*11)] font-medium whitespace-nowrap text-muted-foreground">Coming soon</span>;
 }
 
 /** One language: flag + name on the left, its switch on the right (a General-style row). */
 function LanguageRow({ iso, name, bones, children }: { iso: string; name: string; bones?: boolean; children: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-5">
-      <span className="flex min-w-0 items-center gap-2.5 text-[13px] font-medium">
+      <span className="flex min-w-0 items-center gap-2.5 text-[calc(var(--aw-px)*13)] font-medium">
         <Flag iso={iso} className={cn(bones && "opacity-60")} />
         {name}
       </span>
@@ -357,7 +368,7 @@ function NumberField({
         aria-label={`${label} (${unit})`}
         className={cn("pr-16 tabular-nums", changed && CHANGED)}
       />
-      <span aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[12px] text-muted-foreground">
+      <span aria-hidden className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[calc(var(--aw-px)*12)] text-muted-foreground">
         {unit}
       </span>
     </span>
@@ -393,9 +404,9 @@ const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
 const STEP_OPTIONS: SelectOption[] = STEPS.map((m) => ({ value: String(m), label: `${m} min` }));
 
 function Toggle({ label, checked, onChange, changed, bones }: { label: string; checked: boolean; onChange: (v: boolean) => void; changed?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-[18px] w-9 rounded-[6px]")} />;
+  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*18)] w-9 rounded-[calc(var(--aw-px)*6)]")} />;
   return (
-    <span className={cn("inline-flex rounded-[10px]", changed && "ring-3 ring-amber-500/25")}>
+    <span className={cn("inline-flex rounded-[calc(var(--aw-px)*10)]", changed && "ring-3 ring-amber-500/25")}>
       <Switch aria-label={label} checked={checked} onCheckedChange={onChange} />
     </span>
   );

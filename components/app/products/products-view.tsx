@@ -36,10 +36,12 @@ import { PopoverSwitch } from "@/components/app/popover-switch";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { actionLogUrl } from "@/lib/config";
+import { labelsApi } from "@/lib/labels";
 import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductStatsLine } from "@/lib/products";
 import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
 import { useBookingLink } from "./booking-link";
 import { IconCalendarB, IconLink, IconProducts, IconTick, IconTrash } from "./icons";
+import { ColourDot, LabelChips } from "./labels";
 import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, useOptions } from "./parts";
 
 export const PRODUCTS_TITLE = "Products";
@@ -61,7 +63,7 @@ function monthText(l: ProductStatsLine, year: number): string {
 function requestBones(i: number, { compact }: { compact: boolean }) {
   return (
     <span className="flex items-center gap-3">
-      <span className="flex flex-1 flex-col gap-[5px]">
+      <span className="flex flex-1 flex-col gap-[calc(var(--aw-px)*5)]">
         <Bone w={44 - ((i * 7) % 12)} h={11} />
         {!compact && <Bone w={100 - ((i * 13) % 30)} h={8} />}
       </span>
@@ -134,6 +136,10 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const opts = useOptions();
   const [cat, setCat] = useState("");
   const [catOpen, setCatOpen] = useState(false);
+  // Labels filter (design/labels): the products with this label. Every label, on or off.
+  const labelList = useLoad(() => (forceLoading ? new Promise<never>(() => {}) : labelsApi.list()));
+  const [lab, setLab] = useState("");
+  const [labOpen, setLabOpen] = useState(false);
   const [asking, setAsking] = useState<ProductRow | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
@@ -142,7 +148,10 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
 
   const roots = useMemo(() => opts.data?.categories ?? [], [opts.data]);
   const inCat = useMemo(() => (cat ? insideIds(roots, cat) : null), [roots, cat]);
-  const rows = useMemo(() => (products.data ? products.data.filter((p) => !inCat || inCat.has(p.categoryId)) : null), [products.data, inCat]);
+  const rows = useMemo(
+    () => (products.data ? products.data.filter((p) => (!inCat || inCat.has(p.categoryId)) && (!lab || Boolean(p.labels?.some((l) => l.id === lab)))) : null),
+    [products.data, inCat, lab]
+  );
   const table = useClientTable({ rows, search, filters: FILTERS, sorts: SORTS, defaultSort: { key: "name", dir: "asc" } });
   const patch = (id: string, change: Partial<ProductRow>) => products.setData((list) => list?.map((p) => (p.id === id ? { ...p, ...change } : p)) ?? list);
 
@@ -198,7 +207,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
       skeleton: (i, { compact }) => (
         <span className="flex items-center gap-3">
           <Bone w={compact ? 24 : 40} h={compact ? 24 : 40} r={8} />
-          <span className="flex flex-col gap-[6px]">
+          <span className="flex flex-col gap-[calc(var(--aw-px)*6)]">
             <Bone w={220 - ((i * 17) % 60)} h={10} />
             {!compact && <Bone w={160 - ((i * 23) % 40)} h={8} />}
           </span>
@@ -213,6 +222,19 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
       sort: table.sortOf("category"),
       cell: (p) => <CategoryPath parts={p.categoryPath} />,
       skeleton: (i) => <Bone w={150 - ((i * 19) % 40)} h={10} />,
+    },
+    {
+      // Labels (design/labels): one line of chips, "+2" for the rest, the full list in a tooltip.
+      id: "labels",
+      label: "Labels",
+      width: "190px",
+      cell: (p) => <LabelChips labels={p.labels} />,
+      skeleton: (i) => (
+        <span className="flex items-center gap-1">
+          <Bone w={58 - ((i * 11) % 20)} h={20} r={6} />
+          {i % 2 === 0 && <Bone w={44} h={20} r={6} />}
+        </span>
+      ),
     },
     {
       id: "price",
@@ -296,6 +318,10 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
           <dd className="min-w-0">
             <CategoryPath parts={p.categoryPath} />
           </dd>
+          <dt className="text-muted-foreground">Labels</dt>
+          <dd className="min-w-0">
+            <LabelChips labels={p.labels} max={4} />
+          </dd>
           <dt className="text-muted-foreground">Price from</dt>
           <dd className="tabular-nums">{euro(p.priceFrom)}</dd>
           <dt className="text-muted-foreground">Requests</dt>
@@ -348,6 +374,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
           onClick={() => {
             table.clear();
             setCat("");
+            setLab("");
           }}
         >
           Clear filters
@@ -380,6 +407,32 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     <Bone w={92} h={30} r={6} />
   );
 
+  const labelOptions = (labelList.data ?? []).map((l) => ({ value: l.id, label: l.name, icon: <ColourDot colour={l.colour} /> }));
+  const labelChip = labelList.data ? (
+    <Chip
+      label="Labels"
+      value={lab ? labelList.data.find((l) => l.id === lab)?.name : undefined}
+      valueIcon={lab ? <ColourDot colour={labelList.data.find((l) => l.id === lab)?.colour ?? "gray"} /> : undefined}
+      onRemove={() => setLab("")}
+      open={labOpen}
+      onOpenChange={setLabOpen}
+      popover={
+        <OptionList
+          options={labelOptions}
+          value={lab}
+          placeholder="Labels"
+          onPick={(v) => {
+            setLabOpen(false);
+            setLab(v);
+            table.setPage(1);
+          }}
+        />
+      }
+    />
+  ) : labelList.error ? null : (
+    <Bone w={84} h={30} r={6} />
+  );
+
   return (
     <>
       <PageHeader title={PRODUCTS_TITLE} description={PRODUCTS_DESCRIPTION} action={newButton} />
@@ -398,10 +451,12 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
         rowFaded={(p) => !p.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
-        filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search products" first={catChip} />}
+        filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search products" first={<>{catChip}{labelChip}</>} />}
         footer={<Pager page={table.page} pageSize={PAGE_SIZE} total={products.error ? 0 : table.total} noun={noun} href={(n) => `?page=${n}`} onPage={table.setPage} loading={busy} />}
+        onReload={products.refresh}
       />
       <ConfigPhone
+        onReload={products.refresh}
         table={table}
         filters={FILTERS}
         placeholder="Search products"
@@ -419,6 +474,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="line-clamp-2 leading-snug">{p.name}</span>
                   <CategoryPath parts={p.categoryPath} className="text-xs font-normal" />
+                  {Boolean(p.labels?.length) && <LabelChips labels={p.labels} max={3} className="mt-0.5 font-normal" />}
                 </span>
               </>
             ),
@@ -455,7 +511,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
             say(`${asking.name} is deleted.`);
           }}
         >
-          <p className="text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground">
+          <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
             Want to keep it for later?{" "}
             <button
               type="button"

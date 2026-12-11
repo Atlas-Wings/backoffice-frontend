@@ -70,7 +70,7 @@ export function PhoneField({
   }
 
   return (
-    <span className={cn("flex w-[320px] gap-1.5 rounded-(--radius-control) max-md:w-full", changed && "ring-3 ring-amber-500/25 ring-offset-2 ring-offset-background")}>
+    <span className={cn("flex w-[calc(var(--aw-px)*320)] gap-1.5 rounded-(--radius-control) max-md:w-full", changed && "ring-3 ring-amber-500/25 ring-offset-2 ring-offset-background")}>
       <Combobox<Country>
         items={all}
         value={current}
@@ -87,21 +87,21 @@ export function PhoneField({
           <span className="tabular-nums">{current.dial}</span>
           <IconChevronDown className="size-3.5 text-muted-foreground" />
         </ComboboxPrimitive.Trigger>
-        <ComboboxContent className="w-[300px] max-md:w-[calc(100vw-2rem)]">
+        <ComboboxContent className="w-[calc(var(--aw-px)*300)] max-md:w-[calc(100vw-2rem)]">
           <div className="border-b p-1.5">
             <label className="flex h-8 items-center gap-2 rounded-(--radius-control) border px-2.5 max-md:h-11">
               <IconSearch className="size-3.5 text-muted-foreground" />
               <ComboboxPrimitive.Input
                 placeholder="Search a country or code"
                 aria-label="Search a country"
-                className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground max-md:text-base"
+                className="min-w-0 flex-1 bg-transparent text-[calc(var(--aw-px)*13)] outline-none placeholder:text-muted-foreground max-md:text-base"
               />
             </label>
           </div>
           <ComboboxEmpty>No country found.</ComboboxEmpty>
-          <ComboboxList className="max-h-[260px]">
+          <ComboboxList className="max-h-[calc(var(--aw-px)*260)]">
             {(c: Country) => (
-              <ComboboxItem key={c.iso} value={c} className="gap-2 text-[13px]">
+              <ComboboxItem key={c.iso} value={c} className="gap-2 text-[calc(var(--aw-px)*13)]">
                 <Flag iso={c.iso} />
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 <span className="text-muted-foreground tabular-nums">{c.dial}</span>

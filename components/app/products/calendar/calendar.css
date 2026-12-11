@@ -26,36 +26,36 @@
 .awc .ks-past { --st: color-mix(in oklab, var(--mut) 30%, transparent); }
 .awc .ks-sk { --st: var(--line-2); }
 .awc .awc-top { position: relative; }
-.awc .awc-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--st, transparent); pointer-events: none; }
+.awc .awc-top::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--aw-px) * 4); background: var(--st, transparent); pointer-events: none; }
 .awc .awc-left { position: relative; }
-.awc .awc-left::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--st, transparent); pointer-events: none; }
-.awc .awc-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line-2) 85%, transparent) 0 6px, transparent 6px 12px); }
+.awc .awc-left::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--aw-px) * 4); background: var(--st, transparent); pointer-events: none; }
+.awc .awc-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line-2) 85%, transparent) 0 calc(var(--aw-px) * 6), transparent calc(var(--aw-px) * 6) calc(var(--aw-px) * 12)); }
 
 /* price tag: body on the right, a point with a hole on the left */
 .awc .awc-pt { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
-.awc .awc-old { font-size: calc(11px * var(--fs)); line-height: 1.1; color: var(--mut); text-decoration-thickness: 1.5px; font-variant-numeric: tabular-nums; }
+.awc .awc-old { font-size: calc(calc(var(--aw-px) * 11) * var(--fs)); line-height: 1.1; color: var(--mut); text-decoration-thickness: calc(var(--aw-px) * 1.5); font-variant-numeric: tabular-nums; }
 .awc .awc-tg {
-  position: relative; display: inline-flex; align-items: center; height: 22px; max-width: 100%; padding: 0 6px 0 14px;
-  border-radius: 0 5px 5px 0; font-size: calc(12px * var(--fs)); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+  position: relative; display: inline-flex; align-items: center; height: calc(var(--aw-px) * 22); max-width: 100%; padding: 0 calc(var(--aw-px) * 6) 0 calc(var(--aw-px) * 14);
+  border-radius: 0 calc(var(--aw-px) * 5) calc(var(--aw-px) * 5) 0; font-size: calc(calc(var(--aw-px) * 12) * var(--fs)); font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
   color: var(--foreground); background: color-mix(in oklab, var(--foreground) 10%, var(--panel));
-  clip-path: polygon(9px 0, 100% 0, 100% 100%, 9px 100%, 0 50%);
+  clip-path: polygon(calc(var(--aw-px) * 9) 0, 100% 0, 100% 100%, calc(var(--aw-px) * 9) 100%, 0 50%);
 }
-.awc .awc-tg::before { content: ""; position: absolute; left: 7px; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: var(--cbg, var(--panel)); }
+.awc .awc-tg::before { content: ""; position: absolute; left: calc(var(--aw-px) * 7); top: 50%; width: calc(var(--aw-px) * 4); height: calc(var(--aw-px) * 4); margin-top: calc(var(--aw-px) * -2); border-radius: 50%; background: var(--cbg, var(--panel)); }
 .awc .awc-tg.ch { background: var(--acc); color: var(--acc-fg); }
-.awc .awc-tg.sm { height: 18px; font-size: calc(11px * var(--fs)); padding: 0 6px 0 13px; clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%); }
-.awc .awc-tg.sm::before { left: 6px; }
+.awc .awc-tg.sm { height: calc(var(--aw-px) * 18); font-size: calc(calc(var(--aw-px) * 11) * var(--fs)); padding: 0 calc(var(--aw-px) * 6) 0 calc(var(--aw-px) * 13); clip-path: polygon(calc(var(--aw-px) * 8) 0, 100% 0, 100% 100%, calc(var(--aw-px) * 8) 100%, 0 50%); }
+.awc .awc-tg.sm::before { left: calc(var(--aw-px) * 6); }
 .awc .awc-dim .awc-tg { opacity: 0.6; }
 .awc .awc-dim .awc-bk, .awc .awc-dim .awc-old { opacity: 0.8; }
 
 /* custom-day ring */
-.awc .awc-ring { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--acc); background: var(--panel); }
+.awc .awc-ring { flex: none; width: calc(var(--aw-px) * 9); height: calc(var(--aw-px) * 9); border-radius: 50%; border: calc(var(--aw-px) * 2) solid var(--acc); background: var(--panel); }
 
 /* month cell */
 .awc .awc-cell { --cbg: var(--panel); background: var(--cbg); }
 .awc .awc-cell.past { --cbg: color-mix(in oklab, var(--line-2) 45%, var(--panel)); }
-.awc .awc-cell.msel { --cbg: color-mix(in oklab, var(--acc) 9%, var(--panel)); box-shadow: inset 0 0 0 2px var(--acc); }
-.awc .awc-cell.sel { box-shadow: inset 0 0 0 2px var(--acc); }
-.awc .awc-cell.awc-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line-2) 85%, transparent) 0 6px, var(--panel) 6px 12px); }
+.awc .awc-cell.msel { --cbg: color-mix(in oklab, var(--acc) 9%, var(--panel)); box-shadow: inset 0 0 0 calc(var(--aw-px) * 2) var(--acc); }
+.awc .awc-cell.sel { box-shadow: inset 0 0 0 calc(var(--aw-px) * 2) var(--acc); }
+.awc .awc-cell.awc-hatch { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line-2) 85%, transparent) 0 calc(var(--aw-px) * 6), var(--panel) calc(var(--aw-px) * 6) calc(var(--aw-px) * 12)); }
 .awc .awc-cell:hover:not(.msel):not(.awc-hatch) { --cbg: color-mix(in oklab, var(--line-2) 40%, var(--panel)); }
 .awc .awc-more { opacity: 0; }
 .awc .awc-cell:hover .awc-more, .awc .awc-cell:focus-within .awc-more, .awc .awc-more[data-popup-open] { opacity: 1; }
@@ -64,26 +64,26 @@
 
 /* year squares */
 .awc .ky-d {
-  position: relative; box-sizing: border-box; display: grid; place-items: center; aspect-ratio: 1; border-radius: 4px;
-  font-size: calc(9.5px * var(--fs)); font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums;
+  position: relative; box-sizing: border-box; display: grid; place-items: center; aspect-ratio: 1; border-radius: calc(var(--aw-px) * 4);
+  font-size: calc(calc(var(--aw-px) * 9.5) * var(--fs)); font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums;
   background: color-mix(in oklab, var(--st, var(--line-2)) 32%, var(--panel)); cursor: pointer; outline: none;
 }
 .awc .ky-d.ks-none { background: var(--line-2); color: var(--mut); }
 .awc .ky-d.ks-full { color: #fff; background: var(--bad); }
 .awc .ky-d.ks-warn { background: color-mix(in oklab, var(--warn) 55%, var(--panel)); }
 .awc .ky-d.ks-past { background: color-mix(in oklab, var(--line-2) 50%, transparent); color: color-mix(in oklab, var(--mut) 65%, transparent); }
-.awc .ky-d.ks-off { background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 4px); color: var(--mut); box-shadow: inset 0 0 0 1px var(--line); }
+.awc .ky-d.ks-off { background: repeating-linear-gradient(135deg, var(--line) 0 calc(var(--aw-px) * 2), transparent calc(var(--aw-px) * 2) calc(var(--aw-px) * 4)); color: var(--mut); box-shadow: inset 0 0 0 1px var(--line); }
 .awc .ky-d.ks-sk { background: var(--line-2); color: transparent; cursor: default; }
-.awc .ky-d.ch::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 1px var(--panel); }
-.awc .ky-d.today { box-shadow: inset 0 0 0 2px var(--acc); }
-.awc .ky-d.msel { box-shadow: inset 0 0 0 1.5px var(--acc); }
-.awc .ky-d.sel { box-shadow: inset 0 0 0 2px var(--acc); }
-.awc .ky-d:hover:not(.ks-sk), .awc .ky-d:focus-visible { outline: 2px solid var(--foreground); outline-offset: 1px; }
-.awc .ky-m.msel { background: color-mix(in oklab, var(--acc) 7%, transparent); box-shadow: inset 0 0 0 1.5px var(--acc); }
+.awc .ky-d.ch::after { content: ""; position: absolute; top: calc(var(--aw-px) * 2); right: calc(var(--aw-px) * 2); width: calc(var(--aw-px) * 4); height: calc(var(--aw-px) * 4); border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 1px var(--panel); }
+.awc .ky-d.today { box-shadow: inset 0 0 0 calc(var(--aw-px) * 2) var(--acc); }
+.awc .ky-d.msel { box-shadow: inset 0 0 0 calc(var(--aw-px) * 1.5) var(--acc); }
+.awc .ky-d.sel { box-shadow: inset 0 0 0 calc(var(--aw-px) * 2) var(--acc); }
+.awc .ky-d:hover:not(.ks-sk), .awc .ky-d:focus-visible { outline: calc(var(--aw-px) * 2) solid var(--foreground); outline-offset: 1px; }
+.awc .ky-m.msel { background: color-mix(in oklab, var(--acc) 7%, transparent); box-shadow: inset 0 0 0 calc(var(--aw-px) * 1.5) var(--acc); }
 
 /* bars */
-.awc .awc-bar { display: block; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
-.awc .awc-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--foreground); }
+.awc .awc-bar { display: block; height: calc(var(--aw-px) * 4); border-radius: calc(var(--aw-px) * 2); background: var(--line-2); overflow: hidden; }
+.awc .awc-bar > i { display: block; height: 100%; border-radius: calc(var(--aw-px) * 2); background: var(--foreground); }
 .awc .ks-warn .awc-bar > i, .awc .awc-bar.warn > i { background: var(--warn); }
 .awc .ks-full .awc-bar > i, .awc .awc-bar.full > i { background: var(--bad); }
 .awc .ks-past .awc-bar > i { background: color-mix(in oklab, var(--mut) 60%, transparent); }

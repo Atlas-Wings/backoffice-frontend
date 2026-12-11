@@ -16,6 +16,7 @@ import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
 import { IconDownload, IconFilter } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
+import { ReloadButton } from "@/components/app/reload-button";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -126,7 +127,7 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
               aria-selected={on}
               onClick={() => onPick(s)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[length:calc(13px*var(--aw-text-scale))] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 on ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground"
               )}
             >
@@ -150,7 +151,7 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
             aria-selected={on}
             onClick={() => onPick(s)}
             className={cn(
-              "relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 max-xl:gap-1.5 max-xl:px-2 text-[length:calc(13px*var(--aw-text-scale))] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              "relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 max-xl:gap-1.5 max-xl:px-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
               on ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
             )}
           >
@@ -158,7 +159,7 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
             {tabLabel(s)}
             <span
               className={cn(
-                "inline-grid h-[18px] min-w-[22px] place-items-center rounded-full px-1.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold tabular-nums",
+                "inline-grid h-[calc(var(--aw-px)*18)] min-w-[calc(var(--aw-px)*22)] place-items-center rounded-full px-1.5 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold tabular-nums",
                 (s === "NEW" || s === "TO_CHECK") && n ? "bg-amber-500/18 text-amber-800 dark:text-amber-300" : "bg-muted text-muted-foreground"
               )}
             >
@@ -186,7 +187,7 @@ function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; ru
           <IconMore />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[230px]">
+      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*230)]">
         <DropdownMenuItem onClick={onOpen}>
           <IconOpen />
           Open
@@ -234,7 +235,7 @@ const csvStamp = (iso: string) => stampFmt.format(new Date(iso)).replace(",", ""
 /** Download "all": the API gives at most 100 rows a page. */
 const EXPORT_PAGE = 100;
 const TWO = "flex min-w-0 flex-col gap-0.5 leading-tight";
-const SUB = "truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+const SUB = "truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 function columns(): DataTableColumn<BookingRow>[] {
   return [
     {
@@ -268,7 +269,7 @@ function columns(): DataTableColumn<BookingRow>[] {
         </span>
       ),
       skeleton: () => (
-        <span className="flex items-center gap-2.5 pl-[22px]">
+        <span className="flex items-center gap-2.5 pl-[calc(var(--aw-px)*22)]">
           <span className="flex flex-col gap-1.5">
             <Bone w={66} h={10} />
             <Bone w={44} h={8} />
@@ -453,8 +454,8 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
                 </span>
                 <StatusPill status={r.status} />
               </span>
-              <b className="block truncate text-[length:calc(14px*var(--aw-text-scale))] font-semibold">{r.product.name}</b>
-              <span className="flex items-center gap-1.5 text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground [&_svg]:size-3.5">
+              <b className="block truncate text-[length:calc(calc(var(--aw-px)*14)*var(--aw-text-scale))] font-semibold">{r.product.name}</b>
+              <span className="flex items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground [&_svg]:size-3.5">
                 <IconCalendarB />
                 <span className="tabular-nums">
                   {tripDay(r.tripDate)} · {r.startTime}
@@ -463,11 +464,11 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
                 <IconPeopleB />
                 {peopleShort(r.people)}
               </span>
-              <span className="flex items-center justify-between gap-2 text-[length:calc(13px*var(--aw-text-scale))]">
+              <span className="flex items-center justify-between gap-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))]">
                 <span className="truncate">{r.customerName}</span>
                 <b className="font-semibold tabular-nums">{eur(r.total)}</b>
               </span>
-              <span className="flex items-center justify-between gap-2 text-[length:calc(12.5px*var(--aw-text-scale))]">
+              <span className="flex items-center justify-between gap-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
                 <Assigned fleet={r.assignedTo} quiet={r.status === "DONE" || r.status === "CANCELLED"} />
                 <PayPill status={r.paymentStatus} />
               </span>
@@ -482,7 +483,7 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
 function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set: (p: Partial<Filters>) => void; options: BookingLists | null; open: boolean; onOpenChange: (o: boolean) => void }) {
   const field = (id: string, label: string, value: string, onChange: (v: string) => void, list: SelectOption[]) => (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-[length:calc(13px*var(--aw-text-scale))] font-medium">
+      <label htmlFor={id} className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium">
         {label}
       </label>
       <OptionSelect id={id} value={value} onChange={onChange} options={list} className="w-full" />
@@ -494,7 +495,7 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
         <span aria-hidden className="mx-auto h-1 w-10 shrink-0 rounded-full bg-border" />
         <div className="pr-12">
           <SheetTitle className="text-base font-semibold">Filters</SheetTitle>
-          <SheetDescription className="text-[length:calc(12.5px*var(--aw-text-scale))]">Choose which bookings to show.</SheetDescription>
+          <SheetDescription className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">Choose which bookings to show.</SheetDescription>
         </div>
         {field("pf-date", "Trip date", f.range, (v) => set({ range: v as RangeKey }), RANGES)}
         {field("pf-product", "Product", f.productId, (v) => set({ productId: v }), [{ value: "", label: "All products" }, ...(options?.products ?? []).map((p) => ({ value: p.id, label: p.name }))])}
@@ -604,6 +605,23 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
     setReload((r) => r + 1);
   }, []);
   const actions = useBookingActions(changed, options?.vehicleClasses);
+  // Reload (toolbar): the same query again (tab, search, filters, page); the rows stay meanwhile.
+  // A failure: the toast, and the error message when there are no rows yet.
+  const reloadList = () => {
+    const n = ++seq.current;
+    return bookingsApi.list(query).then(
+      (p) => {
+        if (n !== seq.current) return;
+        setData(p);
+        setFailed(null);
+      },
+      (err) => {
+        if (n !== seq.current) return;
+        setFailed(errorMessage(err));
+        actions.say(errorMessage(err));
+      }
+    );
+  };
   const runRow = (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel") =>
     void bookingsApi.get(row.id).then(
       (b) => {
@@ -732,7 +750,7 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
   );
   const toolbar = (
     <>
-      <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Reference, name, phone or email" className="w-[280px]" />
+      <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Reference, name, phone or email" className="w-[calc(var(--aw-px)*280)]" />
       <Chip
         label="Trip date"
         icon={<IconCalendarB />}
@@ -826,11 +844,12 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
             <Button variant="outline" size="lg" className="h-11" onClick={() => setPhoneFilters(true)}>
               <IconFilter />
               Filters
-              {filterCount(f) > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background tabular-nums">{filterCount(f)}</span>}
+              {filterCount(f) > 0 && <span className="rounded-full bg-foreground px-1.5 text-[calc(var(--aw-px)*11)] text-background tabular-nums">{filterCount(f)}</span>}
             </Button>
             <Button variant="outline" size="icon-lg" className="size-11" aria-label={downloading ? "Preparing the download" : "Download the bookings shown (CSV)"} onClick={() => void download()} disabled={downloading || nothing}>
               <IconDownload />
             </Button>
+            <ReloadButton phone action={reloadList} disabled={loading || !data} />
           </div>
           <StatusTabs phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} />
           {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
@@ -854,12 +873,13 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
             filters={toolbar}
             selection={{ selected: pickedKeys, onChange: onPick }}
             actions={downloadButton}
+            onReload={reloadList}
             footer={pager}
             rowHeight={{ comfortable: 58, compact: 48 }}
           />
       </div>
       <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
+        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[calc(var(--aw-px)*480)] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[calc(var(--aw-px)*480)]">
           <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
           <SheetDescription className="sr-only">The booking details.</SheetDescription>
           {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}

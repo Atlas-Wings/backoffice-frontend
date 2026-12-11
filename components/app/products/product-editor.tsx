@@ -18,17 +18,16 @@ import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { useLoad } from "./parts";
 import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
+import { FaqSection, FaqSkeleton } from "./product-faq";
 import { OptionsSection } from "./product-options";
 import {
-  CancelPickupSection,
-  CapacitySection,
+  CancelSection,
   DepositSection,
   ExtrasSection,
   HighlightsSection,
   ImagesPart,
   IncludedSections,
   InfoSection,
-  KnowSection,
   PeopleSection,
   TrustSection,
   fileItems,
@@ -51,9 +50,9 @@ export function ProductEditor({ id, loading: forceLoading, owner = false }: { id
 
   if (product.loadError instanceof ApiError && product.loadError.status === 404)
     return (
-      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[12.5px]">
+      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[calc(var(--aw-px)*12.5)]">
         <IconLoadError className="mb-1 size-10 text-muted-foreground" />
-        <b className="text-[13.5px] font-semibold">This product does not exist</b>
+        <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">This product does not exist</b>
         <p className="mb-2 max-w-sm text-muted-foreground">It may have been deleted.</p>
         <Button variant="outline" onClick={() => router.push("/products")}>
           <IconArrowLeft />
@@ -63,9 +62,9 @@ export function ProductEditor({ id, loading: forceLoading, owner = false }: { id
     );
   if (product.error || options.error)
     return (
-      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[12.5px]">
+      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[calc(var(--aw-px)*12.5)]">
         <IconLoadError className="mb-1 size-10 text-destructive" />
-        <b className="text-[13.5px] font-semibold">Could not load the product</b>
+        <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">Could not load the product</b>
         <p className="mb-2 max-w-sm text-muted-foreground">The server did not answer.</p>
         <Button
           variant="outline"
@@ -157,7 +156,11 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a || a.target === "_blank" || a.origin !== location.origin || a.hasAttribute("download")) return;
-      if (a.pathname === location.pathname && a.hash) return;
+      // Not a page change: "#" links (the map's controls, Leaflet uses <a href="#">), in-page anchors,
+      // and a link to this same page. Clicks inside the pickup map never leave the page either.
+      const raw = a.getAttribute("href") ?? "";
+      if (raw.startsWith("#") || a.closest(".leaflet-container")) return;
+      if (a.pathname === location.pathname && a.search === location.search) return;
       e.preventDefault();
       e.stopPropagation();
       setLeaving(a.pathname + a.search);
@@ -274,13 +277,13 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
       />
 
       {done && n === 0 && (
-        <p role="status" className="mb-4 flex items-center gap-2 text-[12.5px]">
+        <p role="status" className="mb-4 flex items-center gap-2 text-[calc(var(--aw-px)*12.5)]">
           <IconSuccess className="size-4 text-emerald-600 dark:text-emerald-400" />
           {done}
         </p>
       )}
       {blocked && (
-        <p role="alert" className="mb-4 flex items-start gap-2.5 rounded-[calc(var(--radius)*1.1)] border border-destructive/40 bg-destructive/5 px-3.5 py-3 text-[13px]">
+        <p role="alert" className="mb-4 flex items-start gap-2.5 rounded-[calc(var(--radius)*1.1)] border border-destructive/40 bg-destructive/5 px-3.5 py-3 text-[calc(var(--aw-px)*13)]">
           <IconDanger className="mt-0.5 size-4 shrink-0 text-destructive" />
           <span>
             <b className="font-semibold">Please check {badSections.length === 1 ? "1 section" : `${badSections.length} sections`}.</b> {badSections.map((s) => s.label).join(", ")}. We kept everything you typed.
@@ -289,16 +292,15 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
       )}
 
       <SectionChips bad={badBy} spy={spy} top={top.header} chipsRef={top.chipsRef} />
-      <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
-          <InfoSection {...props} roots={roots} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
+          <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
           <HighlightsSection {...props} />
           <PeopleSection {...props} bad={badBy.people ?? 0} defs={defs} infantsCount={options.infantsCountTowardMax} />
           <IncludedSections {...props} />
-          <KnowSection {...props} />
+          <FaqSection {...props} bad={badBy.faq ?? 0} />
           <TrustSection {...props} defs={options.trustSignals} />
-          <CancelPickupSection {...props} hours={options.freeCancellationHours} />
-          <CapacitySection {...props} bad={badBy.capacity ?? 0} />
+          <CancelSection {...props} hours={options.freeCancellationHours} />
           <DepositSection error={shown["section:deposit"]} />
           <ExtrasSection {...props} bad={badBy.extras ?? 0} defs={defs} />
           {/* Owner: the tallest section goes last, so every section above can reach the top without extra room. */}
@@ -311,7 +313,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         <div
           role="region"
           aria-label="Unsaved changes"
-          className="sticky bottom-4 z-20 mt-6 mr-[264px] flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[13px] shadow-lg max-lg:mr-[224px] max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:mr-0 max-md:flex-col max-md:items-stretch"
+          className="sticky bottom-4 z-20 mt-6 mr-[calc(var(--aw-px)*264)] flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-lg:mr-[calc(var(--aw-px)*224)] max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:mr-0 max-md:flex-col max-md:items-stretch"
         >
           <span className="inline-flex items-center gap-2">
             {error || blocked ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
@@ -367,14 +369,14 @@ function EditorHeader({ title, meta, onBack, actions }: { title: string; meta: R
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <button type="button" onClick={onBack} className="mb-1.5 inline-flex items-center gap-1 rounded-sm text-[12.5px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9">
+        <button type="button" onClick={onBack} className="mb-1.5 inline-flex items-center gap-1 rounded-sm text-[calc(var(--aw-px)*12.5)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9">
           <IconArrowLeft className="size-3.5" />
           Products
         </button>
         <h1 title={title} className="truncate text-2xl font-semibold tracking-tight">
           {title}
         </h1>
-        <p className="mt-1 flex min-w-0 items-center gap-1 text-[12.5px] whitespace-nowrap text-muted-foreground">{meta}</p>
+        <p className="mt-1 flex min-w-0 items-center gap-1 text-[calc(var(--aw-px)*12.5)] whitespace-nowrap text-muted-foreground">{meta}</p>
       </div>
       {actions && <div className="flex gap-2 max-md:w-full max-md:[&>*]:flex-1">{actions}</div>}
     </div>
@@ -508,14 +510,14 @@ function SectionNav({ bad, spy: { current, jump } }: { bad: Partial<Record<Secti
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) px-1 text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) px-1 text-[calc(var(--aw-px)*13)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <IconSections className="size-4" />
         <span className="flex-1 text-left">Sections</span>
         <IconChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <ul className="mt-1 ml-[9px] border-l">
+        <ul className="mt-1 ml-[calc(var(--aw-px)*9)] border-l">
           {SECTIONS.map((s) => {
             const Icon = SECTION_ICONS[s.id];
             const on = current === s.id;
@@ -527,19 +529,19 @@ function SectionNav({ bad, spy: { current, jump } }: { bad: Partial<Record<Secti
                   onClick={() => jump(s.id)}
                   aria-current={on ? "true" : undefined}
                   className={cn(
-                    "flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) pr-1 pl-4 text-left text-[13px] outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) pr-1 pl-4 text-left text-[calc(var(--aw-px)*13)] outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
                     on ? "font-medium text-foreground" : "text-muted-foreground"
                   )}
                 >
                   <Icon className="size-4" strong={on} />
                   <Truncate text={s.label} className="min-w-0 flex-1" />
                   {bad[s.id] ? (
-                    <span aria-label={`${bad[s.id]} to fix`} className="inline-flex items-center gap-1 text-[12px] font-semibold text-destructive tabular-nums">
+                    <span aria-label={`${bad[s.id]} to fix`} className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*12)] font-semibold text-destructive tabular-nums">
                       <IconDanger className="size-3.5" />
                       {bad[s.id]}
                     </span>
                   ) : s.id === "deposit" ? (
-                    <span className="rounded-md border bg-muted/60 px-1.5 py-px font-mono text-[9.5px] tracking-wide text-muted-foreground uppercase">Coming soon</span>
+                    <span className="rounded-md border bg-muted/60 px-1.5 py-px font-mono text-[calc(var(--aw-px)*9.5)] tracking-wide text-muted-foreground uppercase">Coming soon</span>
                   ) : null}
                 </button>
               </li>
@@ -569,7 +571,7 @@ function SectionChips({ bad, spy: { current, jump }, top, chipsRef }: { bad: Par
           onClick={() => jump(s.id)}
           aria-current={current === s.id ? "true" : undefined}
           className={cn(
-            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] whitespace-nowrap",
+            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[calc(var(--aw-px)*12.5)] whitespace-nowrap",
             current === s.id ? "border-foreground bg-foreground font-medium text-background" : "bg-card text-muted-foreground"
           )}
         >
@@ -624,19 +626,31 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
           <Bone key={i} w={w} h={36} r={18} />
         ))}
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_200px] max-md:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
           {/* Info and images: one section, the fields left (2/3) and the images right (1/3), stacked on phones. */}
           <div>
             {title(120)}
             <div className="mt-5 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
               <div className="flex flex-col gap-4">
-                {[0, 1, 2, 3].map((r) => (
-                  <span key={r} className="flex flex-col gap-2">
-                    <Bone w={70 + ((r * 31) % 40)} h={10} />
-                    <Bone w="100%" h={r > 1 ? 64 : 32} r={8} />
-                  </span>
-                ))}
+                {/* Name, URL, Category | Labels (one row; stacked on phones), Overview, Description. */}
+                {[0, 1, 2, 3, 4].map((r) =>
+                  r === 2 ? (
+                    <span key={r} className="flex gap-4 max-md:flex-col">
+                      {[0, 1].map((c) => (
+                        <span key={c} className={c ? "flex w-[calc(var(--aw-px)*260)] flex-col gap-2 max-md:w-full" : "flex min-w-0 flex-1 flex-col gap-2"}>
+                          <Bone w={c ? 48 : 64} h={10} />
+                          <Bone w="100%" h={32} r={8} />
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span key={r} className="flex flex-col gap-2">
+                      <Bone w={70 + ((r * 31) % 40)} h={10} />
+                      <Bone w="100%" h={r > 2 ? 64 : 32} r={8} />
+                    </span>
+                  )
+                )}
               </div>
               <div className="flex min-w-0 flex-col gap-2">
                 <Bone w={56} h={10} />
@@ -651,13 +665,14 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
             </div>
           </div>
           {[1, 2].map((rows, i) => card(rows, i + 1))}
+          <FaqSkeleton />
         </div>
         <div className="flex flex-col max-md:hidden">
           <span className="flex h-9 items-center gap-2.5 px-1">
             <Bone w={16} h={16} r={4} />
             <Bone w={64} h={10} />
           </span>
-          <div className="mt-1 ml-[9px] border-l">
+          <div className="mt-1 ml-[calc(var(--aw-px)*9)] border-l">
             {SECTIONS.map((s, i) => (
               <span key={s.id} className="flex h-9 items-center gap-2.5 pl-4">
                 <Bone w={16} h={16} r={4} />

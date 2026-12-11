@@ -9,12 +9,14 @@ import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, PICKUP_NOTE_MAX, type CategoryOption, type ExtraType, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
+import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type ExtraType, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconArrowLeft, IconArrowRight, IconCloseSquare, IconCross, IconGalleryAdd, IconInfoCircle, IconLocation, IconLock, IconMenu, IconPlus, IconStar, IconTick, IconTickSquare, IconTrash } from "./icons";
+import { IconArrowLeft, IconArrowRight, IconCloseSquare, IconCross, IconGalleryAdd, IconInfoCircle, IconLock, IconMenu, IconPlus, IconStar, IconTick, IconTickSquare, IconTrash } from "./icons";
+import { LabelChipRow, ProductLabelsField } from "./labels";
+import { SlugField } from "./product-slug";
 import { CategoryPicker } from "./parts";
 import { AREA, CHANGED, Card, Err, Field, ListEditor, MoneyBox, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
-import { KNOW, badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type ImageItem, type PeopleCell } from "./product-model";
+import { badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type ImageItem, type PeopleCell } from "./product-model";
 
 // The product page's sections (design/products/v2). Options and prices: product-options.tsx.
 
@@ -24,7 +26,7 @@ import { KNOW, badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type
  * Info and images: one section (owner). Desktop and medium: the fields on the left (2/3),
  * the images on the right (1/3) at the same height. Phones: the fields, then the images.
  */
-export function InfoSection({ draft, set, issues, changed, roots, bad, images }: SectionProps & { roots: CategoryOption[] | null; bad: number; images: ReactNode }) {
+export function InfoSection({ draft, set, issues, changed, roots, bad, images, productId = null, savedSlug = null }: SectionProps & { roots: CategoryOption[] | null; bad: number; images: ReactNode; productId?: string | null; savedSlug?: string | null }) {
   return (
     <Card id="info" title="Info and images" bad={bad} error={issues["section:info"]}>
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
@@ -35,13 +37,21 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images }:
           value={draft.name}
           maxLength={160}
           placeholder="e.g. Ourika valley day trip"
-          onChange={(e) => set("name", e.target.value)}
+          onChange={(e) => {
+            set("name", e.target.value);
+            // A new product's URL follows the name until it is edited by hand.
+            if (!draft.slugTouched) set("slug", slugify(e.target.value));
+          }}
           aria-invalid={issues.name ? true : undefined}
           aria-describedby={issues.name ? "p-name-error" : undefined}
           className={cn(changed.has("name") && !issues.name && CHANGED)}
         />
       </Field>
-      <Field id="p-category" label="Category" help="One category, at any level." error={issues.category}>
+      <SlugField draft={draft} set={set} issues={issues} changed={changed} productId={productId} savedSlug={savedSlug} />
+      {/* Owner: Category and Labels side by side (stacked on phones). Category takes the free
+          room; Labels keeps its own size (it grows with its chips, up to 45%). */}
+      <div className="flex items-start gap-4 max-md:flex-col max-md:items-stretch">
+      <Field id="p-category" label="Category" help="One category, at any level." error={issues.category} className="flex-1">
         {roots ? (
           <CategoryPicker
             id="p-category"
@@ -56,6 +66,12 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images }:
           <Bone w="100%" h={32} r={8} />
         )}
       </Field>
+      <div className="w-max max-w-[45%] min-w-[calc(var(--aw-px)*220)] max-md:w-full max-md:max-w-none max-md:min-w-0">
+        <ProductLabelsField draft={draft} set={set} issues={issues} changed={changed} />
+      </div>
+      </div>
+      {/* The chosen labels: their own row under Category | Labels (none = no row). */}
+      <LabelChipRow draft={draft} set={set} changed={changed} />
       <Field id="p-overview" label="Overview" help={`One or two lines, shown at the top of the form. ${OVERVIEW_MAX} characters at most.`} error={issues.overview}>
         <span className="relative block">
           <textarea
@@ -68,7 +84,7 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images }:
             aria-invalid={issues.overview ? true : undefined}
             className={cn(AREA, "resize-none pr-16 max-md:min-h-28", changed.has("overview") && !issues.overview && CHANGED)}
           />
-          <span className={cn("absolute right-2.5 bottom-2 text-[11px] tabular-nums", draft.overview.trim().length > OVERVIEW_MAX ? "text-destructive" : "text-muted-foreground")}>
+          <span className={cn("absolute right-2.5 bottom-2 text-[calc(var(--aw-px)*11)] tabular-nums", draft.overview.trim().length > OVERVIEW_MAX ? "text-destructive" : "text-muted-foreground")}>
             {draft.overview.trim().length}/{OVERVIEW_MAX}
           </span>
         </span>
@@ -172,12 +188,12 @@ export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionPr
     >
       <IconGalleryAdd className="size-7" />
       {!canUpload ? (
-        <small className="text-[12.5px] leading-snug">Create the product first, then add its images.</small>
+        <small className="text-[calc(var(--aw-px)*12.5)] leading-snug">Create the product first, then add its images.</small>
       ) : hover ? (
-        <small className="text-[12.5px] font-medium">Drop to upload</small>
+        <small className="text-[calc(var(--aw-px)*12.5)] font-medium">Drop to upload</small>
       ) : (
         <>
-          {fine && <small className="text-[12.5px]">Drop images here, or</small>}
+          {fine && <small className="text-[calc(var(--aw-px)*12.5)]">Drop images here, or</small>}
           <Button type="button" variant="outline" size="sm" onClick={pick}>
             Choose files
           </Button>
@@ -188,7 +204,7 @@ export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionPr
   const showZone = empty || (canUpload && !full);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-[13px] font-medium">Images</span>
+      <span className="text-[calc(var(--aw-px)*13)] font-medium">Images</span>
       <p className={cn(NOTE, "-mt-0.5 mb-1")}>{sub}</p>
       <div {...drop} className={cn("flex min-h-0 min-w-0 flex-1 flex-col rounded-[calc(var(--radius)*0.9)]", changed.has("images") && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {showZone && zone}
@@ -247,7 +263,7 @@ const TILE_BTN = "grid size-6 place-items-center rounded-md bg-background/90 tex
 function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last }: { im: ImageItem; main: boolean; over: boolean; drag?: object; onRemove: () => void; onMain: () => void; onMove?: (by: -1 | 1) => void; first: boolean; last: boolean }) {
   if (im.state === "bad")
     return (
-      <div className="flex min-w-0 items-center gap-2 rounded-[calc(var(--radius)*0.8)] border border-destructive/50 bg-destructive/5 py-1.5 pr-1 pl-2.5 text-[11.5px]">
+      <div className="flex min-w-0 items-center gap-2 rounded-[calc(var(--radius)*0.8)] border border-destructive/50 bg-destructive/5 py-1.5 pr-1 pl-2.5 text-[calc(var(--aw-px)*11.5)]">
         <IconDanger className="size-4 shrink-0 text-destructive" />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="truncate">{im.fileName}</span>
@@ -261,7 +277,7 @@ function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last
   if (im.state === "uploading")
     return (
       <div className="flex flex-col gap-1.5 rounded-[calc(var(--radius)*0.8)] border bg-muted/50 px-2.5 py-2">
-        <span className="flex justify-between gap-2 text-[11.5px] text-muted-foreground">
+        <span className="flex justify-between gap-2 text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
           <span className="truncate">{im.fileName}</span>
           <span className="tabular-nums">{im.pct ?? 0}%</span>
         </span>
@@ -283,7 +299,7 @@ function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={im.url} alt="" draggable={false} className="size-full object-cover" />
-      {main && <span className="absolute top-2 left-2 rounded-md bg-foreground px-1.5 py-0.5 text-[10.5px] font-semibold text-background">Cover</span>}
+      {main && <span className="absolute top-2 left-2 rounded-md bg-foreground px-1.5 py-0.5 text-[calc(var(--aw-px)*10.5)] font-semibold text-background">Cover</span>}
       <span className={cn("absolute flex gap-1", onMove ? "opacity-100" : "opacity-0 group-hover/img:opacity-100 focus-within:opacity-100", main ? "top-1.5 right-1.5" : "top-1 right-1")}>
         {!main && (
           <Tip label="Make it the cover">
@@ -374,28 +390,6 @@ export function IncludedSections({ draft, set, changed, issues }: SectionProps) 
   );
 }
 
-// ---------------- Need to know (4 lists) ----------------
-
-export function KnowSection({ draft, set, changed, issues }: SectionProps) {
-  return (
-    <Card id="know" title="Need to know" sub="Four short lists, shown at the bottom of the form. Leave a list empty to hide it." error={issues["section:know"]}>
-      <div className={cn("grid grid-cols-2 gap-4 max-md:grid-cols-1", changed.has("know") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        {KNOW.map((k) => (
-          <Field key={k.key} label={k.label}>
-            <ListEditor
-              label={k.label}
-              items={draft.know[k.key]}
-              onChange={(v) => set("know", (all) => ({ ...all, [k.key]: v }))}
-              placeholder={k.placeholder}
-              icon={null}
-            />
-          </Field>
-        ))}
-      </div>
-    </Card>
-  );
-}
-
 // ---------------- Trust signals (predefined, ON / OFF) ----------------
 
 /** The owner's predefined badges: each one on or off (the art director's final look comes later). */
@@ -406,7 +400,7 @@ export function TrustSection({ draft, set, changed, issues, defs }: SectionProps
         {defs.map((t) => {
           const on = draft.trust.includes(t.code);
           return (
-            <li key={t.code} className="flex min-h-11 items-center justify-between gap-3 border-b text-[13px] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
+            <li key={t.code} className="flex min-h-11 items-center justify-between gap-3 border-b text-[calc(var(--aw-px)*13)] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
               <span className={cn("flex min-w-0 items-center gap-2", !on && "text-muted-foreground")}>
                 <IconTick className={cn("size-4", on ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground/50")} />
                 <span className="truncate">{t.label}</span>
@@ -432,11 +426,11 @@ export function TrustSection({ draft, set, changed, issues, defs }: SectionProps
  */
 export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsCount }: SectionProps & { bad: number; defs: PeopleTypeDef[]; infantsCount: boolean | null }) {
   const edit = (code: string, change: Partial<PeopleCell>) => set("people", (p) => ({ ...p, [code]: { ...p[code], ...change } }));
-  const GRID = "grid grid-cols-[minmax(0,1fr)_120px_120px_90px_90px] gap-2";
+  const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*120)_calc(var(--aw-px)*120)_calc(var(--aw-px)*90)_calc(var(--aw-px)*90)] gap-2";
   return (
     <Card id="people" title="People types" sub="Turn on the types this product takes. Min and max are per booking." bad={bad} error={issues["section:people"]}>
       <div className={cn("flex flex-col gap-2", changed.has("people") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        <div className={cn(GRID, "text-[12px] text-muted-foreground max-md:hidden")}>
+        <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
           <span>Type</span>
           <span>From age</span>
           <span>To age</span>
@@ -450,10 +444,10 @@ export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsC
           const digits = (s: string) => s.replace(/\D/g, "").slice(0, 3);
           return (
             <div key={t.code} className={cn(GRID, "items-start max-md:grid-cols-2 max-md:rounded-lg max-md:border max-md:p-2.5", !v.enabled && "max-md:pb-2.5")}>
-              <label className="flex h-8 items-center gap-2.5 text-[13px] font-medium max-md:col-span-2 max-md:h-11">
+              <label className="flex h-8 items-center gap-2.5 text-[calc(var(--aw-px)*13)] font-medium max-md:col-span-2 max-md:h-11">
                 <Switch checked={v.enabled} onCheckedChange={(on) => edit(t.code, { enabled: on })} aria-label={`Offer ${t.label}`} />
                 <span className={cn(!v.enabled && "text-muted-foreground")}>{t.label}</span>
-                {t.infant && <span className="text-[11px] font-normal text-muted-foreground">· infants</span>}
+                {t.infant && <span className="text-[calc(var(--aw-px)*11)] font-normal text-muted-foreground">· infants</span>}
               </label>
               {v.enabled ? (
                 <>
@@ -475,7 +469,7 @@ export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsC
                   </span>
                 </>
               ) : (
-                <span className="col-span-4 flex h-8 items-center text-[12.5px] text-muted-foreground max-md:col-span-2 max-md:h-auto">Not offered</span>
+                <span className="col-span-4 flex h-8 items-center text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:col-span-2 max-md:h-auto">Not offered</span>
               )}
             </div>
           );
@@ -505,24 +499,25 @@ export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsC
 
 function Preview({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-[calc(var(--radius)*0.9)] bg-muted/60 px-3.5 py-3 text-[12.5px]">
+    <div className="rounded-[calc(var(--radius)*0.9)] bg-muted/60 px-3.5 py-3 text-[calc(var(--aw-px)*12.5)]">
       <p className="mb-1.5 text-muted-foreground">The form shows</p>
       {children}
     </div>
   );
 }
 
-export function CancelPickupSection({ draft, set, issues, changed, hours }: SectionProps & { hours: number[] }) {
+/** Cancellation (owner: its own section; pickup moved into each option). */
+export function CancelSection({ draft, set, issues, changed, hours }: SectionProps & { hours: number[] }) {
   return (
-    <Card id="cancel" title="Cancellation and pickup" error={issues["section:cancel"]}>
+    <Card id="cancel" title="Cancellation" error={issues["section:cancel"]}>
       <div className={cn("grid grid-cols-2 gap-5 max-md:grid-cols-1", changed.has("cancel") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         <div className="flex flex-col gap-2.5">
-          <label className="flex items-center gap-2.5 text-[13px] font-semibold">
+          <label className="flex items-center gap-2.5 text-[calc(var(--aw-px)*13)] font-semibold">
             <Switch checked={draft.cancelOn} onCheckedChange={(on) => set("cancelOn", on)} aria-label="Free cancellation" />
             Free cancellation
           </label>
           {draft.cancelOn && (
-            <span className="flex flex-wrap items-center gap-2 text-[13px]">
+            <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*13)]">
               Cancel for free up to
               <OptionSelect value={draft.cancelHours} onChange={(v) => set("cancelHours", v)} options={hours.map((h) => ({ value: String(h), label: String(h) }))} label="Hours before the start" className="w-20" />
               hours before the start.
@@ -541,56 +536,6 @@ export function CancelPickupSection({ draft, set, issues, changed, hours }: Sect
           )}
         </Preview>
       </div>
-      <div className="border-t border-dashed" />
-      <div className={cn("grid grid-cols-2 gap-5 max-md:grid-cols-1", changed.has("pickup") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        <div className="flex flex-col gap-2.5">
-          <label className="flex items-center gap-2.5 text-[13px] font-semibold">
-            <Switch checked={draft.pickupOn} onCheckedChange={(on) => set("pickupOn", on)} aria-label="Pickup available" />
-            Pickup available
-          </label>
-          <p className={NOTE}>When on, the form asks for the hotel or pickup address.</p>
-          {draft.pickupOn && (
-            <Field id="p-pickup-note" label="Pickup note" optional error={issues.pickupNote} help={`${PICKUP_NOTE_MAX} characters at most.`}>
-              <Input id="p-pickup-note" value={draft.pickupNote} maxLength={PICKUP_NOTE_MAX + 20} placeholder="e.g. Hotels and riads in Marrakech" onChange={(e) => set("pickupNote", e.target.value)} aria-invalid={issues.pickupNote ? true : undefined} />
-            </Field>
-          )}
-        </div>
-        <Preview>
-          {draft.pickupOn ? (
-            <span className="flex flex-col gap-1.5">
-              <span className="font-medium">
-                Hotel or pickup address <span className="text-destructive">*</span>
-              </span>
-              <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-2.5 text-muted-foreground">
-                <IconLocation className="size-3.5" />
-                e.g. Riad Yasmine, Medina
-              </span>
-              {draft.pickupNote.trim() && <span className="text-[11.5px] text-muted-foreground">{draft.pickupNote.trim()}</span>}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">No pickup field.</span>
-          )}
-        </Preview>
-      </div>
-    </Card>
-  );
-}
-
-// ---------------- Capacity ----------------
-
-export function CapacitySection({ draft, set, issues, changed, bad }: SectionProps & { bad: number }) {
-  const box = (key: "minPeople" | "maxPeople" | "seatsPerDay", part: string, id: string, label: string, help: string) => (
-    <Field id={id} label={label} help={help} error={issues[part]}>
-      <NumberBox id={id} value={draft[key]} onChange={(v) => set(key, v.replace(/\D/g, "").slice(0, 5))} invalid={Boolean(issues[part])} changed={changed.has(part)} />
-    </Field>
-  );
-  return (
-    <Card id="capacity" title="Capacity" sub="The product calendar uses the seats limit to mark full days." bad={bad} error={issues["section:capacity"]}>
-      <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
-        {box("seatsPerDay", "seats", "p-seats", "Seats limit", "Places per day, all bookings together.")}
-        {box("minPeople", "minPeople", "p-min", "Min people per booking", "All types together.")}
-        {box("maxPeople", "maxPeople", "p-max", "Max people per booking", "All types together.")}
-      </div>
     </Card>
   );
 }
@@ -601,7 +546,7 @@ function Segment({ options, on }: { options: string[]; on: number }) {
   return (
     <span className="inline-flex rounded-lg border bg-muted/50 p-0.5 opacity-60" aria-disabled>
       {options.map((o, i) => (
-        <span key={o} className={cn("rounded-md px-3 py-1.5 text-[12.5px]", i === on ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}>
+        <span key={o} className={cn("rounded-md px-3 py-1.5 text-[calc(var(--aw-px)*12.5)]", i === on ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}>
           {o}
         </span>
       ))}
@@ -622,7 +567,7 @@ export function DepositSection({ error }: { error?: string }) {
             <MoneyBox value="20" onChange={() => {}} disabled label="Deposit" />
           </Field>
         </div>
-        <label className="flex items-center gap-2 text-[13px] text-muted-foreground opacity-70">
+        <label className="flex items-center gap-2 text-[calc(var(--aw-px)*13)] text-muted-foreground opacity-70">
           <input type="checkbox" checked disabled readOnly className="size-4" />
           Allow the customer to pay the full price now
         </label>
@@ -646,12 +591,12 @@ const PRICING = [
 export function ExtrasSection({ draft, set, issues, changed, bad, defs }: SectionProps & { bad: number; defs: PeopleTypeDef[] }) {
   const edit = (key: string, change: Partial<ExtraRow>) => set("extras", (list) => list.map((x) => (x.key === key ? { ...x, ...change } : x)));
   const types = enabledTypes(draft, defs);
-  const GRID = "grid grid-cols-[minmax(0,1fr)_112px_130px_minmax(0,1.2fr)_36px] gap-2";
+  const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*112)_calc(var(--aw-px)*130)_minmax(0,1.2fr)_calc(var(--aw-px)*36)] gap-2";
   return (
     <Card id="extras" title="Extras" sub="Things the customer can add on the form. The total includes them." bad={bad} error={issues["section:extras"]}>
       <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {draft.extras.length > 0 && (
-          <div className={cn(GRID, "text-[12px] text-muted-foreground max-md:hidden")}>
+          <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
             <span>Extra</span>
             <span>Type</span>
             <span>Pricing</span>
@@ -669,10 +614,11 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
                 <Input value={x.name} maxLength={60} placeholder="e.g. Camel ride" aria-label="Extra name" onChange={(ev) => edit(x.key, { name: ev.target.value })} aria-invalid={e("name") ? true : undefined} />
                 {e("name") && <Err text={e("name")!} />}
               </span>
-              <OptionSelect value={x.type} onChange={(v) => edit(x.key, { type: v as ExtraType, ...(v === "guide" ? { pricing: "perGroup" as const } : {}) })} options={TYPES} label={`${x.name || "Extra"} type`} className="w-full" />
+              {/* The guide is its own block in each option now (owner): "Guide" stays only on an older extra. */}
+              <OptionSelect value={x.type} onChange={(v) => edit(x.key, { type: v as ExtraType, ...(v === "guide" ? { pricing: "perGroup" as const } : {}) })} options={guide ? TYPES : TYPES.filter((t) => t.value !== "guide")} label={`${x.name || "Extra"} type`} className="w-full" />
               {guide ? (
                 <Tip label="A guide is always per group.">
-                  <span className="flex h-8 items-center justify-between gap-2 rounded-lg border bg-muted/50 px-2.5 text-[13px] max-md:h-11">
+                  <span className="flex h-8 items-center justify-between gap-2 rounded-lg border bg-muted/50 px-2.5 text-[calc(var(--aw-px)*13)] max-md:h-11">
                     Per group
                     <IconLock className="size-3.5 text-muted-foreground" />
                   </span>
@@ -681,10 +627,10 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
                 <OptionSelect value={x.pricing} onChange={(v) => edit(x.key, { pricing: v as ExtraRow["pricing"] })} options={PRICING} label={`${x.name || "Extra"} pricing`} className="w-full" />
               )}
               {perType ? (
-                <span className="grid grid-cols-[repeat(auto-fit,minmax(92px,1fr))] gap-1.5 max-md:col-span-2">
+                <span className="grid grid-cols-[repeat(auto-fit,minmax(calc(var(--aw-px)*92),1fr))] gap-1.5 max-md:col-span-2">
                   {types.map((t) => (
                     <span key={t.code} className="flex min-w-0 flex-col gap-0.5">
-                      <small className="truncate text-[11px] text-muted-foreground">{t.label}</small>
+                      <small className="truncate text-[calc(var(--aw-px)*11)] text-muted-foreground">{t.label}</small>
                       <MoneyBox value={x.byType[t.code] ?? ""} onChange={(v) => edit(x.key, { byType: { ...x.byType, [t.code]: v } })} placeholder="0" label={`${x.name} price for ${t.label}`} invalid={Boolean(e("prices")) && !(x.byType[t.code] ?? "").trim()} />
                     </span>
                   ))}

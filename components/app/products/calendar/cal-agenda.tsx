@@ -7,23 +7,24 @@ import { cn } from "@/lib/utils";
 import { IconMore, IconTickSquare } from "../icons";
 import type { DayInput } from "./cal-input";
 import { Bar, Bookings, DayPrice, InactiveTag, Ring, Seats, WD, dayLabel, dayNum, ks } from "./cal-kit";
+import { sp } from "@/lib/px";
 
 const CHUNK = 28;
 const MAX_DAYS = 182;
 
 /** The agenda's days: 4 weeks from `start`, then 4 more each time the list end comes into view. */
-export function useAgenda(id: string, start: string, ver: number, off = false) {
+export function useAgenda(id: string, start: string, ver: number, off = false, optionId: string | null = null) {
   const [st, setSt] = useState<{ key: string; days: CalendarDay[]; end: string; error: string | null }>({ key: "", days: [], end: "", error: null });
   const [busy, setBusy] = useState(false);
   const span = useRef<{ start: string; end: string } | null>(null);
   const [tries, setTries] = useState(0);
-  const key = `${id}|${start}|${ver}|${tries}`;
+  const key = `${id}|${optionId ?? ""}|${start}|${ver}|${tries}`;
   useEffect(() => {
     if (off) return;
     let live = true;
     // After a change: load the same span again (the list keeps its length and scroll).
     const end = span.current?.start === start ? span.current.end : addDays(start, CHUNK - 1);
-    calendarApi.range(id, start, end).then(
+    calendarApi.range(id, start, end, optionId).then(
       (r) => {
         if (!live) return;
         span.current = { start, end };
@@ -37,7 +38,7 @@ export function useAgenda(id: string, start: string, ver: number, off = false) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, off]);
   const fresh = st.key === key;
-  const sameStart = st.key.startsWith(`${id}|${start}|`);
+  const sameStart = st.key.startsWith(`${id}|${optionId ?? ""}|${start}|`);
   const days = fresh || sameStart ? st.days : null;
   const canMore = !!days && !!st.end && daysBetween(start, st.end) + 1 < MAX_DAYS;
   const more = useCallback(() => {
@@ -46,7 +47,7 @@ export function useAgenda(id: string, start: string, ver: number, off = false) {
     setBusy(true);
     const from = addDays(s.end, 1);
     const to = addDays(s.end, CHUNK);
-    calendarApi.range(id, from, to).then(
+    calendarApi.range(id, from, to, optionId).then(
       (r) => {
         if (span.current?.start !== start) return;
         span.current = { start, end: to };
@@ -55,9 +56,9 @@ export function useAgenda(id: string, start: string, ver: number, off = false) {
       },
       () => setBusy(false)
     );
-  }, [busy, id, start]);
+  }, [busy, id, start, optionId]);
   const retry = useCallback(() => setTries((n) => n + 1), []);
-  return { days, error: fresh ? st.error : null, more, busy, canMore, retry };
+  return { days, error: fresh ? st.error : null, more, busy, canMore, retry, loading: !off && !fresh };
 }
 
 /** Calls `onSeen` when the element scrolls into view (the agenda's "load more"). */
@@ -75,17 +76,17 @@ function useSeen(onSeen: () => void, on: boolean) {
 
 function MoreRow({ busy, canMore, onMore }: { busy: boolean; canMore: boolean; onMore: () => void }) {
   const ref = useSeen(onMore, canMore && !busy);
-  if (!canMore) return <p className="py-4 text-center text-[12.5px] text-muted-foreground">The next 6 months are on the list. Use › or the Month view for later days.</p>;
+  if (!canMore) return <p className="py-4 text-center text-[calc(var(--aw-px)*12.5)] text-muted-foreground">The next 6 months are on the list. Use › or the Month view for later days.</p>;
   return (
-    <div ref={ref} className="flex items-center justify-center gap-2 py-3.5 text-[12.5px] text-muted-foreground" role="status">
+    <div ref={ref} className="flex items-center justify-center gap-2 py-3.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground" role="status">
       <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-border border-t-muted-foreground motion-reduce:animate-none" />
       Loading the next days…
     </div>
   );
 }
 
-const ROW = "grid items-center gap-3.5 pr-3 pl-[18px]";
-const cols = (n: number) => ({ gridTemplateColumns: `110px 90px repeat(${Math.max(1, n)}, minmax(0, 1fr)) 70px 120px 30px` });
+const ROW = "grid items-center gap-3.5 pr-3 pl-[calc(var(--aw-px)*18)]";
+const cols = (n: number) => ({ gridTemplateColumns: `${sp(110)} ${sp(90)} repeat(${Math.max(1, n)}, minmax(0, 1fr)) ${sp(70)} ${sp(120)} ${sp(30)}` });
 
 /** Desktop agenda (owner: layout A, compact rows): one 54px row per day, a week line between weeks. */
 export function AgendaRows({
@@ -108,7 +109,7 @@ export function AgendaRows({
   const n = times.length;
   return (
     <div className="overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card select-none" role="table" aria-label="Days">
-      <div className={cn(ROW, "h-9 border-b bg-muted/40 text-[11px] font-semibold tracking-[0.04em] text-muted-foreground uppercase")} style={cols(n)} role="row">
+      <div className={cn(ROW, "h-9 border-b bg-muted/40 text-[calc(var(--aw-px)*11)] font-semibold tracking-[0.04em] text-muted-foreground uppercase")} style={cols(n)} role="row">
         <span role="columnheader">Day</span>
         <span role="columnheader">Seats</span>
         {(n ? times : [""]).map((t) => (
@@ -124,7 +125,7 @@ export function AgendaRows({
       </div>
       {!days
         ? Array.from({ length: 10 }, (_, i) => (
-            <div key={i} className={cn(ROW, "awc-left ks-sk min-h-[54px] border-b")} style={cols(n)} aria-hidden>
+            <div key={i} className={cn(ROW, "awc-left ks-sk min-h-[calc(var(--aw-px)*54)] border-b")} style={cols(n)} aria-hidden>
               <Bone w={56} h={20} r={5} />
               <Bone w={40} h={11} />
               {(n ? times : [""]).map((t) => (
@@ -141,7 +142,7 @@ export function AgendaRows({
             return (
               <Fragment key={d.date}>
                 {monday && (
-                  <div className="border-b bg-muted/25 px-[18px] py-[7px] text-[12px] font-semibold">
+                  <div className="border-b bg-muted/25 px-[calc(var(--aw-px)*18)] py-[calc(var(--aw-px)*7)] text-[calc(var(--aw-px)*12)] font-semibold">
                     {weekTitle(d.date)}
                     <small className="font-normal text-muted-foreground tabular-nums"> · {weekEnd.reduce((a, x) => a + x.seatsTaken, 0)} seats taken</small>
                   </div>
@@ -169,7 +170,7 @@ function AgendaRow({ d, today, times, input }: { d: CalendarDay; today: string; 
       style={cols(times.length)}
       className={cn(
         ROW,
-        "awc-cell awc-left min-h-[54px] cursor-pointer border-b outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+        "awc-cell awc-left min-h-[calc(var(--aw-px)*54)] cursor-pointer border-b outline-none focus-visible:shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--ring)]",
         ks(d, today),
         past && "past awc-dim",
         !d.active && "awc-hatch",
@@ -177,20 +178,20 @@ function AgendaRow({ d, today, times, input }: { d: CalendarDay; today: string; 
         multi && "msel"
       )}
     >
-      <span className="flex items-baseline gap-[7px]">
-        <b className={cn("text-[22px] leading-none font-bold tracking-[-0.045em] tabular-nums", past && "text-muted-foreground", isToday && "awc-acc-bg rounded-lg px-1.5 pt-0.5 pb-[3px]")}>{dayNum(d.date)}</b>
-        <small className={cn("text-[12px] text-muted-foreground", isToday && "font-semibold text-foreground")}>{isToday ? "Today" : WD[weekday(d.date)]}</small>
+      <span className="flex items-baseline gap-[calc(var(--aw-px)*7)]">
+        <b className={cn("text-[calc(var(--aw-px)*22)] leading-none font-bold tracking-[-0.045em] tabular-nums", past && "text-muted-foreground", isToday && "awc-acc-bg rounded-lg px-1.5 pt-0.5 pb-[calc(var(--aw-px)*3)]")}>{dayNum(d.date)}</b>
+        <small className={cn("text-[calc(var(--aw-px)*12)] text-muted-foreground", isToday && "font-semibold text-foreground")}>{isToday ? "Today" : WD[weekday(d.date)]}</small>
       </span>
       {d.active ? (
         <>
           <span className="flex items-center gap-2">
-            <Seats d={d} today={today} className="text-[13px]" />
+            <Seats d={d} today={today} className="text-[calc(var(--aw-px)*13)]" />
             {isCustom(d) && <Ring />}
           </span>
           {(times.length ? times : [""]).map((t) => {
             const s = d.startTimes?.find((x) => x.time === t);
             return (
-              <span key={t} className="grid grid-cols-[22px_minmax(0,1fr)] items-center gap-1.5 text-[12.5px]">
+              <span key={t} className="grid grid-cols-[calc(var(--aw-px)*22)_minmax(0,1fr)] items-center gap-1.5 text-[calc(var(--aw-px)*12.5)]">
                 <b className="font-semibold tabular-nums">{s?.seats ?? 0}</b>
                 <Bar value={s?.seats ?? 0} max={d.seatsLimit / Math.max(1, times.length)} />
               </span>
@@ -204,7 +205,7 @@ function AgendaRow({ d, today, times, input }: { d: CalendarDay; today: string; 
       ) : (
         <span className="flex items-center gap-2.5" style={{ gridColumn: `2 / span ${times.length + 3}` }}>
           <InactiveTag />
-          <small className="text-[12px] text-muted-foreground">Not offered on the form</small>
+          <small className="text-[calc(var(--aw-px)*12)] text-muted-foreground">Not offered on the form</small>
           {isCustom(d) && <Ring />}
         </span>
       )}
@@ -243,8 +244,8 @@ export function AgendaCards({ days, today, times, input, busy, canMore, onMore }
     return (
       <ul className="flex flex-col gap-2" aria-hidden>
         {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="awc-top ks-sk flex items-center gap-3 overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card px-3 pt-[15px] pb-3">
-            <span className="flex w-[50px] flex-col gap-1.5">
+          <li key={i} className="awc-top ks-sk flex items-center gap-3 overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card px-3 pt-[calc(var(--aw-px)*15)] pb-3">
+            <span className="flex w-[calc(var(--aw-px)*50)] flex-col gap-1.5">
               <Bone w={30} h={22} r={5} />
               <Bone w={26} h={9} />
             </span>
@@ -276,7 +277,7 @@ export function AgendaCards({ days, today, times, input, busy, canMore, onMore }
             aria-pressed={multi}
             {...input.bind(d.date)}
             className={cn(
-              "awc-cell awc-top flex scroll-mt-28 items-center gap-3 overflow-hidden rounded-[calc(var(--radius)*1.2)] border px-3 pt-[15px] pb-3 outline-none [-webkit-touch-callout:none] focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+              "awc-cell awc-top flex scroll-mt-28 items-center gap-3 overflow-hidden rounded-[calc(var(--radius)*1.2)] border px-3 pt-[calc(var(--aw-px)*15)] pb-3 outline-none [-webkit-touch-callout:none] focus-visible:shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--ring)]",
               ks(d, today),
               past && "past awc-dim",
               !d.active && "awc-hatch",
@@ -284,18 +285,18 @@ export function AgendaCards({ days, today, times, input, busy, canMore, onMore }
               multi && "msel"
             )}
           >
-            <span className="flex min-w-[50px] flex-col items-start gap-[3px]">
-              <b className={cn("text-[24px] leading-none font-bold tracking-[-0.045em] tabular-nums", past && "text-muted-foreground", isToday && "awc-acc-bg -ml-0.5 rounded-[7px] px-[5px] pt-0.5 pb-[3px]")}>{dayNum(d.date)}</b>
-              <small className={cn("text-[11px] text-muted-foreground", isToday && "font-semibold text-foreground")}>{isToday ? "Today" : WD[weekday(d.date)]}</small>
+            <span className="flex min-w-[calc(var(--aw-px)*50)] flex-col items-start gap-[calc(var(--aw-px)*3)]">
+              <b className={cn("text-[calc(var(--aw-px)*24)] leading-none font-bold tracking-[-0.045em] tabular-nums", past && "text-muted-foreground", isToday && "awc-acc-bg -ml-0.5 rounded-[calc(var(--aw-px)*7)] px-[calc(var(--aw-px)*5)] pt-0.5 pb-[calc(var(--aw-px)*3)]")}>{dayNum(d.date)}</b>
+              <small className={cn("text-[calc(var(--aw-px)*11)] text-muted-foreground", isToday && "font-semibold text-foreground")}>{isToday ? "Today" : WD[weekday(d.date)]}</small>
             </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px]">
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5 text-[calc(var(--aw-px)*13)]">
               {d.active ? (
                 <>
                   <span className="flex items-center gap-2">
-                    <Seats d={d} today={today} suffix=" seats" className="text-[13px]" />
+                    <Seats d={d} today={today} suffix=" seats" className="text-[calc(var(--aw-px)*13)]" />
                     {isCustom(d) && <Ring />}
                   </span>
-                  <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11.5px] text-muted-foreground tabular-nums">
+                  <span className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[calc(var(--aw-px)*11.5)] text-muted-foreground tabular-nums">
                     {dayTimes(d, times).map((s) => (
                       <span key={s.time}>
                         {s.time} · {s.seats}
@@ -309,7 +310,7 @@ export function AgendaCards({ days, today, times, input, busy, canMore, onMore }
                     <InactiveTag />
                     {isCustom(d) && <Ring />}
                   </span>
-                  <small className="text-[11.5px] text-muted-foreground">Not offered on the form</small>
+                  <small className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Not offered on the form</small>
                 </>
               )}
             </span>

@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { actionLogUrl, activePath, CHANNEL_MEMORY_DAYS, rangeLabel, rangeQuery, type Brand, type Channel, type ChannelLine, type ChannelStats, type DateRange } from "@/lib/config";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { DateRangeChip, DateRangePhone } from "./date-range";
+import { useCanMany } from "@/components/app/permissions";
 import { Sparkline, TrendCell } from "./sparkline";
 import { LinkPerBrand } from "./link-per-brand";
 import { ChannelSheet } from "./channel-sheet";
@@ -50,7 +51,7 @@ const rate = (l: ChannelLine) => `${((l.requests / Math.max(1, l.visits)) * 100)
 function visitsBones(i: number, { compact }: { compact: boolean }) {
   return (
     <span className="flex items-center gap-3">
-      <span className="flex flex-1 flex-col gap-[5px]">
+      <span className="flex flex-1 flex-col gap-[calc(var(--aw-px)*5)]">
         <Bone w={52 - ((i * 7) % 16)} h={11} />
         {!compact && <Bone w={110 - ((i * 13) % 30)} h={8} />}
       </span>
@@ -65,14 +66,14 @@ const lineOf = (c: Channel) => (c.builtIn ? (c.code === "seo" ? "No tracking lin
 
 function BuiltIn() {
   return (
-    <span className="ml-1.5 inline-flex shrink-0 items-center gap-0.5 rounded-[5px] bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium text-muted-foreground">
-      <IconLockB className="size-[11px]" />
+    <span className="ml-1.5 inline-flex shrink-0 items-center gap-0.5 rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium text-muted-foreground">
+      <IconLockB className="size-[calc(var(--aw-px)*11)]" />
       Built in
     </span>
   );
 }
 function CodeChip({ code }: { code: string }) {
-  return <span className="inline-flex h-5 max-w-full items-center truncate rounded-[min(var(--radius-control),6px)] border bg-muted px-[7px] font-mono text-[length:calc(11.5px*var(--aw-text-scale))]">{code}</span>;
+  return <span className="inline-flex h-5 max-w-full items-center truncate rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] border bg-muted px-[calc(var(--aw-px)*7)] font-mono text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]">{code}</span>;
 }
 
 /** Channels (SPEC §6): Direct and SEO locked; a link per brand in the opened row (the only way to get a link, owner MVP). */
@@ -93,6 +94,8 @@ export function ChannelsView({
   loading?: boolean;
 }) {
   const router = useRouter();
+  // Permissions: hide what this user can't do (turning on / off is "Edit": api-contract.md).
+  const may = useCanMany({ create: "channels.create", edit: "channels.edit", log: "action-log.view" });
   const [rangePending, startRange] = useTransition();
   const statsBusy = Boolean(loading || rangePending);
   const byId = useMemo(() => new Map((stats?.channels ?? []).map((l) => [l.channelId, l])), [stats]);
@@ -174,7 +177,7 @@ export function ChannelsView({
   /** ON saves at once, OFF asks in the small popover. Direct and SEO: a lock, "Always on". */
   const activeSwitch = (c: Channel) =>
     c.builtIn ? (
-      <span className="inline-flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
         <IconLockB className="size-3.5" />
         Always on
       </span>
@@ -183,6 +186,7 @@ export function ChannelsView({
         key={`${c.id}:${c.active}`}
         value={c.active}
         label={`${c.name} active`}
+        lockedReason={may.edit ? null : "You can't turn channels on or off"}
         confirmTitle={`Turn off ${c.name}?`}
         confirmText="No new tracking links, and its links stop counting new visits. Old requests keep this channel. You can turn it on again."
         save={(on) => api(activePath("channels", c.id, on), { method: "POST" })}
@@ -194,8 +198,8 @@ export function ChannelsView({
 
   // No Deactivate here (the switch does it) and no Delete. Built-in channels have no menu.
   const menu = (c: Channel): MenuItem[] => [
-    { label: "Edit", icon: <IconEdit />, onClick: () => openSheet(c) },
-    { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(c.id)) },
+    ...(may.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => openSheet(c) }] : []),
+    ...(may.log ? [{ label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(c.id)) }] : []),
   ];
 
   const details = (stacked: boolean) =>
@@ -205,7 +209,7 @@ export function ChannelsView({
           <div className="min-w-0 space-y-3">
             <section aria-label="How it counts" className="min-w-0">
               <h3 className={HEAD}>How it counts</h3>
-              <p className="text-[length:calc(12.5px*var(--aw-text-scale))] leading-normal text-muted-foreground">
+              <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] leading-normal text-muted-foreground">
                 {c.builtIn
                   ? `${lineOf(c)} It can't be edited or turned off.`
                   : `A visit counts for ${c.name} when the visitor arrives with a tracking link for ${c.name}. We remember it for ${CHANNEL_MEMORY_DAYS} days, so a later booking still counts for ${c.name}.`}
@@ -247,7 +251,7 @@ export function ChannelsView({
       );
     };
 
-  const newButton = <MainButton label="New channel" onClick={() => openSheet(null)} />;
+  const newButton = may.create ? <MainButton label="New channel" onClick={() => openSheet(null)} /> : undefined;
   const busy = Boolean(loading);
   const message = busy ? undefined : failed ? (
     <TableMessage
@@ -293,14 +297,16 @@ export function ChannelsView({
         message={message}
         renderDetails={details(false)}
         rowClickOpens
-        renderRowActions={(c) => (c.builtIn ? null : <RowMenu name={c.name} items={menu(c)} />)}
+        renderRowActions={(c) => (c.builtIn || !menu(c).length ? null : <RowMenu name={c.name} items={menu(c)} />)}
         rowFaded={(c) => !c.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
         filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search name or code" first={<DateRangeChip range={range} onChange={onRange} />} />}
         footer={<Pager page={table.page} pageSize={PAGE_SIZE} total={failed ? 0 : table.total} noun={noun} href={(p) => `?page=${p}`} onPage={table.setPage} loading={busy} />}
+        onReload="refresh"
       />
       <ConfigPhone
+        onReload="refresh"
         table={table}
         filters={FILTERS}
         placeholder="Search name or code"
@@ -329,7 +335,7 @@ export function ChannelsView({
                   <span className="min-w-0 truncate text-muted-foreground tabular-nums">
                     {line && line.visits > 0 ? (
                       <>
-                        <b className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold text-foreground">{count(line.visits)}</b> visits
+                        <b className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold text-foreground">{count(line.visits)}</b> visits
                       </>
                     ) : (
                       "No visits yet"
@@ -343,7 +349,7 @@ export function ChannelsView({
                 </>
               );
             })(),
-            menu: c.builtIn ? null : <RowMenu name={c.name} items={menu(c)} />,
+            menu: c.builtIn || !menu(c).length ? null : <RowMenu name={c.name} items={menu(c)} />,
             details: details(true)(c),
           })) ?? null
         }

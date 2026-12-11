@@ -159,5 +159,5 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
 // ---------- shared look ----------
 
 /** The right-side controls: fixed widths on desktop, full width on phones. */
-export const NUM_W = "w-[150px] max-md:w-full";
-export const SELECT_W = "w-[220px] max-md:w-full";
+export const NUM_W = "w-[calc(var(--aw-px)*150)] max-md:w-full";
+export const SELECT_W = "w-[calc(var(--aw-px)*220)] max-md:w-full";

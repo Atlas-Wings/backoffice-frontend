@@ -41,7 +41,7 @@ export function YearGrid({
   onSelectMonth: (dates: string[]) => void;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-x-[26px] gap-y-[22px] select-none max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3">
+    <div className="grid grid-cols-4 gap-x-[calc(var(--aw-px)*26)] gap-y-[calc(var(--aw-px)*22)] select-none max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3">
       {yearMonths(start).map((m) => {
         const list = dayList(m, monthEnd(m));
         const open = list.filter((d) => d >= today);
@@ -59,14 +59,14 @@ export function YearGrid({
               type="button"
               onClick={clickName}
               title={`Open ${name} ${y} in the Month view (Shift-click: select the whole month)`}
-              className="self-start rounded-sm px-0.5 text-left text-[13.5px] font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              className="self-start rounded-sm px-0.5 text-left text-[calc(var(--aw-px)*13.5)] font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
             >
               {name}
               {first && <small className="font-semibold text-muted-foreground tabular-nums"> {y}</small>}
             </button>
-            <div className="grid grid-cols-7 gap-[3px] max-md:gap-0.5">
+            <div className="grid grid-cols-7 gap-[calc(var(--aw-px)*3)] max-md:gap-0.5">
               {WD.map((w) => (
-                <span key={w} className="text-center text-[9.5px] font-semibold text-muted-foreground" aria-hidden>
+                <span key={w} className="text-center text-[calc(var(--aw-px)*9.5)] font-semibold text-muted-foreground" aria-hidden>
                   {w[0]}
                 </span>
               ))}

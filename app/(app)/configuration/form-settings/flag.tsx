@@ -7,7 +7,7 @@ type FlagCode = keyof typeof Flags;
 export function Flag({ iso, className }: { iso: string; className?: string }) {
   const Svg = Flags[iso.toUpperCase() as FlagCode];
   return (
-    <span aria-hidden className={cn("inline-flex h-3.5 w-[21px] flex-none overflow-hidden rounded-[3px] bg-muted shadow-[0_0_0_1px_var(--border)]", className)}>
+    <span aria-hidden className={cn("inline-flex h-3.5 w-[calc(var(--aw-px)*21)] flex-none overflow-hidden rounded-[calc(var(--aw-px)*3)] bg-muted shadow-[0_0_0_1px_var(--border)]", className)}>
       {Svg && <Svg className="size-full object-cover" />}
     </span>
   );

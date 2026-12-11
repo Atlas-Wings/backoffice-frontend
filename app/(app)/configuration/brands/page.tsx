@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { forbidden } from "next/navigation";
-import { requireRole, serverGet } from "@/lib/auth";
+import { requirePermission, serverGet } from "@/lib/auth";
 import { brandStatsPath, CONFIG_PATHS, toList, type Brand, type BrandStats } from "@/lib/config";
 import { FillPage } from "@/components/app/data-table/fill-page";
 import { BrandsView } from "@/components/app/config/brands-view";
 
 export const metadata: Metadata = { title: "Brands" };
 
-// Owner only: Managers and Fleet get the 403 page, even by URL (the backend refuses them too).
+// Owner, and managers with this page's View (permissions); others get "No access", even by URL (the backend refuses them too).
 // ?year= picks the year of the Requests column (this year by default).
 export default async function BrandsPage({ searchParams }: PageProps<"/configuration/brands">) {
-  await requireRole(["OWNER"]);
+  await requirePermission("brands.view");
   const params = await searchParams;
   // Today's date is read at request time, never in the prerendered shell (Cache Components).
   await connection();

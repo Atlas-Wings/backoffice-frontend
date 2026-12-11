@@ -57,8 +57,8 @@ function Month({ month, from, to, today, onPick }: { month: string; from: string
   const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
   const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => addDays(month, i))] as (string | null)[];
   return (
-    <div className="w-[224px]">
-      <div className="grid grid-cols-7 text-center text-[length:calc(10.5px*var(--aw-text-scale))] text-muted-foreground">
+    <div className="w-[calc(var(--aw-px)*224)]">
+      <div className="grid grid-cols-7 text-center text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] text-muted-foreground">
         {WEEKDAYS.map((w) => (
           <span key={w} className="py-1">
             {w}
@@ -80,7 +80,7 @@ function Month({ month, from, to, today, onPick }: { month: string; from: string
               aria-pressed={end || inside}
               aria-label={longDay(d)}
               className={cn(
-                "relative h-8 text-[length:calc(12px*var(--aw-text-scale))] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-35",
+                "relative h-8 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-35",
                 inside && "bg-primary/12",
                 end ? "rounded-[calc(var(--radius-control)*0.8)] bg-primary font-semibold text-primary-foreground" : !future && "rounded-[calc(var(--radius-control)*0.8)] hover:bg-muted",
                 inside && "rounded-none hover:bg-primary/20"
@@ -117,7 +117,7 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
   const chosen = custom ? "custom" : range.key;
   return (
     <div className="flex">
-      <ul className="w-[160px] shrink-0 space-y-0.5 border-r py-1 pr-1.5">
+      <ul className="w-[calc(var(--aw-px)*160)] shrink-0 space-y-0.5 border-r py-1 pr-1.5">
         {RANGE_PRESETS.map((p) => {
           const on = chosen === p.key;
           return (
@@ -128,12 +128,12 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
                 className={cn("flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted", on && "bg-muted font-medium")}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[length:calc(12.5px*var(--aw-text-scale))]">{p.label}</span>
+                  <span className="block text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">{p.label}</span>
                   {(p.key === "tq" || p.key === "lq" || p.key === "ty") && (
-                    <span className="block text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">{presetMonths(p.key, today)}</span>
+                    <span className="block text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">{presetMonths(p.key, today)}</span>
                   )}
                 </span>
-                {p.key === DEFAULT_RANGE && !on && <span className="text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">Default</span>}
+                {p.key === DEFAULT_RANGE && !on && <span className="text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">Default</span>}
                 {on && <IconDone className="mt-0.5 size-3.5 text-primary" />}
               </button>
             </li>
@@ -143,7 +143,7 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
           <button
             type="button"
             onClick={() => setCustom(true)}
-            className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[length:calc(12.5px*var(--aw-text-scale))] outline-none hover:bg-muted focus-visible:bg-muted", chosen === "custom" && "bg-muted font-medium")}
+            className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] outline-none hover:bg-muted focus-visible:bg-muted", chosen === "custom" && "bg-muted font-medium")}
           >
             <span className="flex-1">Custom range</span>
             {chosen === "custom" && <IconDone className="size-3.5 text-primary" />}
@@ -162,7 +162,7 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
             <Label htmlFor="dr-from" className="text-xs">
               From
             </Label>
-            <Input id="dr-from" type="date" value={from} max={today} onChange={(e) => (setCustom(true), setFrom(e.target.value))} className="h-[34px]" />
+            <Input id="dr-from" type="date" value={from} max={today} onChange={(e) => (setCustom(true), setFrom(e.target.value))} className="h-[calc(var(--aw-px)*34)]" />
           </div>
           <span aria-hidden className="pb-2 text-muted-foreground">
             →
@@ -171,7 +171,7 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
             <Label htmlFor="dr-to" className="text-xs">
               To
             </Label>
-            <Input id="dr-to" type="date" value={to} min={from || undefined} max={today} onChange={(e) => (setCustom(true), setTo(e.target.value))} className="h-[34px]" />
+            <Input id="dr-to" type="date" value={to} min={from || undefined} max={today} onChange={(e) => (setCustom(true), setTo(e.target.value))} className="h-[calc(var(--aw-px)*34)]" />
           </div>
         </div>
         <div className="flex gap-5">
@@ -189,7 +189,7 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
                   ) : (
                     <span />
                   )}
-                  <span className="text-[length:calc(12.5px*var(--aw-text-scale))] font-semibold">{monthFmt.format(new Date(`${m}T00:00:00Z`))}</span>
+                  <span className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-semibold">{monthFmt.format(new Date(`${m}T00:00:00Z`))}</span>
                   {i === 1 ? (
                     <Tip label="Later months">
                       <Button type="button" variant="outline" size="icon-sm" aria-label="Later months" disabled={m >= firstOfMonth(today)} onClick={() => setMonth(addMonths(month, 1))}>
@@ -206,7 +206,7 @@ function RangeForm({ range, onApply, onCancel }: { range: DateRange; onApply: (r
           })}
         </div>
         <div className="flex items-center gap-2 border-t pt-2.5">
-          <span role="status" className={cn("flex-1 text-[length:calc(11.5px*var(--aw-text-scale))]", problem && to ? "text-destructive" : "text-muted-foreground")}>
+          <span role="status" className={cn("flex-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]", problem && to ? "text-destructive" : "text-muted-foreground")}>
             {problem ? (to ? problem : "Pick the end day.") : pointsText(from, to)}
           </span>
           <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
@@ -229,7 +229,7 @@ export function DateRangeChip({ range, onChange }: { range: DateRange; onChange:
     <span
       data-aw-control
       className={cn(
-        "inline-flex h-[30px] items-center rounded-(--radius-control) border text-xs whitespace-nowrap text-muted-foreground",
+        "inline-flex h-[calc(var(--aw-px)*30)] items-center rounded-(--radius-control) border text-xs whitespace-nowrap text-muted-foreground",
         custom ? "border-primary/45 bg-primary-soft" : "border-dashed border-foreground/22 hover:bg-muted"
       )}
     >
@@ -239,7 +239,7 @@ export function DateRangeChip({ range, onChange }: { range: DateRange; onChange:
         onOpenChange={setOpen}
         className="w-auto"
         trigger={
-          <button type="button" aria-label={`Dates: ${rangeLabel(range)}`} className="flex h-full items-center gap-[5px] rounded-(--radius-control) pr-1 pl-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <button type="button" aria-label={`Dates: ${rangeLabel(range)}`} className="flex h-full items-center gap-[calc(var(--aw-px)*5)] rounded-(--radius-control) pr-1 pl-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             <IconCalendar className="size-3.5" />
             <span>
               <ChipText range={range} />
@@ -284,7 +284,7 @@ export function DateRangePhone({ range, onChange }: { range: DateRange; onChange
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-(--radius-control) border border-primary/30 bg-primary-soft px-2.5 text-[length:calc(12px*var(--aw-text-scale))] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-(--radius-control) border border-primary/30 bg-primary-soft px-2.5 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <IconCalendar className="size-3.5 text-muted-foreground" />
         <span className="truncate">{rangeLabel(range)}</span>

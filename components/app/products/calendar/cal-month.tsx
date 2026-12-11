@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { IconMore, IconTickSquare } from "../icons";
 import type { DayInput } from "./cal-input";
 import { Bookings, DayPrice, InactiveTag, MONTHS, Ring, SUN, Seats, WD, dayLabel, dayNum, isSunday, ks, useFitRows } from "./cal-kit";
+import { sp } from "@/lib/px";
 
 /** The days the month grid shows: full weeks, Monday first (other months fill the gaps). */
 export function monthGrid(month: string) {
@@ -17,7 +18,7 @@ export function monthGrid(month: string) {
 }
 
 // Desktop: the row height comes from the window (useFitRows), so a cell never grows with its content.
-const CELL = "relative flex min-w-0 flex-col gap-1.5 overflow-hidden border-r border-b px-2.5 pt-3 pb-2 nth-[7n]:border-r-0 max-md:min-h-[64px] max-md:px-1.5 max-md:pt-2.5 max-md:pb-1";
+const CELL = "relative flex min-w-0 flex-col gap-1.5 overflow-hidden border-r border-b px-2.5 pt-3 pb-2 nth-[7n]:border-r-0 max-md:min-h-[calc(var(--aw-px)*64)] max-md:px-1.5 max-md:pt-2.5 max-md:pb-1";
 /** Short rows (laptops): smaller number, tighter padding; the bookings move to the bottom line. */
 const TIGHT = "gap-1 pt-2 pb-1.5";
 /** Rows under this height use the tight cell; no row goes under ROW_MIN (the page scrolls then). */
@@ -55,7 +56,7 @@ export function MonthGrid({
     <div ref={ref} className="overflow-hidden rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="grid grid-cols-7 border-b" aria-hidden>
         {WD.map((w, i) => (
-          <span key={w} className={cn("px-3 py-2.5 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase max-md:px-0 max-md:text-center", i === SUN && "awc-sun")}>
+          <span key={w} className={cn("px-3 py-2.5 text-[calc(var(--aw-px)*11.5)] font-semibold tracking-[0.04em] text-muted-foreground uppercase max-md:px-0 max-md:text-center", i === SUN && "awc-sun")}>
             <span className="max-md:hidden">{w}</span>
             <span className="md:hidden">{w[0]}</span>
           </span>
@@ -64,7 +65,7 @@ export function MonthGrid({
       <div
         className="grid grid-cols-7 md:[grid-template-rows:var(--rows)] [&>*:nth-last-child(-n+7)]:border-b-0"
         // Before it is measured (first paint, the loader): a close guess from the window height.
-        style={{ "--rows": rowH ? `repeat(${rows}, ${rowH}px)` : `repeat(${rows}, max(${ROW_MIN}px, calc((100svh - 350px) / ${rows})))` } as CSSProperties}
+        style={{ "--rows": rowH ? `repeat(${rows}, ${rowH}px)` : `repeat(${rows}, max(${sp(ROW_MIN)}, calc((100svh - ${sp(350)}) / ${rows})))` } as CSSProperties}
         role="grid" aria-label={`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`}>
         {list.map((date) => {
           if (date.slice(0, 7) !== m) {
@@ -80,8 +81,8 @@ export function MonthGrid({
               >
                 {days ? (
                   <>
-                    <span className={cn("text-[22px] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums max-md:text-[15px]", tight && "text-[18px]", isSunday(date) && "awc-sun opacity-45")}>{dayNum(date)}</span>
-                    <small className={cn("text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase max-md:hidden", tight && "hidden")}>{mm.slice(0, 3)}</small>
+                    <span className={cn("text-[calc(var(--aw-px)*22)] leading-none font-semibold tracking-[-0.04em] text-muted-foreground/50 tabular-nums max-md:text-[calc(var(--aw-px)*15)]", tight && "text-[calc(var(--aw-px)*18)]", isSunday(date) && "awc-sun opacity-45")}>{dayNum(date)}</span>
+                    <small className={cn("text-[calc(var(--aw-px)*10.5)] font-medium tracking-[0.04em] text-muted-foreground/70 uppercase max-md:hidden", tight && "hidden")}>{mm.slice(0, 3)}</small>
                   </>
                 ) : (
                   <Bone w={24} h={20} r={5} />
@@ -130,7 +131,7 @@ function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; in
       className={cn(
         CELL,
         tight && TIGHT,
-        "awc-cell awc-top cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+        "awc-cell awc-top cursor-pointer outline-none focus-visible:shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--ring)]",
         ks(d, today),
         past && "past awc-dim",
         !d.active && "awc-hatch",
@@ -141,12 +142,12 @@ function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; in
       <div className="flex min-w-0 items-start gap-1">
         <span
           className={cn(
-            "text-[28px] leading-none font-bold tracking-[-0.045em] tabular-nums max-md:text-[17px]",
-            tight && "text-[22px]",
+            "text-[calc(var(--aw-px)*28)] leading-none font-bold tracking-[-0.045em] tabular-nums max-md:text-[calc(var(--aw-px)*17)]",
+            tight && "text-[calc(var(--aw-px)*22)]",
             past && "text-muted-foreground",
             isSunday(d.date) && !isToday && "awc-sun",
             isSunday(d.date) && !isToday && past && "opacity-60",
-            isToday && "awc-acc-bg -mt-0.5 -ml-[3px] rounded-lg px-1.5 pt-0.5 pb-[3px] max-md:rounded-md max-md:px-1"
+            isToday && "awc-acc-bg -mt-0.5 -ml-[calc(var(--aw-px)*3)] rounded-lg px-1.5 pt-0.5 pb-[calc(var(--aw-px)*3)] max-md:rounded-md max-md:px-1"
           )}
         >
           {dayNum(d.date)}
@@ -159,16 +160,16 @@ function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; in
           </span>
         )}
       </div>
-      <div className={cn("mt-auto flex min-h-[22px] min-w-0 items-center gap-1.5 max-md:min-h-0", tight && "min-h-5")}>
+      <div className={cn("mt-auto flex min-h-[calc(var(--aw-px)*22)] min-w-0 items-center gap-1.5 max-md:min-h-0", tight && "min-h-5")}>
         {d.active ? (
           <>
-            <Seats d={d} today={today} className="max-md:text-[10px]" />
+            <Seats d={d} today={today} className="max-md:text-[calc(var(--aw-px)*10)]" />
             {tight && <Bookings n={d.bookings} className="max-md:hidden" />}
           </>
         ) : (
           <span className="flex min-w-0 flex-col items-start gap-1 max-md:hidden">
             <InactiveTag />
-            <small hidden={tight} className="max-w-full truncate text-[11px] text-muted-foreground" title="Not offered on the form">
+            <small hidden={tight} className="max-w-full truncate text-[calc(var(--aw-px)*11)] text-muted-foreground" title="Not offered on the form">
               Not on the form
             </small>
           </span>

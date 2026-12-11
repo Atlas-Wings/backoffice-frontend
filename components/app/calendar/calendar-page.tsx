@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { ReloadButton, useReloadUntilLoaded } from "@/components/app/reload-button";
 import { bookingsApi, type Booking, type BookingLists } from "@/lib/bookings";
 import { calApi, calError, rangeText, raiseText, scopeLabel, type CalRule, type DayBooking, type ProductCell, type Raise } from "@/lib/calendar";
 import { addDays, addMonths, casablancaToday, mondayOf, monthEnd, monthStart } from "@/lib/product-calendar";
@@ -22,7 +23,7 @@ import { useDayInput } from "@/components/app/products/calendar/cal-input";
 import { LegendButton, MiniMonth, PrevNext, WD, dayNum, longDay, monthName, shortDay } from "@/components/app/products/calendar/cal-kit";
 import { weekTitle } from "@/components/app/products/calendar/cal-agenda";
 import { GcSelectionBar, PriceChangeDialog, StopDialog } from "./gc-actions";
-import { DayCards, DayList, dayTitle } from "./gc-day";
+import { DayCards, DayList, SeatsPanel, dayTitle } from "./gc-day";
 import { BookingPeek, bookingsBy, daysBy, miniDays, useCal, type Peek } from "./gc-kit";
 import { MonthGrid, PhoneMonthGrid, monthRange } from "./gc-month";
 import { FiltersForm, GcLegend, RulesList, START, filterCount, type Filters } from "./gc-rail";
@@ -83,7 +84,7 @@ function ViewSwitch({ view, onChange, className }: { view: GcView; onChange: (v:
           role="tab"
           aria-selected={view === k}
           onClick={() => onChange(k)}
-          className={cn("flex-1 rounded-md px-3.5 py-1.5 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:py-2.5 max-md:text-[14px]", view === k ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground")}
+          className={cn("flex-1 rounded-md px-3.5 py-1.5 text-[calc(var(--aw-px)*12.5)] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:py-2.5 max-md:text-[calc(var(--aw-px)*14)]", view === k ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground")}
         >
           {t}
         </button>
@@ -144,6 +145,9 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
   const main = useCal({ ...range, ...filt }, ver, skeleton);
   const rail = useCal({ from: railMonth, to: monthEnd(railMonth), ...filt }, ver, skeleton || phone);
   const today = main.data?.today ?? localToday;
+  // Reload (owner): the bookings of the current range and filters again; date, view and filters stay.
+  const bump = useCallback(() => setVer((v) => v + 1), []);
+  const reload = useReloadUntilLoaded(main.loading, bump);
   const days = useMemo(() => (main.data ? daysBy(main.data) : null), [main.data]);
   const imageOf = useCallback((id: string) => lists.data?.products.find((p) => p.id === id)?.imageUrl ?? null, [lists.data]);
   const byDay = useMemo(() => bookingsBy(main.data, imageOf), [main.data, imageOf]);
@@ -274,9 +278,9 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
   const failed = lists.error || main.error;
   if (failed)
     return (
-      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[12.5px]">
+      <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-20 text-center text-[calc(var(--aw-px)*12.5)]">
         <IconLoadError className="mb-1 size-10 text-destructive" />
-        <b className="text-[13.5px] font-semibold">Could not load the calendar</b>
+        <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">Could not load the calendar</b>
         <p className="mb-2 text-muted-foreground">{lists.error ?? main.error}</p>
         <Button
           variant="outline"
@@ -298,8 +302,8 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
   const head = (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3 max-md:mb-4 max-md:items-center">
       <div className="min-w-0 flex-1">
-        <h1 className="text-2xl font-semibold tracking-tight max-md:text-[26px]">Calendar</h1>
-        <p className="mt-1 text-[12.5px] text-muted-foreground max-md:hidden">
+        <h1 className="text-2xl font-semibold tracking-tight max-md:text-[calc(var(--aw-px)*26)]">Calendar</h1>
+        <p className="mt-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:hidden">
           {oneProduct ? (
             <>
               Filtered: <b className="font-semibold text-foreground">{oneProduct.name}</b>{oneSeats ? ` · seats limit ${oneSeats} a day` : ""}
@@ -310,10 +314,14 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         </p>
       </div>
       {phone ? (
-        <Button variant="outline" className="h-10" onClick={() => setPhoneFilters(true)}>
-          Filters
-          {fc > 0 && <span className="rounded-full bg-foreground px-1.5 text-[11px] text-background tabular-nums">{fc}</span>}
-        </Button>
+        <span className="flex items-center gap-1.5">
+          <Button variant="outline" className="h-10" onClick={() => setPhoneFilters(true)}>
+            Filters
+            {fc > 0 && <span className="rounded-full bg-foreground px-1.5 text-[calc(var(--aw-px)*11)] text-background tabular-nums">{fc}</span>}
+          </Button>
+          {/* Phones: Reload next to Filters (every view; the toolbar isn't shown in Day). */}
+          <ReloadButton phone action={reload} disabled={skeleton} />
+        </span>
       ) : oneProduct ? (
         <Link href={`/products/${oneProduct.id}/calendar`} className={buttonVariants({ variant: "outline" })}>
           <IconCalendarB />
@@ -342,7 +350,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
       </Button>
       <PrevNext onPrev={() => step(-1)} onNext={() => step(1)} prev={`Last ${stepWord}`} next={`Next ${stepWord}`} size={phone ? "icon" : "icon-sm"} />
       <span className="flex items-center gap-1 max-md:order-first max-md:w-full">
-        <h2 className="text-[19px] font-semibold tracking-[-0.01em] tabular-nums max-md:text-[17px]" aria-live="polite">
+        <h2 className="text-[calc(var(--aw-px)*19)] font-semibold tracking-[-0.01em] tabular-nums max-md:text-[calc(var(--aw-px)*17)]" aria-live="polite">
           {title}
         </h2>
         <LegendButton>
@@ -352,6 +360,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
       <span className="ml-auto flex items-center gap-2.5">
         {selectBtn}
         {!phone && <ViewSwitch view={view} onChange={setView} />}
+        {!phone && <ReloadButton action={reload} disabled={skeleton} />}
       </span>
     </div>
   );
@@ -366,10 +375,10 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         <>
           <div className="mb-4 flex flex-col gap-2 rounded-[calc(var(--radius)*1.3)] border bg-card px-3 py-3">
             <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => move(localToday)} className="h-9 text-[14px]">
+              <Button variant="ghost" size="sm" onClick={() => move(localToday)} className="h-9 text-[calc(var(--aw-px)*14)]">
                 Today
               </Button>
-              <b className="text-[16px] font-semibold">{monthName(cursor)}</b>
+              <b className="text-[calc(var(--aw-px)*16)] font-semibold">{monthName(cursor)}</b>
               <span className="ml-auto">
                 <PrevNext onPrev={() => move(addDays(cursor, -7))} onNext={() => move(addDays(cursor, 7))} prev="Last week" next="Next week" />
               </span>
@@ -386,21 +395,25 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
                     aria-label={`${shortDay(date)}${d ? `, ${d.bookingCount} bookings` : ""}`}
                     aria-pressed={on}
                     onClick={() => setCursor(date)}
-                    className={cn("relative flex h-[58px] w-10 flex-col items-center gap-0.5 rounded-xl pt-1.5 text-[15px] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring", on && "bg-foreground text-background", date < today && !on && "text-muted-foreground")}
+                    className={cn("relative flex h-[calc(var(--aw-px)*58)] w-10 flex-col items-center gap-0.5 rounded-xl pt-1.5 text-[calc(var(--aw-px)*15)] tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring", on && "bg-foreground text-background", date < today && !on && "text-muted-foreground")}
                   >
-                    <small className={cn("text-[11px]", on ? "text-background/80" : "text-muted-foreground")}>{WD[i][0]}</small>
+                    <small className={cn("text-[calc(var(--aw-px)*11)]", on ? "text-background/80" : "text-muted-foreground")}>{WD[i][0]}</small>
                     {dayNum(date)}
-                    {d && d.bookingCount > 0 && <i className={cn("absolute bottom-[7px] size-1 rounded-full", full ? "bg-destructive" : on ? "bg-background" : "bg-foreground/45")} />}
+                    {d && d.bookingCount > 0 && <i className={cn("absolute bottom-[calc(var(--aw-px)*7)] size-1 rounded-full", full ? "bg-destructive" : on ? "bg-background" : "bg-foreground/45")} />}
                   </button>
                 );
               })}
             </div>
           </div>
           <div className="mb-2 flex items-baseline justify-between gap-2 px-0.5">
-            <h2 className="text-[19px] font-semibold">{shortDay(cursor)}</h2>
-            <span className="text-[13px] text-muted-foreground">{dayTitle(dayList)}</span>
+            <h2 className="text-[calc(var(--aw-px)*19)] font-semibold">{shortDay(cursor)}</h2>
+            <span className="text-[calc(var(--aw-px)*13)] text-muted-foreground">{dayTitle(dayList)}</span>
           </div>
           <DayCards list={dayList} onOpen={openBooking} />
+          {/* Seats per option (V34), like the desktop panel. */}
+          <div className="mt-4 rounded-[calc(var(--radius)*1.3)] border bg-card">
+            <SeatsPanel date={cursor} day={days?.get(cursor) ?? null} imageOf={imageOf} today={today} />
+          </div>
         </>
       );
     }
@@ -414,10 +427,10 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
               return (
                 <section key={date} className="flex flex-col gap-2">
                   <button type="button" onClick={() => goDay(date)} className="flex items-baseline justify-between gap-2 px-0.5 text-left">
-                    <b className={cn("text-[16px] font-semibold", date === today && "underline underline-offset-4")}>{shortDay(date)}</b>
-                    <span className="text-[13px] text-muted-foreground">{dayTitle(l)}</span>
+                    <b className={cn("text-[calc(var(--aw-px)*16)] font-semibold", date === today && "underline underline-offset-4")}>{shortDay(date)}</b>
+                    <span className="text-[calc(var(--aw-px)*13)] text-muted-foreground">{dayTitle(l)}</span>
                   </button>
-                  {l && !l.length ? <p className="px-0.5 text-[13.5px] text-muted-foreground">No bookings.</p> : <DayCards list={l} onOpen={openBooking} />}
+                  {l && !l.length ? <p className="px-0.5 text-[calc(var(--aw-px)*13.5)] text-muted-foreground">No bookings.</p> : <DayCards list={l} onOpen={openBooking} />}
                 </section>
               );
             })}
@@ -427,7 +440,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
     return (
       <>
         {toolbar}
-        {pick.selecting && <p className="mb-2 rounded-md bg-muted/60 px-3 py-2 text-[13px]">Tap days to select them.</p>}
+        {pick.selecting && <p className="mb-2 rounded-md bg-muted/60 px-3 py-2 text-[calc(var(--aw-px)*13)]">Tap days to select them.</p>}
         <PhoneMonthGrid month={cursor} days={days} today={today} input={input} />
       </>
     );
@@ -468,7 +481,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
           {selBar}
         </>
       ) : (
-        <div className="grid grid-cols-[248px_minmax(0,1fr)] items-stretch gap-6 [--hint-h:30px] max-lg:grid-cols-1">
+        <div className="grid grid-cols-[calc(var(--aw-px)*248)_minmax(0,1fr)] items-stretch gap-6 [--hint-h:calc(var(--aw-px)*30)] max-lg:grid-cols-1">
           {/* Owner: the rail lines up with the calendar, top and bottom, and stops above the hint
               line (--hint-h = its 10px margin + 20px). The small month is never cut: it is in the
               flow, so the row is at least as tall as it. Only the parts under it (filters, stops)
@@ -491,10 +504,10 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
           <div className="relative min-h-24 flex-1">
           <div className="absolute inset-0 flex flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">
             <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
-              <h4 className="mb-2.5 flex items-center justify-between text-[12.5px] font-semibold text-muted-foreground">
+              <h4 className="mb-2.5 flex items-center justify-between text-[calc(var(--aw-px)*12.5)] font-semibold text-muted-foreground">
                 Filters
                 {fc > 0 && (
-                  <button type="button" onClick={() => set(START)} className="rounded-sm text-[12px] font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  <button type="button" onClick={() => set(START)} className="rounded-sm text-[calc(var(--aw-px)*12)] font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                     Clear
                   </button>
                 )}
@@ -502,7 +515,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
               <FiltersForm f={f} set={set} lists={lists.data} />
             </section>
             <section className="rounded-[calc(var(--radius)*1.2)] border bg-card p-3.5">
-              <h4 className="mb-2.5 text-[12.5px] font-semibold text-muted-foreground">Stops and price changes{rules ? ` · ${live.length}` : ""}</h4>
+              <h4 className="mb-2.5 text-[calc(var(--aw-px)*12.5)] font-semibold text-muted-foreground">Stops and price changes{rules ? ` · ${live.length}` : ""}</h4>
               <RulesList rules={rules} today={today} busy={null} onUndo={(r) => setUndo([r])} />
             </section>
           </div>
@@ -511,8 +524,8 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
           <section className="min-w-0">
             {toolbar}
             {body}
-            <p className="mt-2.5 flex h-5 items-start gap-1.5 overflow-hidden text-[12px] text-muted-foreground">
-              <IconMouse className="mt-px size-[13px]" />
+            <p className="mt-2.5 flex h-5 items-start gap-1.5 overflow-hidden text-[calc(var(--aw-px)*12)] text-muted-foreground">
+              <IconMouse className="mt-px size-[calc(var(--aw-px)*13)]" />
               {HINT[view]}
             </p>
             {/* The dock floats over the calendar (owner): a 0-height sticky holder, so opening or
@@ -525,7 +538,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
       <BookingPeek peek={peek} onClose={() => setPeek(null)} onOpen={openBooking} onAssign={assign} />
       <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[480px] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[480px]">
+        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[calc(var(--aw-px)*480)] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[calc(var(--aw-px)*480)]">
           <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
           <SheetDescription className="sr-only">The booking details.</SheetDescription>
           {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}
@@ -538,7 +551,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
           <span aria-hidden className="mx-auto mt-1 h-1 w-10 shrink-0 rounded-full bg-border" />
           <div className="pr-12">
             <SheetTitle className="text-base font-semibold">Filters</SheetTitle>
-            <SheetDescription className="text-[13px]">Choose which bookings to show.</SheetDescription>
+            <SheetDescription className="text-[calc(var(--aw-px)*13)]">Choose which bookings to show.</SheetDescription>
           </div>
           <FiltersForm f={f} set={set} lists={lists.data} phone />
           {/* Filter sheets (design/dialogs.md): Clear all left, Show results right. */}
@@ -585,7 +598,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
       <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4">
         {toast && (
-          <div key={toast.id} className={cn("pointer-events-auto rounded-[calc(var(--radius)*1.1)] px-3.5 py-2 text-[12.5px] shadow-lg animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none", toast.bad ? "bg-destructive text-white" : "bg-foreground text-background")}>
+          <div key={toast.id} className={cn("pointer-events-auto rounded-[calc(var(--radius)*1.1)] px-3.5 py-2 text-[calc(var(--aw-px)*12.5)] shadow-lg animate-in fade-in slide-in-from-bottom-2 motion-reduce:animate-none", toast.bad ? "bg-destructive text-white" : "bg-foreground text-background")}>
             {toast.text}
           </div>
         )}

@@ -131,18 +131,18 @@ export function Sparkline({
         createPortal(
           <div
             role="tooltip"
-            className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-[calc(var(--radius)*0.9)] bg-foreground px-2.5 py-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] whitespace-nowrap text-background shadow-lg"
+            className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full rounded-[calc(var(--radius)*0.9)] bg-foreground px-2.5 py-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] whitespace-nowrap text-background shadow-lg"
             style={{ left: rect.left + (x(at) / width) * rect.width, top: rect.top - 6 }}
           >
             <p className="font-semibold">{title}</p>
             {metric === "visits" && (
               <p className="mt-0.5 flex items-center gap-1.5">
-                <i className="size-2 rounded-[2px] bg-primary ring-1 ring-background/70" />
+                <i className="size-2 rounded-[calc(var(--aw-px)*2)] bg-primary ring-1 ring-background/70" />
                 {n(p.visits)} {p.visits === 1 ? "visit" : "visits"}
               </p>
             )}
             <p className={cn("flex items-center gap-1.5", metric === "requests" && "mt-0.5")}>
-              <i className={cn("size-2 rounded-[2px]", metric === "requests" ? "bg-primary ring-1 ring-background/70" : "bg-background/50")} />
+              <i className={cn("size-2 rounded-[calc(var(--aw-px)*2)]", metric === "requests" ? "bg-primary ring-1 ring-background/70" : "bg-background/50")} />
               {n(p.requests)} {p.requests === 1 ? "request" : "requests"}
             </p>
           </div>,
@@ -180,9 +180,9 @@ export function TrendCell({
         {total === null ? (
           <Truncate text={empty} className="text-muted-foreground" />
         ) : (
-          <Truncate text={total} className="text-[length:calc(13.5px*var(--aw-text-scale))] font-semibold tabular-nums" />
+          <Truncate text={total} className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold tabular-nums" />
         )}
-        {!compact && <Truncate text={sub} className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground tabular-nums" />}
+        {!compact && <Truncate text={sub} className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground tabular-nums" />}
       </span>
       <span className="shrink-0">{chart}</span>
     </span>

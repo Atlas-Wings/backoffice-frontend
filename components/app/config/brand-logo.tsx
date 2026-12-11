@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { Global } from "iconsax-react";
 import { logoPath, type Brand } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { sp } from "@/lib/px";
 
 /**
  * The brand's logo (owner). Logos are not stored: the server fetches them live
@@ -40,7 +41,7 @@ function LogoImage({ url, size, className }: { url: string | null; size: number;
   const ref = useCallback((img: HTMLImageElement | null) => {
     if (img?.complete) setState(img.naturalWidth > 0 ? "ok" : "failed");
   }, []);
-  const box = { width: size, height: size };
+  const box = { width: sp(size), height: sp(size) };
   const tile = cn("relative inline-grid shrink-0 place-items-center overflow-hidden rounded-[calc(var(--radius-control)*0.8)]", className);
   if (!url || state === "failed") {
     return (

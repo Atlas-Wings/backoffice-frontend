@@ -18,7 +18,7 @@ import { Err, Modal, Note, Pending, Seg, daysText, selectionLong, selectionText 
 
 /** "2 days · Wed 30 – Thu 31 Dec" · Stop reservations · Change price · (Reopen / Remove the +20% or −20%) · ×. */
 export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, onReopen, onRemoveRaise, onClear }: { dates: string[]; today: string; stops: number; raises: Raise[]; onStop: () => void; onRaise: () => void; onReopen: () => void; onRemoveRaise: () => void; onClear: () => void }) {
-  const btn = "h-8 gap-1.5 px-2.5 text-[12.5px] max-md:h-11 max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[11px] [&_svg]:size-[15px]";
+  const btn = "h-8 gap-1.5 px-2.5 text-[calc(var(--aw-px)*12.5)] max-md:h-11 max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[calc(var(--aw-px)*11)] [&_svg]:size-[calc(var(--aw-px)*15)]";
   return (
     <div
       role="toolbar"
@@ -26,8 +26,8 @@ export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, o
       className="awc z-30 flex items-center gap-1 rounded-[calc(var(--radius)*1.3)] border bg-card py-2 pr-2 pl-4 shadow-lg max-md:fixed max-md:inset-x-2 max-md:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-md:flex-wrap max-md:px-2 md:absolute md:-bottom-4 md:left-1/2 md:w-max md:max-w-full md:-translate-x-1/2"
     >
       <span className="mr-2 flex min-w-0 flex-col leading-tight max-md:w-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:px-1 max-md:pb-1">
-        <b className="text-[13px] font-semibold tabular-nums">{daysText(dates.length)}</b>
-        <small className="truncate text-[11.5px] text-muted-foreground">{selectionText(dates, today)}</small>
+        <b className="text-[calc(var(--aw-px)*13)] font-semibold tabular-nums">{daysText(dates.length)}</b>
+        <small className="truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{selectionText(dates, today)}</small>
       </span>
       <span className="flex items-center gap-1 max-md:grid max-md:flex-1 max-md:auto-cols-fr max-md:grid-flow-col">
         <Button variant="ghost" className={btn} onClick={onStop}>
@@ -53,7 +53,7 @@ export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, o
       </span>
       <Tip label="Clear the selection">
         <Button variant="ghost" size="icon-sm" aria-label="Clear the selection" onClick={onClear} className="text-muted-foreground max-md:absolute max-md:top-1.5 max-md:right-1.5">
-          <IconCross className="size-[17px]" />
+          <IconCross className="size-[calc(var(--aw-px)*17)]" />
         </Button>
       </Tip>
     </div>
@@ -92,16 +92,16 @@ function ScopePicker({ value, onChange, lists, invalid }: { value: Scope; onChan
               }
             }}
             className={cn(
-              "flex min-h-[64px] cursor-pointer gap-2.5 rounded-[var(--radius)] border px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "flex min-h-[calc(var(--aw-px)*64)] cursor-pointer gap-2.5 rounded-[var(--radius)] border px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
               on ? "border-foreground/60 bg-muted/60" : "hover:bg-muted/40",
               on && invalid && it.type !== "ALL" && !value.id && "border-destructive"
             )}
           >
             <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2", on ? "border-foreground" : "border-muted-foreground/50")}>{on && <i className="size-2 rounded-full bg-foreground" />}</span>
             <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <b className="text-[13px] font-semibold">{it.title}</b>
+              <b className="text-[calc(var(--aw-px)*13)] font-semibold">{it.title}</b>
               {it.type === "ALL" ? (
-                <small className="text-[12px] text-muted-foreground">
+                <small className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
                   {n} {n === 1 ? "product" : "products"}, every brand
                 </small>
               ) : on ? (
@@ -109,7 +109,7 @@ function ScopePicker({ value, onChange, lists, invalid }: { value: Scope; onChan
                   <OptionSelect value={value.id} onChange={(id) => onChange({ type: it.type, id })} options={[{ value: "", label: "Choose…" }, ...it.list.map((x) => ({ value: x.id, label: x.name }))]} label={it.title} className="h-8 w-full bg-background max-md:h-10" />
                 </span>
               ) : (
-                <small className="text-[12px] text-muted-foreground">Choose…</small>
+                <small className="text-[calc(var(--aw-px)*12)] text-muted-foreground">Choose…</small>
               )}
             </span>
           </div>
@@ -199,7 +199,7 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
     <CommandPalette
       onClose={onClose}
       title="Stop reservations"
-      description={`${selectionLong(dates, today)} · ${daysText(dates.length)}${runsN > 1 ? ` · ${runsN} rules (the days are not in a row)` : ""}`}
+      description={`${selectionLong(dates, today)} · ${daysText(dates.length)}${runsN > 1 ? ` · ${runsN} rules (the days are not in a row)` : ""} · applies to every option`}
       showTitle
       placeholder="Stop for… type a category, brand or product"
       phonePlaceholder="Type a category, brand or product"
@@ -239,11 +239,11 @@ function StopBelow({ row, dates, reason, setReason, pending }: { row: StopRow; d
     <div className="flex flex-col gap-2.5 px-4 py-3">
       {/* Desktop: "Stop for" and the reason on one row, to keep the palette short. */}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-end gap-3 max-md:grid-cols-1">
-        <p className="flex min-w-0 flex-col gap-1 text-[12.5px]">
-          <span className="text-[10.5px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Stop for</span>
+        <p className="flex min-w-0 flex-col gap-1 text-[calc(var(--aw-px)*12.5)]">
+          <span className="text-[calc(var(--aw-px)*10.5)] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Stop for</span>
           <b className="truncate leading-9 font-semibold max-md:leading-normal">{row.name}</b>
         </p>
-        <label className="flex min-w-0 flex-col gap-1 text-[12.5px]">
+        <label className="flex min-w-0 flex-col gap-1 text-[calc(var(--aw-px)*12.5)]">
           <span>
             <b className="font-semibold">Reason</b> <span className="text-muted-foreground">Optional · only the team sees it</span>
           </span>
@@ -253,7 +253,7 @@ function StopBelow({ row, dates, reason, setReason, pending }: { row: StopRow; d
             onChange={(e) => setReason(e.target.value)}
             placeholder="e.g. Christmas holiday"
             disabled={pending}
-            className="h-9 rounded-md border bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 max-md:text-base"
+            className="h-9 rounded-md border bg-background px-3 text-[calc(var(--aw-px)*13)] outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 max-md:text-base"
           />
         </label>
       </div>
@@ -333,7 +333,7 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
       onOpenChange={(o) => !o && onClose()}
       pending={pending}
       title="Change the price"
-      sub={`${selectionLong(dates, today)} · ${daysText(dates.length)}`}
+      sub={`${selectionLong(dates, today)} · ${daysText(dates.length)} · applies to every option of the products`}
       foot={
         <>
           <Button variant="outline" onClick={onClose} disabled={pending}>
@@ -346,9 +346,9 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
         </>
       }
     >
-      <b className="text-[12.5px] font-semibold">For</b>
+      <b className="text-[calc(var(--aw-px)*12.5)] font-semibold">For</b>
       <ScopePicker value={scope} onChange={setScope} lists={lists} invalid={tried} />
-      <b className="text-[12.5px] font-semibold">Change</b>
+      <b className="text-[calc(var(--aw-px)*12.5)] font-semibold">Change</b>
       <div className="flex flex-wrap items-center gap-2.5">
         <Seg
           label="Raise or lower"
@@ -360,7 +360,7 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
           ]}
         />
         <span className="inline-flex h-9 items-center overflow-hidden rounded-md border bg-background max-md:h-11">
-          <span aria-hidden className="grid h-full w-8 place-items-center border-r bg-muted/60 text-[13px] text-muted-foreground">
+          <span aria-hidden className="grid h-full w-8 place-items-center border-r bg-muted/60 text-[calc(var(--aw-px)*13)] text-muted-foreground">
             {lower ? "\u2212" : "+"}
           </span>
           <input
@@ -372,9 +372,9 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
             onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ""))}
             onKeyDown={(e) => e.key === "Enter" && apply()}
             placeholder={unit === "percent" ? "20" : "10"}
-            className="h-full w-[72px] bg-transparent px-2.5 text-[13px] tabular-nums outline-none max-md:text-base"
+            className="h-full w-[calc(var(--aw-px)*72)] bg-transparent px-2.5 text-[calc(var(--aw-px)*13)] tabular-nums outline-none max-md:text-base"
           />
-          <span aria-hidden className="pr-2.5 text-[12.5px] text-muted-foreground">
+          <span aria-hidden className="pr-2.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">
             {unit === "percent" ? "%" : "€"}
           </span>
         </span>
@@ -388,25 +388,25 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
           ]}
         />
       </div>
-      <small className="-mt-1 text-[12px] text-muted-foreground">
+      <small className="-mt-1 text-[calc(var(--aw-px)*12)] text-muted-foreground">
         {lower ? "Off the product price (all options, all people types). A price never goes below €0." : "On top of the product price (all options, all people types)."}
       </small>
       {tried && problem && <Err id={errId}>{problem}</Err>}
-      <div className="overflow-hidden rounded-[var(--radius)] border text-[12.5px]">
-        <div className="grid grid-cols-[minmax(0,1fr)_70px_110px] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground">
+      <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*12.5)]">
+        <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground">
           <span>The form shows (adult, cheapest option)</span>
           <span className="text-right">Normal</span>
           <span className="text-right">New</span>
         </div>
         {pv.loading ? (
-          <div className="grid grid-cols-[minmax(0,1fr)_70px_110px] items-center gap-2 px-3 py-2.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] items-center gap-2 px-3 py-2.5">
             <Bone w={160} h={11} />
             <Bone w={36} h={11} className="justify-self-end" />
             <Bone w={60} h={11} className="justify-self-end" />
           </div>
         ) : ex && change ? (
           <>
-            <div className="grid grid-cols-[minmax(0,1fr)_70px_110px] items-center gap-2 border-b px-3 py-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] items-center gap-2 border-b px-3 py-2">
               <span className="truncate" title={ex.productName}>
                 {ex.productName}
               </span>
@@ -414,7 +414,7 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
               <b className="flex items-center justify-end gap-1.5 font-semibold tabular-nums">
                 {euro(ex.raisedPrice)}
                 {ex.raisedPrice !== ex.price && (
-                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[10.5px] font-semibold", ex.raisedPrice > ex.price ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300")}>
+                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[calc(var(--aw-px)*10.5)] font-semibold", ex.raisedPrice > ex.price ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300")}>
                     {ex.raisedPrice > ex.price ? <IconArrowUp className="size-2.5" /> : <IconArrowDown className="size-2.5" />}
                     {change.type === "percent" ? `${Math.abs(change.value)}%` : euro(Math.abs(ex.raisedPrice - ex.price))}
                   </span>

@@ -198,5 +198,5 @@ export function MoveSheet({
 }
 
 function NowHere() {
-  return <span className="ml-auto shrink-0 rounded-[5px] border bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium text-muted-foreground">Now here</span>;
+  return <span className="ml-auto shrink-0 rounded-[calc(var(--aw-px)*5)] border bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium text-muted-foreground">Now here</span>;
 }

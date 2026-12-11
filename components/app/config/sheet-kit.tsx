@@ -16,9 +16,9 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { SIDE_SHEET_WIDTH } from "@/components/app/side-sheet";
 
-export const LABEL = "text-[length:calc(12.5px*var(--aw-text-scale))] font-medium";
-export const HELP = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
-export const FIELD = "h-[38px]";
+export const LABEL = "text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium";
+export const HELP = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
+export const FIELD = "h-[calc(var(--aw-px)*38)]";
 /** A field that can't be edited (e.g. the Brand ID): muted, no focus ring, not typeable (readOnly), still selectable. */
 export const READONLY_FIELD = "cursor-default bg-muted/60 text-muted-foreground focus-visible:border-input focus-visible:ring-0 dark:bg-muted/40";
 
@@ -27,7 +27,7 @@ export const READONLY_FIELD = "cursor-default bg-muted/60 text-muted-foreground 
 export function Section({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h3 className="flex items-center gap-3 text-[length:calc(13px*var(--aw-text-scale))] font-semibold">
+      <h3 className="flex items-center gap-3 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">
         <span className="shrink-0">{title}</span>
         <span aria-hidden className="h-px flex-1 bg-border" />
         {note}
@@ -66,7 +66,7 @@ export function Prefixed({ prefix, invalid, children }: { prefix: string; invali
   return (
     <div
       className={cn(
-        "flex h-[38px] min-w-0 items-stretch overflow-hidden rounded-(--radius-control) border bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+        "flex h-[calc(var(--aw-px)*38)] min-w-0 items-stretch overflow-hidden rounded-(--radius-control) border bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
         invalid && "border-destructive ring-3 ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20"
       )}
     >
@@ -104,9 +104,9 @@ export function RadioRows<V extends string>({
         >
           <span className="flex min-w-0 items-center gap-2.5">
             <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} disabled={disabled} className="size-4 shrink-0 accent-primary" />
-            <Truncate text={o.label} className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold" />
+            <Truncate text={o.label} className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold" />
           </span>
-          <span className="mt-0.5 block pl-[26px] text-[length:calc(11.5px*var(--aw-text-scale))] leading-snug text-muted-foreground">{o.line}</span>
+          <span className="mt-0.5 block pl-[calc(var(--aw-px)*26)] text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">{o.line}</span>
         </label>
       ))}
     </div>
@@ -118,7 +118,7 @@ export function ActiveRow({ checked, onChange, help, disabled }: { checked: bool
   return (
     <div className="flex items-center gap-4">
       <div className="min-w-0 flex-1">
-        <p className="text-[length:calc(13px*var(--aw-text-scale))] font-medium">Active</p>
+        <p className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium">Active</p>
         <p className={HELP}>{help}</p>
       </div>
       <Switch checked={checked} onCheckedChange={onChange} disabled={disabled} aria-label="Active" />
@@ -129,7 +129,7 @@ export function ActiveRow({ checked, onChange, help, disabled }: { checked: bool
 /** A note with a small info icon. */
 export function Note({ icon, children, className }: { icon?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <p className={cn("flex items-start gap-1.5 text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground", className)}>
+    <p className={cn("flex items-start gap-1.5 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground", className)}>
       {icon && <span className="mt-0.5 shrink-0 [&_svg]:size-3.5">{icon}</span>}
       <span>{children}</span>
     </p>
@@ -139,7 +139,7 @@ export function Note({ icon, children, className }: { icon?: ReactNode; children
 /** The top red alert of a sheet. */
 export function SheetAlert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))] text-destructive">
+    <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-destructive">
       <IconDanger className="size-3.5 shrink-0" />
       {children}
     </p>
@@ -204,7 +204,7 @@ export function ConfigSheet({
           {icon && <span className="shrink-0 text-muted-foreground [&_svg]:size-7">{icon}</span>}
           <div className="min-w-0 flex-1">
             <SheetTitle className="text-base font-semibold break-words">{title}</SheetTitle>
-            <SheetDescription className="mt-0.5 text-[length:calc(12.5px*var(--aw-text-scale))] break-words">{sub}</SheetDescription>
+            <SheetDescription className="mt-0.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] break-words">{sub}</SheetDescription>
           </div>
         </div>
         <form onSubmit={onSubmit} noValidate aria-busy={pending} className="flex min-h-0 flex-1 flex-col">

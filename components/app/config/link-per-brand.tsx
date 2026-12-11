@@ -53,9 +53,9 @@ export function LinkPerBrand({ channel, brands, say, stacked }: { channel: Chann
   const n = active.length;
   return (
     <div className={cn("flex min-w-0 gap-2.5", stacked ? "flex-col items-stretch" : "items-center")}>
-      <span className={cn("flex min-w-0 items-center gap-2", !stacked && "w-[180px] shrink-0")}>
+      <span className={cn("flex min-w-0 items-center gap-2", !stacked && "w-[calc(var(--aw-px)*180)] shrink-0")}>
         <BrandLogo brand={brand} size={22} />
-        <Truncate text={brand.name} className="text-[length:calc(12.5px*var(--aw-text-scale))] font-semibold" />
+        <Truncate text={brand.name} className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-semibold" />
       </span>
       <span className="flex h-8 min-w-0 flex-1 items-center gap-1 rounded-(--radius-control) border bg-muted/60 pr-1 pl-2.5 max-md:h-10">
         {url === undefined ? (
@@ -64,7 +64,7 @@ export function LinkPerBrand({ channel, brands, say, stacked }: { channel: Chann
           <span className="truncate text-xs text-muted-foreground">Could not make the link. Try again later.</span>
         ) : (
           <>
-            <Truncate text={url} className="flex-1 font-mono text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground" />
+            <Truncate text={url} className="flex-1 font-mono text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground" />
             <CopyButton text={url} label="Copy link" done={`Copied the ${channel.name} link for ${brand.name}.`} say={say} />
           </>
         )}

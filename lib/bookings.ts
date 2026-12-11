@@ -11,7 +11,7 @@
 import { api, ApiError } from "./api";
 import * as mock from "./bookings-mock";
 import type { ApiCalendar } from "./product-calendar";
-import { PRODUCT_PATHS, type Product, type ProductOptions, type ProductPage } from "./products";
+import { PRODUCT_PATHS, durationText, type DropoffMode, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
 
 export const BOOKINGS_MOCK = false;
 
@@ -67,7 +67,12 @@ export type BookingPrice = {
   amountPaid: number;
   leftToPay: number;
   paymentRule: { depositType: "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean } | null;
+  /** V35: the paid guide's price, once per booking (null = no paid guide). */
+  guidePrice?: number | null;
 };
+/** The booking's copy of its option's guide and drop-off (V35; older bookings: null). */
+export type BookingGuide = { type: GuideType | null; languages: GuideLanguage[]; otherLanguage: string | null; included: boolean; price: number | null };
+export type BookingDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null };
 export type HistoryLine = {
   at: string;
   /** BOOKING_CREATED, BOOKING_UPDATED, BOOKING_CONFIRMED, BOOKING_ASSIGNED… */
@@ -96,6 +101,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   pickupAddress: string | null;
   flight: string | null;
   vehicleClass: Named | null;
+  guide?: BookingGuide | null;
+  dropoff?: BookingDropoff | null;
   customer: { fullName: string; phone: string; email: string | null };
   price: BookingPrice;
   paidBySystem: boolean;
@@ -150,6 +157,8 @@ export type BookingInput = {
   customer: { fullName: string; phone: string; email: string | null };
   brandId: string | null;
   channelId: string | null;
+  /** The option's guide when it is not included: true adds it (its price once per booking). Left out on edit = the stored copy stays. */
+  guide?: boolean;
   /** Create only: CONFIRMED (default, owner) or NEW. Ignored on PUT. */
   status?: "NEW" | "CONFIRMED";
   internalNote: string | null;
@@ -221,7 +230,8 @@ export const cancelReasonLabel = (r: string) => CANCEL_REASONS.find((c) => c.val
 
 // ----- the new / edit page (adapter over Products + the product calendar) -----
 export type FormPeopleType = { code: string; label: string; ages: string; minCount: number; maxCount: number; countsSeat: boolean };
-export type FormOption = { id: string; name: string; sub: string; startTimes: string[]; prices: Record<string, number> };
+/** min/max people and the guide are the option's (V33). */
+export type FormOption = { id: string; name: string; sub: string; startTimes: string[]; prices: Record<string, number>; minPeople?: number; maxPeople?: number; guide?: OptionGuide | null };
 export type FormExtra = { id: string; name: string; sub: string; pricing: "perPerson" | "perGroup" };
 export type FormProductRow = { id: string; name: string; imageUrl: string | null; categoryPath: string[] };
 export type FormProduct = FormProductRow & {
@@ -304,7 +314,6 @@ async function realProduct(id: string): Promise<FormProduct> {
       maxCount: t.maxCount ?? p.capacity.maxPeople,
       countsSeat: !(t.infant ?? def(t.code)?.infant) || o.infantsCountTowardMax,
     }));
-  const hours = (m: number | null) => (m ? (m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`) : "");
   return {
     id: p.id,
     name: p.name,
@@ -317,9 +326,13 @@ async function realProduct(id: string): Promise<FormProduct> {
     options: p.options.map((x) => ({
       id: x.id ?? x.name,
       name: x.name,
-      sub: hours(x.durationMinutes),
+      // The same words as the product page (days + hours).
+      sub: durationText(x.durationMinutes) ?? "",
       startTimes: x.startTimes,
       prices: Object.fromEntries(x.prices.map((pr) => [pr.peopleType, pr.price])),
+      minPeople: x.capacity?.minPeople ?? p.capacity.minPeople,
+      maxPeople: x.capacity?.maxPeople ?? p.capacity.maxPeople,
+      guide: x.guide ?? null,
     })),
     extras: p.extras.map((e) => ({
       id: e.id ?? e.name,
@@ -336,10 +349,11 @@ async function realProduct(id: string): Promise<FormProduct> {
     maxPeople: p.capacity.maxPeople,
   };
 }
-async function realMonth(productId: string, month: string): Promise<AvailabilityDay[]> {
+async function realMonth(productId: string, month: string, optionId?: string | null): Promise<AvailabilityDay[]> {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const c = await api<ApiCalendar>(`/products/${enc(productId)}/calendar?from=${month}-01&to=${month}-${String(last).padStart(2, "0")}`);
+  // Seats are per option (V34): the chosen option's days.
+  const c = await api<ApiCalendar>(`/products/${enc(productId)}/calendar?from=${month}-01&to=${month}-${String(last).padStart(2, "0")}${optionId ? `&optionId=${enc(optionId)}` : ""}`);
   return c.days.map((d) => ({
     date: d.date,
     state: d.past ? "PAST" : !d.active || !c.productActive ? "CLOSED" : d.full ? "FULL" : "OPEN",
@@ -401,7 +415,7 @@ export const bookingsApi = {
   // The new / edit page and the filters.
   lists: (today: string): Promise<BookingLists> => (BOOKINGS_MOCK ? mock.lists() : realLists(today)),
   product: (id: string): Promise<FormProduct> => (BOOKINGS_MOCK ? mock.product(id) : realProduct(id)),
-  month: (productId: string, month: string): Promise<AvailabilityDay[]> => (BOOKINGS_MOCK ? mock.month(productId, month) : realMonth(productId, month)),
+  month: (productId: string, month: string, optionId?: string | null): Promise<AvailabilityDay[]> => (BOOKINGS_MOCK ? mock.month(productId, month) : realMonth(productId, month, optionId)),
 };
 
 // ---------------- shared helpers (pure) ----------------

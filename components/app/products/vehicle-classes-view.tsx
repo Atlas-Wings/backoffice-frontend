@@ -214,7 +214,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
       skeleton: (i, { compact }) => (
         <span className="flex items-center gap-2">
           <Bone w={10} h={14} r={3} />
-          <span className="flex flex-col gap-[6px]">
+          <span className="flex flex-col gap-[calc(var(--aw-px)*6)]">
             <Bone w={90 - ((i * 13) % 30)} h={10} />
             {!compact && <Bone w={190 - ((i * 23) % 50)} h={8} />}
           </span>
@@ -270,8 +270,10 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
         rowHeight={{ comfortable: 58, compact: 36 }}
         filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search vehicle classes" />}
         footer={<Pager page={table.page} pageSize={PAGE_SIZE} total={classes.error ? 0 : table.total} noun={noun} href={(n) => `?page=${n}`} onPage={table.setPage} loading={busy} />}
+        onReload={classes.refresh}
       />
       <ConfigPhone
+        onReload={classes.refresh}
         table={table}
         filters={FILTERS}
         placeholder="Search vehicle classes"
@@ -295,15 +297,15 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
         dragged &&
         createPortal(
           <>
-            <span aria-hidden className="pointer-events-none fixed z-50 h-[3px] rounded-full bg-primary" style={{ top: view.lineY - 1.5, left: view.left + 8, width: view.width - 16 }} />
+            <span aria-hidden className="pointer-events-none fixed z-50 h-[calc(var(--aw-px)*3)] rounded-full bg-primary" style={{ top: view.lineY - 1.5, left: view.left + 8, width: view.width - 16 }} />
             <span
               aria-hidden
-              className="pointer-events-none fixed z-50 flex -translate-y-1/2 items-center gap-2 rounded-[calc(var(--radius)*0.9)] border bg-card px-3 py-1.5 text-[12.5px] font-semibold shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45)] ring-4 ring-ring/40"
+              className="pointer-events-none fixed z-50 flex -translate-y-1/2 items-center gap-2 rounded-[calc(var(--radius)*0.9)] border bg-card px-3 py-1.5 text-[calc(var(--aw-px)*12.5)] font-semibold shadow-[0_calc(var(--aw-px)*14)_calc(var(--aw-px)*28)_calc(var(--aw-px)*-10)_rgb(0_0_0/0.45)] ring-4 ring-ring/40"
               style={{ top: view.y, left: view.x + 14 }}
             >
               <GripDots />
               {dragged.name}
-              <span className="rounded-[5px] bg-muted px-1.5 py-px text-[10.5px] font-medium text-muted-foreground">Place {view.to + 1}</span>
+              <span className="rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 py-px text-[calc(var(--aw-px)*10.5)] font-medium text-muted-foreground">Place {view.to + 1}</span>
             </span>
           </>,
           document.body

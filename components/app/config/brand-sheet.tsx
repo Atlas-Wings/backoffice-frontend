@@ -85,7 +85,7 @@ type Logo = { kind: "same" } | { kind: "removed" } | { kind: "new"; file: File; 
 /** Reading the website (name + logo), on blur or 600ms after the last key. */
 type Finder = { state: "idle" } | { state: "looking"; site: string } | { state: "done"; site: string } | { state: "none"; site: string };
 
-const TAG = "rounded-[5px] px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium";
+const TAG = "rounded-[calc(var(--aw-px)*5)] px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium";
 
 /**
  * New / Edit brand (brands v2 §3, owner: Edit = the same sheet, filled in; no
@@ -347,7 +347,7 @@ export function BrandSheet({
         </Field>
 
         <div className="space-y-1.5">
-          <p className="text-[length:calc(12.5px*var(--aw-text-scale))] font-medium">Logo</p>
+          <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">Logo</p>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -363,7 +363,7 @@ export function BrandSheet({
             )}
           >
             {looking ? (
-              <span className="grid size-[52px] shrink-0 place-items-center rounded-[calc(var(--radius-control)*0.8)] bg-muted">
+              <span className="grid size-[calc(var(--aw-px)*52)] shrink-0 place-items-center rounded-[calc(var(--radius-control)*0.8)] bg-muted">
                 <span aria-hidden className="size-5 animate-spin rounded-full border-2 border-muted-foreground/40 border-t-muted-foreground motion-reduce:animate-none" />
               </span>
             ) : (
@@ -371,7 +371,7 @@ export function BrandSheet({
               <BrandLogo brand={{ id: brand?.id ?? "", name: name || detected || site || "?", logoUrl: brand?.logoUrl }} src={shown} size={52} />
             )}
             <div className="min-w-0 flex-1">
-              <p className="flex min-w-0 items-center gap-1.5 text-[length:calc(12.5px*var(--aw-text-scale))] font-medium">
+              <p className="flex min-w-0 items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
                 {finder.state === "none" && !hasLogo && <IconInfoB className="size-3.5 shrink-0 text-muted-foreground" />}
                 <span className="truncate">{looking ? "Reading the website…" : (logoTitle ?? "Shown after we read the website")}</span>
               </p>

@@ -29,7 +29,7 @@ export type DayActions = {
 
 // ---------------- day panel ----------------
 
-const H4 = "mt-1 text-[11.5px] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
+const H4 = "mt-1 text-[calc(var(--aw-px)*11.5)] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
 
 /** Click a day: a side sheet (40%, at least 480px); a bottom sheet on phone. */
 export function DayPanel({ day, product, today, onClose, actions }: { day: CalendarDay | null; product: Product | null; today: string; onClose: () => void; actions: DayActions }) {
@@ -68,13 +68,13 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
       <div className="flex shrink-0 items-start gap-3 pt-5 pr-12 pb-3 pl-6 max-md:pl-4">
         <IconCalendar className="mt-0.5 size-7 text-muted-foreground" />
         <div className="min-w-0 flex-1">
-          <SheetTitle className="text-[17px] leading-snug font-semibold">{longDay(d.date)}</SheetTitle>
-          <SheetDescription className="mt-0.5 truncate text-[12.5px]">{product?.name ?? "…"}</SheetDescription>
+          <SheetTitle className="text-[calc(var(--aw-px)*17)] leading-snug font-semibold">{longDay(d.date)}</SheetTitle>
+          <SheetDescription className="mt-0.5 truncate text-[calc(var(--aw-px)*12.5)]">{product?.name ?? "…"}</SheetDescription>
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-6 pb-6 max-md:px-4">
-        <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]", `ks-${st}`)}>
-          {st === "full" && <span className="rounded-full bg-destructive px-2 py-px text-[11px] font-semibold text-white">Full</span>}
+        <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-[calc(var(--aw-px)*13)]", `ks-${st}`)}>
+          {st === "full" && <span className="rounded-full bg-destructive px-2 py-px text-[calc(var(--aw-px)*11)] font-semibold text-white">Full</span>}
           {!d.active && <InactiveTag />}
           <span className="tabular-nums">
             <b className="font-semibold">{d.seatsTaken}</b> of {d.seatsLimit} seats
@@ -88,29 +88,29 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
 
         {changes.length > 0 && (
           <div className="flex flex-col rounded-[var(--radius)] border border-primary/35 bg-primary/[0.04] px-3 py-2.5">
-            <div className="flex flex-wrap items-center gap-2 pb-1.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2 pb-1.5 text-[calc(var(--aw-px)*13)]">
               <Ring />
               <b className="font-semibold">Custom for this day</b>
               {!past && (
-                <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1.5 text-[12.5px]" onClick={() => actions.reset(one)}>
+                <Button variant="ghost" size="sm" className="ml-auto h-7 gap-1.5 text-[calc(var(--aw-px)*12.5)]" onClick={() => actions.reset(one)}>
                   <IconRotateLeft className="size-3.5" />
                   Reset to the product settings
                 </Button>
               )}
             </div>
             {changes.map(([icon, k, v, was]) => (
-              <div key={k} className="grid grid-cols-[20px_110px_auto_minmax(0,1fr)] items-center gap-2 border-t border-dashed py-1.5 text-[13px] max-md:grid-cols-[20px_minmax(0,1fr)_auto]">
-                <span className="text-muted-foreground [&_svg]:size-[15px]">{icon}</span>
+              <div key={k} className="grid grid-cols-[calc(var(--aw-px)*20)_calc(var(--aw-px)*110)_auto_minmax(0,1fr)] items-center gap-2 border-t border-dashed py-1.5 text-[calc(var(--aw-px)*13)] max-md:grid-cols-[calc(var(--aw-px)*20)_minmax(0,1fr)_auto]">
+                <span className="text-muted-foreground [&_svg]:size-[calc(var(--aw-px)*15)]">{icon}</span>
                 <span>{k}</span>
                 <b className="font-semibold tabular-nums">{v}</b>
-                <span className="text-right text-[12px] text-muted-foreground tabular-nums max-md:col-span-2 max-md:col-start-2 max-md:text-left">{was}</span>
+                <span className="text-right text-[calc(var(--aw-px)*12)] text-muted-foreground tabular-nums max-md:col-span-2 max-md:col-start-2 max-md:text-left">{was}</span>
               </div>
             ))}
           </div>
         )}
 
         <h4 className={H4}>Prices this day</h4>
-        <div className="overflow-hidden rounded-[var(--radius)] border text-[13px]">
+        <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*13)]">
           {(product?.options ?? []).map((op) => (
             <div key={op.id ?? op.name} className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b px-3.5 py-2.5 last:border-b-0">
               <span className="min-w-0 flex-1 truncate" title={op.name}>
@@ -123,7 +123,7 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
                   return (
                     <span key={p.peopleType} className="tabular-nums">
                       {label(p.peopleType)} <b className="font-semibold">{euro(now)}</b>
-                      {now !== p.price && <s className="ml-1 text-[12px] text-muted-foreground">{euro(p.price)}</s>}
+                      {now !== p.price && <s className="ml-1 text-[calc(var(--aw-px)*12)] text-muted-foreground">{euro(p.price)}</s>}
                     </span>
                   );
                 })}
@@ -133,13 +133,13 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
         </div>
 
         <h4 className={H4}>Start times</h4>
-        <div className="overflow-hidden rounded-[var(--radius)] border text-[13px]">
+        <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*13)]">
           {dayTimes(d, times).map((s) => (
-            <div key={s.time} className={cn("grid grid-cols-[56px_minmax(0,1fr)_70px_80px] items-center gap-3 border-b px-3.5 py-2.5 last:border-b-0", `ks-${st}`)}>
+            <div key={s.time} className={cn("grid grid-cols-[calc(var(--aw-px)*56)_minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*80)] items-center gap-3 border-b px-3.5 py-2.5 last:border-b-0", `ks-${st}`)}>
               <b className="font-semibold tabular-nums">{s.time}</b>
               <Bar value={s.seats} max={d.seatsLimit} />
-              <span className="text-[12px] tabular-nums">{seatsText(s.seats)}</span>
-              <span className="text-[12px] text-muted-foreground tabular-nums">{bookingsText(s.bookings)}</span>
+              <span className="text-[calc(var(--aw-px)*12)] tabular-nums">{seatsText(s.seats)}</span>
+              <span className="text-[calc(var(--aw-px)*12)] text-muted-foreground tabular-nums">{bookingsText(s.bookings)}</span>
             </div>
           ))}
           {!times.length && <p className="px-3.5 py-2.5 text-muted-foreground">No start times.</p>}
@@ -150,7 +150,7 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
       </div>
       <div className={cn("flex shrink-0 flex-wrap gap-2 border-t px-6 py-3.5 max-md:px-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom))] max-md:[&_button]:h-11 max-md:[&_button]:flex-1")}>
         {past ? (
-          <p className="text-[12.5px] text-muted-foreground">Past days can&apos;t change.</p>
+          <p className="text-[calc(var(--aw-px)*12.5)] text-muted-foreground">Past days can&apos;t change.</p>
         ) : (
           <>
             <Button variant="outline" onClick={() => actions.price(one)}>
@@ -232,8 +232,8 @@ export function DayMenu({
         <SheetContent side="bottom" className="awc gap-0 rounded-t-[calc(var(--radius)*1.8)] p-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
           <div className="flex items-baseline justify-between gap-3 pt-3 pr-12 pb-2 pl-4">
-            <SheetTitle className="text-[15px] font-semibold">{title}</SheetTitle>
-            <SheetDescription className="text-[12px] tabular-nums">{sub}</SheetDescription>
+            <SheetTitle className="text-[calc(var(--aw-px)*15)] font-semibold">{title}</SheetTitle>
+            <SheetDescription className="text-[calc(var(--aw-px)*12)] tabular-nums">{sub}</SheetDescription>
           </div>
           <div role="menu" className="flex flex-col px-2">
             {items.map((it, i) =>
@@ -244,11 +244,11 @@ export function DayMenu({
                   role="menuitem"
                   disabled={it.off}
                   onClick={it.on}
-                  className="flex min-h-12 items-center gap-3 rounded-md px-3 text-left text-[14px] outline-none focus-visible:bg-muted disabled:opacity-45 [&_svg]:size-[18px] [&_svg]:text-muted-foreground"
+                  className="flex min-h-12 items-center gap-3 rounded-md px-3 text-left text-[calc(var(--aw-px)*14)] outline-none focus-visible:bg-muted disabled:opacity-45 [&_svg]:size-[calc(var(--aw-px)*18)] [&_svg]:text-muted-foreground"
                 >
                   {it.icon}
                   <span className="flex-1">{it.text}</span>
-                  {it.hint && <small className="text-[11px] text-muted-foreground">{it.hint}</small>}
+                  {it.hint && <small className="text-[calc(var(--aw-px)*11)] text-muted-foreground">{it.hint}</small>}
                 </button>
               ) : (
                 <hr key={`s${i}`} className="my-1 border-border" />
@@ -264,17 +264,17 @@ export function DayMenu({
     <Menu.Root open onOpenChange={(o) => !o && onClose()}>
       <Menu.Portal>
         <Menu.Positioner anchor={anchor} side="bottom" align="start" sideOffset={4} className="isolate z-50 outline-none">
-          <Menu.Popup className="awc w-[300px] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95">
-            <div className="flex items-baseline justify-between gap-3 border-b px-2 pt-1.5 pb-2 text-[12.5px]">
+          <Menu.Popup className="aw-layer awc w-[calc(var(--aw-px)*300)] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95">
+            <div className="flex items-baseline justify-between gap-3 border-b px-2 pt-1.5 pb-2 text-[calc(var(--aw-px)*12.5)]">
               <b className="font-semibold">{title}</b>
               <span className="text-muted-foreground tabular-nums">{sub}</span>
             </div>
             {items.map((it, i) =>
               it ? (
-                <DropdownMenuItem key={it.text} disabled={it.off} onClick={it.on} className="gap-2.5 py-1.5 text-[13px] [&_svg]:size-[15px] [&_svg]:text-muted-foreground">
+                <DropdownMenuItem key={it.text} disabled={it.off} onClick={it.on} className="gap-2.5 py-1.5 text-[calc(var(--aw-px)*13)] [&_svg]:size-[calc(var(--aw-px)*15)] [&_svg]:text-muted-foreground">
                   {it.icon}
                   <span className="flex-1">{it.text}</span>
-                  {it.hint && <small className="rounded border px-1 text-[10px] text-muted-foreground">{it.hint}</small>}
+                  {it.hint && <small className="rounded border px-1 text-[calc(var(--aw-px)*10)] text-muted-foreground">{it.hint}</small>}
                 </DropdownMenuItem>
               ) : (
                 <DropdownMenuSeparator key={`s${i}`} />
@@ -314,20 +314,20 @@ function DayBookings({ date, productId, phone }: { date: string; productId: stri
         ))}
       </div>
     );
-  if (error) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[12.5px] text-destructive">{error}</p>;
-  if (!list.length) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[12.5px] text-muted-foreground">No bookings this day.</p>;
+  if (error) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[calc(var(--aw-px)*12.5)] text-destructive">{error}</p>;
+  if (!list.length) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">No bookings this day.</p>;
   return (
-    <div className="overflow-hidden rounded-[var(--radius)] border text-[13px]">
+    <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*13)]">
       {list.map((b) => (
         <Link
           key={b.id}
           href={phone ? `/bookings/${b.id}` : `/bookings?open=${b.id}`}
-          className={cn("grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-l-4 px-3.5 py-2.5 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
+          className={cn("grid grid-cols-[calc(var(--aw-px)*52)_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-l-4 px-3.5 py-2.5 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
         >
           <b className="font-semibold tabular-nums">{b.startTime}</b>
           <span className="flex min-w-0 flex-col">
             <span className="truncate font-medium">{b.customerName}</span>
-            <small className="truncate text-[12px] text-muted-foreground">
+            <small className="truncate text-[calc(var(--aw-px)*12)] text-muted-foreground">
               {b.peopleCount} {b.peopleCount === 1 ? "person" : "people"}
               {b.optionName ? ` · ${b.optionName}` : ""}
             </small>

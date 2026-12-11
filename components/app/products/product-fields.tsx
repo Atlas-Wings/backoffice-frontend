@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ITEM_MAX } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconAddSquare, IconBadge, IconChart, IconClock, IconCross, IconDocument, IconGallery, IconLayer, IconMenu, IconPeople, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
+import { IconAddSquare, IconBadge, IconClock, IconCross, IconFaq, IconGallery, IconLayer, IconMenu, IconPeople, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
 import { newKey, type Draft, type Problems, type SectionId, type TextItem } from "./product-model";
 
 // The product page's building blocks: the section card, a field, number and money
@@ -15,7 +15,7 @@ import { newKey, type Draft, type Problems, type SectionId, type TextItem } from
 export const AREA =
   "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base leading-normal transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30";
 export const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15";
-export const NOTE = "text-[length:calc(11.5px*var(--aw-text-scale))] leading-snug text-muted-foreground";
+export const NOTE = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground";
 
 export type SetDraft = <K extends keyof Draft>(key: K, value: Draft[K] | ((v: Draft[K]) => Draft[K])) => void;
 export type SectionProps = { draft: Draft; set: SetDraft; issues: Problems; changed: Set<string> };
@@ -31,10 +31,9 @@ export const SECTION_ICONS: Record<SectionId, SectionIcon> = {
   options: IconLayer,
   people: IconPeople,
   included: IconTickSquare,
-  know: IconDocument,
+  faq: IconFaq,
   trust: IconBadge,
   cancel: IconShield,
-  capacity: IconChart,
   deposit: IconCard,
   extras: IconAddSquare,
 };
@@ -53,17 +52,17 @@ export function Card({ id, title, icon, sub, bad, soon, error, children, classNa
     >
       <header className="mb-4">
         <div className="flex items-center gap-3">
-          <h2 id={id ? `sec-${id}-title` : undefined} className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+          <h2 id={id ? `sec-${id}-title` : undefined} className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*15)] font-semibold">
             {Icon && <Icon className="size-4 text-muted-foreground" />}
             {title}
             {soon && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-medium text-blue-700 dark:text-blue-300">
                 <IconClock className="size-3" />
                 Coming soon
               </span>
             )}
             {bad ? (
-              <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-destructive">
+              <span className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*11.5)] font-medium text-destructive">
                 <IconDanger className="size-3.5" />
                 {bad} to fix
               </span>
@@ -71,7 +70,7 @@ export function Card({ id, title, icon, sub, bad, soon, error, children, classNa
           </h2>
           <span aria-hidden className={cn("h-px min-w-6 flex-1", bad ? "bg-destructive/50" : "bg-border")} />
         </div>
-        {sub && <p className="mt-1 text-[12.5px] text-muted-foreground">{sub}</p>}
+        {sub && <p className="mt-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">{sub}</p>}
       </header>
       <div className="flex flex-col gap-4">
         {children}
@@ -86,9 +85,9 @@ export function Field({ id, label, help, error, optional, children, className }:
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       {label && (
-        <label htmlFor={id} className="text-[13px] font-medium">
+        <label htmlFor={id} className="text-[calc(var(--aw-px)*13)] font-medium">
           {label}
-          {optional && <span className="ml-1.5 text-[11.5px] font-normal text-muted-foreground">Optional</span>}
+          {optional && <span className="ml-1.5 text-[calc(var(--aw-px)*11.5)] font-normal text-muted-foreground">Optional</span>}
         </label>
       )}
       {children}
@@ -98,7 +97,7 @@ export function Field({ id, label, help, error, optional, children, className }:
 }
 export function Err({ text, id }: { text: string; id?: string }) {
   return (
-    <p id={id} role="alert" className="flex items-start gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] leading-snug text-destructive">
+    <p id={id} role="alert" className="flex items-start gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-destructive">
       <IconDanger className="mt-px size-3 shrink-0" />
       {text}
     </p>
@@ -120,7 +119,7 @@ export function NumberBox({ id, value, onChange, unit, invalid, changed, label, 
         onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, "").slice(0, 9))}
         className={cn("tabular-nums", unit && "pr-14", changed && !invalid && CHANGED)}
       />
-      {unit && <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[12px] text-muted-foreground">{unit}</span>}
+      {unit && <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[calc(var(--aw-px)*12)] text-muted-foreground">{unit}</span>}
     </span>
   );
 }
@@ -176,7 +175,7 @@ export function MoneyBox({ value, onChange, invalid, changed, label, placeholder
         className
       )}
     >
-      <span aria-hidden className="grid w-9 shrink-0 place-items-center border-r bg-muted/60 text-[12.5px] text-muted-foreground">
+      <span aria-hidden className="grid w-9 shrink-0 place-items-center border-r bg-muted/60 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">
         €
       </span>
       <input
@@ -195,21 +194,39 @@ export function MoneyBox({ value, onChange, invalid, changed, label, placeholder
 
 const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
 
+// ---------------- chip field (Start times, Labels) ----------------
+
+/** The box of a chip field: the chips, then the add button, wrapping. */
+export function ChipField({ changed, children, className }: { changed?: boolean; children: ReactNode; className?: string }) {
+  return <div className={cn("flex flex-wrap gap-1.5 rounded-lg", changed && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background", className)}>{children}</div>;
+}
+/** One chip with its × (`lead`: e.g. a colour dot). */
+export function RemovableChip({ text, lead, onRemove, className }: { text: string; lead?: ReactNode; onRemove: () => void; className?: string }) {
+  return (
+    <span className={cn("inline-flex h-8 max-w-full min-w-0 items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-[calc(var(--aw-px)*13)] font-medium tabular-nums max-md:h-10", lead && "pl-2.5", className)}>
+      {lead}
+      <span title={text} className="min-w-0 truncate">
+        {text}
+      </span>
+      <button type="button" aria-label={`Remove ${text}`} onClick={onRemove} className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-8">
+        <IconCross className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+/** The dashed "+ Add …" button at the end of a chip field. */
+export const CHIP_ADD = "h-8 w-auto gap-1.5 rounded-full border-dashed pr-2.5 pl-2.5 text-[calc(var(--aw-px)*13)] text-muted-foreground max-md:h-10";
+
 /** Start times as chips (× removes), "+ Add a time" picks one of the 15-minute times. */
 export function TimeChips({ value, onChange, changed, label = "Add a start time" }: { value: string[]; onChange: (next: string[]) => void; changed?: boolean; label?: string }) {
   const free = TIMES.filter((t) => !value.includes(t));
   return (
-    <div className={cn("flex flex-wrap gap-1.5 rounded-lg", changed && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
+    <ChipField changed={changed}>
       {value.map((t) => (
-        <span key={t} className="inline-flex h-8 items-center gap-1 rounded-full border bg-background pr-1 pl-3 text-[13px] font-medium tabular-nums max-md:h-10">
-          {t}
-          <button type="button" aria-label={`Remove ${t}`} onClick={() => onChange(value.filter((x) => x !== t))} className="grid size-6 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-8">
-            <IconCross className="size-3.5" />
-          </button>
-        </span>
+        <RemovableChip key={t} text={t} onRemove={() => onChange(value.filter((x) => x !== t))} />
       ))}
       <Select<string> value={null} items={free.map((t) => ({ value: t, label: t }))} onValueChange={(v) => v && onChange([...value, v].sort())}>
-        <SelectTrigger aria-label={label} className="h-8 w-auto gap-1.5 rounded-full border-dashed pr-2.5 pl-2.5 text-[13px] text-muted-foreground max-md:h-10">
+        <SelectTrigger aria-label={label} className={CHIP_ADD}>
           <IconPlus className="size-3.5" />
           <SelectValue placeholder="Add a time" />
         </SelectTrigger>
@@ -221,7 +238,7 @@ export function TimeChips({ value, onChange, changed, label = "Add a start time"
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </ChipField>
   );
 }
 
@@ -241,7 +258,7 @@ export function ListEditor({ items, onChange, placeholder, icon, label, changed 
     <div className={cn("overflow-hidden rounded-lg border", changed && CHANGED)}>
       <ul aria-label={label}>
         {items.map((it, i) => (
-          <li key={it.key} {...order.handlers(i)} className={cn("flex min-h-10 items-center gap-2 border-b px-2.5 text-[13px] max-md:min-h-11", order.over === i && "bg-primary/5")}>
+          <li key={it.key} {...order.handlers(i)} className={cn("flex min-h-10 items-center gap-2 border-b px-2.5 text-[calc(var(--aw-px)*13)] max-md:min-h-11", order.over === i && "bg-primary/5")}>
             <IconMenu aria-hidden className="size-3.5 shrink-0 cursor-grab text-muted-foreground/60" />
             {icon}
             <Tipless text={it.text} />
@@ -268,13 +285,13 @@ export function ListEditor({ items, onChange, placeholder, icon, label, changed 
           }}
           placeholder={placeholder}
           aria-label={`${label}: add an item`}
-          className="h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground max-md:h-11 max-md:text-base"
+          className="h-10 min-w-0 flex-1 bg-transparent text-[calc(var(--aw-px)*13)] outline-none placeholder:text-muted-foreground max-md:h-11 max-md:text-base"
         />
         <button
           type="button"
           onClick={add}
           aria-label="Add"
-          className="grid h-6 min-w-6 place-items-center rounded border bg-background px-1 text-[11px] text-muted-foreground hover:text-foreground"
+          className="grid h-6 min-w-6 place-items-center rounded border bg-background px-1 text-[calc(var(--aw-px)*11)] text-muted-foreground hover:text-foreground"
         >
           ↵
         </button>
