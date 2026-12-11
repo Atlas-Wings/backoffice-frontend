@@ -19,7 +19,8 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { IconBrand, IconChevronRight } from "@/components/app/icons";
+import { IconChevronRight } from "@/components/app/icons";
+import { LogoTile, useWorkspaceIcon } from "@/components/app/workspace-icon";
 import { SidebarToggle } from "@/components/app/sidebar-toggle";
 import { LogoutDialog } from "@/components/auth/logout-buttons";
 import { NavBadge, NavBadgeDot, type NavBadgeInfo } from "@/components/app/nav-badge";
@@ -32,9 +33,13 @@ import { activePlace, NAV_NONE, NAV_OPEN_COOKIE, navFor, type NavItem } from "@/
 import { userName } from "@/lib/users";
 import { cn } from "@/lib/utils";
 
-/** Roomy rows, calm grey text, dark text on the active light-grey pill (owner reference). */
+/**
+ * Roomy rows, calm grey text, dark text on the active pill (owner reference). The active
+ * icon stays Bulk (two tones: its second part is the same colour at 40%) in the accent
+ * colour, so it reads as two shades of the accent in light and dark (owner).
+ */
 const ITEM =
-  "h-(--aw-item-h) gap-2.5 px-2 text-[calc(0.9rem*var(--aw-text-scale))] text-sidebar-foreground/65 hover:text-sidebar-foreground data-active:bg-brand-soft data-active:font-medium data-active:text-sidebar-foreground data-active:hover:bg-brand-soft data-active:[&>svg:first-child]:text-brand [&_svg]:size-[18px] max-md:h-[max(44px,var(--aw-item-h))]";
+  "h-(--aw-item-h) gap-2.5 px-2 text-[calc(0.9rem*var(--aw-text-scale))] text-sidebar-foreground/65 hover:text-sidebar-foreground data-active:bg-brand-soft data-active:font-medium data-active:text-sidebar-foreground data-active:hover:bg-brand-soft data-active:[&>svg:first-child]:text-brand [&_svg]:size-[calc(var(--aw-px)*18)] max-md:h-[max(calc(var(--aw-px)*44),var(--aw-item-h))]";
 
 /**
  * Items sit a little to the right of their category label: the label starts at
@@ -62,7 +67,7 @@ const LOGOUT = "[&>svg]:transition-colors hover:[&>svg]:text-destructive focus-v
  */
 const SUB_LIST = "mx-0 ml-4 translate-x-0 gap-0.5 border-l-0 px-0 py-1";
 const SUB_ITEM =
-  "relative pl-[18px] before:pointer-events-none before:absolute before:top-0 before:bottom-1/2 before:left-0 before:w-3.5 before:rounded-bl-[calc(var(--radius)*0.9)] before:border-b before:border-l before:border-(--nav-line) first:before:-top-1 after:pointer-events-none after:absolute after:top-[calc(50%-9px)] after:-bottom-0.5 after:left-0 after:border-l after:border-(--nav-line) last:after:hidden";
+  "relative pl-[calc(var(--aw-px)*18)] before:pointer-events-none before:absolute before:top-0 before:bottom-1/2 before:left-0 before:w-3.5 before:rounded-bl-[calc(var(--radius)*0.9)] before:border-b before:border-l before:border-(--nav-line) first:before:-top-1 after:pointer-events-none after:absolute after:top-[calc(50%-calc(var(--aw-px)*9))] after:-bottom-0.5 after:left-0 after:border-l after:border-(--nav-line) last:after:hidden";
 
 /** Number at the right; folded, a dot on the icon. */
 function Badge({ badge }: { badge: NavBadgeInfo }) {
@@ -90,7 +95,9 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
   const tipsOn = useTooltipsOn();
   const tip = (label: string) => (tipsOn && !prefs.menuOpenOnHover ? label : undefined);
   const [logoutOpen, setLogoutOpen] = useState(false);
-  const menu = navFor(user.role);
+  const { url: logoUrl } = useWorkspaceIcon();
+  // Only the pages this user can view (permissions); the owner sees all.
+  const menu = navFor(user.role, user.permissions ?? null);
   const hasActionLog = menu.some((c) => c.items.some((i) => i.id === "action-log"));
   const badges = useNavBadges(user.id, pathname, hasActionLog, menu.some((c) => c.items.some((i) => i.id === "bookings")));
   const main = menu.filter((c) => c.placement !== "bottom");
@@ -184,7 +191,7 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
             tooltip={tip(item.label)}
             render={<Link href={item.href ?? "/"} aria-current={active ? "page" : undefined} />}
           >
-            <item.icon strong={active} />
+            <item.icon />
             <span>{item.label}</span>
             {badges[item.id] && <Badge badge={badges[item.id]} />}
           </SidebarMenuButton>
@@ -223,17 +230,18 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
               if (!peeking) setOpen(true);
             }}
           >
-            <item.icon strong={childActive} />
+            <item.icon />
             <span>{item.label}</span>
             {chevron}
           </SidebarMenuButton>
         ) : (
           <CollapsibleTrigger
             render={
-              <SidebarMenuButton className={`${ITEM} [&[data-panel-open]>svg:last-child]:rotate-90`} tooltip={tip(item.label)} />
+              // A sub-page is open: the parent's icon takes the accent too (owner), like an active item.
+              <SidebarMenuButton className={cn(ITEM, "[&[data-panel-open]>svg:last-child]:rotate-90", childActive && "[&>svg:first-child]:text-brand")} tooltip={tip(item.label)} />
             }
           >
-            <item.icon strong={childActive} />
+            <item.icon />
             <span>{item.label}</span>
             {chevron}
           </CollapsibleTrigger>
@@ -249,7 +257,7 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
                     isActive={active}
                     render={<Link href={leaf.href} aria-current={active ? "page" : undefined} />}
                     // Active: the accent's soft fill (+ the 2px accent line when the marker is on).
-                    className={cn("h-[calc(var(--aw-item-h)-4px)] px-2.5 text-[calc(0.9rem*var(--aw-text-scale))] text-sidebar-foreground/65 hover:text-sidebar-foreground data-active:bg-brand-soft data-active:font-medium data-active:text-sidebar-foreground max-md:h-[max(44px,calc(var(--aw-item-h)-4px))]", MARKER)}
+                    className={cn("h-[calc(var(--aw-item-h)-calc(var(--aw-px)*4))] px-2.5 text-[calc(0.9rem*var(--aw-text-scale))] text-sidebar-foreground/65 hover:text-sidebar-foreground data-active:bg-brand-soft data-active:font-medium data-active:text-sidebar-foreground max-md:h-[max(calc(var(--aw-px)*44),calc(var(--aw-item-h)-calc(var(--aw-px)*4)))]", MARKER)}
                   >
                     <span>{leaf.label}</span>
                     {badges[leaf.id] && <NavBadge badge={badges[leaf.id]} />}
@@ -269,17 +277,17 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
         {look === "lined" && !isMobile ? (
           // Lined: a flat 52px block (no glass card) whose bottom line meets the
           // top bar's line. The tile is the folded rail's centre (x 13), open or folded.
-          <SidebarHeader className="-mx-2 h-[52px] shrink-0 flex-row items-center gap-2 border-b p-0 pr-2 pl-[13px]">
-            <span
+          <SidebarHeader className="-mx-2 h-[calc(var(--aw-px)*52)] shrink-0 flex-row items-center gap-2 border-b p-0 pr-2 pl-[calc(var(--aw-px)*13)]">
+            <LogoTile
+              url={logoUrl}
               title={collapsed && tipsOn ? `${name} · ${user.email}` : undefined}
-              className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-(--aw-logo-tile-bg) text-(--aw-logo-tile-fg)"
-            >
-              <IconBrand strong className="size-[18px]" />
-            </span>
+              className="size-[calc(var(--aw-px)*30)] rounded-lg"
+              iconClassName="size-[calc(var(--aw-px)*18)]"
+            />
             <span
               aria-hidden={collapsed}
               className={cn(
-                "flex min-w-[140px] flex-1 flex-col whitespace-nowrap transition-opacity duration-100 ease-out",
+                "flex min-w-[calc(var(--aw-px)*140)] flex-1 flex-col whitespace-nowrap transition-opacity duration-100 ease-out",
                 collapsed ? "opacity-0" : "opacity-100 delay-100"
               )}
             >
@@ -314,22 +322,23 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
               // Radius from Settings › General › Shape (open 1.8×, folded 1.6× the base radius).
               "aw-glass shrink-0 rounded-(--aw-glass-r) transition-[height,margin,border-radius] duration-200 ease-out",
               collapsed
-                ? "my-[10px] h-[40px] [--aw-glass-r:var(--aw-glass-r-closed)]"
-                : "my-0 h-[60px] [--aw-glass-r:var(--aw-glass-r-open)]"
+                ? "my-[calc(var(--aw-px)*10)] h-[calc(var(--aw-px)*40)] [--aw-glass-r:var(--aw-glass-r-closed)]"
+                : "my-0 h-[calc(var(--aw-px)*60)] [--aw-glass-r:var(--aw-glass-r-open)]"
             )}
           >
-            <div className="flex h-full items-center gap-2 overflow-hidden rounded-[max(0px,calc(var(--aw-glass-r)-1px))] pr-2 pl-[5px]">
-              <span
+            <div className="flex h-full items-center gap-2 overflow-hidden rounded-[max(0px,calc(var(--aw-glass-r)-1px))] pr-2 pl-[calc(var(--aw-px)*5)]">
+              {/* The workspace favicon when the owner set one (bone while it loads), else the default icon. */}
+              <LogoTile
+                url={logoUrl}
                 title={collapsed && tipsOn ? `${name} · ${user.email}` : undefined}
-                className="grid size-7 shrink-0 place-items-center rounded-lg bg-(--aw-logo-tile-bg) text-(--aw-logo-tile-fg) shadow-[inset_0_1px_0_rgba(255,255,255,.25),0_2px_6px_-2px_rgba(0,0,0,.35)]"
-              >
-                <IconBrand strong className="size-[18px]" />
-              </span>
+                className="size-7 rounded-lg shadow-[inset_0_1px_0_rgba(255,255,255,.25),0_calc(var(--aw-px)*2)_calc(var(--aw-px)*6)_calc(var(--aw-px)*-2)_rgba(0,0,0,.35)]"
+                iconClassName="size-[calc(var(--aw-px)*18)]"
+              />
               {/* Fixed min width: the text never re-wraps while the card narrows. */}
               <span
                 aria-hidden={collapsed}
                 className={cn(
-                  "flex min-w-[140px] flex-1 flex-col whitespace-nowrap transition-opacity duration-100 ease-out",
+                  "flex min-w-[calc(var(--aw-px)*140)] flex-1 flex-col whitespace-nowrap transition-opacity duration-100 ease-out",
                   collapsed ? "opacity-0" : "opacity-100 delay-100"
                 )}
               >
@@ -350,7 +359,7 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
 
         <SidebarContent className={cn(look === "lined" && !isMobile && "pt-2")}>
           {main.map((category) => (
-            <SidebarGroup key={category.id} className="px-[3px] py-1 max-md:px-2">
+            <SidebarGroup key={category.id} className="px-[calc(var(--aw-px)*3)] py-1 max-md:px-2">
               {category.label && (
                 // Folded: the title fades and its space closes (0fr ↔ 1fr), with the
                 // fold; the groups glide closer. Icons never move sideways.
@@ -371,7 +380,7 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
         </SidebarContent>
 
         {/* Pinned to the bottom: help, settings, log out (same look as the menu). */}
-        <SidebarFooter className="px-[3px] pb-3 max-md:px-2">
+        <SidebarFooter className="px-[calc(var(--aw-px)*3)] pb-3 max-md:px-2">
           {bottom.map((category) => (
             <SidebarMenu key={category.id} className={MENU_INSET}>
               {category.items.map(renderItem)}

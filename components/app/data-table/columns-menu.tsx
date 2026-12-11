@@ -86,7 +86,7 @@ export function ColumnsMenu({
     <ToolbarPopover
       label="Columns"
       align="end"
-      className="w-[264px]"
+      className="w-[calc(var(--aw-px)*264)]"
       trigger={
         <Button variant="outline" size="sm" className="data-popup-open:bg-muted">
           <IconColumns />
@@ -94,14 +94,14 @@ export function ColumnsMenu({
         </Button>
       }
     >
-      <p className="px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">Show and order columns</p>
+      <p className="px-2 pt-1 pb-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Show and order columns</p>
       <ul ref={listRef} className="space-y-px">
         {pinned.map((label) => (
-          <li key={label} className="flex h-8 items-center gap-2.5 rounded-md px-2 text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground">
+          <li key={label} className="flex h-8 items-center gap-2.5 rounded-md px-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
             <IconLock className="size-3.5 opacity-70" />
             <input type="checkbox" checked disabled aria-label={`${label} (pinned)`} className="size-3.5 accent-primary opacity-50" />
             {label}
-            <span className="ml-auto rounded-[5px] bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))]">Pinned</span>
+            <span className="ml-auto rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))]">Pinned</span>
           </li>
         ))}
         {order.map((id, index) => {
@@ -114,7 +114,7 @@ export function ColumnsMenu({
               data-menu-col={id}
               onKeyDown={onRowKey(id)}
               className={cn(
-                "group/row flex h-8 items-center gap-2.5 rounded-md px-2 text-[length:calc(12.5px*var(--aw-text-scale))] hover:bg-muted focus-within:bg-muted",
+                "group/row flex h-8 items-center gap-2.5 rounded-md px-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] hover:bg-muted focus-within:bg-muted",
                 dragging === id && "bg-primary-soft"
               )}
             >
@@ -142,7 +142,7 @@ export function ColumnsMenu({
                   className="size-3.5 accent-primary"
                 />
                 <span className="truncate">{col.label}</span>
-                {moved.has(id) && <span className="text-[length:calc(10.5px*var(--aw-text-scale))] font-semibold text-primary">moved</span>}
+                {moved.has(id) && <span className="text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold text-primary">moved</span>}
               </label>
               <span className="flex opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
                 <Tip label="Move up">
@@ -177,7 +177,7 @@ export function ColumnsMenu({
           <IconRefresh />
           Reset order
         </Button>
-        <span id="dt-cols-keys" className="flex items-center gap-1 text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">
+        <span id="dt-cols-keys" className="flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">
           <Kbd>Alt</Kbd>+<Kbd>↑</Kbd>
           <Kbd>↓</Kbd> moves
         </span>

@@ -28,7 +28,7 @@ function triesLeft(err: ApiError): number | null {
 
 function InlineError({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <p id={id} role="alert" className="flex items-start gap-1.5 text-[length:calc(12.5px*var(--aw-text-scale))] text-destructive">
+    <p id={id} role="alert" className="flex items-start gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-destructive">
       <IconDanger className="mt-0.5 size-3.5 shrink-0" />
       {children}
     </p>
@@ -281,7 +281,7 @@ export function ForcedSetup({ next }: { next: string }) {
   if (locked !== null) return <CodeLocked seconds={locked} />;
 
   const footer = (
-    <p className="text-center text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground">
+    <p className="text-center text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
       {email ? <>Logged in as {email}</> : "Logged in"} ·{" "}
       <button type="button" onClick={() => void logOut()} className={cn(TEXT_LINK, "text-foreground")}>
         Log out
@@ -294,7 +294,7 @@ export function ForcedSetup({ next }: { next: string }) {
       <div className="space-y-2">
         <div className="grid grid-cols-3 gap-1.5" aria-hidden>
           {STEPS.map((s, i) => (
-            <span key={s} className={cn("h-[3px] rounded-full", i <= step ? "bg-foreground" : "bg-border")} />
+            <span key={s} className={cn("h-[calc(var(--aw-px)*3)] rounded-full", i <= step ? "bg-foreground" : "bg-border")} />
           ))}
         </div>
         <p className="text-xs text-muted-foreground">
@@ -337,7 +337,7 @@ export function ForcedSetup({ next }: { next: string }) {
                 </a>
               )}
               <p className="text-xs text-muted-foreground">Or type this key</p>
-              <p className="max-w-[300px] text-center font-mono text-sm leading-relaxed select-all">{info ? groupKey(info.secret) : "···· ···· ···· ····"}</p>
+              <p className="max-w-[calc(var(--aw-px)*300)] text-center font-mono text-sm leading-relaxed select-all">{info ? groupKey(info.secret) : "···· ···· ···· ····"}</p>
               {info && <CopyButton text={info.secret} label="Copy key" small />}
             </div>
           )}
@@ -394,7 +394,7 @@ export function ForcedSetup({ next }: { next: string }) {
           </p>
           {/* Backup codes block (users v4 §2a): full width, tint only (no border), the same as Settings › Security. */}
           <div className="w-full space-y-3.5 rounded-[calc(var(--radius)*1.1)] bg-muted/70 p-4 max-md:p-3.5">
-            <ul className="grid w-fit max-w-full grid-cols-[repeat(2,max-content)] gap-x-7 gap-y-2 font-mono text-[13px] tracking-[0.04em]" aria-label="Backup codes">
+            <ul className="grid w-fit max-w-full grid-cols-[repeat(2,max-content)] gap-x-7 gap-y-2 font-mono text-[calc(var(--aw-px)*13)] tracking-[0.04em]" aria-label="Backup codes">
               {codes.map((c) => (
                 <li key={c} className="select-all">
                   {c}

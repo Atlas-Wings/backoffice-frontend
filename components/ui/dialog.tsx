@@ -12,9 +12,9 @@ import { CloseX } from "@/components/ui/close-x"
  * screen width minus 1rem each side.
  */
 const DIALOG_SIZES = {
-  sm: "sm:max-w-[400px]",
-  md: "sm:max-w-[520px]",
-  lg: "sm:max-w-[600px]",
+  sm: "sm:max-w-[calc(var(--aw-px)*400)]",
+  md: "sm:max-w-[calc(var(--aw-px)*520)]",
+  lg: "sm:max-w-[calc(var(--aw-px)*600)]",
 } as const
 type DialogSize = keyof typeof DIALOG_SIZES
 

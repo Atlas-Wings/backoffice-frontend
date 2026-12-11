@@ -33,7 +33,7 @@ export function ToolbarPopover({
           <Popover.Popup
             aria-label={label}
             className={cn(
-              "z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-[calc(var(--radius)*1.1)] bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+              "aw-layer z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-[calc(var(--radius)*1.1)] bg-popover p-1.5 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
               className
             )}
           >

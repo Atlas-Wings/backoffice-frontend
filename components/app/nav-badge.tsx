@@ -29,7 +29,7 @@ export function NavBadge({ badge, className }: { badge: NavBadgeInfo; className?
       data-slot="nav-badge"
       className={cn(
         // Settings › General › "Show counters in the sidebar" off: hidden (desktop, folded, phone).
-        "ml-auto inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-[calc(var(--radius)*0.65)] px-1.5 text-xs leading-none font-semibold tabular-nums [html[data-nav-counts=off]_&]:hidden",
+        "ml-auto inline-flex h-[calc(var(--aw-px)*22)] min-w-[calc(var(--aw-px)*22)] shrink-0 items-center justify-center rounded-[calc(var(--radius)*0.65)] px-1.5 text-xs leading-none font-semibold tabular-nums [html[data-nav-counts=off]_&]:hidden",
         TONES[badge.tone].badge,
         className
       )}
@@ -46,7 +46,7 @@ export function NavBadgeDot({ badge }: { badge: NavBadgeInfo }) {
     <i
       aria-hidden
       className={cn(
-        "pointer-events-none absolute top-[7px] left-[22px] size-2 rounded-full opacity-0 ring-2 ring-sidebar transition-opacity duration-200 ease-out group-data-[collapsible=icon]:opacity-100 [html[data-nav-counts=off]_&]:hidden",
+        "pointer-events-none absolute top-[calc(var(--aw-px)*7)] left-[calc(var(--aw-px)*22)] size-2 rounded-full opacity-0 ring-2 ring-sidebar transition-opacity duration-200 ease-out group-data-[collapsible=icon]:opacity-100 [html[data-nav-counts=off]_&]:hidden",
         TONES[badge.tone].dot
       )}
     />

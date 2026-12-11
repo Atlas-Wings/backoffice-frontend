@@ -20,15 +20,15 @@ export function ComingSoon({ text, icon: Icon = COMING_SOON_ICON }: { text?: str
         {/* A soft fade-up once; Reduce motion turns it off (globals.css). */}
         <div
           className={cn(
-            "flex max-w-[300px] flex-col items-center text-center md:max-w-[360px]",
+            "flex max-w-[calc(var(--aw-px)*300)] flex-col items-center text-center md:max-w-[calc(var(--aw-px)*360)]",
             "animate-in fade-in-0 slide-in-from-bottom-2 duration-[420ms] ease-[cubic-bezier(.2,.7,.2,1)] fill-mode-both motion-reduce:animate-none"
           )}
         >
           <Icon className="mb-3 size-10 text-muted-foreground" />
-          <h1 id="coming-soon-title" className="text-[19px] leading-tight font-[650] tracking-[-0.015em] md:text-[20px]">
+          <h1 id="coming-soon-title" className="text-[calc(var(--aw-px)*19)] leading-tight font-[650] tracking-[-0.015em] md:text-[calc(var(--aw-px)*20)]">
             Coming soon
           </h1>
-          {text && <p className="mt-1.5 text-[13.5px] leading-normal text-muted-foreground">{text}</p>}
+          {text && <p className="mt-1.5 text-[calc(var(--aw-px)*13.5)] leading-normal text-muted-foreground">{text}</p>}
         </div>
       </section>
     </FillPage>

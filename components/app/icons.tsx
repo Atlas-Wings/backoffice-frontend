@@ -1,6 +1,7 @@
 "use client";
 
-// App icons: Iconsax only (owner: always Bulk; Bold for the active item).
+// App icons: Iconsax only (owner: always Bulk). `strong` = Bold (one flat shape); the
+// sidebar's active item does NOT use it: it stays Bulk, in the accent colour (two shades).
 // Every export keeps its name, so pages never change. Colour = the text
 // colour, size = the parent's [&_svg]:size-… or a size-… class. The shadcn
 // parts in components/ui keep Lucide inside.

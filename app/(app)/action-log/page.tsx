@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { forbidden } from "next/navigation";
-import { requireRole, serverGet } from "@/lib/auth";
+import { requirePermission, serverGet } from "@/lib/auth";
 import type { AuditEntry } from "@/lib/audit";
 import { toPage, userName, type UserSummary } from "@/lib/users";
 import { PageHeader } from "@/components/app/page-ui";
@@ -15,9 +15,9 @@ function one(value: string | string[] | undefined): string {
 }
 
 // Read-only on purpose: nothing here can change or delete an entry
-// (the backend refuses it too: the table is append-only). Owner only.
+// (the backend refuses it too: the table is append-only). Owner, and managers with Action log › View (they see OPERATIONS entries only).
 export default async function ActionLogPage({ searchParams }: PageProps<"/action-log">) {
-  await requireRole(["OWNER"]);
+  await requirePermission("action-log.view");
   const params = await searchParams;
   const filters: AuditFilters = {
     userId: one(params.userId),

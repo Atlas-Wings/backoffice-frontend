@@ -33,7 +33,7 @@ function NewValue({ value }: { value: string | null }) {
   return <b className="font-semibold">{value}</b>;
 }
 
-const HEAD = "mb-1 text-[length:calc(11px*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
+const HEAD = "mb-1 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
 
 /**
  * Row details: every field before → after, and the full entry (time with
@@ -63,7 +63,7 @@ export function EntryDetails({
     <div
       className={cn(
         "grid gap-3 text-xs",
-        stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[52px] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-x-6"
+        stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[calc(var(--aw-px)*52)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] lg:gap-x-6"
       )}
     >
       <section aria-label="What changed" className="min-w-0">
@@ -78,10 +78,10 @@ export function EntryDetails({
                 <p className="flex flex-wrap items-baseline gap-x-1.5">
                   <span className="font-medium">{f.label}</span>
                   {FIELD_HELP[f.key] && (
-                    <span className="text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">{FIELD_HELP[f.key]}</span>
+                    <span className="text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">{FIELD_HELP[f.key]}</span>
                   )}
                 </p>
-                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[length:calc(12.5px*var(--aw-text-scale))] break-words">
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] break-words">
                   <OldValue value={f.from} />
                   <IconArrowRight aria-label="changed to" className="size-3.5 shrink-0 self-center text-muted-foreground" />
                   <NewValue value={f.to} />
@@ -94,7 +94,7 @@ export function EntryDetails({
 
       <section aria-label="Entry" className="min-w-0">
         <h3 className={HEAD}>Entry</h3>
-        <dl className="grid grid-cols-[74px_minmax(0,1fr)] gap-x-2.5 gap-y-1">
+        <dl className="grid grid-cols-[calc(var(--aw-px)*74)_minmax(0,1fr)] gap-x-2.5 gap-y-1">
           <dt className="text-muted-foreground">Time</dt>
           <dd className="tabular-nums">
             {date}, {time} <span className="text-muted-foreground">(Casablanca) · {utc} UTC</span>
@@ -126,15 +126,15 @@ export function EntryDetails({
             {proxy && <span className="text-muted-foreground"> · {proxy} (proxy)</span>}
           </dd>
           <dt className="text-muted-foreground">Device</dt>
-          <dd className="font-mono text-[length:calc(11px*var(--aw-text-scale))] break-all text-muted-foreground">
+          <dd className="font-mono text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] break-all text-muted-foreground">
             {entry.userAgent || deviceName(entry.userAgent)}
           </dd>
           <dt className="text-muted-foreground">Entry ID</dt>
-          <dd className="font-mono text-[length:calc(11px*var(--aw-text-scale))] break-all">{entry.id}</dd>
+          <dd className="font-mono text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] break-all">{entry.id}</dd>
         </dl>
         {/* The old button line (owner): the read-only note stays at its bottom right. */}
         <div className="mt-2 flex min-h-7 items-center">
-          <span className="ml-auto inline-flex items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+          <span className="ml-auto inline-flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
             <IconLock className="size-3" />
             Read-only: entries cannot be changed or deleted.
           </span>

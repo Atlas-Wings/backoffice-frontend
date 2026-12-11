@@ -124,6 +124,7 @@ export function ActionLogView({
         defaultOpen={linked || null}
         rowHeight={{ comfortable: 58, compact: 36 }}
         filters={<FilterChips filters={filters} users={users} onChange={onFilters} />}
+        onReload="refresh"
         // Export goes here later (not in v1): actions={<ExportButton … />}
         footer={
           (

@@ -269,14 +269,14 @@ function Sidebar({
           // Folded widths: Inset 56px; Flush, Lined 57px (+ their 1px line);
           // Floating 74px (+ the card's border and 8px inside). The icon column is always 40px.
           variant === "floating"
-            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+18px)]"
+            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+calc(var(--aw-px)*18))]"
             : variant === "inset"
             ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
             : "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+1px)]",
           // Open on hover: the menu opens over the page, so its place keeps the folded width.
           peeking &&
             (variant === "floating"
-              ? "w-[calc(var(--sidebar-width-icon)+(--spacing(4))+18px)]"
+              ? "w-[calc(var(--sidebar-width-icon)+(--spacing(4))+calc(var(--aw-px)*18))]"
               : variant === "inset"
               ? "w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
               : "w-[calc(var(--sidebar-width-icon)+(--spacing(4))+1px)]")
@@ -293,7 +293,7 @@ function Sidebar({
           look === "lined"
             ? "bg-sidebar px-2 pt-0 pb-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+1px)] group-data-[side=left]:border-r group-data-[side=right]:border-l"
             : variant === "floating"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+18px)]"
+            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+calc(var(--aw-px)*18))]"
             : variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
             : "bg-sidebar p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+1px)] group-data-[side=left]:border-r group-data-[side=right]:border-l",
@@ -302,7 +302,7 @@ function Sidebar({
           peeking &&
             (variant === "floating"
               ? "z-40"
-              : "z-40 bg-sidebar shadow-[0_10px_30px_-6px_rgb(0_0_0/0.18),0_2px_8px_-2px_rgb(0_0_0/0.08)]"),
+              : "z-40 bg-sidebar shadow-[0_calc(var(--aw-px)*10)_calc(var(--aw-px)*30)_calc(var(--aw-px)*-6)_rgb(0_0_0/0.18),0_calc(var(--aw-px)*2)_calc(var(--aw-px)*8)_calc(var(--aw-px)*-2)_rgb(0_0_0/0.08)]"),
           className
         )}
         onPointerEnter={onPointerEnter}
@@ -359,7 +359,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       onClick={toggleSidebar}
       title="Toggle Sidebar"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[calc(var(--aw-px)*2)] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",

@@ -147,7 +147,7 @@ export const Turnstile = forwardRef<TurnstileHandle, { onToken: (token: string |
     return (
       <div className={cn("space-y-2", className)}>
         {/* Exact height of the managed widget (65px), so nothing jumps while it loads. */}
-        {problem !== "missing-key" && problem !== "blocked" && <div ref={box} className="min-h-[65px] w-full [&_iframe]:w-full!" />}
+        {problem !== "missing-key" && problem !== "blocked" && <div ref={box} className="min-h-[calc(var(--aw-px)*65)] w-full [&_iframe]:w-full!" />}
         {problem && (
           <p role="alert" className="text-xs text-destructive">
             {PROBLEMS[problem]}

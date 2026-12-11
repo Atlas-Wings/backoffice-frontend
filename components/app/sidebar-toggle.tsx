@@ -25,7 +25,7 @@ export function SidebarToggle({ className }: { className?: string }) {
       // At rest: just the icon. Hover / focus: the menu items' hover colour in a rounded square:
       // --radius-sm (6px with the default Shape; follows Shape, never a pill).
       className={cn(
-        "shrink-0 rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-sidebar-accent aria-expanded:hover:text-sidebar-accent-foreground aria-expanded:focus-visible:bg-sidebar-accent dark:hover:bg-sidebar-accent [&_svg]:size-[18px]",
+        "shrink-0 rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:bg-sidebar-accent aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-sidebar-accent aria-expanded:hover:text-sidebar-accent-foreground aria-expanded:focus-visible:bg-sidebar-accent dark:hover:bg-sidebar-accent [&_svg]:size-[calc(var(--aw-px)*18)]",
         className
       )}
     >

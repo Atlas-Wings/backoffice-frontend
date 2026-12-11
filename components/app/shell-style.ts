@@ -20,4 +20,4 @@ export const SHELL_VARIANT: Record<ShellStyle, "inset" | "sidebar" | "floating">
  * Active item marker: the 2px accent line on the left of the selected sub-item.
  * Shown only when <html data-marker="on"> (the setting is off by default).
  */
-export const MARKER = "[:root[data-marker=on]_&]:data-active:shadow-[inset_2px_0_0_var(--brand)]";
+export const MARKER = "[:root[data-marker=on]_&]:data-active:shadow-[inset_calc(var(--aw-px)*2)_0_0_var(--brand)]";

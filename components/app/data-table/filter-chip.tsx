@@ -37,13 +37,13 @@ export function Chip({
   const trigger: ReactElement = (
     <button
       type="button"
-      className="flex h-full items-center gap-[5px] rounded-(--radius-control) pr-1 pl-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-3.5"
+      className="flex h-full items-center gap-[calc(var(--aw-px)*5)] rounded-(--radius-control) pr-1 pl-2.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-3.5"
     >
       {icon}
       {on ? (
         <>
           {label}: {valueIcon && <Slot icon={valueIcon} />}
-          <b className="max-w-[180px] truncate font-medium">{value}</b>
+          <b className="max-w-[calc(var(--aw-px)*180)] truncate font-medium">{value}</b>
         </>
       ) : (
         <>
@@ -57,13 +57,13 @@ export function Chip({
     <span
       data-aw-control
       className={cn(
-        "inline-flex h-[30px] items-center rounded-(--radius-control) border text-xs whitespace-nowrap",
+        "inline-flex h-[calc(var(--aw-px)*30)] items-center rounded-(--radius-control) border text-xs whitespace-nowrap",
         on
           ? "border-primary/45 bg-primary-soft text-foreground"
           : "border-dashed border-foreground/22 text-muted-foreground hover:bg-muted hover:text-foreground"
       )}
     >
-      <ToolbarPopover label={`${label} filter`} trigger={trigger} open={open} onOpenChange={onOpenChange} className="w-[248px]">
+      <ToolbarPopover label={`${label} filter`} trigger={trigger} open={open} onOpenChange={onOpenChange} className="w-[calc(var(--aw-px)*248)]">
         {popover}
       </ToolbarPopover>
       {on ? (
@@ -110,7 +110,7 @@ export function OptionList({ options, value, onPick, placeholder }: { options: O
               type="button"
               onClick={() => onPick(o.value)}
               className={cn(
-                "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[length:calc(12.5px*var(--aw-text-scale))] outline-none hover:bg-muted focus-visible:bg-muted",
+                "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] outline-none hover:bg-muted focus-visible:bg-muted",
                 o.value === value && "font-medium text-primary"
               )}
             >

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IconArrowRight, IconChevronDown, IconFilter } from "@/components/app/icons";
 import { Bone, PHONE_SKELETON_CARDS, PHONE_SKELETON_HALF } from "@/components/app/data-table/parts";
 import { IconRemove } from "@/components/app/data-table/dt-icons";
+import { ReloadButton } from "@/components/app/reload-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { api } from "@/lib/api";
@@ -23,8 +24,8 @@ function EntryCard({ entry, names, details }: { entry: AuditEntry; names: Record
   const target = targetName(entry, names);
   const { time } = whenParts(entry.at);
   return (
-    <li id={`m-${entry.id}`} className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(12.5px*var(--aw-text-scale))]", open && "bg-muted/40")}>
-      <div className="flex flex-col gap-1.5 px-3 pt-[11px]">
+    <li id={`m-${entry.id}`} className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]", open && "bg-muted/40")}>
+      <div className="flex flex-col gap-1.5 px-3 pt-[calc(var(--aw-px)*11)]">
         <div className="flex items-center justify-between gap-2">
           <Truncate text={actionLabel(entry.action)} className="font-semibold" />
           <AreaTag category={entry.category} />
@@ -51,7 +52,7 @@ function EntryCard({ entry, names, details }: { entry: AuditEntry; names: Record
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="-mt-1.5 flex min-h-11 w-full items-center justify-between gap-2 rounded-b-[calc(var(--radius)*1.2)] px-3 text-left text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="-mt-1.5 flex min-h-11 w-full items-center justify-between gap-2 rounded-b-[calc(var(--radius)*1.2)] px-3 text-left text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="truncate tabular-nums">
           {ipText(entry)} · {deviceName(entry.userAgent)}
@@ -141,7 +142,7 @@ export function PhoneList({
             <IconFilter />
             Filters
             {count > 0 && (
-              <span className="ml-0.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background">{count}</span>
+              <span className="ml-0.5 grid size-5 place-items-center rounded-full bg-foreground text-[calc(var(--aw-px)*11)] font-semibold text-background">{count}</span>
             )}
           </SheetTrigger>
           <SheetContent side="bottom" className="max-h-[85svh] overflow-y-auto rounded-t-[calc(var(--radius)*1.6)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -160,7 +161,7 @@ export function PhoneList({
         </Sheet>
         {chips.map((c) => (
           <span key={c.key} data-aw-control className="inline-flex h-9 items-center gap-1 rounded-(--radius-control) border border-primary/45 bg-primary-soft pr-0.5 pl-2.5 text-xs">
-            <span className="max-w-[160px] truncate first-letter:uppercase">{c.text}</span>
+            <span className="max-w-[calc(var(--aw-px)*160)] truncate first-letter:uppercase">{c.text}</span>
             <button
               type="button"
               aria-label={`Remove the filter ${c.text}`}
@@ -171,11 +172,14 @@ export function PhoneList({
             </button>
           </span>
         ))}
-        {!loading && !message && (
-          <span className="ml-auto text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground tabular-nums">
-            {total} {total === 1 ? "action" : "actions"}
-          </span>
-        )}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {!loading && !message && (
+            <span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground tabular-nums">
+              {total} {total === 1 ? "action" : "actions"}
+            </span>
+          )}
+          <ReloadButton phone disabled={loading} />
+        </div>
       </div>
 
       {/* Full height: only the cards scroll; a message sits centred in the card. */}

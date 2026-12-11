@@ -39,7 +39,7 @@ export function AppTopBar({ role }: { role: string }) {
     <header
       className={cn(
         "sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 rounded-t-xl border-b bg-background px-3 md:h-16 md:border-b-0 md:px-6",
-        lined && "md:mb-4 md:h-[52px] md:rounded-none md:border-b md:px-5"
+        lined && "md:mb-4 md:h-[calc(var(--aw-px)*52)] md:rounded-none md:border-b md:px-5"
       )}
     >
       {showTrigger && (
@@ -58,11 +58,11 @@ export function AppTopBar({ role }: { role: string }) {
               <BreadcrumbItem>
                 {index === crumbs.length - 1 ? (
                   <BreadcrumbPage>
-                    <Truncate text={crumb.label} className="max-w-[360px]" />
+                    <Truncate text={crumb.label} className="max-w-[calc(var(--aw-px)*360)]" />
                   </BreadcrumbPage>
                 ) : crumb.href ? (
                   <BreadcrumbLink render={<Link href={crumb.href} />}>
-                    <Truncate text={crumb.label} className="max-w-[240px]" />
+                    <Truncate text={crumb.label} className="max-w-[calc(var(--aw-px)*240)]" />
                   </BreadcrumbLink>
                 ) : (
                   <span>{crumb.label}</span>

@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 // case; text in simple A1 English. Icons: grey, no tile; only 500 is red.
 
 /** Main button = the accent (primary); the second one is a ghost button. Phones: full width, 44px. */
-const BUTTON = "h-11 w-full gap-1.5 px-3.5 text-[13px] md:h-[34px] md:w-auto [&_svg]:size-[15px]";
+const BUTTON = "h-11 w-full gap-1.5 px-3.5 text-[calc(var(--aw-px)*13)] md:h-[calc(var(--aw-px)*34)] md:w-auto [&_svg]:size-[calc(var(--aw-px)*15)]";
 
 /**
  * The page frame. It covers the whole window, also when it shows inside the
@@ -84,7 +84,7 @@ function Frame({ title, alert, children }: { title: string; alert?: boolean; chi
       {/* A fade-up once (420ms); Reduce motion: none. */}
       <div
         className={cn(
-          "flex w-full max-w-[320px] flex-col items-center text-center md:max-w-[380px]",
+          "flex w-full max-w-[calc(var(--aw-px)*320)] flex-col items-center text-center md:max-w-[calc(var(--aw-px)*380)]",
           "animate-in fade-in-0 slide-in-from-bottom-2 duration-[420ms] ease-[cubic-bezier(.2,.7,.2,1)] fill-mode-both motion-reduce:animate-none"
         )}
       >
@@ -102,26 +102,26 @@ function Message({ icon: Icon, red, code, title, text }: { icon: AppIcon; red?: 
   return (
     <>
       <Icon className={cn("mb-3.5 size-10", red ? "text-destructive" : "text-muted-foreground")} />
-      <p className="mb-1.5 text-[11.5px] font-medium tracking-[0.04em] text-muted-foreground/85 uppercase tabular-nums">{code}</p>
-      <h1 className="text-[19px] leading-tight font-[650] tracking-[-0.015em] md:text-[20px]">{title}</h1>
-      <p className="mt-1.5 text-[13.5px] leading-normal text-muted-foreground">{text}</p>
+      <p className="mb-1.5 text-[calc(var(--aw-px)*11.5)] font-medium tracking-[0.04em] text-muted-foreground/85 uppercase tabular-nums">{code}</p>
+      <h1 className="text-[calc(var(--aw-px)*19)] leading-tight font-[650] tracking-[-0.015em] md:text-[calc(var(--aw-px)*20)]">{title}</h1>
+      <p className="mt-1.5 text-[calc(var(--aw-px)*13.5)] leading-normal text-muted-foreground">{text}</p>
     </>
   );
 }
 
 function Actions({ children }: { children: ReactNode }) {
-  return <div className="mt-[18px] flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:justify-center">{children}</div>;
+  return <div className="mt-[calc(var(--aw-px)*18)] flex w-full flex-col gap-2 md:w-auto md:flex-row md:flex-wrap md:justify-center">{children}</div>;
 }
 
 /** "Ref …" under the 500 screen, for support. */
 function Code({ children }: { children: ReactNode }) {
-  return <p className="mt-3.5 inline-flex items-center gap-1 text-[11.5px] text-muted-foreground/85 tabular-nums">{children}</p>;
+  return <p className="mt-3.5 inline-flex items-center gap-1 text-[calc(var(--aw-px)*11.5)] text-muted-foreground/85 tabular-nums">{children}</p>;
 }
 
 /** "● Trying again in 8 s…" — the dot blinks while it waits (not with Reduce motion). */
 function Status({ live, children }: { live?: boolean; children: ReactNode }) {
   return (
-    <p className="mt-3.5 inline-flex items-center gap-[7px] text-xs text-muted-foreground" aria-live="polite">
+    <p className="mt-3.5 inline-flex items-center gap-[calc(var(--aw-px)*7)] text-xs text-muted-foreground" aria-live="polite">
       <span
         aria-hidden
         className={cn(
@@ -134,7 +134,7 @@ function Status({ live, children }: { live?: boolean; children: ReactNode }) {
   );
 }
 
-/** "/" opens each role's start page (office: Dashboard, fleet: My trips). */
+/** "/" opens each user's start page (office: Dashboard or their first page, fleet: My trips). */
 function DashboardButton({ main }: { main?: boolean }) {
   return (
     <Button variant={main ? "default" : "ghost"} className={BUTTON} nativeButton={false} render={<Link href="/" />}>
@@ -207,7 +207,7 @@ export function ServerErrorScreen({ retry, reference }: { retry: () => void; ref
               type="button"
               onClick={copy}
               aria-label={copied ? "Copied" : "Copy reference"}
-              className="grid size-5 place-items-center rounded-[5px] text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 max-md:size-8"
+              className="grid size-5 place-items-center rounded-[calc(var(--aw-px)*5)] text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 max-md:size-8"
             >
               {copied ? <IconSuccess className="size-3" /> : <IconCopy className="size-3" />}
             </button>
@@ -223,7 +223,7 @@ export function ServerErrorScreen({ retry, reference }: { retry: () => void; ref
 export function NoAccessScreen() {
   return (
     <Frame title="No access">
-      <Message icon={IconNoAccess} code="Error 403" title="No access" text="You do not have permission to see this page." />
+      <Message icon={IconNoAccess} code="Error 403" title="You don't have access to this page" text="Ask the owner if you need it." />
       <Actions>
         <DashboardButton main />
       </Actions>

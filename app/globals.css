@@ -42,12 +42,12 @@
   --color-brand-soft: var(--brand-soft);
   --color-primary-soft: var(--primary-soft);
   /* Settings › General › Text size: the text only, never the spacing. */
-  --text-xs: calc(0.75rem * var(--aw-text-scale));
-  --text-sm: calc(0.875rem * var(--aw-text-scale));
-  --text-base: calc(1rem * var(--aw-text-scale));
-  --text-lg: calc(1.125rem * var(--aw-text-scale));
-  --text-xl: calc(1.25rem * var(--aw-text-scale));
-  --text-2xl: calc(1.5rem * var(--aw-text-scale));
+  --text-xs: calc(0.75rem * var(--aw-text-scale) * var(--aw-layer, 1));
+  --text-sm: calc(0.875rem * var(--aw-text-scale) * var(--aw-layer, 1));
+  --text-base: calc(1rem * var(--aw-text-scale) * var(--aw-layer, 1));
+  --text-lg: calc(1.125rem * var(--aw-text-scale) * var(--aw-layer, 1));
+  --text-xl: calc(1.25rem * var(--aw-text-scale) * var(--aw-layer, 1));
+  --text-2xl: calc(1.5rem * var(--aw-text-scale) * var(--aw-layer, 1));
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -177,7 +177,7 @@
   --aw-glass-inner-top: rgba(255, 255, 255, 0.95);
   --aw-glass-inner-bottom: rgba(0, 0, 0, 0.04);
   --aw-glass-ring: rgba(0, 0, 0, 0.06); /* outer hairline, plain sidebar */
-  --aw-glass-shadow: 0 10px 28px -12px rgba(24, 24, 27, 0.28), 0 1px 2px rgba(24, 24, 27, 0.06);
+  --aw-glass-shadow: 0 calc(var(--aw-px) * 10) calc(var(--aw-px) * 28) calc(var(--aw-px) * -12) rgba(24, 24, 27, 0.28), 0 1px calc(var(--aw-px) * 2) rgba(24, 24, 27, 0.06);
   --aw-glass-sheen: 0.55;
   --aw-glass-solid: #ffffff; /* fallback */
   --aw-logo-tile-bg: #0a0a0a;
@@ -192,7 +192,7 @@
   --aw-glass-inner-top: rgba(255, 255, 255, 0.18);
   --aw-glass-inner-bottom: rgba(0, 0, 0, 0.25);
   --aw-glass-ring: rgba(0, 0, 0, 0.5);
-  --aw-glass-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --aw-glass-shadow: 0 calc(var(--aw-px) * 12) calc(var(--aw-px) * 30) calc(var(--aw-px) * -10) rgba(0, 0, 0, 0.7), 0 1px calc(var(--aw-px) * 2) rgba(0, 0, 0, 0.4);
   --aw-glass-sheen: 0.18;
   --aw-glass-solid: #232326;
   --aw-logo-tile-bg: #fafafa;
@@ -241,7 +241,7 @@
   pointer-events: none;
   z-index: -1;
   border-radius: calc(var(--aw-glass-r) - 1px) calc(var(--aw-glass-r) - 1px) 40% 40% /
-    calc(var(--aw-glass-r) - 1px) calc(var(--aw-glass-r) - 1px) 12px 12px;
+    calc(var(--aw-glass-r) - 1px) calc(var(--aw-glass-r) - 1px) calc(var(--aw-px) * 12) calc(var(--aw-px) * 12);
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0));
   opacity: var(--aw-glass-sheen);
 }
@@ -301,49 +301,20 @@
 }
 
 /* Accent colour: overrides the template's --primary (accent "auto" = no attribute).
-   After templates.css, at the same specificity, so it wins. */
-:root[data-accent="graphite"] { --primary: #18181b; --primary-foreground: #ffffff; }
-:root[data-accent="graphite"].dark { --primary: #fafafa; --primary-foreground: #0a0a0a; }
-:root[data-accent="blue"] { --primary: #2563eb; --primary-foreground: #ffffff; }
-:root[data-accent="blue"].dark { --primary: #4f8cff; --primary-foreground: #06122b; }
-:root[data-accent="teal"] { --primary: #0f766e; --primary-foreground: #ffffff; }
-:root[data-accent="teal"].dark { --primary: #2dd4bf; --primary-foreground: #042f2c; }
-:root[data-accent="green"] { --primary: #15803d; --primary-foreground: #ffffff; }
-:root[data-accent="green"].dark { --primary: #4ade80; --primary-foreground: #052e16; }
-:root[data-accent="saffron"] { --primary: #b45309; --primary-foreground: #ffffff; }
-:root[data-accent="saffron"].dark { --primary: #fbbf24; --primary-foreground: #291703; }
-:root[data-accent="terracotta"] { --primary: #c2410c; --primary-foreground: #ffffff; }
-:root[data-accent="terracotta"].dark { --primary: #fb7a45; --primary-foreground: #2a0d02; }
-:root[data-accent="rose"] { --primary: #e11d48; --primary-foreground: #ffffff; }
-:root[data-accent="rose"].dark { --primary: #fb7190; --primary-foreground: #2b0510; }
-:root[data-accent="violet"] { --primary: #7c3aed; --primary-foreground: #ffffff; }
-:root[data-accent="violet"].dark { --primary: #a78bfa; --primary-foreground: #1a0b3a; }
-:root[data-accent="sky"] { --primary: #0369a1; --primary-foreground: #ffffff; }
-:root[data-accent="sky"].dark { --primary: #38bdf8; --primary-foreground: #082f49; }
-:root[data-accent="indigo"] { --primary: #4f46e5; --primary-foreground: #ffffff; }
-:root[data-accent="indigo"].dark { --primary: #818cf8; --primary-foreground: #1e1b4b; }
-:root[data-accent="cyan"] { --primary: #0e7490; --primary-foreground: #ffffff; }
-:root[data-accent="cyan"].dark { --primary: #22d3ee; --primary-foreground: #083344; }
-:root[data-accent="emerald"] { --primary: #047857; --primary-foreground: #ffffff; }
-:root[data-accent="emerald"].dark { --primary: #34d399; --primary-foreground: #022c22; }
-:root[data-accent="lime"] { --primary: #4d7c0f; --primary-foreground: #ffffff; }
-:root[data-accent="lime"].dark { --primary: #a3e635; --primary-foreground: #1a2e05; }
-:root[data-accent="sand"] { --primary: #8a5a2b; --primary-foreground: #ffffff; }
-:root[data-accent="sand"].dark { --primary: #d6a56a; --primary-foreground: #2a1806; }
-:root[data-accent="pink"] { --primary: #be185d; --primary-foreground: #ffffff; }
-:root[data-accent="pink"].dark { --primary: #f472b6; --primary-foreground: #3b0720; }
-:root[data-accent="slate"] { --primary: #475569; --primary-foreground: #ffffff; }
-:root[data-accent="slate"].dark { --primary: #94a3b8; --primary-foreground: #0f172a; }
-:root[data-accent="amber"] { --primary: #a16207; --primary-foreground: #ffffff; }
-:root[data-accent="amber"].dark { --primary: #facc15; --primary-foreground: #2a2002; }
-:root[data-accent="coral"] { --primary: #c2364a; --primary-foreground: #ffffff; }
-:root[data-accent="coral"].dark { --primary: #ff8a7a; --primary-foreground: #33100b; }
-:root[data-accent="mint"] { --primary: #0b7a68; --primary-foreground: #ffffff; }
-:root[data-accent="mint"].dark { --primary: #6ee7c7; --primary-foreground: #05302a; }
-:root[data-accent="plum"] { --primary: #86198f; --primary-foreground: #ffffff; }
-:root[data-accent="plum"].dark { --primary: #e879f9; --primary-foreground: #3b0a3f; }
-:root[data-accent="olive"] { --primary: #5c6b1f; --primary-foreground: #ffffff; }
-:root[data-accent="olive"].dark { --primary: #b8c46a; --primary-foreground: #1f240a; }
+   After templates.css, at the same specificity, so it wins. A custom accent is
+   data-accent="custom" + the inline --aw-accent ("#rrggbb", set by the preferences
+   script). The same hue in both modes, kept visible like the old presets were:
+   light = at most 62% lightness (a very pale colour such as #eeeeaa would vanish on
+   white: buttons, active menu item and focus ring looked "not applied"), white text;
+   dark = at least 70% lightness, near-black text. */
+:root[data-accent="custom"] {
+  --primary: oklch(from var(--aw-accent) min(l, 0.62) c h);
+  --primary-foreground: oklch(1 0 0);
+}
+:root[data-accent="custom"].dark {
+  --primary: oklch(from var(--aw-accent) max(l, 0.7) c h);
+  --primary-foreground: oklch(0.18 0 0);
+}
 
 /* The brand colour is --primary (from the template or the accent). --brand stays
    as its alias for the code that already uses it. */
@@ -461,6 +432,20 @@
 ::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
 @supports (-moz-appearance: none) {
   * { scrollbar-width: thin; scrollbar-color: var(--aw-scroll-thumb) transparent; }
+}
+
+/* App scale (owner, 2026-12-11): the whole app at 0.9 of its first size. Every
+   size is rem: Tailwind's own, and the design px written as calc(var(--aw-px) * N)
+   (1/16 rem). Breakpoints and 1px hairlines stay px. */
+html { font-size: 90%; }
+:root { --aw-px: 0.0625rem; }
+/* Floating layers (popovers, dropdowns, selects, menus, command palette): 0.8 of
+   their first size = 0.8 / 0.9 of the app. Real sizes, no zoom: the px unit, the
+   spacing unit and the text tokens shrink inside them (class "aw-layer"). */
+.aw-layer {
+  --aw-layer: 0.8889;
+  --aw-px: calc(0.0625rem * 0.8889);
+  --spacing: calc(0.25rem * 0.8889);
 }
 
 /* Text size: 13 / 14 / 16px body (the html font-size never changes). */

@@ -1,5 +1,6 @@
 import { redirect, unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { PublicFavicon } from "@/components/app/workspace-icon";
 
 // Public pages (login, forgot password, reset password): only for people
 // NOT logged in. The check blocks on the server (no <Suspense>), so a
@@ -20,6 +21,8 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   // Phone first: full width with 16px sides, a narrow column on big screens.
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center px-4 py-10">
+      {/* The workspace favicon in the tab (public endpoint). */}
+      <PublicFavicon />
       {children}
     </main>
   );

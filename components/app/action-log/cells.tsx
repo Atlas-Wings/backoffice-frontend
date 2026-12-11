@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { initials, targetName, whenParts } from "./model";
 
-const SMALL = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+const SMALL = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 
 /** Area tag: Access = info, Users = accent, Settings = violet, Operations = green. Always text, never colour alone. */
 export function AreaTag({ category }: { category: string }) {
@@ -28,7 +28,7 @@ export function AreaTag({ category }: { category: string }) {
     <span
       data-aw-control
       className={cn(
-        "inline-flex h-[17px] shrink-0 items-center rounded-[min(var(--radius-control),5px)] px-1.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-medium whitespace-nowrap",
+        "inline-flex h-[calc(var(--aw-px)*17)] shrink-0 items-center rounded-[min(var(--radius-control),calc(var(--aw-px)*5))] px-1.5 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium whitespace-nowrap",
         tone
       )}
     >
@@ -42,12 +42,12 @@ export function Who({ entry, small }: { entry: AuditEntry; small?: boolean }) {
   const name = actorName(entry);
   const system = !entry.actor || entry.actor.type === "SYSTEM";
   return (
-    <span className={cn("flex min-w-0 items-center", small ? "gap-1.5" : "gap-[7px]")}>
+    <span className={cn("flex min-w-0 items-center", small ? "gap-1.5" : "gap-[calc(var(--aw-px)*7)]")}>
       <span
         aria-hidden
         className={cn(
           "inline-grid shrink-0 place-items-center rounded-full border font-semibold",
-          small ? "size-[18px] text-[8px]" : "size-[22px] text-[9px]",
+          small ? "size-[calc(var(--aw-px)*18)] text-[calc(var(--aw-px)*8)]" : "size-[calc(var(--aw-px)*22)] text-[calc(var(--aw-px)*9)]",
           system ? "border-transparent bg-primary-soft text-primary" : "bg-muted"
         )}
       >
@@ -64,7 +64,7 @@ function ChangeLine({ change }: { change: Change }) {
       <span className="text-muted-foreground">{change.label}:</span>{" "}
       {change.from !== null && <s className="decoration-muted-foreground/60">{change.from}</s>}
       {change.from !== null && change.to !== null && (
-        <IconArrowRight aria-label="changed to" className="mx-1 inline size-3 align-[-2px] text-muted-foreground" />
+        <IconArrowRight aria-label="changed to" className="mx-1 inline size-3 align-[calc(var(--aw-px)*-2)] text-muted-foreground" />
       )}
       {change.to !== null && <b className="font-medium">{change.to}</b>}
     </>
@@ -83,7 +83,7 @@ export function Changes({ entry, lines }: { entry: AuditEntry; lines: number }) 
     return (
       <Truncate text={list.map(lineText).join(" · ")} className="text-xs">
         <ChangeLine change={shown[0]} />
-        {more > 0 && <span className="ml-1 text-[length:calc(11px*var(--aw-text-scale))] font-semibold text-muted-foreground">+{more}</span>}
+        {more > 0 && <span className="ml-1 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold text-muted-foreground">+{more}</span>}
       </Truncate>
     );
   }
@@ -94,7 +94,7 @@ export function Changes({ entry, lines }: { entry: AuditEntry; lines: number }) 
           <ChangeLine change={c} />
         </Truncate>
       ))}
-      {more > 0 && <span className="text-[length:calc(11px*var(--aw-text-scale))] font-semibold text-muted-foreground">+{more} more</span>}
+      {more > 0 && <span className="text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold text-muted-foreground">+{more} more</span>}
     </span>
   );
 }
@@ -121,7 +121,7 @@ export function auditColumns(names: Record<string, string>): DataTableColumn<Aud
         );
       },
       skeleton: (i, { compact }) => (
-        <span className="flex flex-col gap-[5px]">
+        <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
           <Bone w={64 - ((i * 7) % 20)} />
           {!compact && <Bone w={70 - ((i * 5) % 18)} h={8} />}
         </span>
@@ -133,7 +133,7 @@ export function auditColumns(names: Record<string, string>): DataTableColumn<Aud
       width: "13.5%",
       cell: (e) => <Who entry={e} />,
       skeleton: (i) => (
-        <span className="flex items-center gap-[7px]">
+        <span className="flex items-center gap-[calc(var(--aw-px)*7)]">
           <Bone w={22} h={22} r={11} />
           <Bone w={70 + ((i * 13) % 40)} />
         </span>
@@ -156,7 +156,7 @@ export function auditColumns(names: Record<string, string>): DataTableColumn<Aud
           </span>
         ),
       skeleton: (i, { compact }) => (
-        <span className="flex flex-col gap-[5px]">
+        <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
           <Bone w={120 - ((i * 7) % 20)} />
           {!compact && <Bone w={52 - ((i * 5) % 18)} h={8} />}
         </span>
@@ -184,7 +184,7 @@ export function auditColumns(names: Record<string, string>): DataTableColumn<Aud
       label: "Change",
       cell: (e, { compact }) => <Changes entry={e} lines={compact ? 1 : 2} />,
       skeleton: (i, { compact }) => (
-        <span className="flex flex-col gap-[5px]">
+        <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
           <Bone w={150 - ((i * 23) % 60)} />
           {!compact && i % 3 !== 2 && <Bone w={110 - ((i * 11) % 40)} />}
         </span>
@@ -206,7 +206,7 @@ export function auditColumns(names: Record<string, string>): DataTableColumn<Aud
           </span>
         ),
       skeleton: (i, { compact }) => (
-        <span className="flex flex-col gap-[5px]">
+        <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
           <Bone w={110 - ((i * 7) % 20)} />
           {!compact && <Bone w={96 - ((i * 5) % 18)} h={8} />}
         </span>

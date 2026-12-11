@@ -17,6 +17,7 @@ import { usePrefs } from "@/components/app/preferences-provider";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { ReloadButton, type ReloadAction } from "@/components/app/reload-button";
 import { ColumnsMenu } from "./columns-menu";
 import { TableTip } from "./table-tip";
 import { IconComfortable, IconCompact, IconDown, IconKeyboard, IconLock, IconUp } from "./dt-icons";
@@ -25,6 +26,7 @@ import { Bone, GripDots, Kbd } from "./parts";
 import { TableToast, type ToastData } from "./toast";
 import type { CellContext, DataTableColumn, Density } from "./types";
 import { useTablePrefs } from "./use-table-prefs";
+import { sp, spCss } from "@/lib/px";
 
 /**
  * Loading: skeleton rows fill about the top HALF of the table body (whole rows);
@@ -94,6 +96,8 @@ export type DataTableProps<T> = {
   filters?: ReactNode;
   /** Toolbar, right end: e.g. Download. */
   actions?: ReactNode;
+  /** Toolbar, last item: the Reload button (loads the rows again, not the page). */
+  onReload?: ReloadAction;
   /** Under the rows, inside the card: the pager. */
   footer?: ReactNode;
   /** Fixed row heights in px. Standard: 44 / 34. */
@@ -127,7 +131,7 @@ function CheckBox({ label, checked, mixed, disabled, onChange }: { label: string
         if (el) el.indeterminate = Boolean(mixed);
       }}
       onChange={(e) => onChange(e.target.checked)}
-      className="size-4 cursor-pointer rounded-[4px] accent-primary disabled:cursor-default disabled:opacity-40"
+      className="size-4 cursor-pointer rounded-[calc(var(--aw-px)*4)] accent-primary disabled:cursor-default disabled:opacity-40"
     />
   );
 }
@@ -168,6 +172,7 @@ export function DataTable<T>({
   openRow,
   filters,
   actions,
+  onReload,
   footer,
   rowHeight = { comfortable: 44, compact: 34 },
   className,
@@ -484,14 +489,15 @@ export function DataTable<T>({
 
   const rowH = compact ? rowHeight.compact : rowHeight.comfortable;
   const cardStyle = {
-    "--dt-row": `${rowH}px`,
-    "--dt-head": compact ? "32px" : "36px",
+    // Design sizes follow the app scale (lib/px.ts).
+    "--dt-row": sp(rowH),
+    "--dt-head": sp(compact ? 32 : 36),
   } as CSSProperties;
 
   const cellState = (id: string, head: boolean) =>
     cn(
       drag?.id === id &&
-        "bg-[image:repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_oklab,var(--foreground)_5%,transparent)_6px_7px)] *:opacity-30",
+        "bg-[image:repeating-linear-gradient(135deg,transparent_0_calc(var(--aw-px)*6),color-mix(in_oklab,var(--foreground)_5%,transparent)_calc(var(--aw-px)*6)_calc(var(--aw-px)*7))] *:opacity-30",
       drag?.id === id && head && "outline outline-1 -outline-offset-1 outline-primary",
       picked?.id === id &&
         (head
@@ -552,11 +558,11 @@ export function DataTable<T>({
   return (
     <div className={cn("min-h-0 flex-1 flex-col max-md:hidden md:flex", className)}>
       {/* Toolbar */}
-      <div className="mb-2.5 flex min-h-[34px] flex-wrap items-center gap-1.5">
+      <div className="mb-2.5 flex min-h-[calc(var(--aw-px)*34)] flex-wrap items-center gap-1.5">
         {filters}
         <div className="ml-auto flex items-center gap-1.5">
           {selection && selection.selected.size > 0 && (
-            <span role="status" className="mr-1 inline-flex items-center gap-2 text-[length:calc(12px*var(--aw-text-scale))] whitespace-nowrap">
+            <span role="status" className="mr-1 inline-flex items-center gap-2 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] whitespace-nowrap">
               <b className="font-semibold tabular-nums">{selection.selected.size} selected</b>
               <button type="button" onClick={() => selection.onChange(new Set())} className="rounded-sm font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
                 Clear
@@ -564,7 +570,7 @@ export function DataTable<T>({
             </span>
           )}
           {ready && custom && (
-            <span className="mr-1 inline-flex items-center gap-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+            <span className="mr-1 inline-flex items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
               <i className="size-1.5 rounded-full bg-primary" aria-hidden />
               Custom column order
             </span>
@@ -590,6 +596,7 @@ export function DataTable<T>({
             onReset={reset}
           />
           {actions}
+          {onReload && <ReloadButton action={onReload} disabled={rows === null} />}
         </div>
       </div>
 
@@ -640,23 +647,23 @@ export function DataTable<T>({
           ref={tableRef}
           aria-busy={rows === null || undefined}
           className={cn(
-            "w-full table-fixed border-separate border-spacing-0 text-left text-[length:calc(12.5px*var(--aw-text-scale))]",
+            "w-full table-fixed border-separate border-spacing-0 text-left text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]",
             // 1px column separators, header and body.
             "[&_tr>*+*]:border-l [&_tr>*+*]:border-l-(--dt-sep)",
             // With rows, the table is at least as tall as the card: the filler row
             // below the last row carries the column lines down to the pager.
             !message && "h-full"
           )}
-          style={{ minWidth: minTableWidth }}
+          style={{ minWidth: sp(minTableWidth) }}
         >
           <caption className="sr-only">{label}</caption>
           <colgroup>
-            {selection && <col style={{ width: 40 }} />}
-            {expandable && <col style={{ width: 40 }} />}
+            {selection && <col style={{ width: sp(40) }} />}
+            {expandable && <col style={{ width: sp(40) }} />}
             {visibleCols.map((c) => (
-              <col key={c.id} style={c.width ? { width: c.width } : undefined} />
+              <col key={c.id} style={c.width ? { width: spCss(c.width) } : undefined} />
             ))}
-            {renderRowActions && <col style={{ width: 48 }} />}
+            {renderRowActions && <col style={{ width: sp(48) }} />}
           </colgroup>
           <thead>
             <tr>
@@ -691,7 +698,7 @@ export function DataTable<T>({
                   aria-sort={c.sort}
                   onPointerDown={onHeaderPointerDown(c.id)}
                   className={cn(
-                    "group/th relative h-(--dt-head) touch-pan-y bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] font-medium whitespace-nowrap text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] select-none",
+                    "group/th relative h-(--dt-head) touch-pan-y bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium whitespace-nowrap text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] select-none",
                     "hover:text-foreground hover:[--aw-sticky-head-bg:var(--muted)]",
                     c.sort && "font-semibold text-foreground",
                     cellState(c.id, true)
@@ -716,7 +723,7 @@ export function DataTable<T>({
                         }, 0);
                       }}
                       className={cn(
-                        "grid h-[22px] w-4 shrink-0 cursor-grab touch-none place-items-center rounded-[5px] text-muted-foreground opacity-35 outline-none transition-[opacity,background-color] duration-100",
+                        "grid h-[calc(var(--aw-px)*22)] w-4 shrink-0 cursor-grab touch-none place-items-center rounded-[calc(var(--aw-px)*5)] text-muted-foreground opacity-35 outline-none transition-[opacity,background-color] duration-100",
                         "group-hover/th:opacity-80 hover:bg-foreground/10 hover:text-foreground hover:opacity-100 pointer-coarse:opacity-70",
                         "focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                         (picked?.id === c.id || drag?.id === c.id) && "text-primary opacity-100"
@@ -939,13 +946,13 @@ export function DataTable<T>({
         {drag && (
           <>
             <span aria-hidden className="pointer-events-none absolute top-0 z-20 w-0.5 rounded-[1px] bg-primary" style={{ left: lineX - 1, height: drag.height }}>
-              <i className="absolute -top-px -left-[3px] size-2 rounded-full bg-primary shadow-[0_0_0_2px_var(--card)]" />
-              <i className="absolute -bottom-px -left-[3px] size-2 rounded-full bg-primary shadow-[0_0_0_2px_var(--card)]" />
+              <i className="absolute -top-px -left-[calc(var(--aw-px)*3)] size-2 rounded-full bg-primary shadow-[0_0_0_calc(var(--aw-px)*2)_var(--card)]" />
+              <i className="absolute -bottom-px -left-[calc(var(--aw-px)*3)] size-2 rounded-full bg-primary shadow-[0_0_0_calc(var(--aw-px)*2)_var(--card)]" />
             </span>
             {others.length > 0 && (
               <span
                 aria-hidden
-                className="pointer-events-none absolute top-[calc(var(--dt-head)+6px)] z-40 inline-flex h-[22px] items-center gap-1 rounded-md bg-foreground px-2 text-[length:calc(11px*var(--aw-text-scale))] whitespace-nowrap text-background shadow-lg"
+                className="pointer-events-none absolute top-[calc(var(--dt-head)+calc(var(--aw-px)*6))] z-40 inline-flex h-[calc(var(--aw-px)*22)] items-center gap-1 rounded-md bg-foreground px-2 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] whitespace-nowrap text-background shadow-lg"
                 style={{ left: lineX + 10 }}
               >
                 Drop here · {drag.insert === 0 ? "before" : "after"} <b className="font-semibold">{name(drag.insert === 0 ? others[0].id : others[drag.insert - 1].id)}</b>
@@ -954,10 +961,10 @@ export function DataTable<T>({
             {/* The ghost: only the header cell being moved, lifted (no rows). No tilt with Reduce motion. */}
             <div
               aria-hidden
-              className="pointer-events-none absolute top-1.5 z-30 flex h-(--dt-head) -rotate-2 cursor-grabbing items-center gap-1 overflow-hidden rounded-[calc(var(--radius)*0.9)] border border-primary bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] font-semibold whitespace-nowrap text-foreground shadow-[0_14px_28px_-10px_rgb(0_0_0/0.45),0_0_0_4px_var(--ring)] motion-reduce:rotate-0 [:root[data-reduce-motion=true]_&]:rotate-0"
+              className="pointer-events-none absolute top-1.5 z-30 flex h-(--dt-head) -rotate-2 cursor-grabbing items-center gap-1 overflow-hidden rounded-[calc(var(--radius)*0.9)] border border-primary bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-semibold whitespace-nowrap text-foreground shadow-[0_calc(var(--aw-px)*14)_calc(var(--aw-px)*28)_calc(var(--aw-px)*-10)_rgb(0_0_0/0.45),0_0_0_calc(var(--aw-px)*4)_var(--ring)] motion-reduce:rotate-0 [:root[data-reduce-motion=true]_&]:rotate-0"
               style={{ left: drag.x - drag.grabDX, width: drag.width }}
             >
-              <span className="grid h-[22px] w-4 shrink-0 place-items-center text-primary">
+              <span className="grid h-[calc(var(--aw-px)*22)] w-4 shrink-0 place-items-center text-primary">
                 <GripDots />
               </span>
               <span className="truncate">{name(drag.id)}</span>
@@ -983,7 +990,7 @@ export function DataTable<T>({
 function SortChevron({ sort }: { sort?: "ascending" | "descending" }) {
   const muted = cn("opacity-30", !sort && "group-hover/th:opacity-60 group-focus-visible/sort:opacity-60");
   return (
-    <span aria-hidden className="inline-flex shrink-0 flex-col items-center leading-none [&>svg]:-my-[3px]">
+    <span aria-hidden className="inline-flex shrink-0 flex-col items-center leading-none [&>svg]:-my-[calc(var(--aw-px)*3)]">
       <IconUp className={cn("size-3", sort === "ascending" ? "text-foreground" : muted)} />
       <IconDown className={cn("size-3", sort === "descending" ? "text-foreground" : muted)} />
     </span>

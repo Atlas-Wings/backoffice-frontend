@@ -31,7 +31,7 @@ function CloseX({ disabled, className }: { disabled?: boolean; className?: strin
           />
         }
       >
-        <CloseIcon variant="Bulk" color="currentColor" aria-hidden className="size-[18px]" />
+        <CloseIcon variant="Bulk" color="currentColor" aria-hidden className="size-[calc(var(--aw-px)*18)]" />
       </DialogPrimitive.Close>
     </Tip>
   )

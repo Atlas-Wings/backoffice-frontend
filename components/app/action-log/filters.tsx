@@ -42,7 +42,7 @@ function DatesForm({ from, to, onApply }: { from: string; to: string; onApply: (
         <Label htmlFor="al-to">To (included)</Label>
         <Input id="al-to" type="date" value={t} min={f || undefined} onChange={(e) => setT(e.target.value)} />
       </div>
-      <p className="text-[length:calc(11px*var(--aw-text-scale))] text-muted-foreground">Casablanca days.</p>
+      <p className="text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">Casablanca days.</p>
       <div className="flex justify-between">
         <Button type="button" variant="ghost" size="sm" onClick={() => onApply("", "")}>
           Clear
@@ -84,7 +84,7 @@ export function FilterChips({ filters, users, onChange }: Props) {
         {...openProps("person")}
         popover={
           <>
-            <p className="px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">Did it or was changed</p>
+            <p className="px-2 pt-1 pb-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Did it or was changed</p>
             <OptionList options={users} value={filters.userId} onPick={(v) => set({ userId: v })} placeholder="Find a person" />
           </>
         }

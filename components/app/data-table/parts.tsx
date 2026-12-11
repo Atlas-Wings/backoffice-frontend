@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { spCss } from "@/lib/px";
 
 /** The 6-dot drag grip (8 × 12). */
 export function GripDots({ className }: { className?: string }) {
@@ -33,8 +34,9 @@ export function Bone({ w, h = 9, r, className, style }: { w: number | string; h?
   return (
     <span
       aria-hidden
-      className={cn("block shrink-0 animate-pulse rounded-[4px] bg-muted motion-reduce:animate-none", className)}
-      style={{ width: w, height: h, borderRadius: r, ...style }}
+      className={cn("block shrink-0 animate-pulse rounded-[calc(var(--aw-px)*4)] bg-muted motion-reduce:animate-none", className)}
+      // Design sizes: they follow the app scale (lib/px.ts).
+      style={{ width: spCss(w), height: spCss(h), borderRadius: spCss(r), ...style }}
     />
   );
 }
@@ -42,7 +44,7 @@ export function Bone({ w, h = 9, r, className, style }: { w: number | string; h?
 /** A small key cap ("Space", "←"). */
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border bg-background px-1 font-sans text-[length:calc(10.5px*var(--aw-text-scale))] text-muted-foreground">
+    <kbd className="inline-flex h-[calc(var(--aw-px)*18)] min-w-[calc(var(--aw-px)*18)] items-center justify-center rounded-[calc(var(--aw-px)*4)] border bg-background px-1 font-sans text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] text-muted-foreground">
       {children}
     </kbd>
   );

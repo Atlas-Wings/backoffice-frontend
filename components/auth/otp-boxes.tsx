@@ -40,7 +40,7 @@ export function OtpBoxes({
           <span
             aria-hidden
             className={cn(
-              "grid h-8 w-7 place-items-center rounded-[calc(var(--radius-control)*0.8)] border bg-background font-mono text-[13px] tabular-nums max-md:h-11 max-md:min-w-0 max-md:flex-1 max-md:text-base",
+              "grid h-8 w-7 place-items-center rounded-[calc(var(--radius-control)*0.8)] border bg-background font-mono text-[calc(var(--aw-px)*13)] tabular-nums max-md:h-11 max-md:min-w-0 max-md:flex-1 max-md:text-base",
               invalid && "border-destructive",
               focused && i === at && !readOnly && (invalid ? "ring-3 ring-destructive/20" : "border-ring ring-3 ring-ring/50")
             )}
