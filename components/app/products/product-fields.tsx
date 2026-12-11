@@ -2,11 +2,12 @@
 
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 import { IconDanger } from "@/components/app/icons";
+import { Truncate } from "@/components/app/data-table/truncate";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ITEM_MAX } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconAddSquare, IconBadge, IconClock, IconCross, IconFaq, IconGallery, IconLayer, IconMenu, IconPeople, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
+import { IconActivity, IconAddSquare, IconDocText, IconInfoCircle, IconBadge, IconClock, IconCross, IconFaq, IconGallery, IconLayer, IconMenu, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
 import { newKey, type Draft, type Problems, type SectionId, type TextItem } from "./product-model";
 
 // The product page's building blocks: the section card, a field, number and money
@@ -27,19 +28,20 @@ export type SectionIcon = typeof IconGallery;
 /** One Iconsax icon per section: on the card titles and in the section menu. */
 export const SECTION_ICONS: Record<SectionId, SectionIcon> = {
   info: IconGallery,
+  access: IconActivity,
   highlights: IconStar,
   options: IconLayer,
-  people: IconPeople,
   included: IconTickSquare,
   faq: IconFaq,
   trust: IconBadge,
   cancel: IconShield,
+  additional: IconDocText,
   deposit: IconCard,
   extras: IconAddSquare,
 };
 
 /** One card of the long page. `bad`: "N to fix" (red border). */
-export function Card({ id, title, icon, sub, bad, soon, error, children, className }: { id?: string; title: string; icon?: SectionIcon; sub?: string; bad?: number; soon?: boolean; error?: string; children: ReactNode; className?: string }) {
+export function Card({ id, title, icon, sub, bad, todo, soon, error, children, className }: { id?: string; title: string; icon?: SectionIcon; sub?: string; bad?: number; /** Questions not answered yet ("N to answer"). */ todo?: number; soon?: boolean; error?: string; children: ReactNode; className?: string }) {
   const Icon = icon ?? (id ? SECTION_ICONS[id as SectionId] : undefined);
   // No card (owner): a plain section like the Settings pages. The title row ends in a
   // line; the line turns red when the section has problems.
@@ -67,6 +69,12 @@ export function Card({ id, title, icon, sub, bad, soon, error, children, classNa
                 {bad} to fix
               </span>
             ) : null}
+            {!bad && todo ? (
+              <span className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*11.5)] font-medium text-amber-700 dark:text-amber-400">
+                <IconInfoCircle className="size-3.5" />
+                {todo} to answer
+              </span>
+            ) : null}
           </h2>
           <span aria-hidden className={cn("h-px min-w-6 flex-1", bad ? "bg-destructive/50" : "bg-border")} />
         </div>
@@ -91,7 +99,14 @@ export function Field({ id, label, help, error, optional, children, className }:
         </label>
       )}
       {children}
-      {error ? <Err id={id ? `${id}-error` : undefined} text={error} /> : help ? <p id={id ? `${id}-help` : undefined} className={NOTE}>{help}</p> : null}
+      {/* Owner: a help line is ONE line on every device: cut with … and the full text in a tooltip. */}
+      {error ? (
+        <Err id={id ? `${id}-error` : undefined} text={error} />
+      ) : help ? (
+        <p id={id ? `${id}-help` : undefined} className={cn(NOTE, "min-w-0")}>
+          <Truncate text={help} />
+        </p>
+      ) : null}
     </div>
   );
 }

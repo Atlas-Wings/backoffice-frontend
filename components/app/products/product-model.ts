@@ -7,6 +7,33 @@ import type { ProductLabel } from "@/lib/labels";
 import {
   DESCRIPTION_MAX,
   DURATION_DAYS_MAX,
+  DURATION_HOURS_MAX,
+  type OptionPrivacy,
+  EVERY_MINUTES,
+  ADDITIONAL_INFO_MAX_BYTES,
+  FIXED_TIMES_MAX,
+  GENERATED_TIMES_MAX,
+  OPTION_PEOPLE_TYPES,
+  TRAVELER,
+  WEEKDAYS,
+  WINDOWS_MAX,
+  type OptionPeople,
+  type OptionSchedule,
+  type PeopleCode,
+  type PeopleMode,
+  type ProductOptionItem,
+  type ScheduleMode,
+  type Weekday,
+  ITINERARY_STOPS_MAX,
+  STOP_ACTIVITY_MAX,
+  STOP_MINUTES_MAX,
+  STOP_NAME_MAX,
+  type Admission,
+  type ItineraryRoute,
+  type OptionItinerary,
+  BABIES_AGE_MAX,
+  type Accessibility,
+  type Difficulty,
   DURATION_MAX,
   FAQ_ANSWER_MAX,
   FAQ_MAX,
@@ -57,7 +84,12 @@ export const newKey = () => `k${++keySeq}`;
 export const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `id-${Date.now()}-${++keySeq}`);
 
 /** An image on the server, or a file going up / refused (those are not saved). */
-export type ImageItem = { key: string; id: string | null; url: string; state: "ok" | "uploading" | "bad"; pct?: number; fileName?: string; error?: string };
+/**
+ * An image: on the server ("ok"), going up, refused, or "staged" (a new product: kept in the
+ * browser with a preview, uploaded right after the product is created). `contentType` / `bytes`:
+ * the cover card's info line.
+ */
+export type ImageItem = { key: string; id: string | null; url: string; state: "ok" | "uploading" | "bad" | "staged"; pct?: number; fileName?: string; error?: string; file?: File; contentType?: string; bytes?: number };
 export type TextItem = { key: string; text: string };
 export type PriceCell = { price: string; old: string };
 /** Pickup of one option (design/pickup-zones). Prices and km as typed ("" price = free). */
@@ -97,13 +129,24 @@ export type OptionRow = {
   id: string | null;
   name: string;
   description: string;
-  /** Duration boxes (owner): days + hours. The API keeps minutes. */
-  days: string;
-  hours: string;
+  /** Update 2: "Is this option private?" (null = migrated, the owner must pick). */
+  privacy: OptionPrivacy | null;
+  /** Update 2: a Days | Hours switch + one whole number. The API keeps minutes. */
+  durUnit: "days" | "hours";
+  durAmount: string;
   /** The saved minutes: sent as they are until a box is edited (an old 90 stays 90). */
   savedMinutes: number | null;
   durationEdited: boolean;
+  /** Fixed times (the chips). */
   startTimes: string[];
+  /** design/option-schedule-people-info: the open weekdays, fixed or repeating windows. */
+  weekdays: Weekday[];
+  schedMode: ScheduleMode;
+  windows: WindowRow[];
+  every: number;
+  /** People pricing of this option: one Traveler price, or a price per age type. */
+  peopleMode: PeopleMode;
+  ptypes: Record<PeopleCode, AgeRow>;
   included: TextItem[];
   notIncluded: TextItem[];
   pickup: PickupDraft;
@@ -113,11 +156,93 @@ export type OptionRow = {
   seats: string;
   guide: GuideDraft;
   dropoff: DropoffDraft;
+  itinerary: ItineraryDraft;
   /** By people type code. */
   prices: Record<string, PriceCell>;
 };
 export type PeopleCell = { enabled: boolean; minAge: string; maxAge: string; minCount: string; maxCount: string };
 export type ExtraRow = { key: string; id: string | null; name: string; type: ExtraType; pricing: ExtraPricing; price: string; byType: Record<string, string> };
+/** Accessibility and fitness (design/product-accessibility). null = not answered. */
+export type AccessDraft = {
+  wheelchair: boolean | null;
+  allSurfaces: boolean | null;
+  stroller: boolean | null;
+  animals: boolean | null;
+  babies: boolean;
+  babiesAge: string;
+  back: boolean;
+  pregnant: boolean;
+  heart: boolean;
+  difficulty: Difficulty | null;
+};
+export type WindowRow = { key: string; from: string; to: string };
+export type AgeRow = { on: boolean; minAge: string; maxAge: string };
+const ALL_DAYS: Weekday[] = WEEKDAYS.map((w) => w.value);
+const defaultAges = (): Record<PeopleCode, AgeRow> =>
+  Object.fromEntries(OPTION_PEOPLE_TYPES.map((t) => [t.code, { on: t.code === "adult", minAge: String(t.minAge), maxAge: String(t.maxAge) }])) as Record<PeopleCode, AgeRow>;
+/** The price rows of an option: "Traveler", or its enabled age types (Adult first). */
+export function optionTypes(o: Pick<OptionRow, "peopleMode" | "ptypes">): { code: string; label: string }[] {
+  if (o.peopleMode === "travelers") return [{ code: TRAVELER, label: "Traveler" }];
+  return OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, label: t.label }));
+}
+const toMin = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
+const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** Repeating: from, from + every … up to and including to, for each window (sorted, unique). Fixed: the chips. */
+export function generatedTimes(o: Pick<OptionRow, "schedMode" | "startTimes" | "windows" | "every">): string[] {
+  if (o.schedMode === "fixed") return [...o.startTimes].sort();
+  const out = new Set<string>();
+  for (const w of o.windows) {
+    const a = toMin(w.from);
+    const b = toMin(w.to);
+    if (!(a < b) || !(o.every > 0)) continue;
+    for (let m = a; m <= b && out.size <= GENERATED_TIMES_MAX; m += o.every) out.add(toTime(m));
+  }
+  return [...out].sort();
+}
+function scheduleDraft(x: ProductOptionItem) {
+  const s = x.schedule;
+  return {
+    weekdays: s?.weekdays?.length ? ALL_DAYS.filter((d) => s.weekdays.includes(d)) : [...ALL_DAYS],
+    schedMode: s?.mode ?? "fixed",
+    startTimes: [...(s?.mode === "fixed" ? s.times : s ? [] : x.startTimes)].sort(),
+    windows: (s?.windows ?? []).map((w) => ({ key: newKey(), from: w.from, to: w.to })),
+    every: s?.everyMinutes ?? 30,
+  } satisfies Pick<OptionRow, "weekdays" | "schedMode" | "startTimes" | "windows" | "every">;
+}
+export const scheduleBody = (o: OptionRow): OptionSchedule => ({
+  weekdays: ALL_DAYS.filter((d) => o.weekdays.includes(d)),
+  mode: o.schedMode,
+  times: o.schedMode === "fixed" ? [...o.startTimes].sort() : [],
+  windows: o.schedMode === "repeating" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
+  everyMinutes: o.schedMode === "repeating" ? o.every : null,
+});
+function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes"> {
+  const ptypes = defaultAges();
+  for (const t of x.people?.types ?? []) if (ptypes[t.code]) ptypes[t.code] = { on: true, minAge: String(t.minAge), maxAge: String(t.maxAge) };
+  return { peopleMode: x.people?.mode ?? "travelers", ptypes };
+}
+export const peopleBody = (o: OptionRow): OptionPeople => ({
+  mode: o.peopleMode,
+  types: o.peopleMode === "byType" ? OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, minAge: num(o.ptypes[t.code].minAge), maxAge: num(o.ptypes[t.code].maxAge) })) : [],
+});
+/** Older options are "travelers" now: the traveler price is the Adult one, else the lowest (as the migration). */
+function travelerCell(x: ProductOptionItem): Record<string, PriceCell> {
+  if (x.people || x.prices.some((c) => c.peopleType === TRAVELER) || !x.prices.length) return {};
+  const pick = x.prices.find((c) => c.peopleType === "adult") ?? [...x.prices].sort((a, b) => a.price - b.price)[0];
+  return { [TRAVELER]: { price: str(pick.price), old: str(pick.oldPrice) } };
+}
+/** One itinerary stop (design/option-itinerary). */
+export type StopDraft = { key: string; id: string | null; name: string; lat: number; lng: number; activity: string; minutes: string; admission: Admission | null };
+/** routeKey: the stops' points the stored route was made for ("" = none). */
+export type ItineraryDraft = { stops: StopDraft[]; route: ItineraryRoute | null; routeKey: string };
+export const stopsKey = (stops: Pick<StopDraft, "lat" | "lng">[]) => stops.map((s) => `${s.lat},${s.lng}`).join(";");
+function itineraryDraft(i: OptionItinerary | null | undefined): ItineraryDraft {
+  const stops = (i?.stops ?? []).map((s) => ({ key: newKey(), id: s.id ?? null, name: s.name, lat: s.lat, lng: s.lng, activity: s.activity ?? "", minutes: str(s.durationMinutes), admission: s.admission ?? null }));
+  return { stops, route: i?.route ?? null, routeKey: i?.route ? stopsKey(stops) : "" };
+}
+export const itineraryBody = (i: ItineraryDraft): OptionItinerary => ({
+  stops: i.stops.map((s) => ({ ...(s.id ? { id: s.id } : {}), name: s.name.trim(), lat: s.lat, lng: s.lng, activity: s.activity.trim() || null, durationMinutes: orNull(s.minutes), admission: s.admission })),
+});
 /** One FAQ item (design/product-faq). */
 export type FaqRow = { key: string; question: string; answer: string };
 
@@ -133,6 +258,7 @@ export type Draft = {
   overview: string;
   description: string;
   images: ImageItem[];
+  access: AccessDraft;
   highlights: TextItem[];
   options: OptionRow[];
   /** By people type code (every type of the server list). */
@@ -145,29 +271,32 @@ export type Draft = {
   trust: string[];
   cancelOn: boolean;
   cancelHours: string;
+  /** Additional information (Tiptap JSON of the reduced editor); null = none. */
+  additionalInfo: Record<string, unknown> | null;
   extras: ExtraRow[];
 };
 
+// Owner's order (menu, phone chips and page). People types is a block inside Options and prices.
 export const SECTIONS = [
-  // Owner: Info and Images are one item (one block, Info card then Images card).
   { id: "info", label: "Info and images" },
+  { id: "access", label: "Accessibility and fitness" },
   { id: "highlights", label: "Highlights" },
-  { id: "people", label: "People types" },
   { id: "included", label: "Included / Not included" },
   { id: "faq", label: "FAQ" },
+  // Owner: "Extras" is called "Perks (Optional)" (the data stays `extras`).
+  { id: "extras", label: "Perks (Optional)" },
   { id: "trust", label: "Trust signals" },
   { id: "cancel", label: "Cancellation" },
-  { id: "deposit", label: "Deposit" },
-  { id: "extras", label: "Extras" },
-  // Owner: the tallest section last, so a click on Extras doesn't land in empty space.
+  { id: "additional", label: "Additional information" },
   { id: "options", label: "Options and prices" },
+  { id: "deposit", label: "Deposit" },
 ] as const;
 export type SectionId = (typeof SECTIONS)[number]["id"];
 
 const str = (n: number | null | undefined) => (n == null ? "" : String(n));
 const items = (list: string[] | undefined): TextItem[] => (list ?? []).map((text) => ({ key: newKey(), text }));
 export const imageItems = (list: ProductImage[]): ImageItem[] =>
-  [...list].sort((a, b) => a.position - b.position).map((i) => ({ key: i.id, id: i.id, url: i.url, state: "ok" }));
+  [...list].sort((a, b) => a.position - b.position).map((i) => ({ key: i.id, id: i.id, url: i.url, state: "ok", contentType: i.contentType, bytes: i.sizeBytes }));
 
 /** The people types the options price: the enabled ones, in the server's order. */
 export const enabledTypes = (d: Pick<Draft, "people">, defs: PeopleTypeDef[]) => defs.filter((t) => d.people[t.code]?.enabled);
@@ -203,7 +332,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, name: "", description: "", days: "", hours: "", savedMinutes: null, durationEdited: false, startTimes: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), guide: emptyGuide(), dropoff: emptyDropoff(), prices: {} };
+  return { key: newKey(), id: null, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -233,10 +362,12 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       id: x.id ?? null,
       name: x.name,
       description: x.description ?? "",
+      privacy: x.privacy ?? null,
       ...durationBoxes(x.durationMinutes),
       savedMinutes: x.durationMinutes ?? null,
       durationEdited: false,
-      startTimes: [...x.startTimes].sort(),
+      ...scheduleDraft(x),
+      ...peopleDraft(x),
       included: items(x.included),
       notIncluded: items(x.notIncluded),
       pickup: pickupDraft(x.pickup),
@@ -244,13 +375,16 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       ...capacityDraft(x.capacity ?? p.capacity ?? DEFAULT_CAPACITY),
       guide: guideDraft(x.guide),
       dropoff: dropoffDraft(x.dropoff),
-      prices: Object.fromEntries(x.prices.map((c) => [c.peopleType, { price: str(c.price), old: str(c.oldPrice) }])),
+      itinerary: itineraryDraft(x.itinerary),
+      prices: { ...Object.fromEntries(x.prices.map((c) => [c.peopleType, { price: str(c.price), old: str(c.oldPrice) }])), ...travelerCell(x) },
     })),
     people,
     included: items(p.included),
     notIncluded: items(p.notIncluded),
     faqs: (p.faqs ?? []).map((f) => ({ key: newKey(), question: f.question, answer: f.answer })),
+    access: accessDraft(p.accessibility),
     trust: o.trustSignals.map((t) => t.code).filter((c) => p.trustSignals.includes(c)),
+    additionalInfo: p.additionalInfo?.content ?? null,
     cancelOn: p.freeCancellationHours != null,
     cancelHours: String(p.freeCancellationHours ?? o.freeCancellationHours[0] ?? 24),
     extras: p.extras.map((x) => ({
@@ -259,30 +393,62 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       name: x.name,
       type: x.type,
       pricing: x.pricing,
-      price: str(x.price),
-      byType: Object.fromEntries((x.peopleTypePrices ?? []).map((v) => [v.peopleType, str(v.price)])),
+      // Owner: ONE price per person now. An older meal priced per people type opens with its Adult price (else the first).
+      price: str(x.price ?? (x.peopleTypePrices?.find((v) => v.peopleType === "adult") ?? x.peopleTypePrices?.[0])?.price),
+      byType: {},
     })),
   };
 }
 
 export const num = (v: string) => (v.trim() === "" ? NaN : Number(v.trim().replace(/,/g, ".")));
 const orNull = (v: string) => (v.trim() === "" ? null : num(v));
-export const mealPerPerson = (x: Pick<ExtraRow, "type" | "pricing">) => x.type === "meal" && x.pricing === "perPerson";
-/** The minutes to save: the saved ones until a box is edited, then days × 1440 + hours × 60. */
-export const optionMinutes = (o: Pick<OptionRow, "days" | "hours" | "savedMinutes" | "durationEdited">) =>
-  !o.durationEdited ? o.savedMinutes : o.days.trim() || o.hours.trim() ? (Number(o.days) || 0) * 1440 + (Number(o.hours) || 0) * 60 : null;
-/** Saved minutes → the boxes, rounded to the nearest hour (90 → 2 h; the page notes "Was 1 h 30 min"). */
-export function durationBoxes(minutes: number | null | undefined): { days: string; hours: string } {
-  if (!minutes) return { days: "", hours: "" };
-  const total = Math.round(minutes / 60);
-  const d = Math.floor(total / 24);
-  const h = total % 24;
-  return { days: d ? String(d) : "", hours: h ? String(h) : "" };
+/** The minutes to save: the saved ones until the box is edited, then the number × 1440 (days) or × 60 (hours). */
+export const optionMinutes = (o: Pick<OptionRow, "durUnit" | "durAmount" | "savedMinutes" | "durationEdited">) =>
+  !o.durationEdited ? o.savedMinutes : o.durAmount.trim() ? (Number(o.durAmount) || 0) * (o.durUnit === "days" ? 1440 : 60) : null;
+/**
+ * Saved minutes → the switch and the box (Update 2): a multiple of 24 h opens in Days, else Hours.
+ * Not whole hours: rounded to the nearest hour (the page notes "Was 1 h 30 min").
+ */
+export function durationBoxes(minutes: number | null | undefined): { durUnit: "days" | "hours"; durAmount: string } {
+  if (!minutes) return { durUnit: "hours", durAmount: "" };
+  const h = Math.max(1, Math.round(minutes / 60));
+  return h % 24 === 0 ? { durUnit: "days", durAmount: String(h / 24) } : { durUnit: "hours", durAmount: String(h) };
 }
+
+const ACCESS_EMPTY: AccessDraft = { wheelchair: null, allSurfaces: null, stroller: null, animals: null, babies: false, babiesAge: "", back: false, pregnant: false, heart: false, difficulty: null };
+export function accessDraft(a: Accessibility | null | undefined): AccessDraft {
+  if (!a) return { ...ACCESS_EMPTY };
+  const n = a.notSuitableFor ?? { babiesUnderAge: null, backProblems: false, pregnant: false, heartProblems: false };
+  return {
+    wheelchair: a.wheelchair ?? null,
+    allSurfaces: a.wheelchair ? (a.allSurfacesAccessible ?? null) : null,
+    stroller: a.stroller ?? null,
+    animals: a.serviceAnimals ?? null,
+    babies: n.babiesUnderAge != null,
+    babiesAge: str(n.babiesUnderAge),
+    back: Boolean(n.backProblems),
+    pregnant: Boolean(n.pregnant),
+    heart: Boolean(n.heartProblems),
+    difficulty: a.difficulty ?? null,
+  };
+}
+export function accessBody(a: AccessDraft): Accessibility {
+  return {
+    wheelchair: a.wheelchair,
+    // Asked only under Wheelchair = Yes; otherwise null (the server refuses it).
+    allSurfacesAccessible: a.wheelchair ? a.allSurfaces : null,
+    stroller: a.stroller,
+    serviceAnimals: a.animals,
+    notSuitableFor: { babiesUnderAge: a.babies ? num(a.babiesAge) : null, backProblems: a.back, pregnant: a.pregnant, heartProblems: a.heart },
+    difficulty: a.difficulty,
+  };
+}
+/** The questions not answered yet (the section's "N to answer"). Saving is allowed anyway (MVP). */
+export const accessTodo = (a: AccessDraft) =>
+  [a.wheelchair, a.wheelchair ? a.allSurfaces : true, a.stroller, a.animals, a.difficulty].filter((v) => v === null).length;
 
 /** The PUT / POST body (images are not in it: they have their own calls). */
 export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): ProductRequest {
-  const on = enabledTypes(d, defs);
   const texts = (l: TextItem[]) => l.map((i) => i.text);
   return {
     name: d.name.trim(),
@@ -299,6 +465,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     // out, so the stored lists go back unchanged (like payment).
     needToKnow: saved.needToKnow ?? { whatToBring: [], notAllowed: [], accessibility: [], additionalInfo: [] },
     faqs: d.faqs.map((f) => ({ question: f.question.trim(), answer: f.answer.trim() })),
+    accessibility: accessBody(d.access),
     trustSignals: d.trust,
     peopleTypes: defs.map((t) => {
       const v = d.people[t.code];
@@ -308,17 +475,23 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       ...(o.id ? { id: o.id } : {}),
       name: o.name.trim(),
       description: o.description.trim() || null,
+      privacy: o.privacy,
       durationMinutes: optionMinutes(o),
-      startTimes: [...o.startTimes].sort(),
+      // Kept for older readers: the times of the schedule (fixed chips, or the generated ones).
+      startTimes: generatedTimes(o),
+      schedule: scheduleBody(o),
+      people: peopleBody(o),
       included: texts(o.included),
       notIncluded: texts(o.notIncluded),
-      prices: on.map((t) => ({ peopleType: t.code, price: num(o.prices[t.code]?.price ?? ""), oldPrice: orNull(o.prices[t.code]?.old ?? "") })),
+      prices: optionTypes(o).map((t) => ({ peopleType: t.code, price: num(o.prices[t.code]?.price ?? ""), oldPrice: orNull(o.prices[t.code]?.old ?? "") })),
       pickup: pickupBody(o.pickup),
       capacity: { minPeople: num(o.minPeople), maxPeople: num(o.maxPeople), seatsPerDay: num(o.seats) },
       guide: guideBody(o.guide),
       dropoff: dropoffBody(o.dropoff, o.pickup.mode),
+      itinerary: itineraryBody(o.itinerary),
     })),
     freeCancellationHours: d.cancelOn ? Number(d.cancelHours) : null,
+    additionalInfo: infoBody(d.additionalInfo),
     // The old product-level pickup is off the page (owner: pickup is per option now); it goes back unchanged.
     pickup: saved.pickup ?? { available: false, note: null },
     // Capacity is per option now; the product-level one goes back unchanged (no longer used or shown).
@@ -328,9 +501,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     extras: d.extras.map((x) => {
       const pricing: ExtraPricing = x.type === "guide" ? "perGroup" : x.pricing;
       const base = { ...(x.id ? { id: x.id } : {}), name: x.name.trim(), type: x.type, pricing };
-      return mealPerPerson({ type: x.type, pricing })
-        ? { ...base, peopleTypePrices: on.map((t) => ({ peopleType: t.code, price: num(x.byType[t.code] ?? "") })) }
-        : { ...base, price: num(x.price) };
+      return { ...base, price: num(x.price) };
     }),
   };
 }
@@ -343,11 +514,12 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "labels", of: (d) => d.labels.map((l) => l.id).sort() },
   { key: "overview", of: (d) => d.overview.trim() },
   { key: "description", of: (d) => d.description.trim() },
-  { key: "images", of: (d) => d.images.filter((i) => i.state === "ok").map((i) => i.id) },
+  { key: "images", of: (d) => d.images.filter((i) => i.state === "ok" || i.state === "staged").map((i) => i.id ?? `staged:${i.key}`) },
+  { key: "access", of: (d) => accessBody(d.access) },
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.name.trim(), o.description.trim(), optionMinutes(o), [...o.startTimes].sort(), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), o.prices, pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode)]),
+    of: (d) => d.options.map((o) => [o.id, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -355,6 +527,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "faq", of: (d) => d.faqs.map((f) => [f.question.trim(), f.answer.trim()]) },
   { key: "trust", of: (d) => [...d.trust].sort() },
   { key: "cancel", of: (d) => (d.cancelOn ? d.cancelHours : null) },
+  { key: "additional", of: (d) => infoBody(d.additionalInfo) },
   { key: "extras", of: (d) => d.extras.map((x) => [x.name.trim(), x.type, x.pricing, x.price, x.byType]) },
 ];
 
@@ -495,10 +668,60 @@ function optionMoreProblems(o: OptionRow, p: Problems) {
     }
   }
 }
+/** An editor document with no text and no table counts as none. */
+function hasContent(n: unknown): boolean {
+  if (!n || typeof n !== "object") return false;
+  const x = n as { type?: string; text?: string; content?: unknown[] };
+  if (x.type === "table") return true;
+  if (typeof x.text === "string" && x.text.trim()) return true;
+  return (x.content ?? []).some(hasContent);
+}
+export const infoBody = (doc: Record<string, unknown> | null) => (doc && hasContent(doc) ? { content: doc } : null);
+function scheduleProblems(o: OptionRow, p: Problems) {
+  const k = `opt:${o.key}`;
+  if (!o.weekdays.length) p[`${k}:days`] = "Tick at least 1 day.";
+  if (o.schedMode === "fixed") {
+    if (!o.startTimes.length) p[`${k}:times`] = "Add at least 1 start time.";
+    else if (o.startTimes.length > FIXED_TIMES_MAX) p[`${k}:times`] = `${FIXED_TIMES_MAX} times at most.`;
+    return;
+  }
+  if (!o.windows.length) p[`${k}:times`] = "Add at least 1 window.";
+  else if (o.windows.length > WINDOWS_MAX) p[`${k}:times`] = `${WINDOWS_MAX} windows at most.`;
+  const ok: { key: string; a: number; b: number; i: number }[] = [];
+  o.windows.forEach((w, i) => {
+    const a = toMin(w.from);
+    const b = toMin(w.to);
+    if (Number.isNaN(a) || Number.isNaN(b)) p[`${k}:win:${w.key}`] = "Enter both times.";
+    else if (!(a < b)) p[`${k}:win:${w.key}`] = "“To” must be after “From”.";
+    else ok.push({ key: w.key, a, b, i });
+  });
+  for (const x of ok) for (const y of ok) if (x.i < y.i && x.a <= y.b && y.a <= x.b && !p[`${k}:win:${y.key}`]) p[`${k}:win:${y.key}`] = `It overlaps window ${x.i + 1}.`;
+  if (!(EVERY_MINUTES as readonly number[]).includes(o.every)) p[`${k}:times`] = "Choose every 15, 30, 45 or 60 min.";
+  else if (generatedTimes(o).length > GENERATED_TIMES_MAX) p[`${k}:times`] = `${GENERATED_TIMES_MAX} start times a day at most. Use fewer or shorter windows.`;
+}
+function peopleProblems(o: OptionRow, p: Problems) {
+  if (o.peopleMode !== "byType") return;
+  const k = `opt:${o.key}`;
+  const on = OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on);
+  const ok: { code: string; label: string; a: number; b: number; i: number }[] = [];
+  on.forEach((t, i) => {
+    const a = whole(o.ptypes[t.code].minAge);
+    const b = whole(o.ptypes[t.code].maxAge);
+    if (!(a >= 0 && a <= 99) || !(b >= 0 && b <= 99)) p[`${k}:age:${t.code}`] = "Ages 0 to 99.";
+    else if (a > b) p[`${k}:age:${t.code}`] = "“To” must be at least “From”.";
+    else ok.push({ code: t.code, label: t.label, a, b, i });
+  });
+  for (const x of ok) for (const y of ok) if (x.i < y.i && x.a <= y.b && y.a <= x.b && !p[`${k}:age:${y.code}`]) p[`${k}:age:${y.code}`] = `The ages overlap with ${x.label}.`;
+}
 const dupes = (l: TextItem[]) => new Set(l.map((i) => i.text.trim().toLowerCase())).size !== l.length;
 
-export function problems(d: Draft, defs: PeopleTypeDef[]): Problems {
+export function problems(d: Draft): Problems {
   const p: Problems = {};
+  // Accessibility: only the babies age is checked (the questions are optional, MVP).
+  if (d.access.babies) {
+    const age = whole(d.access.babiesAge);
+    if (!(age >= 0 && age <= BABIES_AGE_MAX)) p["access:babies"] = `Enter an age, 0 to ${BABIES_AGE_MAX}.`;
+  }
   // Info
   const name = d.name.trim();
   if (!name) p.name = "Enter a name.";
@@ -527,26 +750,8 @@ export function problems(d: Draft, defs: PeopleTypeDef[]): Problems {
     if (!a) p[`faq:${f.key}:answer`] = "Enter an answer.";
     else if (a.length > FAQ_ANSWER_MAX) p[`faq:${f.key}:answer`] = `Use ${FAQ_ANSWER_MAX} characters or fewer.`;
   });
-  // People types (only the ones that are ON are checked)
-  const on = enabledTypes(d, defs);
-  if (!on.length) p["section:people"] = "Turn on at least 1 people type.";
-  for (const t of on) {
-    const v = d.people[t.code];
-    const a = whole(v.minAge);
-    const b = whole(v.maxAge);
-    if (!(a >= 0 && a <= 120)) p[`people:${t.code}:minAge`] = "0 to 120.";
-    if (!(b >= 0 && b <= 120)) p[`people:${t.code}:maxAge`] = "0 to 120.";
-    else if (a > b) p[`people:${t.code}:maxAge`] = "At least the from age.";
-    const lo = v.minCount.trim() ? whole(v.minCount) : 0;
-    const hi = v.maxCount.trim() ? whole(v.maxCount) : null;
-    if (!(lo >= 0 && lo <= 500)) p[`people:${t.code}:minCount`] = "0 to 500.";
-    if (hi !== null && !(hi >= 1 && hi <= 500)) p[`people:${t.code}:maxCount`] = "1 to 500, or empty.";
-    else if (hi !== null && lo >= 0 && hi < lo) p[`people:${t.code}:maxCount`] = `At least the min (${lo}).`;
-  }
-  const ranges = on.map((t, i) => ({ t, i, a: whole(d.people[t.code].minAge), b: whole(d.people[t.code].maxAge) })).filter((r) => r.a <= r.b);
-  for (const x of ranges)
-    for (const y of ranges)
-      if (x.i < y.i && x.a <= y.b && y.a <= x.b && !p[`people:${y.t.code}:minAge`]) p[`people:${y.t.code}:minAge`] = `The ages overlap with ${x.t.label}.`;
+  // The product-level people types are no longer on the page (owner: people live in each option);
+  // they go back unchanged. Perks priced per person still use the ones that are on.
   // Options
   if (!d.options.length) p["section:options"] = "Add at least 1 option.";
   if (d.options.length > OPTIONS_MAX) p["section:options"] = `${OPTIONS_MAX} options at most.`;
@@ -560,17 +765,24 @@ export function problems(d: Draft, defs: PeopleTypeDef[]): Problems {
     names.add(n);
     if (o.description.trim().length > OPTION_DESCRIPTION_MAX) p[`${k}:description`] = `Use ${OPTION_DESCRIPTION_MAX} characters or fewer.`;
     const mins = optionMinutes(o);
+    if (!o.privacy) p[`${k}:privacy`] = "Choose Yes, No or Both.";
     if (o.durationEdited && mins !== null) {
-      const dd = o.days.trim() ? whole(o.days) : 0;
-      const hh = o.hours.trim() ? whole(o.hours) : 0;
-      if (!(dd >= 0 && dd <= DURATION_DAYS_MAX)) p[`${k}:duration`] = `Days: 0 to ${DURATION_DAYS_MAX}.`;
-      else if (!(hh >= 0 && hh <= 23)) p[`${k}:duration`] = "Hours: 0 to 23.";
-      else if (!(mins > 0)) p[`${k}:duration`] = "Enter a duration longer than 0.";
-      else if (mins > DURATION_MAX) p[`${k}:duration`] = `${DURATION_DAYS_MAX} days at most.`;
+      const n = whole(o.durAmount);
+      if (!(n >= 1)) p[`${k}:duration`] = "Enter a whole number above 0.";
+      else if (mins > DURATION_MAX) p[`${k}:duration`] = o.durUnit === "days" ? `${DURATION_DAYS_MAX} days at most.` : `${DURATION_HOURS_MAX} hours at most.`;
     }
-    if (!o.startTimes.length) p[`${k}:times`] = "Add at least 1 start time.";
+    scheduleProblems(o, p);
+    peopleProblems(o, p);
+    if (o.itinerary.stops.length > ITINERARY_STOPS_MAX) p[`${k}:itinerary`] = `${ITINERARY_STOPS_MAX} stops at most.`;
+    for (const s of o.itinerary.stops) {
+      const sk = `${k}:stop:${s.key}`;
+      if (!s.name.trim()) p[`${sk}:name`] = "Enter a name.";
+      else if (s.name.trim().length > STOP_NAME_MAX) p[`${sk}:name`] = `Use ${STOP_NAME_MAX} characters or fewer.`;
+      if (s.activity.trim().length > STOP_ACTIVITY_MAX) p[`${sk}:activity`] = `Use ${STOP_ACTIVITY_MAX} characters or fewer.`;
+      if (s.minutes.trim() && !(whole(s.minutes) >= 0 && whole(s.minutes) <= STOP_MINUTES_MAX)) p[`${sk}:minutes`] = `0 to ${STOP_MINUTES_MAX} minutes.`;
+    }
     if (o.included.length > LIST_MAX || o.notIncluded.length > LIST_MAX || dupes(o.included) || dupes(o.notIncluded)) p[`${k}:lists`] = `${LIST_MAX} items at most, no repeats.`;
-    for (const t of on) {
+    for (const t of optionTypes(o)) {
       const c = o.prices[t.code] ?? { price: "", old: "" };
       const price = money(c.price);
       if (!(price >= 0 && price <= 1_000_000)) p[`${k}:price:${t.code}`] = "Enter a price.";
@@ -584,17 +796,17 @@ export function problems(d: Draft, defs: PeopleTypeDef[]): Problems {
     optionMoreProblems(o, p);
   });
   // Cancellation and pickup
+  // Additional information
+  if (d.additionalInfo && JSON.stringify(d.additionalInfo).length > ADDITIONAL_INFO_MAX_BYTES) p["section:additional"] = "Too long: make it shorter (100 KB at most).";
   // Extras
-  if (d.extras.length > 20) p["section:extras"] = "20 extras at most.";
+  if (d.extras.length > 20) p["section:extras"] = "20 perks at most.";
   const extraNames = new Set<string>();
   d.extras.forEach((x) => {
     const n = x.name.trim().toLowerCase();
     if (!n) p[`extra:${x.key}:name`] = "Enter a name.";
     else if (extraNames.has(n)) p[`extra:${x.key}:name`] = "This name is used twice.";
     extraNames.add(n);
-    if (mealPerPerson(x)) {
-      if (on.some((t) => !(money(x.byType[t.code] ?? "") >= 0))) p[`extra:${x.key}:prices`] = "Enter a price for each people type (0 or more).";
-    } else if (!(money(x.price) >= 0)) p[`extra:${x.key}:price`] = "Enter a price (0 or more).";
+    if (!(money(x.price) >= 0)) p[`extra:${x.key}:price`] = "Enter a price (0 or more).";
   });
   return p;
 }
@@ -602,12 +814,15 @@ export function problems(d: Draft, defs: PeopleTypeDef[]): Problems {
 /** Which section a problem belongs to. */
 export function sectionOf(key: string): SectionId {
   if (key === "section:images") return "info";
+  // People types lives inside Options and prices now.
+  if (key === "section:people") return "options";
   if (key.startsWith("section:")) return key.slice(8) as SectionId;
   if (["name", "slug", "category", "labels", "overview", "description"].includes(key)) return "info";
   if (key.startsWith("opt:")) return "options";
-  if (key.startsWith("people:")) return "people";
+  if (key.startsWith("people:")) return "options";
   if (key.startsWith("extra:")) return "extras";
   if (key.startsWith("faq:")) return "faq";
+  if (key.startsWith("access:")) return "access";
   return "info";
 }
 /** The problems of one option (its "N to fix" tag). */
@@ -618,12 +833,11 @@ export const optionProblems = (p: Problems, key: string) => Object.keys(p).filte
  * `peopleTypes[child].maxCount`, `needToKnow.whatToBring[2]` …) → the page's fields.
  * A reason the page can't place goes to its section's card ("section:<id>").
  */
-export function serverProblems(err: unknown, d: Draft, defs: PeopleTypeDef[]): Problems {
+export function serverProblems(err: unknown, d: Draft): Problems {
   const reasons = err instanceof ApiError ? (err.data?.reasons as unknown) : null;
   const out: Problems = {};
   if (!Array.isArray(reasons)) return out;
   const nice = (t: string) => t.replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, "$1.");
-  const on = enabledTypes(d, defs);
   for (const r of reasons) {
     if (typeof r !== "string") continue;
     const at = r.indexOf(": ");
@@ -650,6 +864,8 @@ export function serverProblems(err: unknown, d: Draft, defs: PeopleTypeDef[]): P
       key = f && (parts[1] === "question" || parts[1] === "answer") ? `faq:${f.key}:${parts[1]}` : "section:faq";
     }
     else if (head === "trustSignals") key = "section:trust";
+    else if (head === "additionalInfo") key = "section:additional";
+    else if (head === "accessibility") key = parts[2] === "babiesUnderAge" ? "access:babies" : "section:access";
     else if (head === "peopleTypes") {
       const field = parts[1];
       key = idx && field && ["minAge", "maxAge", "minCount", "maxCount"].includes(field) ? `people:${idx}:${field}` : "section:people";
@@ -660,10 +876,18 @@ export function serverProblems(err: unknown, d: Draft, defs: PeopleTypeDef[]): P
       if (!o) key = "section:options";
       else if (sub === "name" || sub === "description") key = `opt:${o.key}:${sub}`;
       else if (sub === "durationMinutes") key = `opt:${o.key}:duration`;
-      else if (sub === "startTimes") key = `opt:${o.key}:times`;
+      else if (sub === "startTimes" || sub === "schedule") key = parts[2] === "weekdays" ? `opt:${o.key}:days` : `opt:${o.key}:times`;
+      else if (sub === "people") key = `opt:${o.key}:people`;
       else if (sub === "included" || sub === "notIncluded") key = `opt:${o.key}:lists`;
-      else if (sub === "prices" && pi !== undefined && on[Number(pi)]) key = `opt:${o.key}:${parts[2] === "oldPrice" ? "old" : "price"}:${on[Number(pi)].code}`;
+      else if (sub === "prices" && pi !== undefined && optionTypes(o)[Number(pi)]) key = `opt:${o.key}:${parts[2] === "oldPrice" ? "old" : "price"}:${optionTypes(o)[Number(pi)].code}`;
       else if (sub === "pickup") key = pickupKey(o, parts.slice(2));
+      else if (sub === "privacy") key = `opt:${o.key}:privacy`;
+      else if (sub === "itinerary") {
+        const si = /\[(\d+)\]/.exec(parts[2] ?? "")?.[1];
+        const s = si !== undefined ? o.itinerary.stops[Number(si)] : undefined;
+        const f = ({ name: "name", activity: "activity", durationMinutes: "minutes" } as Record<string, string>)[parts[3] ?? ""];
+        key = s && f ? `opt:${o.key}:stop:${s.key}:${f}` : `opt:${o.key}:itinerary`;
+      }
       else if (sub === "capacity") key = `opt:${o.key}:${({ minPeople: "minPeople", maxPeople: "maxPeople", seatsPerDay: "seats" } as Record<string, string>)[parts[2]] ?? "seats"}`;
       else if (sub === "guide") key = `opt:${o.key}:guide:${({ type: "type", languages: "languages", otherLanguage: "other", price: "price" } as Record<string, string>)[(parts[2] ?? "").replace(/\[.*\]$/, "")] ?? "type"}`;
       else if (sub === "dropoff") key = `opt:${o.key}:dropoff${parts[2] === "address" ? ":address" : parts[2] === "place" ? ":name" : ""}`;

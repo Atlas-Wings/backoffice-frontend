@@ -7,7 +7,7 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import L from "leaflet";
-import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { Circle, MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { Loader2, LocateFixed, Minus, Plus, Search, X } from "lucide-react";
 import { Tip } from "@/components/app/tip";
 import { MAP_HOME, type PickupMode } from "@/lib/products";
@@ -20,22 +20,23 @@ export type MapFound = { lat: number; lng: number; name: string };
 
 const r6 = (n: number) => Number(n.toFixed(6));
 
-/** A numbered pin (a div icon: no image files to bundle). `on`: its row is hovered (bigger, primary). */
-const pinIcon = (n: number, on: boolean) => {
-  const s = on ? 32 : 26;
+/** The location pin (a teardrop, like Iconsax "location"): the tip is the point. Inline SVG, no image files. */
+const PIN_PATH = "M12 1C6.2 1 1.5 5.6 1.5 11.3c0 3.4 1.6 6.4 3.9 9.2 2.1 2.6 4.6 5 5.9 6.9.3.4.9.4 1.2 0 1.3-1.9 3.8-4.3 5.9-6.9 2.3-2.8 3.9-5.8 3.9-9.2C22.5 5.6 17.8 1 12 1z";
+function pinSvg(w: number, fill: string, inner: string) {
+  const h = Math.round((w * 29) / 24);
   return L.divIcon({
     className: "",
-    iconSize: [s, s + 8],
-    iconAnchor: [s / 2, s + 6],
-    html: `<span style="display:grid;place-items:center;width:${s}px;height:${s}px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${on ? "#2563eb" : "#18181b"};border:2px solid #fff;box-shadow:0 2px 8px rgb(0 0 0/.35);transition:all .15s"><b style="transform:rotate(45deg);color:#fff;font:600 ${on ? 13 : 11}px/1 system-ui,sans-serif">${n}</b></span>`,
+    iconSize: [w, h],
+    // The bottom tip sits exactly on the point.
+    iconAnchor: [w / 2, h - 1],
+    html: `<svg width="${w}" height="${h}" viewBox="0 0 24 29" style="display:block;overflow:visible;filter:drop-shadow(0 2px 3px rgb(0 0 0/.35));transition:all .15s"><path d="${PIN_PATH}" fill="${fill}" stroke="#fff" stroke-width="1.6"/>${inner}</svg>`,
   });
-};
-const centerIcon = L.divIcon({
-  className: "",
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
-  html: `<span style="display:block;width:22px;height:22px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px #2563eb,0 2px 6px rgb(0 0 0/.35);cursor:grab"></span>`,
-});
+}
+/** A numbered pin; `on`: its row is hovered or selected (bigger, primary blue). */
+const pinIcon = (n: number, on: boolean) =>
+  pinSvg(on ? 34 : 28, on ? "#2563eb" : "#18181b", `<text x="12" y="11.6" text-anchor="middle" dominant-baseline="central" fill="#fff" style="font:700 ${n > 9 ? 8.5 : 10}px system-ui,sans-serif">${n}</text>`);
+/** The radius center: a blue pin with a white dot (drag to move). */
+const centerIcon = pinSvg(30, "#2563eb", `<circle cx="12" cy="11.3" r="3.6" fill="#fff"/>`);
 /** A ring's label, on its top edge. */
 const ringLabel = (text: string, colour: string) =>
   L.divIcon({
@@ -50,9 +51,9 @@ function Clicks({ onPick }: { onPick: (lat: number, lng: number) => void }) {
 }
 
 /** The view that shows everything: the biggest ring, or all pins. null = nothing yet. */
-function boundsOf(pins: MapPin[], center: { lat: number; lng: number } | null, maxKm: number): L.LatLngBounds | null {
+function boundsOf(pins: MapPin[], center: { lat: number; lng: number } | null, maxKm: number, line?: [number, number][]): L.LatLngBounds | null {
   if (center) return L.latLng(center.lat, center.lng).toBounds(Math.max(maxKm, 1) * 2000);
-  if (pins.length) return L.latLngBounds(pins.map((p) => [p.lat, p.lng]));
+  if (pins.length) return L.latLngBounds([...pins.map((p) => [p.lat, p.lng] as [number, number]), ...(line ?? [])]);
   return null;
 }
 
@@ -249,6 +250,9 @@ export default function PickupMap({
   label,
   searchLabel,
   fitLabel,
+  onPinMove,
+  line,
+  lineDashed,
 }: {
   mode: Exclude<PickupMode, "none">;
   pins: MapPin[];
@@ -265,10 +269,15 @@ export default function PickupMap({
   /** Other uses (the drop-off point): the search box's text and the Fit button's name. */
   searchLabel?: string;
   fitLabel?: string;
+  /** The itinerary (design/option-itinerary): pins can be dragged, and a line joins them. */
+  onPinMove?: (key: string, lat: number, lng: number) => void;
+  line?: [number, number][];
+  /** Straight segments (the road service failed): dashed. */
+  lineDashed?: boolean;
 }) {
   const maxKm = rings.length ? Math.max(...rings.map((r) => r.km)) : 0;
   const icons = useMemo(() => new Map(pins.map((p) => [p.key, pinIcon(p.n, p.key === active)])), [pins, active]);
-  const fit = boundsOf(mode === "places" ? pins : [], mode === "radius" ? center : null, maxKm);
+  const fit = boundsOf(mode === "places" ? pins : [], mode === "radius" ? center : null, maxKm, line);
   return (
     <MapContainer center={[MAP_HOME.lat, MAP_HOME.lng]} zoom={MAP_HOME.zoom} zoomControl={false} scrollWheelZoom={false} className="h-full w-full" style={{ cursor: "crosshair" }} aria-label={label}>
       <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
@@ -276,9 +285,29 @@ export default function PickupMap({
       <Clicks onPick={onPick} />
       <SearchBox placeholder={searchLabel ?? (mode === "places" ? "Search a hotel, an airport, a district…" : "Search the center: a hotel, a district…")} onFound={onFound} />
       <Controls fit={fit} fitLabel={fitLabel ?? (mode === "places" ? "Fit to places" : "Fit to rings")} />
+      {line && line.length > 1 && (
+        <>
+          <Polyline positions={line} pathOptions={{ color: "#ffffff", weight: 7, opacity: 0.9 }} interactive={false} />
+          <Polyline positions={line} pathOptions={{ color: "#2563eb", weight: 4, opacity: 0.95, dashArray: lineDashed ? "8 8" : undefined }} interactive={false} />
+        </>
+      )}
       {mode === "places" &&
         pins.map((p) => (
-          <Marker key={p.key} position={[p.lat, p.lng]} icon={icons.get(p.key)!} zIndexOffset={p.key === active ? 1000 : 0} title={`${p.n}. ${p.name || "Place"}`} eventHandlers={{ click: () => onPinClick(p.key) }} />
+          <Marker
+            key={p.key}
+            position={[p.lat, p.lng]}
+            icon={icons.get(p.key)!}
+            zIndexOffset={p.key === active ? 1000 : 0}
+            title={`${p.n}. ${p.name || "Place"}${onPinMove ? " (drag to move)" : ""}`}
+            draggable={Boolean(onPinMove)}
+            eventHandlers={{
+              click: () => onPinClick(p.key),
+              dragend: (e) => {
+                const ll = (e.target as L.Marker).getLatLng();
+                onPinMove?.(p.key, r6(ll.lat), r6(ll.lng));
+              },
+            }}
+          />
         ))}
       {mode === "radius" && center && (
         <>

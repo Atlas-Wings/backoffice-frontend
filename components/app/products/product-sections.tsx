@@ -1,22 +1,24 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Bone } from "@/components/app/data-table/parts";
+import { Truncate } from "@/components/app/data-table/truncate";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconDanger } from "@/components/app/icons";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type ExtraType, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
+import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type ExtraType, type Payment, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconArrowLeft, IconArrowRight, IconCloseSquare, IconCross, IconGalleryAdd, IconInfoCircle, IconLock, IconMenu, IconPlus, IconStar, IconTick, IconTickSquare, IconTrash } from "./icons";
+import { IconCloseSquare, IconCross, IconInfoCircle, IconLock, IconPlus, IconStar, IconTick, IconTickSquare, IconTrash } from "./icons";
 import { LabelChipRow, ProductLabelsField } from "./labels";
+import { ImageGallery, fileItems, type GalleryUpload } from "./image-gallery";
 import { SlugField } from "./product-slug";
 import { CategoryPicker } from "./parts";
-import { AREA, CHANGED, Card, Err, Field, ListEditor, MoneyBox, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
-import { badFile, enabledTypes, mealPerPerson, newKey, type ExtraRow, type ImageItem, type PeopleCell } from "./product-model";
+import { AREA, CHANGED, Card, Err, Field, ListEditor, MoneyBox, NOTE, NumberBox, type SectionProps } from "./product-fields";
+import { newKey, type ExtraRow, type PeopleCell } from "./product-model";
 
 // The product page's sections (design/products/v2). Options and prices: product-options.tsx.
 
@@ -48,10 +50,9 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
         />
       </Field>
       <SlugField draft={draft} set={set} issues={issues} changed={changed} productId={productId} savedSlug={savedSlug} />
-      {/* Owner: Category and Labels side by side (stacked on phones). Category takes the free
-          room; Labels keeps its own size (it grows with its chips, up to 45%). */}
-      <div className="flex items-start gap-4 max-md:flex-col max-md:items-stretch">
-      <Field id="p-category" label="Category" help="One category, at any level." error={issues.category} className="flex-1">
+      {/* Owner: one row, a 3-column grid: Category spans 2, Labels 1 (stacked on phones). */}
+      <div className="grid grid-cols-3 items-start gap-4 max-md:grid-cols-1">
+      <Field id="p-category" label="Category" help="One category, at any level." error={issues.category} className="col-span-2 max-md:col-span-1">
         {roots ? (
           <CategoryPicker
             id="p-category"
@@ -66,13 +67,13 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
           <Bone w="100%" h={32} r={8} />
         )}
       </Field>
-      <div className="w-max max-w-[45%] min-w-[calc(var(--aw-px)*220)] max-md:w-full max-md:max-w-none max-md:min-w-0">
+      <div className="min-w-0">
         <ProductLabelsField draft={draft} set={set} issues={issues} changed={changed} />
       </div>
       </div>
       {/* The chosen labels: their own row under Category | Labels (none = no row). */}
       <LabelChipRow draft={draft} set={set} changed={changed} />
-      <Field id="p-overview" label="Overview" help={`One or two lines, shown at the top of the form. ${OVERVIEW_MAX} characters at most.`} error={issues.overview}>
+      <Field id="p-overview" label="Overview" help={`Shown at the top of the form. ${OVERVIEW_MAX} characters max.`} error={issues.overview}>
         <span className="relative block">
           <textarea
             id="p-overview"
@@ -110,239 +111,11 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
 
 // ---------------- Images ----------------
 
-/** A mouse or a pen (drag works); false on touch screens (the arrows move the images). */
-const finePointer = () => window.matchMedia("(pointer: fine)").matches;
-function useFinePointer() {
-  return useSyncExternalStore(
-    (on) => {
-      const m = window.matchMedia("(pointer: fine)");
-      m.addEventListener("change", on);
-      return () => m.removeEventListener("change", on);
-    },
-    finePointer,
-    () => true
-  );
+/** The product's images: the shared gallery (cover card, the others, "+ Add"). */
+export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionProps & { upload: GalleryUpload; canUpload: boolean }) {
+  return <ImageGallery list={draft.images} setList={(next) => set("images", next)} upload={upload} canUpload={canUpload} changed={changed.has("images")} max={IMAGES_MAX} />;
 }
-
-/**
- * The images part of "Info and images" (owner): about one third of the width. A dashed drop
- * zone that fills the height next to the fields, the previews in ONE row under it (side
- * scroll when there are many). Drop files anywhere here to upload them;
- * drag an image onto another to move it there (the first = the cover). Touch screens: no
- * drag, the ‹ › buttons move an image.
- */
-export function ImagesPart({ draft, set, upload, changed, canUpload }: SectionProps & { upload: (files: File[]) => void; canUpload: boolean }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [hover, setHover] = useState(false);
-  const fine = useFinePointer();
-  const list = draft.images;
-  const order = useReorder(list, (next) => set("images", next));
-  const remove = (key: string) => set("images", (l) => l.filter((i) => i.key !== key));
-  const makeMain = (key: string) => set("images", (l) => [...l.filter((i) => i.key === key), ...l.filter((i) => i.key !== key)]);
-  /** Swap with the previous / next ready image. */
-  const move = (key: string, by: -1 | 1) =>
-    set("images", (l) => {
-      const ok = l.map((x, i) => (x.state === "ok" ? i : -1)).filter((i) => i >= 0);
-      const at = ok.indexOf(l.findIndex((x) => x.key === key));
-      const to = ok[at + by];
-      if (at < 0 || to === undefined) return l;
-      const next = [...l];
-      [next[ok[at]], next[to]] = [next[to], next[ok[at]]];
-      return next;
-    });
-  const okKeys = list.filter((i) => i.state === "ok").map((i) => i.key);
-  const empty = list.length === 0;
-  const full = list.filter((i) => i.state !== "bad").length >= IMAGES_MAX;
-  const pick = () => input.current?.click();
-  const isFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
-  // The whole part takes dropped files.
-  const drop =
-    canUpload && !full
-      ? {
-          onDragEnter: (e: DragEvent) => isFiles(e) && setHover(true),
-          onDragOver: (e: DragEvent) => {
-            if (!isFiles(e)) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "copy";
-            setHover(true);
-          },
-          onDragLeave: (e: DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node) && setHover(false),
-          onDrop: (e: DragEvent) => {
-            if (!e.dataTransfer.files.length) return;
-            e.preventDefault();
-            setHover(false);
-            upload([...e.dataTransfer.files]);
-          },
-        }
-      : {};
-  const sub = fine
-    ? `Drag an image to change the order: the first is the cover. JPG, PNG or WebP, 5 MB, ${IMAGES_MAX} at most.`
-    : `The first is the cover. Use the arrows to change the order. JPG, PNG or WebP, 5 MB, ${IMAGES_MAX} at most.`;
-  const zone = (
-    <div
-      className={cn(
-        "flex min-h-44 flex-1 flex-col items-center justify-center gap-2 rounded-[calc(var(--radius)*0.9)] border border-dashed p-5 text-center text-muted-foreground transition-colors",
-        !empty && "min-h-28",
-        hover && "border-primary bg-primary/5 text-primary"
-      )}
-    >
-      <IconGalleryAdd className="size-7" />
-      {!canUpload ? (
-        <small className="text-[calc(var(--aw-px)*12.5)] leading-snug">Create the product first, then add its images.</small>
-      ) : hover ? (
-        <small className="text-[calc(var(--aw-px)*12.5)] font-medium">Drop to upload</small>
-      ) : (
-        <>
-          {fine && <small className="text-[calc(var(--aw-px)*12.5)]">Drop images here, or</small>}
-          <Button type="button" variant="outline" size="sm" onClick={pick}>
-            Choose files
-          </Button>
-        </>
-      )}
-    </div>
-  );
-  const showZone = empty || (canUpload && !full);
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-[calc(var(--aw-px)*13)] font-medium">Images</span>
-      <p className={cn(NOTE, "-mt-0.5 mb-1")}>{sub}</p>
-      <div {...drop} className={cn("flex min-h-0 min-w-0 flex-1 flex-col rounded-[calc(var(--radius)*0.9)]", changed.has("images") && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        {showZone && zone}
-        {/* The ready images: one row under the zone, side scroll when there are many. */}
-        {okKeys.length > 0 && (
-          <div className={cn("-mx-1 flex gap-2 overflow-x-auto px-1 pt-1 pb-1.5 [scrollbar-width:thin]", showZone && "mt-2")}>
-            {list.map((im, i) => {
-              if (im.state !== "ok") return null;
-              const at = okKeys.indexOf(im.key);
-              return (
-                <ImageTile
-                  key={im.key}
-                  im={im}
-                  main={at === 0}
-                  over={order.over === i}
-                  drag={fine ? order.handlers(i) : undefined}
-                  onRemove={() => remove(im.key)}
-                  onMain={() => makeMain(im.key)}
-                  onMove={fine ? undefined : (by) => move(im.key, by)}
-                  first={at <= 0}
-                  last={at === okKeys.length - 1}
-                />
-              );
-            })}
-          </div>
-        )}
-        {/* Uploads in progress and refused files: full-width lines under the row. */}
-        {list.some((im) => im.state !== "ok") && (
-          <div className="mt-2 flex flex-col gap-1.5">
-            {list.map((im) =>
-              im.state === "ok" ? null : (
-                <ImageTile key={im.key} im={im} main={false} over={false} onRemove={() => remove(im.key)} onMain={() => {}} first last />
-              )
-            )}
-          </div>
-        )}
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files?.length) upload([...e.target.files]);
-            e.target.value = "";
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-const TILE_BTN = "grid size-6 place-items-center rounded-md bg-background/90 text-foreground shadow-sm hover:bg-background disabled:opacity-40 max-md:size-8";
-
-/** Every image the same size; the first (the cover) has an outline and a "Cover" tag. Upload / refused: a full-width line. */
-function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last }: { im: ImageItem; main: boolean; over: boolean; drag?: object; onRemove: () => void; onMain: () => void; onMove?: (by: -1 | 1) => void; first: boolean; last: boolean }) {
-  if (im.state === "bad")
-    return (
-      <div className="flex min-w-0 items-center gap-2 rounded-[calc(var(--radius)*0.8)] border border-destructive/50 bg-destructive/5 py-1.5 pr-1 pl-2.5 text-[calc(var(--aw-px)*11.5)]">
-        <IconDanger className="size-4 shrink-0 text-destructive" />
-        <span className="flex min-w-0 flex-1 flex-col leading-tight">
-          <span className="truncate">{im.fileName}</span>
-          <span className="font-medium text-destructive">{im.error}</span>
-        </span>
-        <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
-          Remove
-        </Button>
-      </div>
-    );
-  if (im.state === "uploading")
-    return (
-      <div className="flex flex-col gap-1.5 rounded-[calc(var(--radius)*0.8)] border bg-muted/50 px-2.5 py-2">
-        <span className="flex justify-between gap-2 text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
-          <span className="truncate">{im.fileName}</span>
-          <span className="tabular-nums">{im.pct ?? 0}%</span>
-        </span>
-        <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          <i className="block h-full rounded-full bg-primary transition-[width]" style={{ width: `${im.pct ?? 0}%` }} />
-        </span>
-      </div>
-    );
-  return (
-    <div
-      {...drag}
-      className={cn(
-        "group/img relative w-28 shrink-0 overflow-hidden rounded-[calc(var(--radius)*0.8)] border bg-muted max-md:w-32",
-        drag && "cursor-grab active:cursor-grabbing",
-        "aspect-4/3",
-        main && "outline-2 outline-offset-2 outline-foreground",
-        over && "ring-3 ring-primary/60"
-      )}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={im.url} alt="" draggable={false} className="size-full object-cover" />
-      {main && <span className="absolute top-2 left-2 rounded-md bg-foreground px-1.5 py-0.5 text-[calc(var(--aw-px)*10.5)] font-semibold text-background">Cover</span>}
-      <span className={cn("absolute flex gap-1", onMove ? "opacity-100" : "opacity-0 group-hover/img:opacity-100 focus-within:opacity-100", main ? "top-1.5 right-1.5" : "top-1 right-1")}>
-        {!main && (
-          <Tip label="Make it the cover">
-            <button type="button" aria-label="Make it the cover" onClick={onMain} className={TILE_BTN}>
-              <IconStar className="size-3.5" />
-            </button>
-          </Tip>
-        )}
-        <Tip label="Remove">
-          <button type="button" aria-label="Remove the image" onClick={onRemove} className={TILE_BTN}>
-            <IconTrash className="size-3.5" />
-          </button>
-        </Tip>
-      </span>
-      {onMove && (
-        <span className="absolute inset-x-1 bottom-1 flex justify-between">
-          <button type="button" aria-label="Move left" disabled={first} onClick={() => onMove(-1)} className={TILE_BTN}>
-            <IconArrowLeft className="size-4" />
-          </button>
-          <button type="button" aria-label="Move right" disabled={last} onClick={() => onMove(1)} className={TILE_BTN}>
-            <IconArrowRight className="size-4" />
-          </button>
-        </span>
-      )}
-      {drag && <IconMenu aria-hidden className="absolute bottom-2 left-2 size-3.5 text-white/80 drop-shadow" />}
-    </div>
-  );
-}
-
-export function fileItems(files: File[]): { items: ImageItem[]; good: { key: string; file: File }[] } {
-  const items: ImageItem[] = [];
-  const good: { key: string; file: File }[] = [];
-  for (const f of files) {
-    const key = newKey();
-    const why = badFile(f);
-    if (why) items.push({ key, id: null, url: "", state: "bad", fileName: f.name, error: why });
-    else {
-      items.push({ key, id: null, url: "", state: "uploading", pct: 0, fileName: f.name });
-      good.push({ key, file: f });
-    }
-  }
-  return { items, good };
-}
+export { fileItems };
 
 // ---------------- Highlights ----------------
 
@@ -396,25 +169,50 @@ export function IncludedSections({ draft, set, changed, issues }: SectionProps) 
 export function TrustSection({ draft, set, changed, issues, defs }: SectionProps & { defs: ProductOptions["trustSignals"] }) {
   return (
     <Card id="trust" title="Trust signals" sub="Short badges near the price. Turn on the ones that are true for this product." error={issues["section:trust"]}>
-      <ul className={cn("grid grid-cols-2 gap-x-6 max-md:grid-cols-1", changed.has("trust") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
+      {/* Owner: one tile per signal: the switch, the bold label, its description (one line, … + tooltip). */}
+      <ul className={cn("grid grid-cols-2 gap-2.5 max-md:grid-cols-1", changed.has("trust") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {defs.map((t) => {
           const on = draft.trust.includes(t.code);
+          const toggle = (v: boolean) => set("trust", (l) => (v ? defs.map((d) => d.code).filter((c) => c === t.code || l.includes(c)) : l.filter((c) => c !== t.code)));
           return (
-            <li key={t.code} className="flex min-h-11 items-center justify-between gap-3 border-b text-[calc(var(--aw-px)*13)] last:border-b-0 md:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
-              <span className={cn("flex min-w-0 items-center gap-2", !on && "text-muted-foreground")}>
-                <IconTick className={cn("size-4", on ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground/50")} />
-                <span className="truncate">{t.label}</span>
-              </span>
-              <Switch
-                checked={on}
-                aria-label={`Show “${t.label}”`}
-                onCheckedChange={(v) => set("trust", (l) => (v ? defs.map((d) => d.code).filter((c) => c === t.code || l.includes(c)) : l.filter((c) => c !== t.code)))}
-              />
+            <li key={t.code}>
+              <label className={cn("flex min-h-14 cursor-pointer items-center gap-3 rounded-[calc(var(--radius)*1.1)] border px-3 py-2.5 transition-colors", on ? "border-emerald-500/40 bg-emerald-500/5" : "hover:bg-muted/40")}>
+                <Switch checked={on} aria-label={`Show “${t.label}”`} onCheckedChange={toggle} />
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span className={cn("flex min-w-0 items-center gap-1.5 text-sm font-semibold", !on && "text-foreground/80")}>
+                    <span className="truncate">{t.label}</span>
+                    {on && <IconTick className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />}
+                  </span>
+                  {t.description && <Truncate text={t.description} className="mt-0.5 text-xs text-muted-foreground" />}
+                </span>
+              </label>
             </li>
           );
         })}
       </ul>
     </Card>
+  );
+}
+
+/** A block inside a section (People types inside Options and prices): the title row, then the content. */
+function SubBlock({ title, sub, bad, error, children }: { id?: string; title: string; sub?: string; bad?: number; error?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-[calc(var(--radius)*1.1)] border bg-muted/20 p-4 max-md:p-3">
+      <div className="flex flex-col gap-0.5">
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          {title}
+          {bad ? (
+            <span className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*11.5)] font-medium text-destructive">
+              <IconDanger className="size-3.5" />
+              {bad} to fix
+            </span>
+          ) : null}
+        </span>
+        {sub && <p className={NOTE}>{sub}</p>}
+      </div>
+      {children}
+      {error && <Err text={error} />}
+    </div>
   );
 }
 
@@ -424,11 +222,13 @@ export function TrustSection({ draft, set, changed, issues, defs }: SectionProps
  * The server's types (Adult, Child, Infant…), each on or off for this product. Ages and
  * min / max per booking only when on. Prices per type live in each option.
  */
-export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsCount }: SectionProps & { bad: number; defs: PeopleTypeDef[]; infantsCount: boolean | null }) {
+export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsCount, embedded = false }: SectionProps & { bad: number; defs: PeopleTypeDef[]; infantsCount: boolean | null; embedded?: boolean }) {
+  // Owner: People types is a block at the top of Options and prices (no section of its own).
+  const Box = embedded ? SubBlock : Card;
   const edit = (code: string, change: Partial<PeopleCell>) => set("people", (p) => ({ ...p, [code]: { ...p[code], ...change } }));
   const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*120)_calc(var(--aw-px)*120)_calc(var(--aw-px)*90)_calc(var(--aw-px)*90)] gap-2";
   return (
-    <Card id="people" title="People types" sub="Turn on the types this product takes. Min and max are per booking." bad={bad} error={issues["section:people"]}>
+    <Box id="people" title="People types" sub="Turn on the types this product takes. Min and max are per booking." bad={bad} error={issues["section:people"]}>
       <div className={cn("flex flex-col gap-2", changed.has("people") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
           <span>Type</span>
@@ -491,7 +291,7 @@ export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsC
           </span>
         </p>
       </div>
-    </Card>
+    </Box>
   );
 }
 
@@ -554,23 +354,42 @@ function Segment({ options, on }: { options: string[]; on: number }) {
   );
 }
 
-export function DepositSection({ error }: { error?: string }) {
+/** Owner: No / Amount / Percent (payment.depositType none / fixed / percent). Still Coming soon: shown, not editable. */
+const DEPOSIT_TYPES: { value: Payment["depositType"]; label: string }[] = [
+  { value: "none", label: "No" },
+  { value: "fixed", label: "Amount" },
+  { value: "percent", label: "Percent" },
+];
+export function DepositSection({ error, payment }: { error?: string; payment?: Payment | null }) {
+  // The stored choice (passed back unchanged on save); nothing stored yet: the sample (Amount, €20).
+  const p: Payment = payment ?? { depositType: "fixed", depositValue: 20, allowFullPayment: true };
+  const on = Math.max(0, DEPOSIT_TYPES.findIndex((t) => t.value === p.depositType));
+  const value = p.depositValue == null ? "" : String(p.depositValue);
   return (
     <Card id="deposit" title="Deposit" soon sub="Online payment comes later. Today the customer pays the driver." error={error}>
       <div className="flex flex-col gap-4" aria-disabled>
-        <Segment options={["Deposit", "Full payment only"]} on={0} />
-        <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
-          <Field label="Deposit type">
-            <Segment options={["Fixed amount", "Percentage"]} on={0} />
+        {/* Owner: the tabs sized to their content; the value on the next row, once Amount or Percent is chosen. */}
+        <Field label="Deposit">
+          <span className="flex">
+            <Segment options={DEPOSIT_TYPES.map((t) => t.label)} on={on} />
+          </span>
+        </Field>
+        {p.depositType === "fixed" && (
+          <Field label="Amount" className="w-[calc(var(--aw-px)*200)] max-md:w-full">
+            <MoneyBox value={value} onChange={() => {}} disabled label="Deposit amount" />
           </Field>
-          <Field label="Deposit">
-            <MoneyBox value="20" onChange={() => {}} disabled label="Deposit" />
+        )}
+        {p.depositType === "percent" && (
+          <Field label="Percent" help="1 to 100." className="w-[calc(var(--aw-px)*200)] max-md:w-full">
+            <NumberBox value={value} unit="%" onChange={() => {}} disabled label="Deposit percent" />
           </Field>
-        </div>
-        <label className="flex items-center gap-2 text-[calc(var(--aw-px)*13)] text-muted-foreground opacity-70">
-          <input type="checkbox" checked disabled readOnly className="size-4" />
-          Allow the customer to pay the full price now
-        </label>
+        )}
+        {p.depositType !== "none" && (
+          <label className="flex items-center gap-2 text-[calc(var(--aw-px)*13)] text-muted-foreground opacity-70">
+            <Switch checked={p.allowFullPayment} disabled aria-label="Allow full payment" />
+            Allow full payment (the customer can pay the full price now)
+          </label>
+        )}
       </div>
     </Card>
   );
@@ -588,16 +407,15 @@ const PRICING = [
   { value: "perGroup", label: "Per group" },
 ];
 
-export function ExtrasSection({ draft, set, issues, changed, bad, defs }: SectionProps & { bad: number; defs: PeopleTypeDef[] }) {
+export function ExtrasSection({ draft, set, issues, changed, bad }: SectionProps & { bad: number }) {
   const edit = (key: string, change: Partial<ExtraRow>) => set("extras", (list) => list.map((x) => (x.key === key ? { ...x, ...change } : x)));
-  const types = enabledTypes(draft, defs);
   const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*112)_calc(var(--aw-px)*130)_minmax(0,1.2fr)_calc(var(--aw-px)*36)] gap-2";
   return (
-    <Card id="extras" title="Extras" sub="Things the customer can add on the form. The total includes them." bad={bad} error={issues["section:extras"]}>
+    <Card id="extras" title="Perks (Optional)" sub="Things the customer can add on the form, like a camel ride. The total includes them." bad={bad} error={issues["section:extras"]}>
       <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {draft.extras.length > 0 && (
           <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
-            <span>Extra</span>
+            <span>Perk</span>
             <span>Type</span>
             <span>Pricing</span>
             <span>Price</span>
@@ -606,16 +424,15 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
         )}
         {draft.extras.map((x) => {
           const guide = x.type === "guide";
-          const perType = mealPerPerson(x);
           const e = (f: string) => issues[`extra:${x.key}:${f}`];
           return (
             <div key={x.key} className={cn(GRID, "items-start border-b pb-2 last:border-b-0 max-md:grid-cols-2 max-md:rounded-lg max-md:border max-md:p-2.5")}>
               <span className="max-md:col-span-2">
-                <Input value={x.name} maxLength={60} placeholder="e.g. Camel ride" aria-label="Extra name" onChange={(ev) => edit(x.key, { name: ev.target.value })} aria-invalid={e("name") ? true : undefined} />
+                <Input value={x.name} maxLength={60} placeholder="e.g. Camel ride" aria-label="Perk name" onChange={(ev) => edit(x.key, { name: ev.target.value })} aria-invalid={e("name") ? true : undefined} />
                 {e("name") && <Err text={e("name")!} />}
               </span>
               {/* The guide is its own block in each option now (owner): "Guide" stays only on an older extra. */}
-              <OptionSelect value={x.type} onChange={(v) => edit(x.key, { type: v as ExtraType, ...(v === "guide" ? { pricing: "perGroup" as const } : {}) })} options={guide ? TYPES : TYPES.filter((t) => t.value !== "guide")} label={`${x.name || "Extra"} type`} className="w-full" />
+              <OptionSelect value={x.type} onChange={(v) => edit(x.key, { type: v as ExtraType, ...(v === "guide" ? { pricing: "perGroup" as const } : {}) })} options={guide ? TYPES : TYPES.filter((t) => t.value !== "guide")} label={`${x.name || "Perk"} type`} className="w-full" />
               {guide ? (
                 <Tip label="A guide is always per group.">
                   <span className="flex h-8 items-center justify-between gap-2 rounded-lg border bg-muted/50 px-2.5 text-[calc(var(--aw-px)*13)] max-md:h-11">
@@ -624,27 +441,16 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
                   </span>
                 </Tip>
               ) : (
-                <OptionSelect value={x.pricing} onChange={(v) => edit(x.key, { pricing: v as ExtraRow["pricing"] })} options={PRICING} label={`${x.name || "Extra"} pricing`} className="w-full" />
+                <OptionSelect value={x.pricing} onChange={(v) => edit(x.key, { pricing: v as ExtraRow["pricing"] })} options={PRICING} label={`${x.name || "Perk"} pricing`} className="w-full" />
               )}
-              {perType ? (
-                <span className="grid grid-cols-[repeat(auto-fit,minmax(calc(var(--aw-px)*92),1fr))] gap-1.5 max-md:col-span-2">
-                  {types.map((t) => (
-                    <span key={t.code} className="flex min-w-0 flex-col gap-0.5">
-                      <small className="truncate text-[calc(var(--aw-px)*11)] text-muted-foreground">{t.label}</small>
-                      <MoneyBox value={x.byType[t.code] ?? ""} onChange={(v) => edit(x.key, { byType: { ...x.byType, [t.code]: v } })} placeholder="0" label={`${x.name} price for ${t.label}`} invalid={Boolean(e("prices")) && !(x.byType[t.code] ?? "").trim()} />
-                    </span>
-                  ))}
-                </span>
-              ) : (
-                <span className="max-md:col-span-2">
-                  <MoneyBox value={x.price} onChange={(v) => edit(x.key, { price: v })} placeholder="0" label={`${x.name || "Extra"} price`} invalid={Boolean(e("price"))} />
+              <span className="max-md:col-span-2">
+                  <MoneyBox value={x.price} onChange={(v) => edit(x.key, { price: v })} placeholder="0" label={`${x.name || "Perk"} price`} invalid={Boolean(e("price"))} />
                   {e("price") && <Err text={e("price")!} />}
-                </span>
-              )}
-              <Tip label={`Remove ${x.name || "this extra"}`}>
+              </span>
+              <Tip label={`Remove ${x.name || "this perk"}`}>
                 <button
                   type="button"
-                  aria-label={`Remove ${x.name || "this extra"}`}
+                  aria-label={`Remove ${x.name || "this perk"}`}
                   onClick={() => set("extras", (list) => list.filter((y) => y.key !== x.key))}
                   className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:col-span-2 max-md:h-11 max-md:w-full max-md:border"
                 >
@@ -652,7 +458,6 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
                 </button>
               </Tip>
               {guide && <small className={cn(NOTE, "col-span-full")}>A guide is always per group.</small>}
-              {perType && <small className={cn(NOTE, "col-span-full")}>A meal per person has a price for each people type.</small>}
               {e("prices") && (
                 <span className="col-span-full">
                   <Err text={e("prices")!} />
@@ -670,7 +475,7 @@ export function ExtrasSection({ draft, set, issues, changed, bad, defs }: Sectio
           onClick={() => set("extras", (list) => [...list, { key: newKey(), id: null, name: "", type: "other", pricing: "perPerson", price: "", byType: {} }])}
         >
           <IconPlus />
-          Add an extra
+          Add a perk
         </Button>
       </div>
     </Card>

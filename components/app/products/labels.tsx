@@ -9,9 +9,9 @@ import { useCan } from "@/components/app/permissions";
 import { ApiError, errorMessage } from "@/lib/api";
 import { byName, colourName, colourOf, DEFAULT_LABEL_COLOUR, LABEL_COLOURS, LABEL_NAME_MAX, labelsApi, type LabelColour, type LabelItem, type ProductLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
-import { IconPlus } from "./icons";
+import { IconCross, IconPlus } from "./icons";
 import { useLoad } from "./parts";
-import { CHIP_ADD, ChipField, Field, RemovableChip, type SectionProps } from "./product-fields";
+import { CHIP_ADD, ChipField, Field, type SectionProps } from "./product-fields";
 
 // Product labels (design/labels): the coloured chip, the chips of a table cell
 // (one line, "+2", the full list in a tooltip), the colour dots of the sheet and
@@ -36,17 +36,25 @@ export function ColourDot({ colour, className }: { colour: string; className?: s
 }
 
 /** A label as a coloured chip: one line, cut with "…" (never wider than `max-w`). */
-export function LabelChip({ label, className, off }: { label: Pick<ProductLabel, "name" | "colour">; className?: string; off?: boolean }) {
+export function LabelChip({ label, className, off, onRemove }: { label: Pick<ProductLabel, "name" | "colour">; className?: string; off?: boolean; /** The product page: a × that removes it (same colours). */ onRemove?: () => void }) {
   return (
     <span
       className={cn(
         "inline-flex h-5 max-w-[calc(var(--aw-px)*160)] min-w-0 shrink-0 items-center rounded-md px-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-none font-medium whitespace-nowrap",
         TONES[colourOf(label.colour)].chip,
         off && "opacity-60",
+        onRemove && "pr-0.5",
         className
       )}
     >
-      <span className="truncate">{label.name}</span>
+      <span className="truncate" title={label.name}>
+        {label.name}
+      </span>
+      {onRemove && (
+        <button type="button" aria-label={`Remove ${label.name}`} onClick={onRemove} className="ml-0.5 grid size-4 shrink-0 place-items-center rounded-sm opacity-70 outline-none hover:bg-current/15 hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring max-md:size-7">
+          <IconCross className="size-3" />
+        </button>
+      )}
     </span>
   );
 }
@@ -226,13 +234,15 @@ export function LabelPicker({
       className={cn(
         "flex min-w-0 items-center border border-input bg-transparent py-1 whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring dark:bg-input/30 dark:hover:bg-input/50",
         "data-invalid:border-destructive data-invalid:ring-3 data-invalid:ring-destructive/20",
-        CHIP_ADD
+        CHIP_ADD,
+        // Owner: the Labels box fills its cell.
+        "w-full"
       )}
     >
       <IconPlus className="size-3.5" />
       Add a label
       {value.length > 0 && <span className="rounded-full bg-muted px-1.5 text-[calc(var(--aw-px)*11)] font-medium text-foreground tabular-nums">{value.length} selected</span>}
-      <IconChevronDown className="size-4 shrink-0 text-muted-foreground" />
+      <IconChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
     </button>
   );
 
@@ -274,8 +284,8 @@ export function LabelPicker({
           {offered.map((l, i) => (
             <li key={l.id} role="option" aria-selected={false}>
               <button type="button" onClick={() => add(l)} onPointerMove={() => setHover(i)} className={cn(row, i === at ? "bg-muted" : "hover:bg-muted")}>
-                <ColourDot colour={l.colour} />
-                <span className="min-w-0 truncate">{l.name}</span>
+                {/* Owner: the options look like the Labels table's chips. */}
+                <LabelChip label={l} className="max-w-full" />
               </button>
             </li>
           ))}
@@ -317,14 +327,9 @@ export function LabelChipRow({ draft, set, changed }: Pick<SectionProps, "draft"
   return (
     <ChipField changed={changed.has("labels")} className="-mt-1">
       <span className="sr-only">Chosen labels:</span>
+      {/* Owner: exactly the Labels table's chip (colour text on a light shade of it), with a ×. */}
       {draft.labels.map((l) => (
-        <RemovableChip
-          key={l.id}
-          text={l.name}
-          lead={<ColourDot colour={l.colour} />}
-          onRemove={() => set("labels", (list) => list.filter((x) => x.id !== l.id))}
-          className={cn("max-w-[calc(var(--aw-px)*260)]", l.active === false && "text-muted-foreground")}
-        />
+        <LabelChip key={l.id} label={l} off={l.active === false} onRemove={() => set("labels", (list) => list.filter((x) => x.id !== l.id))} className="h-6 max-w-[calc(var(--aw-px)*260)] max-md:h-8" />
       ))}
     </ChipField>
   );
@@ -335,7 +340,7 @@ export function ProductLabelsField({ draft, set, issues, changed }: SectionProps
   const canCreate = useCan("labels.create");
   const labels = useLoad(() => labelsApi.list());
   return (
-    <Field id="p-labels" label="Labels" optional help="Small coloured tags, like Best seller. Pick any number." error={issues.labels}>
+    <Field id="p-labels" label="Labels" optional help="Small tags, like Best seller." error={issues.labels}>
       {labels.loading ? (
         <Bone w="100%" h={32} r={8} />
       ) : (

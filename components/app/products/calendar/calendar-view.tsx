@@ -22,7 +22,8 @@ import { useDayInput, type Anchor } from "./cal-input";
 import { Legend, LegendButton, MiniMonth, PrevNext, WD, WeekSummary, YearLegend, byDate, dayMonth, dayNum, monthName, useRange } from "./cal-kit";
 import { MonthGrid, monthGrid } from "./cal-month";
 import { WeekGrid } from "./cal-week";
-import { YearGrid, yearRange, yearTitle } from "./cal-year";
+import { YearGrid, YearScroll, yearRange, yearTitle } from "./cal-year";
+import { BookAheadContext, useBookAhead } from "./book-ahead";
 
 // ---------------- the view, remembered per user ----------------
 
@@ -147,6 +148,8 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
   const main = useRange(id, range.from, range.to, ver, skeleton || noOption || view === "agenda", optionId);
   const agenda = useAgenda(id, cursor, ver, skeleton || noOption || view !== "agenda", optionId);
   const today = main.data?.today ?? localToday;
+  // Form settings › "Book up to": later days are muted in every view.
+  const bookAhead = useBookAhead(localToday, skeleton);
   const thisWeek = useRange(id, mondayOf(localToday), addDays(mondayOf(localToday), 6), ver, skeleton || noOption, optionId);
   const rail = useRange(id, railMonth, monthEnd(railMonth), ver, skeleton || noOption || phone, optionId);
   const stripWeek = mondayOf(cursor < localToday ? localToday : cursor);
@@ -347,7 +350,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
     if (view === "week") return <WeekGrid monday={mondayOf(cursor)} days={main.data ? mainDays : null} today={today} times={times} seatsPerDay={seatsPerDay} input={input} />;
     if (view === "year")
       return (
-        <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0">
+        <YearScroll gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25} className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0">
           <YearGrid
             start={monthStart(cursor)}
             days={main.data ? mainDays : null}
@@ -360,7 +363,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
             onSelectMonth={(dates) => setSel(new Set(dates))}
           />
           <YearLegend />
-        </div>
+        </YearScroll>
       );
     return <MonthGrid month={cursor} days={main.data ? mainDays : null} today={today} input={input} onMonth={move} />;
   })();
@@ -406,6 +409,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
     ) : null;
 
   return (
+    <BookAheadContext.Provider value={bookAhead}>
     <div className={cn("awc pb-6", phone && selDates.length > 0 && "pb-36")}>
       {head}
       <OptionSwitcher
@@ -546,6 +550,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         )}
       </div>
     </div>
+    </BookAheadContext.Provider>
   );
 }
 

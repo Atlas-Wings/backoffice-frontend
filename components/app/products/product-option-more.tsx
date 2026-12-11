@@ -5,9 +5,9 @@ import dynamic from "next/dynamic";
 import { Flag } from "@/app/(app)/configuration/form-settings/flag";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DROPOFF_ADDRESS_MAX, DROPOFF_NAME_MAX, GUIDE_LANGUAGES, GUIDE_TYPES, OTHER_LANGUAGE_MAX, euro, type DropoffMode, type GuideLanguage } from "@/lib/products";
+import { DROPOFF_ADDRESS_MAX, DROPOFF_NAME_MAX, GUIDE_LANGUAGES, GUIDE_TYPES, OTHER_LANGUAGE_MAX, PRIVACY_CHOICES, euro, type DropoffMode, type GuideLanguage } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconLocation, IconPeople, IconTick } from "./icons";
+import { IconClock, IconLocation, IconLock, IconPeople, IconTick } from "./icons";
 import type { MapFound } from "./pickup-map";
 import { Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
 import type { DropoffDraft, GuideDraft, OptionRow } from "./product-model";
@@ -30,10 +30,10 @@ function Head({ icon, title, children }: { icon: ReactNode; title: string; child
   );
 }
 
-/** A small segmented choice (the same look as Pickup's None / Places / Radius). */
-function Segmented<V extends string>({ label, value, options, onChange, className }: { label: string; value: V; options: { value: V; label: string; hidden?: boolean }[]; onChange: (v: V) => void; className?: string }) {
+/** A small segmented choice (the same look as Pickup's None / Places / Radius). `null` = nothing chosen yet. */
+export function Segmented<V extends string>({ label, value, options, onChange, className, invalid }: { label: string; value: V | null; invalid?: boolean; options: { value: V; label: string; hidden?: boolean }[]; onChange: (v: V) => void; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("inline-flex rounded-lg bg-muted p-0.5 max-md:w-full", className)}>
+    <div role="radiogroup" aria-label={label} aria-invalid={invalid || undefined} className={cn("inline-flex rounded-lg bg-muted p-0.5 max-md:w-full", invalid && "ring-1 ring-destructive", className)}>
       {options
         .filter((o) => !o.hidden)
         .map((o) => (
@@ -55,29 +55,63 @@ function Segmented<V extends string>({ label, value, options, onChange, classNam
   );
 }
 
+// ---------------- The option's top grid (owner: use the space) ----------------
+
+const LABEL = "flex h-5 items-center gap-1.5 text-[calc(var(--aw-px)*12.5)] font-medium whitespace-nowrap";
+
+/** Private? · Offered by (coming soon) · Max · Min · Seats per day, in one grid (it wraps on phones). */
+export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
+  const e = (f: string) => issues[`opt:${o.key}:${f}`];
+  const box = (key: "minPeople" | "maxPeople" | "seats", label: string, title: string) => (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={`o-${key}-${o.key}`} className={LABEL} title={title}>
+        {label}
+      </label>
+      <NumberBox id={`o-${key}-${o.key}`} value={o[key]} onChange={(v) => onChange({ [key]: v.replace(/\D/g, "").slice(0, 5) })} invalid={Boolean(e(key))} />
+      {e(key) && <Err text={e(key)!} />}
+    </div>
+  );
+  const pErr = e("privacy");
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-[max-content_max-content_repeat(3,minmax(0,1fr))] items-start gap-x-4 gap-y-3 max-xl:grid-cols-[max-content_max-content_minmax(0,1fr)] max-md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5 max-md:col-span-2">
+          <span className={LABEL}>
+            <IconLock className="size-3.5 text-muted-foreground" />
+            Is this option private?
+          </span>
+          <Segmented label="Is this option private?" value={o.privacy} options={PRIVACY_CHOICES} onChange={(privacy) => onChange({ privacy })} invalid={Boolean(pErr)} className="max-md:w-full" />
+          {pErr ? <Err text={pErr} /> : o.id && !o.privacy && <small className="text-xs text-amber-700 dark:text-amber-400">Choose one before you save.</small>}
+        </div>
+        <div aria-disabled="true" className="pointer-events-none flex min-w-0 flex-col gap-1.5 opacity-60 select-none max-md:col-span-2">
+          <span className={LABEL}>
+            Offered by
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-medium text-blue-700 dark:text-blue-300">
+              <IconClock className="size-3" />
+              Coming soon
+            </span>
+          </span>
+          <div aria-hidden className="inline-flex rounded-lg bg-muted p-0.5 max-md:w-full">
+            {["Atlas Wings", "A partner"].map((t) => (
+              <span key={t} className="rounded-md px-3.5 py-1.5 text-xs whitespace-nowrap text-muted-foreground max-md:flex-1 max-md:py-2.5 max-md:text-center max-md:text-sm">
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+        {box("maxPeople", "Max participants", "Per booking, all people together.")}
+        {box("minPeople", "Min participants", "Per booking, all people together.")}
+        <div className="max-md:col-span-2">{box("seats", "Seats per day", "All bookings of this option together. The calendars count it.")}</div>
+      </div>
+      <p className={NOTE}>Private: only the customer’s own group. Both: the customer chooses. Participants count per booking; seats per day count all bookings of this option.</p>
+    </div>
+  );
+}
+
 // ---------------- Capacity ----------------
 
 /** "20 seats" (the closed card's line). */
 export const capacityLine = (o: OptionRow) => (Number(o.seats) > 0 ? `${o.seats} ${Number(o.seats) === 1 ? "seat" : "seats"}` : null);
-
-export function CapacityBlock({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<Pick<OptionRow, "minPeople" | "maxPeople" | "seats">>) => void }) {
-  const e = (f: string) => issues[`opt:${o.key}:${f}`];
-  const box = (key: "minPeople" | "maxPeople" | "seats", label: string, help: string) => (
-    <Field id={`o-${key}-${o.key}`} label={label} help={help} error={e(key)}>
-      <NumberBox id={`o-${key}-${o.key}`} value={o[key]} onChange={(v) => onChange({ [key]: v.replace(/\D/g, "").slice(0, 5) })} invalid={Boolean(e(key))} />
-    </Field>
-  );
-  return (
-    <div className="flex flex-col gap-3">
-      <Head icon={<IconPeople className="size-4 text-muted-foreground" />} title="Capacity" />
-      <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
-        {box("seats", "Seats per day", "All bookings of this option together. The calendars count it.")}
-        {box("minPeople", "Min people per booking", "All people types together.")}
-        {box("maxPeople", "Max people per booking", "All people types together.")}
-      </div>
-    </div>
-  );
-}
 
 // ---------------- Guide ----------------
 
@@ -119,7 +153,7 @@ export function GuideBlock({ option: o, issues, onChange }: { option: OptionRow;
           {step(
             1,
             "Guide type",
-            <Segmented label="Guide type" value={g.type ?? ("" as never)} options={GUIDE_TYPES} onChange={(type) => set({ type })} className="flex-wrap max-md:grid max-md:grid-cols-2" />,
+            <Segmented label="Guide type" value={g.type ?? ("" as never)} options={GUIDE_TYPES} onChange={(type) => set({ type })} className="w-fit max-w-full flex-wrap self-start max-md:w-full max-md:self-stretch" />,
             e("type")
           )}
           {step(
@@ -136,8 +170,9 @@ export function GuideBlock({ option: o, issues, onChange }: { option: OptionRow;
                       aria-pressed={on}
                       onClick={() => toggleLang(l.value)}
                       className={cn(
-                        "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10",
-                        on ? "border-primary/60 bg-primary/10 font-medium text-foreground" : "bg-background text-muted-foreground hover:text-foreground"
+                        // Owner: flat (no outline): flag + name; on = a soft background.
+                        "inline-flex h-8 items-center gap-2 rounded-full px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10",
+                        on ? "bg-primary/10 font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                       )}
                     >
                       {l.flag ? <Flag iso={l.flag} /> : <span aria-hidden className="inline-grid h-3.5 w-5 place-items-center rounded-sm bg-muted text-[0.625rem] font-semibold">+</span>}

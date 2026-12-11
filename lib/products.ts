@@ -22,16 +22,21 @@ export type VehicleClass = {
   description: string | null;
   displayOrder: number;
   active: boolean;
+  /** design/vehicle-class-images: 0..10, ordered (the first is the cover). */
+  images?: VehicleClassImage[];
   createdAt?: string | null;
   updatedAt?: string | null;
   updatedBy?: By;
 };
+export type VehicleClassImage = { id: string; url: string; width?: number | null; height?: number | null; sizeBytes?: number; contentType?: string };
+export const CLASS_IMAGES_MAX = 10;
 
 /** The category tree in /products/options. Only a visible one (active, every parent active) can be picked. */
 export type CategoryOption = { id: string; parentId: string | null; name: string; active: boolean; visible: boolean; children: CategoryOption[] };
 /** A predefined people type (server list; it can grow). Ages = the defaults for a new product. */
 export type PeopleTypeDef = { code: string; label: string; minAge: number; maxAge: number; infant: boolean };
-export type TrustSignalDef = { code: string; label: string };
+/** A predefined trust signal; `description`: one short line (backend: the 12-signal list). */
+export type TrustSignalDef = { code: string; label: string; description?: string | null };
 /** GET /products/options: what the edit page needs (Managers can't read /config). */
 export type ProductOptions = {
   categories: CategoryOption[];
@@ -93,9 +98,81 @@ export type ProductOptionItem = {
   pickup?: OptionPickup | null;
   /** design/option-capacity-guide-dropoff: each option has its own capacity, guide and drop-off. */
   capacity?: Capacity | null;
+  /** Update 2: "Is this option private?" Yes / No / Both. Required on save; migrated options: null. */
+  privacy?: OptionPrivacy | null;
   guide?: OptionGuide | null;
   dropoff?: OptionDropoff | null;
+  /** design/option-itinerary: stops in order; the server computes the road route on save. */
+  itinerary?: OptionItinerary | null;
+  /** design/option-schedule-people-info: weekdays + fixed times or repeating windows. Left out (older data) = all days, fixed startTimes. */
+  schedule?: OptionSchedule | null;
+  /** People pricing per option. Left out (older data) = travelers. */
+  people?: OptionPeople | null;
 };
+
+// ---------------- schedule and people per option (design/option-schedule-people-info) ----------------
+export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export const WEEKDAYS: { value: Weekday; label: string }[] = [
+  { value: "mon", label: "Mon" },
+  { value: "tue", label: "Tue" },
+  { value: "wed", label: "Wed" },
+  { value: "thu", label: "Thu" },
+  { value: "fri", label: "Fri" },
+  { value: "sat", label: "Sat" },
+  { value: "sun", label: "Sun" },
+];
+export type ScheduleMode = "fixed" | "repeating";
+export type OptionSchedule = { weekdays: Weekday[]; mode: ScheduleMode; times: string[]; windows: { from: string; to: string }[]; everyMinutes: number | null };
+export const EVERY_MINUTES = [15, 30, 45, 60] as const;
+export const FIXED_TIMES_MAX = 48;
+export const WINDOWS_MAX = 6;
+export const GENERATED_TIMES_MAX = 96;
+export type PeopleCode = "adult" | "senior" | "youth" | "child" | "infant";
+export type PeopleMode = "travelers" | "byType";
+export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[] };
+/** The 5 types, in order, with the owner's default ages. Adult is always on in "By age type". */
+export const OPTION_PEOPLE_TYPES: { code: PeopleCode; label: string; minAge: number; maxAge: number }[] = [
+  { code: "adult", label: "Adult", minAge: 18, maxAge: 64 },
+  { code: "senior", label: "Senior", minAge: 65, maxAge: 99 },
+  { code: "youth", label: "Youth", minAge: 13, maxAge: 17 },
+  { code: "child", label: "Child", minAge: 4, maxAge: 12 },
+  { code: "infant", label: "Infant", minAge: 0, maxAge: 3 },
+];
+/** Travelers mode: one price row with this code. */
+export const TRAVELER = "traveler";
+const hm = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
+/** The start times of a schedule: fixed times, or from, from + every … up to and including to, per window. */
+export function scheduleTimes(s: OptionSchedule | null | undefined, fallback: string[] = []): string[] {
+  if (!s) return [...fallback].sort();
+  if (s.mode === "fixed") return [...s.times].sort();
+  const out = new Set<string>();
+  for (const w of s.windows) {
+    const a = hm(w.from);
+    const b = hm(w.to);
+    if (!(a < b) || !s.everyMinutes) continue;
+    for (let m = a; m <= b && out.size < GENERATED_TIMES_MAX; m += s.everyMinutes) out.add(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+  }
+  return [...out].sort();
+}
+/** "mon" … "sun" of a YYYY-MM-DD day. */
+export const weekdayOf = (date: string): Weekday => (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[new Date(`${date}T00:00:00Z`).getUTCDay()];
+
+// ---------------- itinerary per option (design/option-itinerary) ----------------
+export type Admission = "included" | "free" | "notIncluded";
+export const ADMISSIONS: { value: Admission; label: string }[] = [
+  { value: "included", label: "Included" },
+  { value: "free", label: "Free" },
+  { value: "notIncluded", label: "Not included" },
+];
+export type ItineraryStop = { id?: string | null; name: string; lat: number; lng: number; activity: string | null; durationMinutes: number | null; admission: Admission | null };
+/** geometry: an encoded polyline (precision 5). source "straight" = the road service failed. */
+export type ItineraryRoute = { geometry: string; distanceKm: number; durationMinutes: number | null; source: "osrm" | "straight" };
+/** The route is the server's (left out of the request). */
+export type OptionItinerary = { stops: ItineraryStop[]; route?: ItineraryRoute | null };
+export const ITINERARY_STOPS_MAX = 25;
+export const STOP_NAME_MAX = 80;
+export const STOP_ACTIVITY_MAX = 300;
+export const STOP_MINUTES_MAX = 1440;
 
 // ---------------- guide and drop-off per option (design/option-capacity-guide-dropoff) ----------------
 export type GuideType = "driver" | "local" | "certified" | "cookingInstructor";
@@ -118,6 +195,14 @@ export const GUIDE_LANGUAGES: { value: GuideLanguage; label: string; flag: strin
   { value: "other", label: "Other", flag: null },
 ];
 export const OTHER_LANGUAGE_MAX = 40;
+export type OptionPrivacy = "private" | "shared" | "both";
+export const PRIVACY_CHOICES: { value: OptionPrivacy; label: string }[] = [
+  { value: "private", label: "Yes" },
+  { value: "shared", label: "No" },
+  { value: "both", label: "Both" },
+];
+/** Update 2: the duration as one whole number of days OR hours, at most 7 days (168 h). */
+export const DURATION_HOURS_MAX = 168;
 export type DropoffMode = "none" | "samePickup" | "other";
 /** other: exactly one point, a named map pin OR a typed address. Free. */
 export type OptionDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null };
@@ -169,6 +254,24 @@ export type Extra = {
 
 /** A question and its answer on the product page (design/product-faq). */
 export type ProductFaqInput = { question: string; answer: string };
+
+/** design/product-accessibility: null = not answered yet (all optional for saving). */
+export type Difficulty = "easy" | "moderate" | "challenging";
+export type Accessibility = {
+  wheelchair: boolean | null;
+  /** Asked only when wheelchair = true (else null). */
+  allSurfacesAccessible: boolean | null;
+  stroller: boolean | null;
+  serviceAnimals: boolean | null;
+  notSuitableFor: { babiesUnderAge: number | null; backProblems: boolean; pregnant: boolean; heartProblems: boolean };
+  difficulty: Difficulty | null;
+};
+export const BABIES_AGE_MAX = 17;
+export const DIFFICULTIES: { value: Difficulty; label: string; description: string }[] = [
+  { value: "easy", label: "Easy", description: "Most travelers can participate." },
+  { value: "moderate", label: "Moderate", description: "Travelers should have a moderate physical fitness level." },
+  { value: "challenging", label: "Challenging", description: "Travelers should have a strong physical fitness level." },
+];
 export type ProductFaq = ProductFaqInput & { id?: string };
 
 /** POST / PUT /products (always the full product; a list left out = empty). */
@@ -196,7 +299,12 @@ export type ProductRequest = {
   faqs?: ProductFaqInput[];
   /** The website URL name (design/product-slug). Create: left out = made from the name. Update: left out = stays. */
   slug?: string | null;
+  /** design/product-accessibility. */
+  accessibility?: Accessibility | null;
+  /** design/option-schedule-people-info: Tiptap JSON; the server makes the html. null = none. */
+  additionalInfo?: { content: Record<string, unknown>; html?: string } | null;
 };
+export const ADDITIONAL_INFO_MAX_BYTES = 100_000;
 
 export type ProductImage = { id: string; url: string; contentType?: string; sizeBytes?: number; position: number; main: boolean };
 
@@ -243,6 +351,13 @@ export const PRODUCT_PATHS = {
   classItem: (id: string) => `/config/vehicle-classes/${enc(id)}`,
   classActive: (id: string, on: boolean) => `/config/vehicle-classes/${enc(id)}/${on ? "activate" : "deactivate"}`,
   classOrder: "/config/vehicle-classes/order",
+  // design/vehicle-class-images (mirrors the product image calls), under the classes' own path.
+  classImages: (id: string) => `/config/vehicle-classes/${enc(id)}/images`,
+  classImagesOrder: (id: string) => `/config/vehicle-classes/${enc(id)}/images/order`,
+  classImage: (id: string, imageId: string) => `/config/vehicle-classes/${enc(id)}/images/${enc(imageId)}`,
+  // design/option-itinerary: the road line while editing, and a retry for a saved straight line.
+  routePreview: "/routing/preview",
+  optionRoute: (id: string, optionId: string) => `/products/${enc(id)}/options/${enc(optionId)}/itinerary/route`,
 };
 
 // ---------------- booking link ----------------
@@ -287,6 +402,14 @@ export const productsApi = {
     if (PRODUCTS_MOCK) return mock.removeImage(productId, imageId);
     await api(PRODUCT_PATHS.image(productId, imageId), { method: "DELETE" });
   },
+  /** The road line between the stops, before saving (design/option-itinerary). */
+  routePreview: (points: { lat: number; lng: number }[]): Promise<ItineraryRoute> =>
+    PRODUCTS_MOCK ? Promise.reject(new Error("mock")) : api<ItineraryRoute>(PRODUCT_PATHS.routePreview, { method: "POST", body: { points } }),
+  /** Recompute a saved option's route (it was saved with straight lines). Answers the route or the itinerary. */
+  retryRoute: async (productId: string, optionId: string): Promise<ItineraryRoute | null> => {
+    const r = await api<ItineraryRoute | OptionItinerary>(PRODUCT_PATHS.optionRoute(productId, optionId), { method: "POST" });
+    return r && "geometry" in r ? r : ((r as OptionItinerary | null)?.route ?? null);
+  },
   /** A hint while typing (the save checks again). Needs products.create or products.edit. */
   slugAvailable: (slug: string, excludeId?: string | null): Promise<SlugCheck> => api<SlugCheck>(PRODUCT_PATHS.slugAvailable(slug, excludeId)),
   classes: (): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.classes() : api<VehicleClass[]>(PRODUCT_PATHS.classes)),
@@ -294,6 +417,15 @@ export const productsApi = {
     PRODUCTS_MOCK ? mock.saveClass(id, body) : api<VehicleClass>(id ? PRODUCT_PATHS.classItem(id) : PRODUCT_PATHS.classes, { method: id ? "PUT" : "POST", body }),
   setClassActive: (id: string, on: boolean): Promise<VehicleClass> =>
     PRODUCTS_MOCK ? mock.setClassActive(id, on) : api<VehicleClass>(PRODUCT_PATHS.classActive(id, on), { method: "POST" }),
+  /** One file; `progress` gets 0–100. The answer: the class's images (the contract), or the one image. */
+  uploadClassImage: async (classId: string, file: File, progress: (pct: number) => void): Promise<VehicleClassImage[]> => {
+    const r = (await uploadImage(PRODUCT_PATHS.classImages(classId), file, progress)) as unknown;
+    return Array.isArray(r) ? (r as VehicleClassImage[]) : [r as VehicleClassImage];
+  },
+  orderClassImages: (classId: string, ids: string[]): Promise<VehicleClassImage[]> => api<VehicleClassImage[]>(PRODUCT_PATHS.classImagesOrder(classId), { method: "PUT", body: { ids } }),
+  removeClassImage: async (classId: string, imageId: string): Promise<void> => {
+    await api(PRODUCT_PATHS.classImage(classId, imageId), { method: "DELETE" });
+  },
   orderClasses: (ids: string[]): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.orderClasses(ids) : api<VehicleClass[]>(PRODUCT_PATHS.classOrder, { method: "PUT", body: { ids } })),
 };
 

@@ -33,10 +33,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api";
 import { actionLogUrl } from "@/lib/config";
-import { productsApi, type VehicleClass } from "@/lib/products";
+import { CLASS_IMAGES_MAX, imageError, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
+import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
+import { ImageGallery, fileItems } from "./image-gallery";
+import type { ImageItem } from "./product-model";
 import { cn } from "@/lib/utils";
 import { IconArrowLeft, IconArrowRight, IconVehicleClasses } from "./icons";
-import { useLoad } from "./parts";
+import { Thumb, useLoad } from "./parts";
 
 const TITLE = "Vehicle classes";
 const DESCRIPTION = "The car levels you sell, like Comfort or Luxury. Each product sets a price per class.";
@@ -205,6 +208,8 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
       cell: (c, { compact }) => (
         <span className="flex min-w-0 items-center">
           {handle(c)}
+          {/* The cover (design/vehicle-class-images); a grey icon when there is none. */}
+          <Thumb url={c.images?.[0]?.url ?? null} size={compact ? 24 : 36} className="mr-2.5" />
           <span className="flex min-w-0 flex-col leading-tight">
             <Truncate text={c.name} className="font-medium" />
             {!compact && c.description && <Truncate text={c.description} className={`mt-0.5 ${SMALL}`} />}
@@ -214,6 +219,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
       skeleton: (i, { compact }) => (
         <span className="flex items-center gap-2">
           <Bone w={10} h={14} r={3} />
+          <Bone w={compact ? 24 : 36} h={compact ? 24 : 36} r={6} />
           <span className="flex flex-col gap-[calc(var(--aw-px)*6)]">
             <Bone w={90 - ((i * 13) % 30)} h={10} />
             {!compact && <Bone w={190 - ((i * 23) % 50)} h={8} />}
@@ -325,13 +331,45 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
   );
 }
 
+const toItems = (list: VehicleClassImage[] | undefined): ImageItem[] =>
+  (list ?? []).map((i) => ({ key: i.id, id: i.id, url: i.url, state: "ok", contentType: i.contentType, bytes: i.sizeBytes }));
+
+/**
+ * New / Edit vehicle class: name, short line, and its images (design/vehicle-class-images): the
+ * shared gallery (cover card, the others, + Add) and the full-page drop while the sheet is open.
+ * A saved class: files go up at once; removals and the order wait for Save. A new class: the
+ * images stay in the browser and go up right after Create.
+ */
 function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; item: VehicleClass | null; onSaved: (c: VehicleClass, text: string) => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [images, setImages] = useState<ImageItem[]>(() => toItems(item?.images));
+  const patch = (key: string, change: Partial<ImageItem>) => setImages((l) => l.map((i) => (i.key === key ? { ...i, ...change } : i)));
+  const shown = (i: ImageItem) => i.state === "ok" || i.state === "staged";
+  const upload = (files: File[], opts?: { cover?: boolean }) => {
+    const old = opts?.cover ? images.find(shown) : undefined;
+    const room = CLASS_IMAGES_MAX - images.filter((i) => i.state !== "bad").length + (old ? 1 : 0);
+    const { items, good } = fileItems(files.slice(0, Math.max(0, room)), !item);
+    setImages((l) => (opts?.cover ? [...items, ...l.filter((i) => i.key !== old?.key)] : [...l, ...items]));
+    if (!item) return;
+    for (const { key, file } of good) {
+      productsApi.uploadClassImage(item.id, file, (pct) => patch(key, { pct })).then(
+        (list) => {
+          const img = list[list.length - 1];
+          patch(key, { id: img.id, url: img.url, state: "ok", contentType: img.contentType ?? file.type, bytes: img.sizeBytes ?? file.size });
+        },
+        (err) => patch(key, { state: "bad", error: imageError(err) })
+      );
+    }
+  };
+  // Files dropped anywhere while the sheet is open are added (the same overlay as the product page).
+  const dropping = useWindowFileDrop((files) => upload(files.filter((f) => f.type.startsWith("image/"))), open);
+  const uploading = images.some((i) => i.state === "uploading");
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || uploading) return;
     const data = new FormData(e.currentTarget);
     const name = String(data.get("name")).trim();
     const description = String(data.get("description")).trim();
@@ -344,7 +382,25 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
     setPending(true);
     try {
       const saved = await productsApi.saveClass(item?.id ?? null, { name, description: description || null });
-      onSaved(saved, item ? `${name} is saved.` : `${name} is created.`);
+      let final: VehicleClassImage[] | null = null;
+      if (!item) {
+        // The staged images go up now, in their order (the first is the cover).
+        for (const im of images.filter((i) => i.state === "staged" && i.file)) {
+          patch(im.key, { state: "uploading", pct: 0 });
+          try {
+            final = await productsApi.uploadClassImage(saved.id, im.file!, (pct) => patch(im.key, { pct }));
+            patch(im.key, { state: "ok" });
+          } catch (err) {
+            patch(im.key, { state: "bad", error: imageError(err) });
+          }
+        }
+      } else {
+        // Removed images, then the order (first = cover).
+        const keep = images.filter((i) => i.state === "ok" && i.id).map((i) => i.id!);
+        for (const im of item.images ?? []) if (!keep.includes(im.id)) await productsApi.removeClassImage(item.id, im.id);
+        final = keep.length ? await productsApi.orderClassImages(item.id, keep) : [];
+      }
+      onSaved({ ...saved, images: final ?? saved.images ?? [] }, item ? `${name} is saved.` : `${name} is created.`);
       onOpenChange(false);
     } catch (err) {
       if (err instanceof Error && "code" in err && (err as { code: string }).code === "vehicle_class_name_taken") setNameError("A vehicle class with this name already exists.");
@@ -358,9 +414,9 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
       onOpenChange={onOpenChange}
       title={item ? "Edit vehicle class" : "New vehicle class"}
       sub={item ? item.name : "Add a new vehicle class"}
-      pending={pending}
+      pending={pending || uploading}
       submitLabel={item ? "Save changes" : "Create class"}
-      pendingLabel={item ? "Saving…" : "Creating…"}
+      pendingLabel={uploading && !pending ? "Uploading images…" : item ? "Saving…" : "Creating…"}
       onSubmit={submit}
     >
       {error && <SheetAlert>{error}</SheetAlert>}
@@ -372,6 +428,10 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
           <Input id="vc-description" name="description" defaultValue={item?.description ?? ""} placeholder="e.g. Sedan or minivan, air conditioning" maxLength={200} autoComplete="off" readOnly={pending} className={FIELD} />
         </Field>
       </Section>
+      <Section title="Images">
+        <ImageGallery list={images} setList={setImages} upload={upload} canUpload={Boolean(item)} max={CLASS_IMAGES_MAX} createWord="the class" hideTitle />
+      </Section>
+      <FileDropOverlay show={dropping} title="Drop images to add them to the class" sub={`JPG, PNG or WebP · 5 MB each · ${CLASS_IMAGES_MAX} at most${item ? "" : " · they upload when you create the class"}`} />
     </ConfigSheet>
   );
 }

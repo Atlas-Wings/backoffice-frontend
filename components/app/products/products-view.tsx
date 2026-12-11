@@ -34,6 +34,8 @@ import type { DataTableColumn } from "@/components/app/data-table/types";
 import { PageHeader } from "@/components/app/page-ui";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/app/tip";
+import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import { actionLogUrl } from "@/lib/config";
 import { labelsApi } from "@/lib/labels";
@@ -144,7 +146,25 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
-  const link = useBookingLink(say);
+  const link = useBookingLink(say, { preload: owner });
+  // Owner: "Open booking form" (icon only; the tooltip shows the URL), in the table and on phone cards.
+  const linkButton = (p: ProductRow, phone = false) => (
+    <Tip label={link.urlFor(p.id) ?? "Open booking form"}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Open the booking form for ${p.name}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          void link.open(p);
+        }}
+        className={cn("text-muted-foreground hover:text-foreground", phone && "size-10")}
+      >
+        <IconLink />
+      </Button>
+    </Tip>
+  );
 
   const roots = useMemo(() => opts.data?.categories ?? [], [opts.data]);
   const inCat = useMemo(() => (cat ? insideIds(roots, cat) : null), [roots, cat]);
@@ -189,6 +209,17 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   ];
 
   const columns: DataTableColumn<ProductRow>[] = [
+    ...(owner
+      ? [
+          {
+            id: "link",
+            label: "Link",
+            width: "56px",
+            cell: (p: ProductRow) => linkButton(p),
+            skeleton: () => <Bone w={20} h={20} r={6} />,
+          } satisfies DataTableColumn<ProductRow>,
+        ]
+      : []),
     {
       id: "name",
       label: "Product",
@@ -437,9 +468,9 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     <>
       <PageHeader title={PRODUCTS_TITLE} description={PRODUCTS_DESCRIPTION} action={newButton} />
       <DataTable
-        // "-v2": new default order and hidden columns (owner). A new key, so the column
+        // "-v3" (was -v2: new default order and hidden columns): the Link column first (owner). A new key, so the column
         // settings saved before in this browser can not keep the old layout.
-        tableId="products-v2"
+        tableId="products-v3"
         label="Products"
         columns={columns}
         rows={busy ? null : message ? [] : table.shown}
@@ -478,7 +509,14 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
                 </span>
               </>
             ),
-            status: activeSwitch(p),
+            status: owner ? (
+              <span className="flex shrink-0 items-center gap-1">
+                {linkButton(p, true)}
+                {activeSwitch(p)}
+              </span>
+            ) : (
+              activeSwitch(p)
+            ),
             meta: (
               <span className="flex min-w-0 flex-1 items-center gap-3 py-1.5">
                 <PriceTag price={p.priceFrom} old={p.priceFromOldPrice} className="shrink-0" />

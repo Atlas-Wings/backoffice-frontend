@@ -96,3 +96,8 @@
 .awc .awc-sun { color: oklch(0.55 0.2 27); }
 :root.dark .awc .awc-sun,
 .dark .awc .awc-sun { color: oklch(0.72 0.16 22); }
+
+/* After Form settings › "Book up to": shown, muted and hatched; not open for new bookings. */
+.awc .awc-ahead { opacity: 0.5; background-image: repeating-linear-gradient(135deg, color-mix(in oklab, var(--line) 70%, transparent) 0 calc(var(--aw-px) * 2), transparent calc(var(--aw-px) * 2) calc(var(--aw-px) * 6)); }
+.awc .ky-d.awc-ahead { color: var(--mut); background-color: transparent; box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.awc .ky-m.awc-ahead-m { opacity: 0.6; }

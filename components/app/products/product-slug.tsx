@@ -97,7 +97,7 @@ export function SlugInput({
       {error ? (
         <Err id={`${id}-error`} text={error} />
       ) : (
-        <p id={`${id}-help`} className={cn(NOTE, "flex flex-wrap items-center gap-x-1.5")}>
+        <p id={`${id}-help`} className={cn(NOTE, "flex min-w-0 items-center gap-x-1.5 overflow-hidden whitespace-nowrap")} title={help}>
           <span>{help}</span>
           {checking && <span aria-live="polite">· Checking…</span>}
           {result?.available && (

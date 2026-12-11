@@ -144,7 +144,7 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
           {p.mode === "places" && (
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,20rem)] items-start gap-4 max-lg:grid-cols-1">
               {map}
-              <div className="flex min-w-0 flex-col gap-2 lg:max-h-90 lg:overflow-y-auto lg:pr-1">
+              <div className="flex min-w-0 flex-col gap-2 lg:max-h-90 lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
                 <div className="flex items-baseline justify-between text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
                     {p.places.length} {p.places.length === 1 ? "place" : "places"}

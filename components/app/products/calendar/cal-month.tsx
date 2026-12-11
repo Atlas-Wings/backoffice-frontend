@@ -1,5 +1,6 @@
 "use client";
 
+import { useAhead } from "./book-ahead";
 import { useRef, type CSSProperties } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { addDays, dayStatus, isCustom, mondayOf, monthEnd, monthStart, type CalendarDay } from "@/lib/product-calendar";
@@ -121,6 +122,7 @@ function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; in
   const past = d.date < today;
   const isToday = d.date === today;
   const multi = input.sel.has(d.date);
+  const ahead = useAhead()(d.date);
   return (
     <div
       role="gridcell"
@@ -135,6 +137,7 @@ function DayCell({ d, today, input, tight }: { d: CalendarDay; today: string; in
         ks(d, today),
         past && "past awc-dim",
         !d.active && "awc-hatch",
+        ahead && "awc-ahead",
         input.picked === d.date && !multi && "sel",
         multi && "msel"
       )}

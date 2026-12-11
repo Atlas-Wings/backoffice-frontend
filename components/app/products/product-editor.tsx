@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
 import { count } from "@/components/app/config/kit";
 import { Bone } from "@/components/app/data-table/parts";
 import { Truncate } from "@/components/app/data-table/truncate";
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api";
 import { IMAGES_MAX, euro, imageError, optionPath, pathText, productsApi, type Product, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
+import { Tip } from "@/components/app/tip";
 import { useBookingLink } from "./booking-link";
 import { IconArrowLeft, IconCalendarB, IconLink, IconSections } from "./icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
@@ -19,6 +21,8 @@ import { useLoad } from "./parts";
 import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
 import { FaqSection, FaqSkeleton } from "./product-faq";
+import { AccessSection, AccessSkeleton } from "./product-access";
+import { AdditionalInfoSection } from "./product-additional";
 import { OptionsSection } from "./product-options";
 import {
   CancelSection,
@@ -28,7 +32,6 @@ import {
   ImagesPart,
   IncludedSections,
   InfoSection,
-  PeopleSection,
   TrustSection,
   fileItems,
 } from "./product-sections";
@@ -99,7 +102,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   const changed = useMemo(() => new Set(changedParts(draft, savedDraft)), [draft, savedDraft]);
   const n = changed.size;
   const dirty = n > 0;
-  const all = useMemo(() => problems(draft, defs), [draft, defs]);
+  const all = useMemo(() => problems(draft), [draft]);
   const shown = useMemo(() => ({ ...server, ...(tried ? all : {}) }), [server, tried, all]);
   const badBy = useMemo(() => {
     const out: Partial<Record<SectionId, number>> = {};
@@ -121,17 +124,24 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   }, []);
 
   // Uploads go up at once: each file gets a tile with its progress (or the reason it was refused).
+  const patchImage = useCallback((key: string, change: Partial<ImageItem>) => setDraftState((d) => ({ ...d, images: d.images.map((i) => (i.key === key ? { ...i, ...change } : i)) })), []);
+  /**
+   * Picked or dropped files. A saved product: they go up at once. A new product (owner): they
+   * stay in the browser with a preview and go up right after the product is created.
+   * `cover`: the first file replaces the cover (the old one is removed on Save).
+   */
   const upload = useCallback(
-    (files: File[]) => {
+    (files: File[], opts?: { cover?: boolean }) => {
+      const isShown = (i: ImageItem) => i.state === "ok" || i.state === "staged";
+      const old = opts?.cover ? draft.images.find(isShown) : undefined;
+      const room = IMAGES_MAX - draft.images.filter((i) => i.state !== "bad").length + (old ? 1 : 0);
+      const { items, good } = fileItems(files.slice(0, Math.max(0, room)), !saved.id);
+      set("images", (list) => (opts?.cover ? [...items, ...list.filter((i) => i.key !== old?.key)] : [...list, ...items]));
       if (!saved.id) return;
-      const room = IMAGES_MAX - draft.images.filter((i) => i.state !== "bad").length;
-      const { items, good } = fileItems(files.slice(0, Math.max(0, room)));
-      set("images", (list) => [...list, ...items]);
-      const patchImage = (key: string, change: Partial<ImageItem>) => setDraftState((d) => ({ ...d, images: d.images.map((i) => (i.key === key ? { ...i, ...change } : i)) }));
       for (const { key, file } of good) {
         productsApi.upload(saved.id, file, (pct) => patchImage(key, { pct })).then(
           (img) => {
-            patchImage(key, { id: img.id, url: img.url, state: "ok" });
+            patchImage(key, { id: img.id, url: img.url, state: "ok", contentType: img.contentType ?? file.type, bytes: img.sizeBytes ?? file.size });
             // It is saved on the server already: not an unsaved change.
             setSaved((p) => ({ ...p, images: [...p.images, img] }));
           },
@@ -139,8 +149,10 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         );
       }
     },
-    [saved.id, draft.images, set]
+    [saved.id, draft.images, set, patchImage]
   );
+  // Owner: files dropped ANYWHERE on the page are added (the same overlay as Settings › General).
+  const dropping = useWindowFileDrop((files) => upload(files.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(f.name))));
 
   // Leaving with changes asks first: reload / close / typed address…
   useEffect(() => {
@@ -197,16 +209,33 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         const images = keep.length ? await productsApi.orderImages(next.id, keep) : [];
         next = { ...next, images };
       }
+      // A new product: its staged images go up now, in their order (the first is the cover).
+      const staged = first ? draft.images.filter((i) => i.state === "staged" && i.file) : [];
       setSaved(next);
-      setDraftState(toDraft(next, options));
+      setDraftState({ ...toDraft(next, options), ...(staged.length ? { images: staged.map((i) => ({ ...i, state: "uploading" as const, pct: 0 })) } : {}) });
       setTried(false);
       if (first) {
-        // Same page, the product's own address now (no reload: add the images next).
+        // Same page, the product's own address now (no reload).
         window.history.replaceState(null, "", `/products/${next.id}`);
-        setDone(`${next.name} is created. You can add its images now.`);
+        let bad = 0;
+        for (const im of staged) {
+          try {
+            const img = await productsApi.upload(next.id, im.file!, (pct) => patchImage(im.key, { pct }));
+            patchImage(im.key, { id: img.id, url: img.url, state: "ok", file: undefined, contentType: img.contentType ?? im.contentType, bytes: img.sizeBytes ?? im.bytes });
+            setSaved((p) => ({ ...p, images: [...p.images, img] }));
+          } catch (err) {
+            bad++;
+            patchImage(im.key, { state: "bad", error: imageError(err) });
+          }
+        }
+        setDone(
+          staged.length
+            ? `${next.name} is created with ${staged.length - bad} of ${staged.length} images.`
+            : `${next.name} is created. You can add its images now.`
+        );
       } else setDone("Saved. The booking forms use the new settings now.");
     } catch (err) {
-      const fields = serverProblems(err, draft, defs);
+      const fields = serverProblems(err, draft);
       setServer(fields);
       setError(Object.keys(fields).length ? "Fix the fields in red." : errorMessage(err));
     }
@@ -256,17 +285,18 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         onBack={() => go("/products")}
         actions={
           <>
+            {/* Owner: Booking link (icon only: opens the form) · Calendar · Save. */}
+            {saved.id && owner && (
+              <Tip label="Open booking form">
+                <Button variant="outline" size="icon" aria-label="Open booking form" onClick={() => void link.open({ id: saved.id!, name: saved.name, active: saved.active })}>
+                  <IconLink />
+                </Button>
+              </Tip>
+            )}
             {saved.id && (
               <Button variant="outline" onClick={() => go(`/products/${saved.id}/calendar`)}>
                 <IconCalendarB />
                 Calendar
-              </Button>
-            )}
-            {saved.id && owner && (
-              <Button variant="outline" onClick={() => void link.copy({ id: saved.id!, name: saved.name, active: saved.active })}>
-                <IconLink />
-                <span className="max-md:hidden">Copy booking link</span>
-                <span className="md:hidden">Copy link</span>
               </Button>
             )}
             <Button onClick={save} disabled={pending || (!isNew && n === 0) || uploading}>
@@ -294,17 +324,23 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
       <SectionChips bad={badBy} spy={spy} top={top.header} chipsRef={top.chipsRef} />
       <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
+          {/* Owner's order: Info and images, Accessibility and fitness, Highlights, Included, FAQ, Perks, Trust signals,
+              Cancellation, Options and prices (People types inside), Deposit. */}
           <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
+          <AccessSection {...props} />
           <HighlightsSection {...props} />
-          <PeopleSection {...props} bad={badBy.people ?? 0} defs={defs} infantsCount={options.infantsCountTowardMax} />
           <IncludedSections {...props} />
           <FaqSection {...props} bad={badBy.faq ?? 0} />
+          <ExtrasSection {...props} bad={badBy.extras ?? 0} />
           <TrustSection {...props} defs={options.trustSignals} />
           <CancelSection {...props} hours={options.freeCancellationHours} />
-          <DepositSection error={shown["section:deposit"]} />
-          <ExtrasSection {...props} bad={badBy.extras ?? 0} defs={defs} />
-          {/* Owner: the tallest section goes last, so every section above can reach the top without extra room. */}
-          <OptionsSection {...props} bad={badBy.options ?? 0} defs={defs} />
+          <AdditionalInfoSection {...props} />
+          <OptionsSection
+            {...props}
+            productId={saved.id || null}
+            bad={badBy.options ?? 0}
+          />
+          <DepositSection error={shown["section:deposit"]} payment={saved.payment} />
         </div>
         <SectionNav bad={badBy} spy={spy} />
       </div>
@@ -344,6 +380,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
 
       <TableToast toast={toast} onClose={() => setToast(null)} />
       {link.dialog}
+      <FileDropOverlay show={dropping} title="Drop images to add them to the product" sub={`JPG, PNG or WebP · 5 MB each · ${IMAGES_MAX} at most${saved.id ? "" : " · they upload when you create the product"}`} />
 
       {leaving && (
         <ConfirmDialog
@@ -563,7 +600,7 @@ function SectionChips({ bad, spy: { current, jump }, top, chipsRef }: { bad: Par
   }, [current, chipsRef]);
   return (
     // Sticks under the app's top bar (its real height).
-    <nav ref={chipsRef} aria-label="Sections" style={{ top }} className="sticky z-10 -mx-4 mb-3 flex gap-1.5 overflow-x-auto bg-background/95 px-4 py-2 backdrop-blur md:hidden">
+    <nav ref={chipsRef} aria-label="Sections" style={{ top }} className="sticky z-10 -mx-4 mb-3 no-scrollbar flex gap-1.5 overflow-x-auto bg-background/95 px-4 py-2 backdrop-blur md:hidden">
       {SECTIONS.map((s) => (
         <button
           key={s.id}
@@ -636,9 +673,10 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
                 {/* Name, URL, Category | Labels (one row; stacked on phones), Overview, Description. */}
                 {[0, 1, 2, 3, 4].map((r) =>
                   r === 2 ? (
-                    <span key={r} className="flex gap-4 max-md:flex-col">
+                    // Category spans 2 columns, Labels 1 (stacked on phones), like the page.
+                    <span key={r} className="grid grid-cols-3 gap-4 max-md:grid-cols-1">
                       {[0, 1].map((c) => (
-                        <span key={c} className={c ? "flex w-[calc(var(--aw-px)*260)] flex-col gap-2 max-md:w-full" : "flex min-w-0 flex-1 flex-col gap-2"}>
+                        <span key={c} className={c ? "flex min-w-0 flex-col gap-2" : "col-span-2 flex min-w-0 flex-col gap-2 max-md:col-span-1"}>
                           <Bone w={c ? 48 : 64} h={10} />
                           <Bone w="100%" h={32} r={8} />
                         </span>
@@ -655,15 +693,12 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
               <div className="flex min-w-0 flex-col gap-2">
                 <Bone w={56} h={10} />
                 <Bone w="85%" h={9} />
-                <span className="mt-1 min-h-28 flex-1 rounded-[calc(var(--radius)*0.9)] border border-dashed" />
-                <span className="flex gap-2 overflow-hidden pt-1">
-                  {[0, 1, 2].map((i) => (
-                    <Bone key={i} w={112} h={84} r={8} className="shrink-0" />
-                  ))}
-                </span>
+                {/* The cover card. */}
+                <span className="mt-1 min-h-44 flex-1 animate-pulse rounded-[calc(var(--radius)*0.9)] border border-dashed bg-muted/30 motion-reduce:animate-none" />
               </div>
             </div>
           </div>
+          <AccessSkeleton />
           {[1, 2].map((rows, i) => card(rows, i + 1))}
           <FaqSkeleton />
         </div>

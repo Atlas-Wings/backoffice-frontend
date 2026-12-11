@@ -1,10 +1,45 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { addMonths, dayList, dayStatus, monthEnd, weekday, type CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
+import { BookAheadContext, aheadNote } from "./book-ahead";
 import type { DayInput } from "./cal-input";
 import { MONTHS, WD, dayNum, dayLabel, monthName } from "./cal-kit";
+
+/**
+ * Owner: the Year view is never taller than the screen. The page (header, toolbar, option chips)
+ * stays put; only this box scrolls, with the app scrollbar. Its height = the screen bottom − its top
+ * − `gapRem` (the hint line and the page's bottom space).
+ */
+export function YearScroll({ children, gapRem = 3, className }: { children: ReactNode; gapRem?: number; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [h, setH] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const fit = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        const top = el.getBoundingClientRect().top;
+        setH(Math.max(18 * rem, window.innerHeight - top - gapRem * rem));
+      });
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", fit);
+    };
+  }, [gapRem]);
+  return (
+    <div ref={ref} style={h ? { maxHeight: h } : undefined} className={cn("min-h-0 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]", className)}>
+      {children}
+    </div>
+  );
+}
 
 /** The 12 months from `start` (owner: rolling, from this month). */
 export const yearMonths = (start: string) => Array.from({ length: 12 }, (_, i) => addMonths(start, i));
@@ -40,7 +75,13 @@ export function YearGrid({
   onOpenMonth: (month: string) => void;
   onSelectMonth: (dates: string[]) => void;
 }) {
+  // Form settings › "Book up to": later months are shown, muted and hatched, with a note.
+  const limit = useContext(BookAheadContext);
+  const after = (date: string) => Boolean(limit && date > limit.last);
+  const anyAfter = Boolean(limit && monthEnd(addMonths(start, 11)) > limit.last);
   return (
+    <>
+    {anyAfter && limit && <p className="mb-3 inline-flex items-center gap-2 rounded-md bg-muted/60 px-2.5 py-1.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">{aheadNote(limit.months)}</p>}
     <div className="grid grid-cols-4 gap-x-[calc(var(--aw-px)*26)] gap-y-[calc(var(--aw-px)*22)] select-none max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3">
       {yearMonths(start).map((m) => {
         const list = dayList(m, monthEnd(m));
@@ -49,12 +90,13 @@ export function YearGrid({
         const y = m.slice(0, 4);
         const first = m === start || m.slice(5, 7) === "01";
         const name = MONTHS[Number(m.slice(5, 7)) - 1];
+        const closed = after(m);
         const clickName = (e: MouseEvent) => {
           if (e.shiftKey) onSelectMonth(open);
           else onOpenMonth(m);
         };
         return (
-          <section key={m} className={cn("ky-m flex flex-col gap-1.5 rounded-[var(--radius)] p-1.5 max-md:border max-md:bg-card max-md:p-2", whole && "msel")} aria-label={`${name} ${y}`}>
+          <section key={m} className={cn("ky-m flex flex-col gap-1.5 rounded-[var(--radius)] p-1.5 max-md:border max-md:bg-card max-md:p-2", whole && "msel", closed && "awc-ahead-m")} aria-label={`${name} ${y}${closed ? ", not open yet" : ""}`}>
             <button
               type="button"
               onClick={clickName}
@@ -63,6 +105,7 @@ export function YearGrid({
             >
               {name}
               {first && <small className="font-semibold text-muted-foreground tabular-nums"> {y}</small>}
+              {closed && <small className="ml-1.5 rounded bg-muted px-1 py-px text-[calc(var(--aw-px)*10)] font-medium text-muted-foreground">Not open yet</small>}
             </button>
             <div className="grid grid-cols-7 gap-[calc(var(--aw-px)*3)] max-md:gap-0.5">
               {WD.map((w) => (
@@ -77,6 +120,12 @@ export function YearGrid({
                 const d = days?.get(date);
                 const sq = squareOf(d, today);
                 const changed = !!d && d.price != null && d.basePrice != null && d.price !== d.basePrice;
+                if (after(date))
+                  return (
+                    <span key={date} className="ky-d awc-ahead" aria-label={`${dayNum(date)}, not open for bookings yet`}>
+                      {dayNum(date)}
+                    </span>
+                  );
                 if (!d)
                   return (
                     <span key={date} className="ky-d ks-sk" aria-hidden>
@@ -102,5 +151,6 @@ export function YearGrid({
         );
       })}
     </div>
+    </>
   );
 }

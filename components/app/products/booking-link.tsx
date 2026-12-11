@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconCopy, IconDanger, IconSuccess } from "@/components/app/icons";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
@@ -43,12 +43,30 @@ async function writeClipboard(text: string) {
  * toast. Problems (no brand, brands not loaded, copy refused) show in a small dialog, with
  * the link to copy by hand. Render `dialog` once in the page.
  */
-export function useBookingLink(say: (text: ReactNode) => void) {
+export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?: boolean } = {}) {
   const brands = useRef<Promise<LinkBrand[]> | null>(null);
+  // The brands once loaded (the "Open booking form" button opens in the same click: no wait, no popup block).
+  const [known, setKnown] = useState<LinkBrand[] | null>(null);
   const [pick, setPick] = useState<{
     product: LinkProduct;
     brands: LinkBrand[];
+    /** "open": the picked brand's form opens in a new tab; else the link is copied. */
+    mode?: "open";
   } | null>(null);
+  useEffect(() => {
+    if (!opts.preload) return;
+    let live = true;
+    brands.current ??= productsApi.brands();
+    brands.current.then(
+      (l) => live && setKnown(l),
+      () => {
+        brands.current = null;
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [opts.preload]);
   // `copy`: the Copy button next to the link: not tried yet, worked, or failed.
   const [problem, setProblem] = useState<{ text: string; url?: string; copy?: "idle" | "ok" | "failed" } | null>(
     null,
@@ -99,6 +117,30 @@ export function useBookingLink(say: (text: ReactNode) => void) {
     setPick({ product, brands: list });
   };
 
+  /** The form's URL when there is one active brand (the tooltip); null = not loaded or several. */
+  const urlFor = (productId: string) => (known?.length === 1 ? bookingLink(known[0].publicId, productId) : null);
+  /** Owner: open the public booking form for the product in a new tab (several brands: pick one). */
+  const open = async (product: LinkProduct) => {
+    let list = known;
+    if (!list) {
+      try {
+        brands.current ??= productsApi.brands();
+        list = await brands.current;
+        setKnown(list);
+      } catch (e) {
+        brands.current = null;
+        setProblem({ text: `Could not load the brands. ${errorMessage(e)}` });
+        return;
+      }
+    }
+    if (!list.length) return setProblem({ text: "No active brand. Add a brand (or turn one on) in Configuration › Brands first." });
+    if (list.length === 1) {
+      window.open(bookingLink(list[0].publicId, product.id), "_blank", "noopener,noreferrer");
+      return;
+    }
+    setPick({ product, brands: list, mode: "open" });
+  };
+
   const dialog = (
     <>
       <Dialog
@@ -141,9 +183,9 @@ export function useBookingLink(say: (text: ReactNode) => void) {
       <Dialog open={pick !== null} onOpenChange={(o) => !o && setPick(null)}>
         <DialogContent size="md" className="gap-3">
           <DialogHeader>
-            <DialogTitle>Copy booking link</DialogTitle>
+            <DialogTitle>{pick?.mode === "open" ? "Open booking form" : "Copy booking link"}</DialogTitle>
             <DialogDescription>
-              Which brand&apos;s website is the link for?
+              {pick?.mode === "open" ? "Which brand's form?" : "Which brand's website is the link for?"}
             </DialogDescription>
           </DialogHeader>
           <ul className="flex flex-col gap-1.5">
@@ -153,8 +195,10 @@ export function useBookingLink(say: (text: ReactNode) => void) {
                   type="button"
                   onClick={() => {
                     const p = pick.product;
+                    const mode = pick.mode;
                     setPick(null);
-                    void done(p, b, true);
+                    if (mode === "open") window.open(bookingLink(b.publicId, p.id), "_blank", "noopener,noreferrer");
+                    else void done(p, b, true);
                   }}
                   className="flex min-h-11 w-full items-center gap-3 rounded-(--radius-control) border px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 >
@@ -184,7 +228,7 @@ export function useBookingLink(say: (text: ReactNode) => void) {
     </>
   );
 
-  return { copy, dialog };
+  return { copy, open, urlFor, dialog };
 }
 
 /**

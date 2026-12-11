@@ -29,7 +29,7 @@ export function applyText(a: ApplyTo, current: string | null, options: CalOption
 export function OptionSwitcher({ options, value, onChange }: { options: CalOption[]; value: string | null; onChange: (id: string) => void }) {
   if (options.length < 2) return null;
   return (
-    <div role="radiogroup" aria-label="Option" className="-mx-1 mb-3 flex items-center gap-1.5 overflow-x-auto px-1 pb-1 max-md:-mx-4 max-md:px-4">
+    <div role="radiogroup" aria-label="Option" className="-mx-1 mb-3 no-scrollbar flex items-center gap-1.5 overflow-x-auto px-1 pb-1 max-md:-mx-4 max-md:px-4">
       <span className="mr-1 shrink-0 text-xs text-muted-foreground">Option</span>
       {options.map((o) => {
         const on = o.id === value;

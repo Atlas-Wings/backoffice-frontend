@@ -1,5 +1,6 @@
 "use client";
 
+import { useAhead } from "./book-ahead";
 import { Bone } from "@/components/app/data-table/parts";
 import { IconInfoCircle } from "@/components/app/products/icons";
 import { addDays, dayStatus, isCustom, type CalendarDay } from "@/lib/product-calendar";
@@ -13,6 +14,7 @@ const COLS = "grid grid-cols-[calc(var(--aw-px)*70)_repeat(7,minmax(0,1fr))] max
 /** Week: rows = start times, columns = the 7 days; the day headers use the v3 cell rules. */
 export function WeekGrid({ monday, days, today, times, seatsPerDay, input }: { monday: string; days: Map<string, CalendarDay> | null; today: string; times: string[] | null; seatsPerDay: number | null; input: DayInput }) {
   const list = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const ahead = useAhead();
   return (
     <div className="overflow-x-auto rounded-[calc(var(--radius)*1.3)] border bg-card select-none">
       <div className="min-w-0 max-md:min-w-[calc(var(--aw-px)*640)]">
@@ -45,6 +47,7 @@ export function WeekGrid({ monday, days, today, times, seatsPerDay, input }: { m
                   ks(d, today),
                   past && "past awc-dim",
                   !d.active && "awc-hatch",
+                  ahead(date) && "awc-ahead",
                   input.picked === date && !multi && "sel",
                   multi && "msel"
                 )}
