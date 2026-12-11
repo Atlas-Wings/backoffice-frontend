@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { forbidden } from "next/navigation";
-import { requireRole, serverGet } from "@/lib/auth";
+import { requirePermission, serverGet } from "@/lib/auth";
 import { toPage, type UserSummary } from "@/lib/users";
 import { FillPage } from "@/components/app/data-table/fill-page";
 import { readFilters, usersQuery, type StatusCounts } from "@/components/app/users/model";
@@ -13,7 +13,7 @@ type UsersAnswer = Parameters<typeof toPage<UserSummary>>[0] & { counts?: Status
 // Users and pending invites in one table: invites are rows with the status
 // "Invited" or "Invite expired". Owner only (a Manager gets "No access").
 export default async function UsersPage({ searchParams }: PageProps<"/users">) {
-  const me = await requireRole(["OWNER"]);
+  const me = await requirePermission("users.view");
   const params = await searchParams;
   const filters = readFilters(params);
   const one = typeof params.page === "string" ? params.page : "";
@@ -36,7 +36,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
   return (
     <FillPage>
       <UsersView
-        me={{ id: me.id, role: me.role }}
+        me={{ id: me.id, role: me.role, permissions: me.permissions ?? null }}
         users={list?.items ?? null}
         total={list?.totalItems ?? 0}
         page={page}

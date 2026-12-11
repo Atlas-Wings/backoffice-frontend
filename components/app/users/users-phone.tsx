@@ -13,6 +13,7 @@ import { Avatar, dayAndTime, fullDay, RoleChip, StatusBadge } from "./cells";
 import { activeFilterCount, isInvite, PAGE_SIZE, uiStatus, usersQuery, type StatusCounts, type UserFilters } from "./model";
 import { RowMenu, type Me, type UserActions } from "./user-actions";
 import { SearchBox, UserFiltersForm } from "./user-filters";
+import { ReloadButton } from "@/components/app/reload-button";
 
 function UserCard({ user, me, actions, details, open, onToggle }: { user: UserSummary; me: Me; actions: UserActions; details: (u: UserSummary) => ReactNode; open: boolean; onToggle: () => void }) {
   const status = uiStatus(user);
@@ -23,10 +24,10 @@ function UserCard({ user, me, actions, details, open, onToggle }: { user: UserSu
       ? `Last login ${dayAndTime(user.lastLoginAt).day}`
       : "Never logged in";
   return (
-    <li className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(12.5px*var(--aw-text-scale))]", open && "bg-muted/40")}>
-      <div className={cn("flex flex-col gap-1.5 px-3 pt-[11px] pb-1", status === "DISABLED" && "*:opacity-60")}>
+    <li className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]", open && "bg-muted/40")}>
+      <div className={cn("flex flex-col gap-1.5 px-3 pt-[calc(var(--aw-px)*11)] pb-1", status === "DISABLED" && "*:opacity-60")}>
         <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-w-0 items-center justify-between gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="flex min-w-0 items-center gap-[9px]">
+          <span className="flex min-w-0 items-center gap-[calc(var(--aw-px)*9)]">
             <Avatar user={user} invite={invite} />
             <Truncate text={user.id === me.id ? `${userName(user)} (you)` : userName(user)} className="font-semibold">
               {userName(user)}
@@ -35,9 +36,9 @@ function UserCard({ user, me, actions, details, open, onToggle }: { user: UserSu
           </span>
           <StatusBadge status={status} />
         </button>
-        {user.displayName && <Truncate text={user.email} className="pl-[35px] text-xs text-muted-foreground" />}
+        {user.displayName && <Truncate text={user.email} className="pl-[calc(var(--aw-px)*35)] text-xs text-muted-foreground" />}
       </div>
-      <div className="flex items-center gap-2 pr-1 pl-[47px] text-[length:calc(11.5px*var(--aw-text-scale))]">
+      <div className="flex items-center gap-2 pr-1 pl-[calc(var(--aw-px)*47)] text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]">
         <RoleChip user={user} />
         <Truncate text={meta} className="text-muted-foreground" />
         <span className="ml-auto">
@@ -119,12 +120,12 @@ export function UsersPhone({
   return (
     <div data-phone-list className="flex min-h-0 flex-1 flex-col md:hidden">
       <div className="flex shrink-0 gap-1.5">
-        <SearchBox key={filters.q} value={filters.q} onSearch={(q) => q !== filters.q && onFilters({ ...filters, q })} className="h-11 flex-1" />
+        <SearchBox key={filters.q} value={filters.q} onSearch={(q) => q !== filters.q && onFilters({ ...filters, q })} className="h-11 min-w-0 flex-1" />
         <Sheet open={sheet} onOpenChange={setSheet}>
-          <SheetTrigger render={<Button variant="outline" className="h-11" />}>
+          <SheetTrigger render={<Button variant="outline" className="h-11 shrink-0" />}>
             <IconFilter />
             Filters
-            {count > 0 && <span className="ml-0.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] font-semibold text-background">{count}</span>}
+            {count > 0 && <span className="ml-0.5 grid size-5 place-items-center rounded-full bg-foreground text-[calc(var(--aw-px)*11)] font-semibold text-background">{count}</span>}
           </SheetTrigger>
           <SheetContent side="bottom" className="max-h-[85svh] overflow-y-auto rounded-t-[calc(var(--radius)*1.6)] px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <SheetHeader className="px-0">
@@ -139,12 +140,13 @@ export function UsersPhone({
             />
           </SheetContent>
         </Sheet>
+        <ReloadButton phone disabled={loading} />
       </div>
-      <p className="mx-0.5 mt-2.5 mb-2 h-4 shrink-0 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground tabular-nums">
+      <p className="mx-0.5 mt-2.5 mb-2 h-4 shrink-0 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground tabular-nums">
         {!loading && !message && (
           <>
-            {total} {total === 1 ? "user" : "users"}
-            {invites !== undefined && invites > 0 && ` · ${invites} ${invites === 1 ? "invite" : "invites"}`}
+            {total} {filters.tab === "disabled" ? (total === 1 ? "disabled user" : "disabled users") : total === 1 ? "enabled user" : "enabled users"}
+            {filters.tab === "users" && invites !== undefined && invites > 0 && ` · ${invites} ${invites === 1 ? "invite" : "invites"}`}
           </>
         )}
       </p>

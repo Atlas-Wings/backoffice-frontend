@@ -11,7 +11,7 @@ import { isInvite, uiStatus, type Sort, type UiStatus } from "./model";
 import { IconActive, IconDisabled, IconExpired, IconInviteMail } from "./user-icons";
 import { TwoFactorSwitch } from "./two-factor-switch";
 
-const SMALL = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+const SMALL = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 const ZONE = "Africa/Casablanca";
 const dayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, day: "numeric", month: "short", year: "numeric" });
 const shortDayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, day: "numeric", month: "short" });
@@ -39,7 +39,7 @@ export function Avatar({ user, invite, small }: { user: UserSummary; invite: boo
       aria-hidden
       className={cn(
         "inline-grid shrink-0 place-items-center rounded-full border font-semibold",
-        small ? "size-5 text-[8px]" : "size-[26px] text-[9.5px]",
+        small ? "size-5 text-[calc(var(--aw-px)*8)]" : "size-[calc(var(--aw-px)*26)] text-[calc(var(--aw-px)*9.5)]",
         invite ? "border-dashed border-foreground/30 bg-transparent text-muted-foreground" : "bg-muted"
       )}
     >
@@ -50,7 +50,7 @@ export function Avatar({ user, invite, small }: { user: UserSummary; invite: boo
 
 export function RoleChip({ user }: { user: UserSummary }) {
   return (
-    <span data-aw-control className="inline-flex h-5 max-w-full min-w-0 items-center rounded-[min(var(--radius-control),6px)] border bg-muted px-[7px] text-[length:calc(11.5px*var(--aw-text-scale))]">
+    <span data-aw-control className="inline-flex h-5 max-w-full min-w-0 items-center rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] border bg-muted px-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]">
       <Truncate text={user.fleetType ? `${roleLabel(user.role)} · ${fleetTypeLabel(user.fleetType)}` : roleLabel(user.role)}>
         {roleLabel(user.role)}
         {user.fleetType && <span className="text-muted-foreground">&nbsp;·&nbsp;{fleetTypeLabel(user.fleetType)}</span>}
@@ -71,7 +71,7 @@ export const statusText = (s: UiStatus) => STATUS_LOOK[s].label;
 export function StatusBadge({ status }: { status: UiStatus }) {
   const look = STATUS_LOOK[status];
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1 text-[length:calc(12px*var(--aw-text-scale))] font-medium whitespace-nowrap", status === "DISABLED" && "text-muted-foreground")}>
+    <span className={cn("inline-flex min-w-0 items-center gap-1 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium whitespace-nowrap", status === "DISABLED" && "text-muted-foreground")}>
       {look.icon}
       <span className="truncate">{look.label}</span>
     </span>
@@ -92,7 +92,7 @@ function Two({ top, topText, sub, compact }: { top: ReactNode; topText: string; 
 const bone2 = (a: number, b: number) =>
   function TwoBones(i: number, { compact }: { compact: boolean }) {
     return (
-      <span className="flex flex-col gap-[5px]">
+      <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
         <Bone w={a - ((i * 5) % 18)} />
         {!compact && <Bone w={b - ((i * 11) % 30)} h={8} />}
       </span>
@@ -114,7 +114,7 @@ export function userColumns(me: { id: string; role: string }, sort: Sort, say: (
       cell: (u, { compact }) => {
         const invite = isInvite(uiStatus(u));
         return (
-          <span className="flex min-w-0 items-center gap-[9px]">
+          <span className="flex min-w-0 items-center gap-[calc(var(--aw-px)*9)]">
             <Avatar user={u} invite={invite} small={compact} />
             <Two
               compact={compact}
@@ -131,9 +131,9 @@ export function userColumns(me: { id: string; role: string }, sort: Sort, say: (
         );
       },
       skeleton: (i, { compact }) => (
-        <span className="flex items-center gap-[9px]">
+        <span className="flex items-center gap-[calc(var(--aw-px)*9)]">
           <Bone w={compact ? 20 : 24} h={compact ? 20 : 24} r={12} />
-          <span className="flex flex-col gap-[5px]">
+          <span className="flex flex-col gap-[calc(var(--aw-px)*5)]">
             <Bone w={110 - ((i * 13) % 40)} />
             {!compact && <Bone w={150 - ((i * 7) % 40)} h={8} />}
           </span>

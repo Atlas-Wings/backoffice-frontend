@@ -1,5 +1,5 @@
 import { permanentRedirect } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 
 // Invitations are rows of the Users table now (owner): old links and
 // bookmarks land on the same table, filtered to invites (308).
@@ -7,6 +7,6 @@ import { requireRole } from "@/lib/auth";
 export const instant = false;
 
 export default async function InvitationsPage() {
-  await requireRole(["OWNER"]);
+  await requirePermission("users.view");
   permanentRedirect("/users?status=INVITED");
 }

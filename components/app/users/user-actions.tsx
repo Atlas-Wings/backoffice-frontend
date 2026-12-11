@@ -14,13 +14,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { api, errorMessage } from "@/lib/api";
 import { canChangeRole, canManage, userName, type UserSummary } from "@/lib/users";
+import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { isInvite, uiStatus } from "./model";
-import { IconActive, IconCancel, IconDisabled, IconLog, IconMore, IconRole, IconSend, IconTwoFactor } from "./user-icons";
+import { IconActive, IconCancel, IconDisabled, IconLog, IconMore, IconPermissions, IconRole, IconSend, IconTwoFactor } from "./user-icons";
 import { IconCopy } from "@/components/app/icons";
 import { RoleDialog } from "./role-dialog";
 
-export type Me = { id: string; role: string };
+/** The logged-in user: role and permission keys (a manager with Users › View sees fleet users). */
+export type Me = { id: string; role: string; permissions?: string[] | null };
 type Confirm = null | { kind: "cancel" | "disable" | "enable" | "reset2fa"; user: UserSummary };
 
 /** What I may do with this row (same rules as the user page; the backend checks again). */
@@ -28,6 +30,12 @@ export function rowPermissions(me: Me, u: UserSummary) {
   const manage = canManage(me, u);
   return {
     manage,
+    // Permissions (LOGIC.md): resend / cancel an invite = Users › Invite; disable / enable = Users › Disable/Enable.
+    invite: manage && can(me, "users.invite"),
+    toggle: manage && can(me, "users.toggle"),
+    // The owner only: a manager's permissions page.
+    permissions: me.role === "OWNER" && u.role === "MANAGER" && !isInvite(uiStatus(u)),
+    actionLog: can(me, "action-log.view"),
     changeRole: canChangeRole(me, u) && !isInvite(uiStatus(u)),
     // Never on the Owner, only when two-factor is set up.
     reset2fa: u.role !== "OWNER" && !isInvite(uiStatus(u)) && Boolean(u.twoFactorEnabled),
@@ -69,6 +77,8 @@ export function useUserActions(firstToast?: string) {
   // Change role: its own dialog (users v3 §2, option A).
   const [roleUser, setRoleUser] = useState<UserSummary | null>(null);
   const actionLog = (u: UserSummary) => router.push(`/action-log?userId=${u.id}`);
+  // A manager's permissions page (owner).
+  const permissions = (u: UserSummary) => router.push(`/users/${encodeURIComponent(u.id)}/permissions`);
 
   const confirmText = confirm && {
     cancel: {
@@ -85,7 +95,7 @@ export function useUserActions(firstToast?: string) {
       confirmLabel: "Disable",
       pendingLabel: "Disabling…",
       run: () => api(`/users/${confirm.user.id}/disable`, { method: "POST" }),
-      done: `${userName(confirm.user)} is disabled.`,
+      done: `${userName(confirm.user)} is disabled. They are in the Disabled tab now.`,
     },
     enable: {
       title: `Enable ${userName(confirm.user)}?`,
@@ -93,7 +103,7 @@ export function useUserActions(firstToast?: string) {
       confirmLabel: "Enable",
       pendingLabel: "Enabling…",
       run: () => api(`/users/${confirm.user.id}/enable`, { method: "POST" }),
-      done: `${userName(confirm.user)} is enabled.`,
+      done: `${userName(confirm.user)} is enabled. They are in the Enabled tab now.`,
     },
     reset2fa: {
       title: `Reset ${userName(confirm.user)}'s two-factor?`,
@@ -146,6 +156,7 @@ export function useUserActions(firstToast?: string) {
     resend,
     copyEmail,
     actionLog,
+    permissions,
     ask: (kind: NonNullable<Confirm>["kind"] | "role", user: UserSummary) => (kind === "role" ? setRoleUser(user) : setConfirm({ kind, user })),
   };
 }
@@ -170,10 +181,10 @@ export function RowMenu({ user, me, actions, className }: { user: UserSummary; m
           <IconMore />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[210px]">
+      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*210)]">
         {invite ? (
           <>
-            {can.manage && (
+            {can.invite && (
               <DropdownMenuItem onClick={() => void actions.resend(user)} disabled={actions.busy === user.id}>
                 <IconSend />
                 {status === "INVITE_EXPIRED" ? "Send a new invite" : "Resend invite"}
@@ -183,7 +194,7 @@ export function RowMenu({ user, me, actions, className }: { user: UserSummary; m
               <IconCopy />
               Copy email
             </DropdownMenuItem>
-            {can.manage && (
+            {can.invite && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" onClick={() => actions.ask("cancel", user)}>
@@ -207,11 +218,19 @@ export function RowMenu({ user, me, actions, className }: { user: UserSummary; m
                 Reset two-factor
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => actions.actionLog(user)}>
-              <IconLog />
-              Show in action log
-            </DropdownMenuItem>
-            {can.manage && (
+            {can.permissions && (
+              <DropdownMenuItem onClick={() => actions.permissions(user)}>
+                <IconPermissions />
+                Permissions
+              </DropdownMenuItem>
+            )}
+            {can.actionLog && (
+              <DropdownMenuItem onClick={() => actions.actionLog(user)}>
+                <IconLog />
+                Show in action log
+              </DropdownMenuItem>
+            )}
+            {can.toggle && (
               <>
                 <DropdownMenuSeparator />
                 {status === "DISABLED" ? (

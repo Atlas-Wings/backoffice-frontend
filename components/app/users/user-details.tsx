@@ -12,10 +12,10 @@ import { fullDay } from "./cells";
 import { isInvite, uiStatus } from "./model";
 import { rowPermissions, type Me, type UserActions } from "./user-actions";
 import { ForgotPasswordSwitch } from "./two-factor-switch";
-import { IconActive, IconCancel, IconDisabled, IconRole, IconSend, IconTwoFactor } from "./user-icons";
+import { IconActive, IconCancel, IconDisabled, IconPermissions, IconRole, IconSend, IconTwoFactor } from "./user-icons";
 
-const HEAD = "mb-1.5 flex items-baseline justify-between text-[length:calc(11px*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
-const KV = "grid grid-cols-[104px_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1";
+const HEAD = "mb-1.5 flex items-baseline justify-between text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
+const KV = "grid grid-cols-[calc(var(--aw-px)*104)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1";
 const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Casablanca", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 type Loaded = { details: UserDetailsAnswer | null; recent: AuditEntry[] | "error"; at: number };
@@ -48,7 +48,7 @@ function Loading({ lines }: { lines: number }) {
   return (
     <ul className="flex flex-col gap-1.5" aria-busy aria-label="Loading">
       {Array.from({ length: lines }, (_, i) => (
-        <li key={i} className="flex h-[18px] items-center gap-2">
+        <li key={i} className="flex h-[calc(var(--aw-px)*18)] items-center gap-2">
           <Bone w={60} />
           <Bone w={170 - i * 20} />
         </li>
@@ -61,13 +61,13 @@ function RecentActions({ items }: { items: AuditEntry[] | "error" }) {
   if (items === "error") return <p className="text-muted-foreground">Could not load the recent actions.</p>;
   if (items.length === 0) return <p className="text-muted-foreground">No actions yet.</p>;
   return (
-    <ul className="flex flex-col gap-1.5 text-[length:calc(12.5px*var(--aw-text-scale))]">
+    <ul className="flex flex-col gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
       {items.map((e) => {
         const c = changes(e)[0];
         const extra = c ? `${c.label}: ${c.from ?? "(empty)"} → ${c.to ?? "(empty)"}` : `${deviceName(e.userAgent)} · ${ipText(e)}`;
         return (
           <li key={e.id} className="flex min-w-0 gap-2 whitespace-nowrap">
-            <span className="w-[38px] shrink-0 text-muted-foreground tabular-nums">{timeFmt.format(new Date(e.at))}</span>
+            <span className="w-[calc(var(--aw-px)*38)] shrink-0 text-muted-foreground tabular-nums">{timeFmt.format(new Date(e.at))}</span>
             <span className="shrink-0">{actionLabel(e.action)}</span>
             <span className="truncate text-muted-foreground">· {extra}</span>
           </li>
@@ -86,7 +86,7 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
   const d = loaded?.details ?? null;
   const status = uiStatus(user);
   const can = rowPermissions(me, user);
-  const grid = cn("grid gap-3 text-xs", stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[52px] lg:grid-cols-2 lg:gap-x-6");
+  const grid = cn("grid gap-3 text-xs", stacked ? "grid-cols-1 p-3" : "grid-cols-1 pt-1.5 pr-4 pb-3 pl-[calc(var(--aw-px)*52)] lg:grid-cols-2 lg:gap-x-6");
 
   if (isInvite(status)) {
     const inv = d?.invite;
@@ -138,10 +138,10 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
         </section>
         <section aria-label="Invite actions" className="min-w-0">
           <h3 className={HEAD}>Actions</h3>
-          <p className="text-[length:calc(12.5px*var(--aw-text-scale))] leading-normal text-muted-foreground">
+          <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] leading-normal text-muted-foreground">
             Resend sends the invite email again, with a new link. Cancel removes the invite, and its email link stops working.
           </p>
-          {can.manage && (
+          {can.invite && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <Button variant="outline" size="sm" onClick={() => void actions.resend(user)} disabled={actions.busy === user.id}>
                 <IconSend />
@@ -193,23 +193,31 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
               <ForgotPasswordSwitch key={`${user.id}:${user.passwordResetAllowed}`} user={user} me={me} say={actions.say} />
             </dd>
             <dt className="text-muted-foreground">User ID</dt>
-            <dd className="font-mono text-[length:calc(11px*var(--aw-text-scale))] break-all">{user.id}</dd>
+            <dd className="font-mono text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] break-all">{user.id}</dd>
           </dl>
         )}
       </section>
       <section aria-label="Recent actions" className="min-w-0">
         <h3 className={HEAD}>
           Recent actions
+          {can.actionLog && (
           <Link
             href={`/action-log?userId=${user.id}`}
-            className="rounded-sm text-[length:calc(11.5px*var(--aw-text-scale))] font-medium tracking-normal text-foreground normal-case outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-sm text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium tracking-normal text-foreground normal-case outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           >
             See all in the action log
           </Link>
+          )}
         </h3>
         {!loaded ? <Loading lines={3} /> : <RecentActions items={loaded.recent} />}
         {/* The old user page's actions live here now (owner): nothing is lost. */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {can.permissions && (
+            <Button variant="outline" size="sm" onClick={() => actions.permissions(user)}>
+              <IconPermissions />
+              Permissions
+            </Button>
+          )}
           {can.changeRole && (
             <Button variant="outline" size="sm" onClick={() => actions.ask("role", user)}>
               <IconRole />
@@ -222,7 +230,7 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
               Reset two-factor
             </Button>
           )}
-          {can.manage &&
+          {can.toggle &&
             (status === "DISABLED" ? (
               <Button variant="outline" size="sm" onClick={() => actions.ask("enable", user)}>
                 <IconActive />

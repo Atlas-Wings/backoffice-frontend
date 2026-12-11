@@ -1,6 +1,9 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { useMyRole } from "@/components/app/permissions";
+import { ordered } from "@/lib/permissions";
+import { InvitePermissions, useCatalogue } from "./invite-permissions";
 import * as Isx from "iconsax-react";
 import { IconDanger } from "@/components/app/icons";
 import { Truncate } from "@/components/app/data-table/truncate";
@@ -66,12 +69,13 @@ const bulk = (Icon: unknown, className: string) => {
 };
 
 /** Section title with a line to the right edge (Settings look, no numbers). */
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h3 className="flex items-center gap-3 text-[length:calc(13px*var(--aw-text-scale))] font-semibold">
+      <h3 className="flex items-center gap-3 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">
         <span className="shrink-0">{title}</span>
         <span aria-hidden className="h-px flex-1 bg-border" />
+        {aside && <span className="shrink-0 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground tabular-nums">{aside}</span>}
       </h3>
       {children}
     </section>
@@ -100,8 +104,8 @@ function OptionRow({
   return (
     <div className="flex items-center gap-4 py-2.5 first:pt-0 [&+&]:border-t">
       <div className="min-w-0 flex-1">
-        <Truncate text={title} className="text-[length:calc(13px*var(--aw-text-scale))] font-medium" />
-        <Truncate text={help} className="text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground" />
+        <Truncate text={title} className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium" />
+        <Truncate text={help} className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground" />
       </div>
       {sw}
     </div>
@@ -125,8 +129,15 @@ export function InviteSheet({
   onInvited: (user: Partial<UserSummary>, email: string) => void;
 }) {
   const phone = useIsMobile();
-  const choices: Choice[] = ["MANAGER", "DRIVER", "CAR"];
+  // Only the owner invites managers (a manager with Users › Invite invites fleet only).
+  const owner = useMyRole() === "OWNER";
+  const choices: Choice[] = owner ? ["MANAGER", "DRIVER", "CAR"] : ["DRIVER", "CAR"];
   const [choice, setChoice] = useState<Choice>("DRIVER");
+  // "What they can do" (owner, Manager only): starts with the managers' usual set.
+  const catalogue = useCatalogue(owner && open);
+  const defaults = catalogue && catalogue !== "error" ? catalogue.managerDefaults : null;
+  const [perms, setPerms] = useState<Set<string> | null>(null);
+  const keys = perms ?? new Set(defaults ?? []);
   const [twoFactor, setTwoFactor] = useState(false);
   const [forgot, setForgot] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -140,6 +151,7 @@ export function InviteSheet({
 
   const reset = () => {
     setChoice("DRIVER");
+    setPerms(null);
     setTwoFactor(false);
     setForgot(true);
     setError(null);
@@ -187,6 +199,8 @@ export function InviteSheet({
           // Owner only; a Manager leaves them out (the defaults apply).
           twoFactorRequired: twoFactor,
           passwordResetAllowed: forgot,
+          // A manager's permissions (left out = the server's default set).
+          ...(choice === "MANAGER" && catalogue && catalogue !== "error" ? { permissions: ordered(catalogue, keys) } : {}),
         },
       });
       onInvited(user ?? {}, email);
@@ -210,8 +224,8 @@ export function InviteSheet({
     }
   }
 
-  const label = "text-[length:calc(12.5px*var(--aw-text-scale))] font-medium";
-  const help = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+  const label = "text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium";
+  const help = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
   const steps = [
     "We send an email to this person.",
     `They open the link and choose their own password. The link works for ${INVITE_DAYS} days.`,
@@ -236,7 +250,7 @@ export function InviteSheet({
           {bulk(Isx.UserAdd, "size-7 shrink-0 text-muted-foreground")}
           <div className="min-w-0 flex-1">
             <SheetTitle className="text-base font-semibold">Invite a user</SheetTitle>
-            <SheetDescription className="mt-0.5 text-[length:calc(12.5px*var(--aw-text-scale))]">Add someone to your team.</SheetDescription>
+            <SheetDescription className="mt-0.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">Add someone to your team.</SheetDescription>
           </div>
         </div>
 
@@ -244,7 +258,7 @@ export function InviteSheet({
           {/* Middle (scrolls) */}
           <div className="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 pt-1 pb-6">
             {error && (
-              <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-[length:calc(12.5px*var(--aw-text-scale))] text-destructive">
+              <p role="alert" className="flex items-center gap-2 rounded-(--radius) bg-destructive/10 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-destructive">
                 <IconDanger className="size-3.5 shrink-0" />
                 {error}
               </p>
@@ -267,7 +281,7 @@ export function InviteSheet({
                     autoFocus
                     placeholder={c.namePh}
                     aria-describedby="inv-name-help"
-                    className="h-[38px]"
+                    className="h-[calc(var(--aw-px)*38)]"
                   />
                   <p id="inv-name-help" className={help}>
                     {c.nameHelp}
@@ -289,7 +303,7 @@ export function InviteSheet({
                     aria-invalid={Boolean(phoneError) || undefined}
                     aria-describedby={phoneError ? "inv-phone-error" : undefined}
                     onChange={() => phoneError && setPhoneError(null)}
-                    className="h-[38px]"
+                    className="h-[calc(var(--aw-px)*38)]"
                   />
                   {phoneError && (
                     <p id="inv-phone-error" className="flex items-start gap-1 text-xs text-destructive">
@@ -318,7 +332,7 @@ export function InviteSheet({
                   aria-invalid={Boolean(emailError) || undefined}
                   aria-describedby={emailError ? "inv-email-error" : "inv-email-help"}
                   onChange={() => emailError && setEmailError(null)}
-                  className="h-[38px]"
+                  className="h-[calc(var(--aw-px)*38)]"
                 />
                 {emailError ? (
                   <p id="inv-email-error" className="flex items-center gap-1 text-xs text-destructive">
@@ -357,9 +371,9 @@ export function InviteSheet({
                           disabled={pending}
                           className="size-4 shrink-0 accent-primary"
                         />
-                        <Truncate text={item.title} className="text-[length:calc(13px*var(--aw-text-scale))] font-semibold" />
+                        <Truncate text={item.title} className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold" />
                       </span>
-                      <span className="mt-0.5 block pl-[26px] text-[length:calc(11.5px*var(--aw-text-scale))] leading-snug text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
+                      <span className="mt-0.5 block pl-[calc(var(--aw-px)*26)] text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
                         {item.line}
                       </span>
                     </label>
@@ -367,6 +381,12 @@ export function InviteSheet({
                 })}
               </div>
             </Section>
+
+            {choice === "MANAGER" && owner && (
+              <Section title="What they can do" aside={catalogue && catalogue !== "error" ? `${keys.size} of ${catalogue.total}` : undefined}>
+                <InvitePermissions catalogue={catalogue} value={keys} onChange={setPerms} disabled={pending} />
+              </Section>
+            )}
 
             <Section title="Account options">
               <div>
@@ -388,11 +408,11 @@ export function InviteSheet({
             </Section>
 
             <div className="rounded-[calc(var(--radius)*1.1)] bg-muted/60 p-4">
-              <p className="flex items-center gap-2 text-[length:calc(13px*var(--aw-text-scale))] font-semibold">
+              <p className="flex items-center gap-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">
                 {bulk(Isx.Sms, "size-4 text-muted-foreground")}
                 What happens next
               </p>
-              <ol className="mt-2 list-decimal space-y-1 pl-9 text-[length:calc(12.5px*var(--aw-text-scale))] text-muted-foreground marker:text-muted-foreground">
+              <ol className="mt-2 list-decimal space-y-1 pl-9 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground marker:text-muted-foreground">
                 {steps.map((s) => (
                   <li key={s}>{s}</li>
                 ))}
@@ -400,7 +420,7 @@ export function InviteSheet({
                   Their account is ready. Until then, they show as <b className="font-semibold text-foreground">Invited</b> in the list.
                 </li>
               </ol>
-              <p className="mt-2 pl-6 text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">If it expires, you can send a new invite from the list.</p>
+              <p className="mt-2 pl-6 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">If it expires, you can send a new invite from the list.</p>
             </div>
           </div>
 

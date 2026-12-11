@@ -27,7 +27,7 @@ function changes(from: Choice, to: Choice): string[] {
 }
 
 function CurrentTag() {
-  return <span className="ml-auto shrink-0 rounded-[5px] border bg-muted px-1.5 py-px text-[length:calc(10.5px*var(--aw-text-scale))] font-medium text-muted-foreground">Current</span>;
+  return <span className="ml-auto shrink-0 rounded-[calc(var(--aw-px)*5)] border bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium text-muted-foreground">Current</span>;
 }
 
 /**
@@ -81,7 +81,7 @@ export function RoleDialog({
         label: c.title,
         strong: true,
         noEnter: c.value === current,
-        sub: <span className="truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">{c.line}</span>,
+        sub: <span className="truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{c.line}</span>,
         trailing: c.value === current ? <CurrentTag /> : undefined,
       })),
     },
@@ -121,7 +121,7 @@ export function RoleDialog({
         return (
           !onPhone &&
           list && (
-            <ul className="mx-4 mb-2 list-disc space-y-0.5 rounded-(--radius) bg-muted/50 py-2 pr-3 pl-7 text-[length:calc(12px*var(--aw-text-scale))] text-muted-foreground">
+            <ul className="mx-4 mb-2 list-disc space-y-0.5 rounded-(--radius) bg-muted/50 py-2 pr-3 pl-7 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
               {list.map((t) => (
                 <li key={t}>{t}</li>
               ))}

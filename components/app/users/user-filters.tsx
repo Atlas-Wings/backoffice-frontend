@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { cn } from "@/lib/utils";
 import { StatusBadge, statusText } from "./cells";
-import { activeFilterCount, INVITE_STATUSES, NO_FILTERS, STATUSES, type StatusCounts, type UiStatus, type UserFilters } from "./model";
+import { activeFilterCount, INVITE_STATUSES, LIST_STATUSES, NO_FILTERS, type StatusCounts, type UiStatus, type UserFilters } from "./model";
 import { IconInviteMail, IconSearchLine } from "./user-icons";
 
 const ROLES = [
@@ -57,7 +57,7 @@ export function SearchBox({
     <label
       data-aw-control
       className={cn(
-        "flex h-[30px] items-center gap-2 rounded-(--radius-control) border bg-background px-2.5 text-xs text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+        "flex h-[calc(var(--aw-px)*30)] items-center gap-2 rounded-(--radius-control) border bg-background px-2.5 text-xs text-muted-foreground focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
         className
       )}
     >
@@ -87,13 +87,13 @@ function StatusPicker({ value, counts, onApply }: { value: UiStatus[]; counts?: 
   const inviteCount = counts ? (counts.INVITED ?? 0) + (counts.INVITE_EXPIRED ?? 0) : undefined;
   return (
     <div className="p-0.5">
-      <p className="px-2 pt-1 pb-1.5 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">Status</p>
+      <p className="px-2 pt-1 pb-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Status</p>
       <button
         type="button"
         onClick={() => setDraft(onlyInvites ? [] : INVITE_STATUSES)}
         aria-pressed={onlyInvites}
         className={cn(
-          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[length:calc(12.5px*var(--aw-text-scale))] font-medium outline-none hover:bg-muted focus-visible:bg-muted",
+          "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium outline-none hover:bg-muted focus-visible:bg-muted",
           onlyInvites && "bg-primary-soft"
         )}
       >
@@ -103,7 +103,7 @@ function StatusPicker({ value, counts, onApply }: { value: UiStatus[]; counts?: 
       </button>
       <div className="my-1 border-t" />
       <ul>
-        {STATUSES.map((s) => {
+        {LIST_STATUSES.map((s) => {
           const on = draft.includes(s);
           return (
             <li key={s}>
@@ -111,7 +111,7 @@ function StatusPicker({ value, counts, onApply }: { value: UiStatus[]; counts?: 
                 <input
                   type="checkbox"
                   checked={on}
-                  onChange={() => setDraft(on ? draft.filter((x) => x !== s) : STATUSES.filter((x) => x === s || draft.includes(x)))}
+                  onChange={() => setDraft(on ? draft.filter((x) => x !== s) : LIST_STATUSES.filter((x) => x === s || draft.includes(x)))}
                   className="size-3.5 accent-primary"
                 />
                 <StatusBadge status={s} />
@@ -151,7 +151,7 @@ export function UserFilterBar({
   const openProps = (id: string) => ({ open: open === id, onOpenChange: (o: boolean) => setOpen(o ? id : null) });
   return (
     <>
-      <SearchBox key={filters.q} value={filters.q} onSearch={(q) => q !== filters.q && set({ q })} className="w-[280px]" />
+      <SearchBox key={filters.q} value={filters.q} onSearch={(q) => q !== filters.q && set({ q })} className="w-[calc(var(--aw-px)*280)]" />
       <Chip
         label="Role"
         value={filters.role ? ROLES.find((r) => r.value === filters.role)?.label : undefined}
@@ -159,6 +159,7 @@ export function UserFilterBar({
         {...openProps("role")}
         popover={<OptionList options={ROLES} value={filters.role} onPick={(role) => set({ role })} placeholder="Roles" />}
       />
+      {filters.tab === "users" && (
       <Chip
         label="Status"
         value={filters.status.length ? filters.status.map(statusText).join(", ") : undefined}
@@ -166,10 +167,11 @@ export function UserFilterBar({
         {...openProps("status")}
         popover={<StatusPicker value={filters.status} counts={counts} onApply={(status) => set({ status })} />}
       />
+      )}
       {activeFilterCount(filters) > 0 && (
         <button
           type="button"
-          onClick={() => set({ ...NO_FILTERS, sort: filters.sort })}
+          onClick={() => set({ ...NO_FILTERS, tab: filters.tab, sort: filters.sort })}
           className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           Clear all
@@ -196,26 +198,28 @@ export function UserFiltersForm({ filters, onChange }: { filters: UserFilters; o
         <Label htmlFor="uf-role">Role</Label>
         <OptionSelect id="uf-role" className="w-full" value={role} onChange={setRole} options={[{ value: "", label: "All roles" }, ...ROLES.map((r) => ({ value: r.value, label: r.label }))]} />
       </div>
+      {filters.tab === "users" && (
       <fieldset className="space-y-1.5">
         <legend className="mb-1.5 text-sm font-medium">Status</legend>
         <Button type="button" variant={onlyInvites ? "secondary" : "outline"} className="w-full justify-start" onClick={() => setStatus(onlyInvites ? [] : INVITE_STATUSES)}>
           <IconInviteMail />
           Only invites
         </Button>
-        {STATUSES.map((s) => (
+        {LIST_STATUSES.map((s) => (
           <label key={s} className="flex min-h-11 items-center gap-3">
             <input
               type="checkbox"
               checked={status.includes(s)}
-              onChange={() => setStatus(status.includes(s) ? status.filter((x) => x !== s) : STATUSES.filter((x) => x === s || status.includes(x)))}
+              onChange={() => setStatus(status.includes(s) ? status.filter((x) => x !== s) : LIST_STATUSES.filter((x) => x === s || status.includes(x)))}
               className="size-4 accent-primary"
             />
             <StatusBadge status={s} />
           </label>
         ))}
       </fieldset>
+      )}
       <div className="flex gap-3 pt-1">
-        <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => onChange({ ...NO_FILTERS, q: filters.q, sort: filters.sort })}>
+        <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => onChange({ ...NO_FILTERS, tab: filters.tab, q: filters.q, sort: filters.sort })}>
           Clear all
         </Button>
         <Button type="submit" size="lg" className="flex-1">

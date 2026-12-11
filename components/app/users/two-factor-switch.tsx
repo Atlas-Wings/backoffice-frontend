@@ -22,7 +22,9 @@ export function TwoFactorSwitch({ user, me, say }: { user: UserSummary; me: { id
   const [asking, setAsking] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
-  const locked = user.id === me.id ? "Change yours on Settings › Security" : user.status === "DISABLED" ? "This user is disabled" : null;
+  // Only the owner changes it (permissions API: owner only); a manager sees it read-only.
+  const locked =
+    me.role !== "OWNER" ? "Only the owner can change it" : user.id === me.id ? "Change yours on Settings › Security" : user.status === "DISABLED" ? "This user is disabled" : null;
   // Required but not set up yet: only "not set up" (owner), no prefix, no icon.
   const status = !value ? "Off" : user.twoFactorEnabled ? "On" : "not set up";
   const sw = (
@@ -33,7 +35,7 @@ export function TwoFactorSwitch({ user, me, say }: { user: UserSummary; me: { id
   return (
     <span className="inline-flex min-w-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
       {locked ? <Tip label={locked}>{sw}</Tip> : sw}
-      <span className="flex min-w-0 items-center gap-1 text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">
+      <span className="flex min-w-0 items-center gap-1 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
         <span className="truncate">{status}</span>
       </span>
       <ConfirmPopover
@@ -68,7 +70,7 @@ export function TwoFactorSwitch({ user, me, say }: { user: UserSummary; me: { id
 /** "Forgot password" allowed (opened row, §3c). Owner only, never on their own account. */
 export function ForgotPasswordSwitch({ user, me, say }: { user: UserSummary; me: { id: string; role: string }; say: (text: string) => void }) {
   const name = userName(user);
-  const locked = user.id === me.id ? "Not on your own account" : null;
+  const locked = me.role !== "OWNER" ? "Only the owner can change it" : user.id === me.id ? "Not on your own account" : null;
   return (
     <PopoverSwitch
       value={user.passwordResetAllowed !== false}

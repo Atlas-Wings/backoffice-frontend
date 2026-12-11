@@ -27,3 +27,5 @@ export const IconLog = make(Isx.DocumentText as IconsaxIcon);
 export const IconCancel = make(Isx.CloseCircle as IconsaxIcon);
 export const IconSearchLine = make(Isx.SearchNormal1 as IconsaxIcon, "Linear");
 export const IconPeopleBig = make(Isx.Profile2User as IconsaxIcon);
+/** A manager's permissions page. */
+export const IconPermissions = make(Isx.ShieldTick as IconsaxIcon);
