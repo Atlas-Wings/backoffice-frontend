@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Assigned, RefText, STATUS } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
 import { calApi, calError, isLower, raiseText, type CalDay, type CalQuery, type CalRange, type DayBooking, type Raise } from "@/lib/calendar";
-import type { CalendarDay } from "@/lib/product-calendar";
+import { addDays, type CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { IconCross, IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
 import { Tip } from "@/components/app/tip";
@@ -91,6 +91,21 @@ export function FullTag({ n, className }: { n: number; className?: string }) {
 
 const key = (q: CalQuery) => JSON.stringify(q);
 /** One range with the filters. After a change (`ver` + 1) the old days stay while the new ones load. */
+/** The API gives at most 62 days a call: a longer range (the Year view) is asked in parts and joined. */
+const RANGE_MAX_DAYS = 62;
+async function rangeInParts(q: CalQuery): Promise<CalRange> {
+  const parts: CalQuery[] = [];
+  for (let from = q.from; from <= q.to; ) {
+    const end = addDays(from, RANGE_MAX_DAYS - 1);
+    const to = end < q.to ? end : q.to;
+    parts.push({ ...q, from, to });
+    from = addDays(to, 1);
+  }
+  if (parts.length === 1) return calApi.range(q);
+  const all = await Promise.all(parts.map((x) => calApi.range(x)));
+  return { ...all[0], from: q.from, to: q.to, days: all.flatMap((r) => r.days) };
+}
+
 export function useCal(q: CalQuery, ver: number, off = false) {
   const base = key(q);
   const k = `${base}|${ver}`;
@@ -99,7 +114,7 @@ export function useCal(q: CalQuery, ver: number, off = false) {
   useEffect(() => {
     if (off) return;
     let live = true;
-    calApi.range(q).then(
+    rangeInParts(q).then(
       (data) => live && setRes({ key: k, data, error: null }),
       (e) => live && setRes({ key: k, data: null, error: calError(e) })
     );

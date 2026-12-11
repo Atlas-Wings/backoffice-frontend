@@ -11,7 +11,7 @@
 import { api, ApiError } from "./api";
 import * as mock from "./bookings-mock";
 import type { ApiCalendar } from "./product-calendar";
-import { PRODUCT_PATHS, durationText, type DropoffMode, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
+import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, TRAVELER, durationText, scheduleTimes, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
 
 export const BOOKINGS_MOCK = false;
 
@@ -96,6 +96,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   channel: Named | null;
   product: { id: string; name: string; mainImageUrl: string | null; categoryPath: string[]; pickupAvailable: boolean };
   optionId: string;
+  /** Update 2 (V38): the option's privacy when booked (null = not set). */
+  optionPrivacy?: OptionPrivacy | null;
   seats: number;
   seatsThatDay: { taken: number; limit: number } | null;
   pickupAddress: string | null;
@@ -231,7 +233,25 @@ export const cancelReasonLabel = (r: string) => CANCEL_REASONS.find((c) => c.val
 // ----- the new / edit page (adapter over Products + the product calendar) -----
 export type FormPeopleType = { code: string; label: string; ages: string; minCount: number; maxCount: number; countsSeat: boolean };
 /** min/max people and the guide are the option's (V33). */
-export type FormOption = { id: string; name: string; sub: string; startTimes: string[]; prices: Record<string, number>; minPeople?: number; maxPeople?: number; guide?: OptionGuide | null };
+export type FormOption = {
+  id: string;
+  name: string;
+  sub: string;
+  /** The generated start times (design/option-schedule-people-info). */
+  startTimes: string[];
+  prices: Record<string, number>;
+  minPeople?: number;
+  maxPeople?: number;
+  guide?: OptionGuide | null;
+  /** The days it runs (left out = every day). */
+  weekdays?: Weekday[];
+  /** People of this option: Travelers (one count) or its age types. Left out = the product's. */
+  peopleTypes?: FormPeopleType[];
+  privacy?: OptionPrivacy | null;
+};
+/** The people counted for a booking of this option (its own; older data: the product's). */
+export const peopleOf = (p: FormProduct, optionId: string | null | undefined): FormPeopleType[] => p.options.find((o) => o.id === optionId)?.peopleTypes ?? p.peopleTypes;
+export const PRIVACY_LABEL: Record<OptionPrivacy, string> = { private: "Private", shared: "Shared (not private)", both: "Private or shared (customer's choice)" };
 export type FormExtra = { id: string; name: string; sub: string; pricing: "perPerson" | "perGroup" };
 export type FormProductRow = { id: string; name: string; imageUrl: string | null; categoryPath: string[] };
 export type FormProduct = FormProductRow & {
@@ -300,6 +320,16 @@ export function inputFrom(b: Booking, patch: Partial<BookingInput> = {}): Bookin
 }
 
 // ---------------- the Products adapter (real API) ----------------
+/** An option's own people (design/option-schedule-people-info); undefined = older data (the product's). */
+function optionPeople(x: ProductOptionItem, max: number): FormPeopleType[] | undefined {
+  if (!x.people) return undefined;
+  if (x.people.mode === "travelers") return [{ code: TRAVELER, label: "Travelers", ages: "All ages", minCount: 0, maxCount: max, countsSeat: true }];
+  return OPTION_PEOPLE_TYPES.filter((t) => x.people!.types.some((y) => y.code === t.code)).map((t) => {
+    const y = x.people!.types.find((z) => z.code === t.code)!;
+    // Infants count like the others here (the option's capacity is the rule).
+    return { code: t.code, label: t.label, ages: ages(y.minAge, y.maxAge), minCount: 0, maxCount: max, countsSeat: true };
+  });
+}
 const ages = (min: number, max: number) => (max >= 99 ? `${min}+` : `${min}–${max}`);
 async function realProduct(id: string): Promise<FormProduct> {
   const [p, o] = await Promise.all([api<Product>(PRODUCT_PATHS.product(id)), api<ProductOptions>(PRODUCT_PATHS.options)]);
@@ -328,11 +358,14 @@ async function realProduct(id: string): Promise<FormProduct> {
       name: x.name,
       // The same words as the product page (days + hours).
       sub: durationText(x.durationMinutes) ?? "",
-      startTimes: x.startTimes,
+      startTimes: scheduleTimes(x.schedule, x.startTimes),
       prices: Object.fromEntries(x.prices.map((pr) => [pr.peopleType, pr.price])),
       minPeople: x.capacity?.minPeople ?? p.capacity.minPeople,
       maxPeople: x.capacity?.maxPeople ?? p.capacity.maxPeople,
       guide: x.guide ?? null,
+      weekdays: x.schedule?.weekdays,
+      privacy: x.privacy ?? null,
+      peopleTypes: optionPeople(x, x.capacity?.maxPeople ?? p.capacity.maxPeople),
     })),
     extras: p.extras.map((e) => ({
       id: e.id ?? e.name,

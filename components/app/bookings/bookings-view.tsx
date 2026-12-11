@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/app/page-ui";
 import { ReloadButton } from "@/components/app/reload-button";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -40,6 +41,7 @@ import {
 import { addDays, todayKey } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import { useBookingActions } from "./actions";
+import { ExportDialog, exportColumns } from "./export-dialog";
 import { BookingDetails, DetailsSkeleton } from "./booking-details";
 import {
   Assigned,
@@ -112,63 +114,43 @@ const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(
 
 // ---------------- the status tabs (desktop) / chips (phone) ----------------
 // Never a scroll bar (owner): the tabs fit (tighter below 1280px) and wrap if they still do not.
+/**
+ * The status tabs (owner): the same look and size as the Users page tabs (components/ui/tabs, the
+ * users toolbar pattern): as tall as the toolbar's controls (30px desktop, 44px phones). Counts inside.
+ */
 function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; phone?: boolean }) {
   const tabs: Tab[] = ["", "NEW", ...((counts?.toCheck ?? 0) > 0 || value === "TO_CHECK" ? (["TO_CHECK"] as Tab[]) : []), ...BOOKING_STATUSES.slice(1)];
-  if (phone)
-    return (
-      <div role="tablist" aria-label="Status" className="flex flex-wrap gap-1.5">
+  const id = (s: Tab) => s || "all";
+  return (
+    <Tabs value={id(value)} onValueChange={(v) => v !== id(value) && onPick((v === "all" ? "" : v) as Tab)} className={cn("shrink-0", phone ? "w-full" : "mb-3")}>
+      <TabsList
+        data-aw-control
+        aria-label="Status"
+        className={cn(
+          "rounded-(--radius-control) border bg-muted/50 p-0.5 group-data-[orientation=horizontal]/tabs:h-[calc(var(--aw-px)*30)]",
+          phone && "no-scrollbar w-full justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-11"
+        )}
+      >
         {tabs.map((s) => {
           const on = value === s;
           return (
-            <button
-              key={s || "all"}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => onPick(s)}
+            <TabsTrigger
+              key={id(s)}
+              value={id(s)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                on ? "border-foreground bg-foreground text-background" : "bg-background text-muted-foreground"
+                "h-full flex-none gap-1.5 rounded-[max(0px,calc(var(--radius-control)-calc(var(--aw-px)*3)))] px-2.5 py-0 text-xs font-normal text-muted-foreground data-active:font-semibold dark:data-active:border-transparent dark:data-active:bg-background",
+                phone && "text-[calc(var(--aw-px)*13)]"
               )}
             >
               {tabLabel(s)}
-              <b className={cn("font-semibold tabular-nums", !on && (s === "NEW" || s === "TO_CHECK") && "text-amber-700 dark:text-amber-400")}>{counts ? tabCount(counts, s) : "–"}</b>
-            </button>
+              <span className={cn("text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] tabular-nums", phone && "text-[calc(var(--aw-px)*12)]", !on && (s === "NEW" || s === "TO_CHECK") && "font-semibold text-amber-700 dark:text-amber-400")}>
+                {counts ? tabCount(counts, s).toLocaleString("en") : "–"}
+              </span>
+            </TabsTrigger>
           );
         })}
-      </div>
-    );
-  return (
-    <div role="tablist" aria-label="Status" className="mb-3 flex flex-wrap gap-x-1 border-b">
-      {tabs.map((s) => {
-        const on = value === s;
-        const n = counts ? tabCount(counts, s) : null;
-        return (
-          <button
-            key={s || "all"}
-            type="button"
-            role="tab"
-            aria-selected={on}
-            onClick={() => onPick(s)}
-            className={cn(
-              "relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 border-b-2 px-3 max-xl:gap-1.5 max-xl:px-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-              on ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {s && <i aria-hidden className={cn("size-1.5 rounded-full", s === "TO_CHECK" ? "bg-amber-500 ring-2 ring-amber-500/25" : STATUS[s].dot)} />}
-            {tabLabel(s)}
-            <span
-              className={cn(
-                "inline-grid h-[calc(var(--aw-px)*18)] min-w-[calc(var(--aw-px)*22)] place-items-center rounded-full px-1.5 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold tabular-nums",
-                (s === "NEW" || s === "TO_CHECK") && n ? "bg-amber-500/18 text-amber-800 dark:text-amber-300" : "bg-muted text-muted-foreground"
-              )}
-            >
-              {n === null ? "–" : n.toLocaleString("en")}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -527,7 +509,7 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
  * search + filters, newest first. A row opens the details side panel (desktop)
  * or the booking page (phone). New rows: amber dot + tint until opened.
  */
-export function BookingsView({ loading, openId }: { loading?: boolean; openId?: string | null }) {
+export function BookingsView({ loading, openId, userId = "" }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string }) {
   const router = useRouter();
   const phone = useIsMobile();
   const [f, setF] = useState<Filters>(START);
@@ -543,6 +525,7 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
   // Picked rows (key → row, so they stay picked on other pages). A new filter starts again.
   const [picked, setPicked] = useState<Map<string, BookingRow>>(() => new Map());
   const [downloading, setDownloading] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const set = useCallback((p: Partial<Filters>) => {
     setF((x) => ({ ...x, ...p }));
     setPage(1);
@@ -655,8 +638,9 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
       }
       return m;
     });
-  // Download: the picked rows, else every booking that matches the tab, search and filters (all pages).
-  const download = async () => {
+  // Download: the picked rows, else every booking that matches the tab, search and filters (all pages),
+  // with the fields chosen in the dialog (owner), in the list's order.
+  const download = async (fields: string[]) => {
     if (downloading) return;
     setDownloading(true);
     try {
@@ -666,7 +650,8 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
         list = [...first.items];
         for (let p = 1; p < first.totalPages; p++) list.push(...(await bookingsApi.list({ ...query, page: p, size: EXPORT_PAGE })).items);
       }
-      downloadCsv(`bookings-${todayKey()}.csv`, tableCsv(cols, list));
+      downloadCsv(`bookings-${todayKey()}.csv`, tableCsv([], list, exportColumns(fields)));
+      setExportOpen(false);
       actions.say(`Downloaded ${list.length} ${list.length === 1 ? "booking" : "bookings"}.`);
     } catch (err) {
       actions.say(errorMessage(err));
@@ -676,10 +661,22 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
   };
   const nothing = !data || data.totalItems === 0;
   const downloadButton = (
-    <Button variant="outline" size="sm" onClick={() => void download()} disabled={downloading || (picked.size === 0 && nothing)}>
+    <Button variant="outline" size="sm" onClick={() => setExportOpen(true)} disabled={downloading || (picked.size === 0 && nothing)}>
       <IconDownload />
       {downloading ? "Preparing…" : picked.size > 0 ? `Download selected (${picked.size})` : "Download"}
     </Button>
+  );
+  // The fields dialog (owner): for the picked rows or every row that matches.
+  const total = data?.totalItems ?? 0;
+  const exportDialog = (
+    <ExportDialog
+      open={exportOpen}
+      userId={userId}
+      what={picked.size > 0 ? `${picked.size} selected ${picked.size === 1 ? "booking" : "bookings"}` : `all ${total} ${total === 1 ? "booking" : "bookings"} that match`}
+      busy={downloading}
+      onClose={() => setExportOpen(false)}
+      onDownload={(fields) => void download(fields)}
+    />
   );
   const filtered = filterCount(f) > (f.range === "next30" ? 1 : 0) || Boolean(f.search) || f.status !== "";
   const newButton = (
@@ -846,7 +843,7 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
               Filters
               {filterCount(f) > 0 && <span className="rounded-full bg-foreground px-1.5 text-[calc(var(--aw-px)*11)] text-background tabular-nums">{filterCount(f)}</span>}
             </Button>
-            <Button variant="outline" size="icon-lg" className="size-11" aria-label={downloading ? "Preparing the download" : "Download the bookings shown (CSV)"} onClick={() => void download()} disabled={downloading || nothing}>
+            <Button variant="outline" size="icon-lg" className="size-11" aria-label={downloading ? "Preparing the download" : "Download the bookings shown (CSV)"} onClick={() => setExportOpen(true)} disabled={downloading || nothing}>
               <IconDownload />
             </Button>
             <ReloadButton phone action={reloadList} disabled={loading || !data} />
@@ -886,6 +883,7 @@ export function BookingsView({ loading, openId }: { loading?: boolean; openId?: 
         </SheetContent>
       </Sheet>
       {actions.dialogs}
+      {exportDialog}
     </>
   );
 }

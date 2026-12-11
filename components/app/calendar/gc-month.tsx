@@ -1,5 +1,6 @@
 "use client";
 
+import { useAhead } from "@/components/app/products/calendar/book-ahead";
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { dayLoad, lineName, seatsLoad, shortName, type CalDay, type DayBooking, type ProductCell } from "@/lib/calendar";
@@ -169,6 +170,7 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
   const load = one && cell ? (d.past ? "past" : d.stopped || !cell.active ? null : seatsLoad(cell)) : dayLoad(d, today);
   const isToday = d.date === today;
   const multi = input.sel.has(d.date);
+  const ahead = useAhead()(d.date);
   const hatched = d.stopped || (one && cell && !cell.active);
   const tight = rowH !== null && rowH < ROW_TIGHT;
   const seats = one && !!cell && !hatched;
@@ -193,6 +195,7 @@ function Cell({ d, list, cell, one, rowH, today, input, onPeek, onDay }: { d: Ca
         load && !hatched && `awc-top ks-${load}`,
         d.past && "past",
         hatched && "awc-hatch",
+        ahead && "awc-ahead",
         multi && "msel"
       )}
     >
@@ -271,6 +274,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
   const lead = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;
   const n = Number(monthEnd(month).slice(8, 10));
   const cells: (string | null)[] = [...Array.from({ length: lead }, () => null), ...Array.from({ length: n }, (_, i) => addDays(first, i))];
+  const ahead = useAhead();
   return (
     <div className="rounded-[calc(var(--radius)*1.3)] border bg-card p-3">
       <div className="grid grid-cols-7 gap-1.5 select-none">
@@ -296,6 +300,7 @@ export function PhoneMonthGrid({ month, days, today, input }: { month: string; d
                 "awc-cell relative flex h-[calc(var(--aw-px)*52)] flex-col items-center justify-center overflow-hidden rounded-lg bg-muted/40 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 load && !d.stopped && `awc-top ks-${load}`,
                 d.stopped && "awc-hatch",
+                ahead(date) && "awc-ahead",
                 d.past && "text-muted-foreground",
                 on && "shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--foreground)]"
               )}

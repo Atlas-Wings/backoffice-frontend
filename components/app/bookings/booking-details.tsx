@@ -8,7 +8,7 @@ import { TableTip } from "@/components/app/data-table/table-tip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
-import { bookingsApi, cancelReasonLabel, eur, inputFrom, PAYMENT_STATUSES, peopleText, type Booking, type BookingStatus, type HistoryLine } from "@/lib/bookings";
+import { bookingsApi, cancelReasonLabel, eur, inputFrom, PAYMENT_STATUSES, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine } from "@/lib/bookings";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -416,7 +416,10 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
               <b className="line-clamp-2 text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold" title={b.product.name}>
                 {b.product.name}
               </b>
-              <small className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">{b.optionName}</small>
+              <small className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
+                {b.optionName}
+                {b.optionPrivacy ? ` · ${PRIVACY_LABEL[b.optionPrivacy]}` : ""}
+              </small>
             </span>
           </div>
           <Row k="Date" icon={<IconCalendarB />}>

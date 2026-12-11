@@ -8,11 +8,11 @@ export const metadata: Metadata = { title: "Bookings" };
 // Workspace › Bookings (Owner, Manager). Fleet users have only My trips (the backend refuses them too).
 // ?open=<id> opens that booking's side panel.
 export default async function BookingsPage({ searchParams }: PageProps<"/bookings">) {
-  await requireRole(["OWNER", "MANAGER"]);
+  const user = await requireRole(["OWNER", "MANAGER"]);
   const { open } = await searchParams;
   return (
     <FillPage>
-      <BookingsView openId={typeof open === "string" ? open : null} />
+      <BookingsView openId={typeof open === "string" ? open : null} userId={user.id} />
     </FillPage>
   );
 }

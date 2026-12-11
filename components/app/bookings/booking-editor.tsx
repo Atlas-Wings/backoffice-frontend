@@ -13,9 +13,9 @@ import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, 
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
-import { bookingsApi, eur, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormProductRow, type Quote } from "@/lib/bookings";
+import { bookingsApi, eur, peopleOf, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormProductRow, type Quote } from "@/lib/bookings";
 import { todayKey } from "@/lib/config";
-import { guideText } from "@/lib/products";
+import { guideText, weekdayOf } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
@@ -123,7 +123,7 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     optionId: d.optionId,
     tripDate: d.date,
     startTime: d.time,
-    people: Object.fromEntries((p?.peopleTypes ?? []).map((t) => [t.code, d.people[t.code] ?? 0])),
+    people: Object.fromEntries((p ? peopleOf(p, d.optionId) : []).map((t) => [t.code, d.people[t.code] ?? 0])),
     extras: Object.entries(d.extras)
       .filter(([, q]) => q > 0)
       .map(([id, quantity]) => ({ id, quantity })),
@@ -377,7 +377,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
         // A new pick: its first option and 2 people of the first type.
         setD((x) =>
           x && x.productId === p.id && !x.optionId && p.options[0]
-            ? { ...x, optionId: p.options[0].id, people: Object.keys(x.people).length ? x.people : { [p.peopleTypes[0]?.code ?? "adult"]: Math.min(2, p.maxPeople) } }
+            ? { ...x, optionId: p.options[0].id, people: Object.keys(x.people).length ? x.people : { [peopleOf(p, p.options[0].id)[0]?.code ?? "adult"]: Math.min(2, p.maxPeople) } }
             : x
         );
       },
@@ -405,7 +405,9 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       live = false;
     };
   }, [monthKey]);
-  const monthDays = days?.key === monthKey ? days.list : null;
+  // Days the option doesn't run (its schedule's weekdays) are closed on the small calendar.
+  const runs = option?.weekdays;
+  const monthDays = days?.key === monthKey ? (runs ? days.list.map((x) => (x.state === "OPEN" && !runs.includes(weekdayOf(x.date)) ? { ...x, state: "CLOSED" as const } : x)) : days.list) : null;
   const dayInfo = monthDays?.find((x) => x.date === d?.date) ?? null;
 
   // The live quote (server rules and prices), 250 ms after the last change.
@@ -430,7 +432,8 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
   const q = quote?.key === quoteKey ? quote.q : null;
   const lastQ = quote?.q ?? null;
 
-  const seatsChosen = prod && d ? prod.peopleTypes.reduce((s, t) => s + (t.countsSeat ? (d.people[t.code] ?? 0) : 0), 0) : 0;
+  const types = useMemo(() => (prod ? peopleOf(prod, d?.optionId) : []), [prod, d?.optionId]);
+  const seatsChosen = prod && d ? types.reduce((s, t) => s + (t.countsSeat ? (d.people[t.code] ?? 0) : 0), 0) : 0;
   const seatsLeft = q?.seatsLeft ?? dayInfo?.seatsLeft ?? null;
   const notEnough = Boolean(d?.time && seatsLeft !== null && seatsChosen > seatsLeft);
   // Min / max people are the option's (V33), else the product's.
@@ -450,7 +453,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     const out: { key: string; text: string }[] = [];
     if (o.date !== d.date || o.time !== d.time) out.push({ key: "date", text: `Date ${shortDay(o.date)} ${o.time} → ${d.date ? shortDay(d.date) : "—"} ${d.time}` });
     if (o.optionId !== d.optionId) out.push({ key: "option", text: `Option ${orig.optionName} → ${option?.name ?? "—"}` });
-    const now = (prod?.peopleTypes ?? []).map((t) => ({ label: t.label, count: d.people[t.code] ?? 0 }));
+    const now = types.map((t) => ({ label: t.label, count: d.people[t.code] ?? 0 }));
     if (prod && peopleText(orig.people) !== peopleText(now)) out.push({ key: "people", text: `People ${peopleText(orig.people)} → ${peopleText(now)}` });
     const ex = (x: Record<string, number>) => JSON.stringify(Object.entries(x).filter(([, n]) => n > 0).sort());
     if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Extras" });
@@ -461,7 +464,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (o.note !== d.note) out.push({ key: "note", text: "Internal note" });
     if (q?.price && orig.price.total !== q.price.total) out.push({ key: "total", text: `Total ${eur(orig.price.total)} → ${eur(q.price.total)}` });
     return out;
-  }, [orig, d, q, option, prod]);
+  }, [orig, d, q, option, prod, types]);
   const changed = (k: string) => changes.some((c) => c.key === k);
 
   if (loadError)
@@ -672,7 +675,19 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     const paid = Object.values(o.prices).filter((x) => x > 0);
                     return (
                       <label key={o.id} className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2.5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50", on && "border-foreground bg-muted/60")}>
-                        <input type="radio" name="option" checked={on} onChange={() => set({ optionId: o.id, time: o.startTimes.includes(d.time) ? d.time : "" })} className="size-4 shrink-0 accent-primary" />
+                        <input
+                          type="radio"
+                          name="option"
+                          checked={on}
+                          onChange={() => {
+                            // Its own people: the counts of the types it shares; else 2 of its first type.
+                            const next = peopleOf(prod, o.id);
+                            const kept = Object.fromEntries(next.filter((t) => (d.people[t.code] ?? 0) > 0).map((t) => [t.code, d.people[t.code]]));
+                            const people = Object.keys(kept).length ? kept : next[0] ? { [next[0].code]: Math.min(2, o.maxPeople ?? prod.maxPeople) } : {};
+                            set({ optionId: o.id, time: o.startTimes.includes(d.time) ? d.time : "", people });
+                          }}
+                          className="size-4 shrink-0 accent-primary"
+                        />
                         <span className="flex min-w-0 flex-col leading-tight">
                           <b className="truncate text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{o.name}</b>
                           <small className={HINT}>
@@ -731,7 +746,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     error={errors.people ?? (tooMany ? `At most ${maxPeople} people per booking.` : notEnough ? `Only ${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left that day.` : null)}
                   >
                     <div id="nb-people" tabIndex={-1} className={cn("divide-y rounded-(--radius) border outline-none", (notEnough || tooMany) && "border-destructive/50")}>
-                      {prod.peopleTypes.map((t) => {
+                      {types.map((t) => {
                         const n = d.people[t.code] ?? 0;
                         const line = unitOf(t.code);
                         const base = option.prices[t.code] ?? 0;

@@ -20,7 +20,7 @@ import { IconAddSquare, IconCalendarB, IconMouse, IconTickSquare } from "@/compo
 import { useLoad } from "@/components/app/products/parts";
 import { daysText } from "@/components/app/products/calendar/cal-actions";
 import { useDayInput } from "@/components/app/products/calendar/cal-input";
-import { LegendButton, MiniMonth, PrevNext, WD, dayNum, longDay, monthName, shortDay } from "@/components/app/products/calendar/cal-kit";
+import { LegendButton, MiniMonth, PrevNext, WD, YearLegend, dayNum, longDay, monthName, shortDay } from "@/components/app/products/calendar/cal-kit";
 import { weekTitle } from "@/components/app/products/calendar/cal-agenda";
 import { GcSelectionBar, PriceChangeDialog, StopDialog } from "./gc-actions";
 import { DayCards, DayList, SeatsPanel, dayTitle } from "./gc-day";
@@ -28,14 +28,17 @@ import { BookingPeek, bookingsBy, daysBy, miniDays, useCal, type Peek } from "./
 import { MonthGrid, PhoneMonthGrid, monthRange } from "./gc-month";
 import { FiltersForm, GcLegend, RulesList, START, filterCount, type Filters } from "./gc-rail";
 import { WeekGrid } from "./gc-week";
+import { BookAheadContext, useBookAhead } from "@/components/app/products/calendar/book-ahead";
+import { YearGrid, YearScroll, yearRange, yearTitle } from "@/components/app/products/calendar/cal-year";
 
 // ---------------- the view, remembered per user ----------------
 
-export type GcView = "day" | "week" | "month";
+export type GcView = "day" | "week" | "month" | "year";
 const VIEWS: [GcView, string][] = [
   ["day", "Day"],
   ["week", "Week"],
   ["month", "Month"],
+  ["year", "Year"],
 ];
 const viewKey = (userId: string) => `aw.calendar.view.${userId}`;
 const VIEW_EVENT = "aw-global-calendar-view";
@@ -97,6 +100,7 @@ const HINT: Record<GcView, string> = {
   month: "Click a booking to see it · click a day number for the Day view · drag across days or Shift-click to select several · New bookings have an amber line",
   week: "Click a booking to see it · click a day number for the Day view · Ctrl-click or Shift-click the day heads to select several",
   day: "Click a booking to see it · New bookings have an amber left line",
+  year: "Click a month name for the Month view · Shift-click it to select the whole month · drag or Shift-click days to select several",
 };
 
 type Dlg = { kind: "stop" | "raise"; dates: string[] } | null;
@@ -140,11 +144,14 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
   }, [ver, skeleton]);
 
   // ---- the range of the view (Day loads its week: the phone strip shows it) ----
-  const range = view === "month" ? monthRange(cursor) : { from: mondayOf(cursor), to: addDays(mondayOf(cursor), 6) };
+  // Year (owner): 12 months from the cursor's month, like the product calendar's year.
+  const range = view === "year" ? yearRange(monthStart(cursor)) : view === "month" ? monthRange(cursor) : { from: mondayOf(cursor), to: addDays(mondayOf(cursor), 6) };
   const filt = { categoryId: f.categoryId || undefined, brandId: f.brandId || undefined, productId: f.productId || undefined, assignedTo: f.assignedTo || undefined, statuses: f.statuses };
   const main = useCal({ ...range, ...filt }, ver, skeleton);
   const rail = useCal({ from: railMonth, to: monthEnd(railMonth), ...filt }, ver, skeleton || phone);
   const today = main.data?.today ?? localToday;
+  // Form settings › "Book up to": later days are muted in every view.
+  const bookAhead = useBookAhead(localToday, skeleton);
   // Reload (owner): the bookings of the current range and filters again; date, view and filters stay.
   const bump = useCallback(() => setVer((v) => v + 1), []);
   const reload = useReloadUntilLoaded(main.loading, bump);
@@ -185,7 +192,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
   );
   const onMenu = useCallback(() => {}, []);
   const pick = useDayInput({ today, onOpen: goDay, onMenu });
-  const { input, sel, clear } = pick;
+  const { input, sel, setSel, clear } = pick;
   useEffect(() => {
     if (!sel.size) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("[role=dialog],[role=menu]") && clear();
@@ -200,7 +207,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
     setRailMonth(monthStart(to));
     clear();
   };
-  const step = (by: number) => move(view === "month" ? addMonths(cursor, by) : view === "week" ? addDays(cursor, 7 * by) : addDays(cursor, by));
+  const step = (by: number) => move(view === "year" ? addMonths(cursor, 12 * by) : view === "month" ? addMonths(cursor, by) : view === "week" ? addDays(cursor, 7 * by) : addDays(cursor, by));
   const setView = (v: GcView) => {
     saveView(v);
     clear();
@@ -210,8 +217,8 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
     clear();
   };
   const monday = mondayOf(cursor);
-  const title = view === "month" ? monthName(cursor) : view === "week" ? `${weekTitle(monday)} ${addDays(monday, 6).slice(0, 4)}` : longDay(cursor);
-  const stepWord = view === "month" ? "month" : view === "week" ? "week" : "day";
+  const title = view === "year" ? yearTitle(monthStart(cursor)) : view === "month" ? monthName(cursor) : view === "week" ? `${weekTitle(monday)} ${addDays(monday, 6).slice(0, 4)}` : longDay(cursor);
+  const stepWord = view === "year" ? "year" : view === "month" ? "month" : view === "week" ? "week" : "day";
 
   // ---- a booking: peek → Open booking (desktop: the Bookings side panel; phone: its page) ----
   const onPeek = useCallback((b: DayBooking, el: HTMLElement) => setPeek({ booking: b, el }), []);
@@ -367,6 +374,24 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
   const dayList = days ? (byDay.get(cursor) ?? []) : null;
 
+  // ---- year (desktop and phones): the product calendar's year grid, never taller than the screen ----
+  const yearBody = (
+    <YearScroll gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25} className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0">
+      <YearGrid
+        start={monthStart(cursor)}
+        days={miniDays(main.data)}
+        today={today}
+        input={input}
+        onOpenMonth={(m) => {
+          move(m);
+          saveView("month");
+        }}
+        onSelectMonth={(dates) => setSel(new Set(dates))}
+      />
+      <YearLegend />
+    </YearScroll>
+  );
+
   // ---- phone ----
   const phoneBody = (() => {
     if (view === "day") {
@@ -441,14 +466,16 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
       <>
         {toolbar}
         {pick.selecting && <p className="mb-2 rounded-md bg-muted/60 px-3 py-2 text-[calc(var(--aw-px)*13)]">Tap days to select them.</p>}
-        <PhoneMonthGrid month={cursor} days={days} today={today} input={input} />
+        {view === "year" ? yearBody : <PhoneMonthGrid month={cursor} days={days} today={today} input={input} />}
       </>
     );
   })();
 
   // ---- desktop ----
   const body =
-    view === "month" ? (
+    view === "year" ? (
+      yearBody
+    ) : view === "month" ? (
       <MonthGrid month={cursor} days={days} bookings={byDay} cells={oneCells} today={today} input={input} onPeek={onPeek} onDay={goDay} onMonth={move} />
     ) : view === "week" ? (
       <WeekGrid monday={monday} days={days} bookings={byDay} today={today} input={input} onPeek={onPeek} onDay={goDay} />
@@ -472,6 +499,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
     ) : null;
 
   return (
+    <BookAheadContext.Provider value={bookAhead}>
     <div className={cn("awc pb-6", phone && selDates.length > 0 && "pb-40")}>
       {head}
       {phone ? (
@@ -604,6 +632,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         )}
       </div>
     </div>
+    </BookAheadContext.Provider>
   );
 }
 

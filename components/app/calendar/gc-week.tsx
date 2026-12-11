@@ -1,5 +1,6 @@
 "use client";
 
+import { useAhead } from "@/components/app/products/calendar/book-ahead";
 import { useRef } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { Assigned } from "@/components/app/bookings/parts";
@@ -49,6 +50,7 @@ export function WeekCard({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking,
  */
 export function WeekGrid({ monday, days, bookings, today, input, onPeek, onDay }: { monday: string; days: Map<string, CalDay> | null; bookings: Map<string, DayBooking[]>; today: string; input: DayInput; onPeek: (b: DayBooking, el: HTMLElement) => void; onDay: (date: string) => void }) {
   const list = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+  const ahead = useAhead();
   // Fit the screen: the columns fill the height left; a long day scrolls inside its column.
   const ref = useRef<HTMLDivElement>(null);
   const h = useFitRows(ref, 1, 300);
@@ -67,7 +69,7 @@ export function WeekGrid({ monday, days, bookings, today, input, onPeek, onDay }
               aria-label={d ? `${dayMonth(date)}, ${bookingsWord(d.bookingCount)}, ${peopleText(d.peopleCount)}` : dayMonth(date)}
               aria-selected={multi}
               {...input.bind(date)}
-              className={cn("awc-cell relative flex min-h-[calc(var(--aw-px)*78)] cursor-pointer flex-col gap-1.5 border-b px-2.5 pt-3 pb-2 outline-none focus-visible:shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--ring)]", load && !stopped ? `awc-top ks-${load}` : "awc-top ks-sk", stopped && "bg-transparent", multi && "msel")}
+              className={cn("awc-cell relative flex min-h-[calc(var(--aw-px)*78)] cursor-pointer flex-col gap-1.5 border-b px-2.5 pt-3 pb-2 outline-none focus-visible:shadow-[inset_0_0_0_calc(var(--aw-px)*2)_var(--ring)]", load && !stopped ? `awc-top ks-${load}` : "awc-top ks-sk", stopped && "bg-transparent", ahead(date) && "awc-ahead", multi && "msel")}
             >
               <span className="flex items-start justify-between gap-1">
                 <button
