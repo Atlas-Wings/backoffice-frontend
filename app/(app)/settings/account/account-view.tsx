@@ -305,8 +305,9 @@ function Activity({
         </span>
       </div>
 
-      <div className="relative flex items-start justify-center gap-6 pt-4 max-md:block">
-        <div className={cn("relative flex-none", error && "invisible")}>
+      {/* Owner: the heat map on the left, the signals on the right (no centring), both inset from the title line; phone: stacked, same inset. */}
+      <div className="relative flex items-start justify-between gap-6 pt-4 max-md:block">
+        <div className={cn("relative ml-4 flex-none", error && "invisible")}>
           <div className="max-md:hidden">
             <Grid cells={cells} year={year} bones={bones} />
           </div>
@@ -328,7 +329,7 @@ function Activity({
             </div>
           )}
         </div>
-        <Legend before={before} className={cn(error && "invisible")} />
+        <Legend before={before} className={cn("mr-4 max-md:ml-4", error && "invisible")} />
         {error && (
           <div role="alert" className="absolute inset-[calc(var(--aw-px)*16)_0_0] flex flex-col items-center justify-center gap-1 text-center text-[calc(var(--aw-px)*12.5)]">
             <IconLoadError className="mb-1 size-8 text-destructive" />

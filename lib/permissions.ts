@@ -81,6 +81,49 @@ export type PermissionPageDef = { id: string; label: string; actions: Permission
 export type PermissionGroup = { label: string; pages: PermissionPageDef[] };
 export type PermissionCatalogue = { groups: PermissionGroup[]; total: number; managerDefaults: string[] };
 
+// ---------------- the matrix: fixed columns, true labels ----------------
+/** The fixed action columns of the permissions matrix, in this order on every row. */
+export type PermissionColumn = "view" | "create" | "edit" | "onoff" | "delete";
+export const PERMISSION_COLUMNS: { id: PermissionColumn; label: string }[] = [
+  { id: "view", label: "View" },
+  { id: "create", label: "Create" },
+  { id: "edit", label: "Edit" },
+  { id: "onoff", label: "Turn on/off" },
+  { id: "delete", label: "Delete" },
+];
+/**
+ * Labels that say what the app really does (owner, audit 2026-12-11; the backend
+ * keys stay): these only activate / deactivate, they never delete.
+ * categories.delete and channels.delete: the backend has no delete for them, and
+ * their on/off is checked against ".edit" today (backend follow-up).
+ */
+const LABEL_FIX: Record<string, string> = {
+  "categories.delete": "Turn on/off",
+  "channels.delete": "Turn on/off",
+  "brands.disable": "Turn on/off",
+  "users.toggle": "Turn on/off",
+};
+export const actionLabel = (a: PermissionAction) => LABEL_FIX[a.key] ?? a.label;
+
+/** Which fixed column an action goes in; null = "Other actions". */
+export function columnOf(a: PermissionAction): PermissionColumn | null {
+  if (LABEL_FIX[a.key] === "Turn on/off") return "onoff";
+  const action = a.key.slice(a.key.indexOf(".") + 1);
+  if (action === "view") return "view";
+  if (action === "create" || action === "invite") return "create";
+  if (action === "edit") return "edit";
+  if (action === "toggle" || action === "disable") return "onoff";
+  if (action === "delete") return "delete";
+  return null;
+}
+
+/** Tick or untick many pages at once (Select all, a section). */
+export function setPages(set: ReadonlySet<string>, pages: PermissionPageDef[], on: boolean): Set<string> {
+  let next = new Set(set);
+  for (const p of pages) next = setPage(next, p, on);
+  return next;
+}
+
 /** The page's view key (always its first action). */
 export const viewKey = (page: PermissionPageDef) => page.actions[0]?.key ?? `${page.id}.view`;
 

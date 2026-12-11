@@ -22,10 +22,11 @@ import { IconBookings, IconCalendar, IconProducts, IconVehicleClasses } from "@/
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, errorMessage } from "@/lib/api";
-import { ordered, setPage, toggleKey, viewKey, type PermissionCatalogue, type PermissionPageDef } from "@/lib/permissions";
+import { ordered, setPages, viewKey, type PermissionCatalogue } from "@/lib/permissions";
 import { toPage, userName, type UserSummary } from "@/lib/users";
 import { cn } from "@/lib/utils";
 import { Avatar } from "./cells";
+import { PermissionMatrix } from "./permission-matrix";
 import { IconLabels } from "@/components/app/products/icons";
 import { IconLegal } from "@/components/app/legal/icons";
 
@@ -47,12 +48,14 @@ export const PAGE_ICON: Record<string, ComponentType<AppIconProps>> = {
 };
 
 const firstName = (u: UserSummary) => userName(u).split(/\s+/)[0];
+/** Owner: on this page the user's name shows as "@name". */
+const atName = (u: UserSummary) => `@${userName(u)}`;
 const allKeys = (cat: PermissionCatalogue) => cat.groups.flatMap((g) => g.pages.flatMap((p) => p.actions.map((a) => a.key)));
 
 /**
- * A manager's permissions (design/permissions, choices 1–9). Settings-style groups like
- * the sidebar; one row per page: its icon, "x of y" (or "Hidden from the menu"), the tick
- * boxes with View first, All / None. Nothing saves on each click: changed ticks get an
+ * A manager's permissions (design/permissions, choices 1–9). The matrix (owner): one row
+ * per page, grouped like the sidebar, the same action columns on every row; Select all,
+ * and Select all in a section. Nothing saves on each click: changed ticks get an
  * amber dot, a floating bar says "N changes not saved · Discard · Save changes".
  * "Copy from another manager" replaces the ticks (you still save).
  */
@@ -67,7 +70,7 @@ export function PermissionsView({
   permissions: string[] | null;
   notManager: boolean;
 }) {
-  usePageCrumbs(user ? [{ label: userName(user), href: `/users?open=${encodeURIComponent(user.id)}` }, { label: "Permissions" }] : null);
+  usePageCrumbs(user ? [{ label: atName(user), href: `/users?open=${encodeURIComponent(user.id)}` }, { label: "Permissions" }] : null);
   const [saved, setSaved] = useState<Set<string>>(() => new Set(permissions ?? []));
   const [draft, setDraft] = useState<Set<string>>(() => new Set(permissions ?? []));
   const [pending, setPending] = useState(false);
@@ -127,7 +130,7 @@ export function PermissionsView({
             <Avatar user={user} invite={false} />
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-2xl font-semibold tracking-tight">{userName(user)}</h1>
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{atName(user)}</h1>
             <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
               <span className="shrink-0 rounded-[calc(var(--aw-px)*5)] border bg-muted px-1.5 py-px text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-medium">Manager</span>
               <Truncate text={user.email} />
@@ -148,7 +151,7 @@ export function PermissionsView({
         </p>
       ) : (
         <>
-          {/* Summary + meter. */}
+          {/* Summary (a plain count; no bar, owner) + Select all. */}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <p className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))]">
               <b className="font-semibold tabular-nums">
@@ -159,35 +162,16 @@ export function PermissionsView({
                 · {visible} of {pages.length} pages in the menu
               </span>
             </p>
-            <span aria-hidden className="h-1.5 w-[calc(var(--aw-px)*260)] max-w-full overflow-hidden rounded-full bg-muted">
-              <span className="block h-full rounded-full bg-brand transition-[width]" style={{ width: `${Math.round((draft.size / total) * 100)}%` }} />
-            </span>
+            <Button variant="outline" size="sm" disabled={pending || draft.size >= total} onClick={() => setDraft(setPages(draft, pages, true))}>
+              Select all
+            </Button>
           </div>
           <p className="mb-6 flex items-start gap-1.5 border-b pb-4 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
             <IconInfo className="mt-px size-3.5 shrink-0" />
             Changes work on {name}&apos;s next click. No need to log out. Every change goes to the Action log.
           </p>
 
-          {catalogue.groups.map((g) => {
-            const keys = g.pages.flatMap((p) => p.actions.map((a) => a.key));
-            const on = keys.filter((k) => draft.has(k)).length;
-            return (
-              <section key={g.label} aria-label={g.label} className="mb-6">
-                <h2 className="mb-1 flex items-center gap-3 text-[length:calc(calc(var(--aw-px)*14)*var(--aw-text-scale))] font-semibold">
-                  {g.label}
-                  <span aria-hidden className="h-px flex-1 bg-border" />
-                  <span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground tabular-nums">
-                    {on} of {keys.length}
-                  </span>
-                </h2>
-                <ul className="divide-y">
-                  {g.pages.map((p) => (
-                    <PageRow key={p.id} page={p} draft={draft} changed={changed} disabled={pending} onChange={setDraft} />
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
+          <PermissionMatrix catalogue={catalogue} value={draft} onChange={setDraft} icons={PAGE_ICON} changed={changed} disabled={pending} />
 
           <p className="flex items-start gap-1.5 border-t pt-4 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
             <IconInfo className="mt-px size-3.5 shrink-0" />
@@ -216,83 +200,6 @@ export function PermissionsView({
       )}
       <TableToast toast={toast} onClose={() => setToast(null)} />
     </div>
-  );
-}
-
-/** One page: icon, name and "x of y", the tick boxes (View first), All / None. */
-function PageRow({
-  page,
-  draft,
-  changed,
-  disabled,
-  onChange,
-}: {
-  page: PermissionPageDef;
-  draft: Set<string>;
-  changed: Set<string>;
-  disabled: boolean;
-  onChange: (next: Set<string>) => void;
-}) {
-  const Icon = PAGE_ICON[page.id] ?? IconDashboard;
-  const view = viewKey(page);
-  const seen = draft.has(view);
-  const on = page.actions.filter((a) => draft.has(a.key)).length;
-  const all = on === page.actions.length;
-  return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 md:flex-nowrap">
-      <span className="flex w-[calc(var(--aw-px)*190)] min-w-0 shrink-0 items-center gap-3 max-md:w-full">
-        <span className={cn("grid size-8 shrink-0 place-items-center rounded-(--radius-control)", seen ? "bg-brand-soft text-brand" : "bg-muted text-muted-foreground")}>
-          <Icon className="size-[calc(var(--aw-px)*18)]" />
-        </span>
-        <span className="flex min-w-0 flex-col leading-tight">
-          <span className={cn("truncate text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-medium", !seen && "text-muted-foreground")}>{page.label}</span>
-          <span className="truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground tabular-nums">
-            {seen ? `${on} of ${page.actions.length}` : "Hidden from the menu"}
-          </span>
-        </span>
-      </span>
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-        {page.actions.map((a, i) => {
-          const ticked = draft.has(a.key);
-          const dirty = changed.has(a.key);
-          return (
-            <span key={a.key} className="flex items-center gap-1.5">
-              <label
-                className={cn(
-                  "relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-(--radius-control) border px-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] select-none has-focus-visible:ring-3 has-focus-visible:ring-ring/50 max-md:h-10",
-                  ticked ? "border-brand/40 bg-brand-soft" : "bg-card hover:bg-muted/60",
-                  i === 0 && "font-semibold",
-                  dirty && "ring-2 ring-amber-500/40",
-                  disabled && "cursor-default opacity-70"
-                )}
-              >
-                <input
-                  type="checkbox"
-                  checked={ticked}
-                  disabled={disabled}
-                  onChange={(e) => onChange(toggleKey(draft, page, a.key, e.target.checked))}
-                  className="size-3.5 accent-[var(--brand)]"
-                />
-                {a.label}
-                {dirty && <span aria-label="Not saved" className="absolute -top-1 -right-1 size-2 rounded-full bg-amber-500 ring-2 ring-background" />}
-              </label>
-              {/* A small divider after View. */}
-              {i === 0 && page.actions.length > 1 && <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />}
-            </span>
-          );
-        })}
-      </span>
-      {page.actions.length > 1 && (
-        <span className="flex shrink-0 items-center gap-3 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium max-md:ml-[calc(var(--aw-px)*44)]">
-          <button type="button" disabled={disabled || all} onClick={() => onChange(setPage(draft, page, true))} className="underline-offset-3 hover:underline disabled:text-muted-foreground disabled:no-underline">
-            All
-          </button>
-          <button type="button" disabled={disabled || on === 0} onClick={() => onChange(setPage(draft, page, false))} className="underline-offset-3 hover:underline disabled:text-muted-foreground disabled:no-underline">
-            None
-          </button>
-        </span>
-      )}
-    </li>
   );
 }
 
@@ -337,7 +244,7 @@ function CopyDialog({ user, total, onClose, onPick }: { user: UserSummary; total
           <DialogTitle>Copy from another manager</DialogTitle>
           <DialogDescription>Their ticks replace {firstName(user)}&apos;s. Nothing is saved until you click Save changes.</DialogDescription>
         </DialogHeader>
-        <div role="radiogroup" aria-label="Manager" className="flex max-h-[50svh] flex-col gap-1.5 overflow-y-auto">
+        <div role="radiogroup" aria-label="Manager" className="flex max-h-[50svh] flex-col gap-1.5 overflow-y-auto pr-1">
           {error && <p className="text-xs text-destructive">{error}</p>}
           {!others && !error
             ? [0, 1, 2].map((i) => <Bone key={i} w="100%" h={44} r={8} />)
