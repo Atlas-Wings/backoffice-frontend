@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { NOTE_LINE, Row, Section } from "../general/parts";
+import { ReloadButton } from "@/components/app/reload-button";
 import { COPY, ROW_BUTTON } from "./security-parts";
 
 // Settings › Security › Sessions: where you are signed in (GET /api/me/sessions),
@@ -38,7 +39,7 @@ const PhoneIcon = Isx.Mobile as IconsaxIcon;
 const ComputerIcon = Isx.Monitor as IconsaxIcon;
 const SignOutIcon = Isx.LogoutCurve as IconsaxIcon;
 
-const SMALL = "text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground";
+const SMALL = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 
 const isPhone = (ua: string | null) => Boolean(ua && /iPhone|iPad|Android|Mobile/i.test(ua));
 
@@ -77,7 +78,7 @@ const activeNow = (iso: string) => Date.now() - new Date(iso).getTime() < 5 * 60
 
 function ThisDevice() {
   return (
-    <span className="inline-flex h-[18px] shrink-0 items-center rounded-[min(var(--radius-control),5px)] bg-primary-soft px-1.5 text-[length:calc(10.5px*var(--aw-text-scale))] font-medium text-primary">
+    <span className="inline-flex h-[calc(var(--aw-px)*18)] shrink-0 items-center rounded-[min(var(--radius-control),calc(var(--aw-px)*5))] bg-primary-soft px-1.5 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-medium text-primary">
       This device
     </span>
   );
@@ -86,7 +87,7 @@ function ThisDevice() {
 function Device({ s }: { s: MySession }) {
   const name = deviceName(s.userAgent);
   return (
-    <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
+    <span className="flex min-w-0 items-center gap-2 text-[calc(var(--aw-px)*13)] font-medium">
       <Truncate text={name} className="min-w-0" />
       {s.current && <ThisDevice />}
     </span>
@@ -221,14 +222,29 @@ export function SessionsSection() {
 
   const others = (sessions ?? []).filter((s) => !s.current);
 
+  /** Reload (owner: every table has one): the list again, in place; the button spins until it is back. */
+  const reload = () =>
+    api<MySession[]>("/me/sessions").then(
+      (list) => {
+        setError(null);
+        setSessions(list);
+        saveCount(list.length);
+      },
+      (err) => setError(errorMessage(err))
+    );
+
   return (
     <>
       <SessionsFrame
         action={
-          <Button variant="outline" onClick={() => setConfirm(true)} disabled={!sessions || others.length === 0} className={ROW_BUTTON}>
-            <IconDevices />
-            {COPY.sessions.button}
-          </Button>
+          <span className="flex items-center gap-1.5 max-md:w-full">
+            <Button variant="outline" onClick={() => setConfirm(true)} disabled={!sessions || others.length === 0} className={cn(ROW_BUTTON, "max-md:flex-1")}>
+              <IconDevices />
+              {COPY.sessions.button}
+            </Button>
+            {/* The table's Reload, last on the right (as on every table page). */}
+            <ReloadButton action={reload} disabled={sessions === null} />
+          </span>
         }
         table={
           <div className="flex flex-col gap-2.5">
@@ -313,7 +329,7 @@ export function SessionsTable({
   onRetry?: () => void;
 }) {
   const LIST = "flex flex-col divide-y border-y";
-  const ROW = "flex min-h-[52px] items-center gap-3 py-2";
+  const ROW = "flex min-h-[calc(var(--aw-px)*52)] items-center gap-3 py-2";
   const skeletonRows = useSkeletonRows();
   if (message) {
     return (
@@ -331,7 +347,7 @@ export function SessionsTable({
     );
   }
   if (sessions && sessions.length === 0) {
-    return <p className={cn(LIST, "py-4 text-[12.5px] text-muted-foreground")}>No sessions to show.</p>;
+    return <p className={cn(LIST, "py-4 text-[calc(var(--aw-px)*12.5)] text-muted-foreground")}>No sessions to show.</p>;
   }
   return (
     <ul aria-label="Your sessions" aria-busy={!sessions || undefined} className={LIST}>
@@ -345,7 +361,7 @@ export function SessionsTable({
             <li key={i} aria-hidden={i >= Math.ceil(skeletonRows / 2) || undefined} className={cn(ROW, i >= Math.ceil(skeletonRows / 2) && "invisible")}>
               <Bone w={16} h={16} r={4} />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex min-h-[1lh] min-w-0 items-center gap-2 text-[13px] font-medium">
+                <span className="flex min-h-[1lh] min-w-0 items-center gap-2 text-[calc(var(--aw-px)*13)] font-medium">
                   <Bone w={[118, 104, 128][i % 3]} h={10} />
                   {i === 0 && <Bone w={68} h={18} r={5} />}
                 </span>

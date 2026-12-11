@@ -77,7 +77,7 @@ export function PopoverSwitch({
   return (
     <span className="inline-flex min-w-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
       {tip ? <Tip label={tip}>{sw}</Tip> : sw}
-      {text && <span className="truncate text-[length:calc(11.5px*var(--aw-text-scale))] text-muted-foreground">{text}</span>}
+      {text && <span className="truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{text}</span>}
       <ConfirmPopover
         anchor={anchor}
         open={asking}
@@ -124,7 +124,7 @@ export function ConfirmPopover({
         <Popover.Positioner anchor={anchor} side="bottom" align="start" sideOffset={8} className="isolate z-50 outline-none">
           <Popover.Popup
             className={cn(
-              "w-[300px] max-w-[calc(100vw-2rem)] rounded-xl bg-popover p-4 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+              "aw-layer w-[calc(var(--aw-px)*300)] max-w-[calc(100vw-2rem)] rounded-xl bg-popover p-4 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
               "duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95"
             )}
           >

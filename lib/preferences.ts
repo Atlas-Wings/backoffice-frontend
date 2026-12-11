@@ -11,38 +11,8 @@ export const PREF_CHOICES = {
     "claude",
     "supabase",
     "modern-minimal",
-    "violet-bloom",
     "ocean-breeze",
-    "sunset-horizon",
-    "nature",
-    "mocha-mousse",
-    "solar-dusk",
     "sage-garden",
-  ],
-  // "auto" = the template's own colour.
-  accent: [
-    "auto",
-    "graphite",
-    "blue",
-    "teal",
-    "green",
-    "saffron",
-    "terracotta",
-    "rose",
-    "violet",
-    "sky",
-    "indigo",
-    "cyan",
-    "emerald",
-    "lime",
-    "sand",
-    "pink",
-    "slate",
-    "amber",
-    "coral",
-    "mint",
-    "plum",
-    "olive",
   ],
   shape: ["rounded", "soft", "medium", "smooth", "pill"],
   sidebar: ["inset", "flush", "floating", "lined"],
@@ -69,6 +39,8 @@ export const PREF_VERSION = 4;
 
 type Choices = typeof PREF_CHOICES;
 export type PrefKey = keyof Choices;
+/** "auto" = the template's own colour; else a custom colour "#rrggbb" (lower case). */
+export type Accent = "auto" | `#${string}`;
 export type Preferences = {
   version: number;
   reduceMotion: boolean;
@@ -82,6 +54,9 @@ export type Preferences = {
   showTooltips: boolean;
   /** Counters next to menu items, e.g. "+1" on Action log (on by default). */
   showNavCounts: boolean;
+  accent: Accent;
+  /** The owner's saved custom colours ("#rrggbb", newest last, at most 8); the circles in Settings › General. */
+  customAccents: `#${string}`[];
 } & { [K in PrefKey]: Choices[K][number] };
 
 export const DEFAULT_PREFS: Preferences = {
@@ -89,6 +64,7 @@ export const DEFAULT_PREFS: Preferences = {
   theme: "system",
   template: "atlas",
   accent: "auto",
+  customAccents: [],
   shape: "rounded",
   sidebar: "inset",
   font: "geist",
@@ -109,6 +85,39 @@ export const PREFS_CHANNEL = "aw_prefs";
 /** Legacy per-browser theme (before preferences were saved to the account). */
 export const LEGACY_THEME_KEY = "aw_theme";
 
+const HEX = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+/**
+ * A typed colour → "#rrggbb" (lower case), or null when it is not a hex code.
+ * 3 or 6 hex digits; the "#" may be left out ("b4461f", "#B44" → "#bb4444").
+ */
+export function parseHex(input: string): `#${string}` | null {
+  const m = HEX.exec(input.trim());
+  if (!m) return null;
+  const d = m[1].toLowerCase();
+  return `#${d.length === 3 ? d.replace(/./g, (c) => c + c) : d}`;
+}
+
+/** At most this many saved custom colours (backend: customAccents, max 8). */
+export const MAX_CUSTOM_ACCENTS = 8;
+
+/** Saved colours → valid "#rrggbb" codes, no doubles, at most 8. */
+export function normalizeCustomAccents(value: unknown): `#${string}`[] {
+  if (!Array.isArray(value)) return [];
+  const out: `#${string}`[] = [];
+  for (const v of value) {
+    const hex = typeof v === "string" ? parseHex(v) : null;
+    if (hex && !out.includes(hex)) out.push(hex);
+    if (out.length === MAX_CUSTOM_ACCENTS) break;
+  }
+  return out;
+}
+
+/** Saved accent → "auto" or "#rrggbb". The old preset names ("blue", "teal"…) become "auto". */
+export function normalizeAccent(value: unknown): Accent {
+  return (typeof value === "string" && parseHex(value)) || "auto";
+}
+
 /** Any input → a valid object: unknown or missing values become the default. */
 export function normalizePrefs(raw: unknown): Preferences {
   const source = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -121,7 +130,14 @@ export function normalizePrefs(raw: unknown): Preferences {
     stickyHeaders: source.stickyHeaders !== false,
     showTooltips: source.showTooltips !== false,
     showNavCounts: source.showNavCounts !== false,
+    accent: normalizeAccent(source.accent),
+    customAccents: normalizeCustomAccents(source.customAccents),
   };
+  // A custom accent saved before the list existed is one of the saved colours too
+  // (so the page's circles and the saved state agree: no false "not saved").
+  const accent = out.accent as Accent;
+  const list = out.customAccents as `#${string}`[];
+  if (accent !== "auto" && !list.includes(accent)) out.customAccents = [...list.slice(0, MAX_CUSTOM_ACCENTS - 1), accent];
   for (const key of Object.keys(PREF_CHOICES) as PrefKey[]) {
     const allowed = PREF_CHOICES[key] as readonly string[];
     let value = source[key];
@@ -132,16 +148,25 @@ export function normalizePrefs(raw: unknown): Preferences {
 }
 
 /** The PUT body: the full object (the server keeps the icon set fixed, so it is left out). */
-export function toRequest(prefs: Preferences): Record<string, unknown> {
-  return { ...prefs, version: PREF_VERSION };
+export function toRequest(prefs: Preferences, withCustomAccents = true): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...prefs, version: PREF_VERSION };
+  // A backend without the saved-colours field refuses unknown keys: then it is left out.
+  if (!withCustomAccents) delete body.customAccents;
+  return body;
 }
+
+/** Does this backend know the saved colours? (It sends customAccents back.) */
+export const knowsCustomAccents = (raw: unknown) =>
+  Boolean(raw && typeof raw === "object" && Array.isArray((raw as Record<string, unknown>).customAccents));
 
 /**
  * Puts the preferences on <html>: the "dark" class (+ color-scheme for native
  * parts) and one data-* attribute per setting; globals.css does the rest. The
  * same code exists as text in APPLY_JS for the scripts that run before React.
  * Template "atlas" and accent "auto" need no CSS, so they leave their attribute
- * off. The switches (marker, menu hover, sticky headers, tooltips, menu counters) are always
+ * off. A custom accent is data-accent="custom" plus the colour in the inline
+ * --aw-accent variable (globals.css makes the light and dark shades from it).
+ * The switches (marker, menu hover, sticky headers, tooltips, menu counters) are always
  * "on" or "off" (CSS and components read them).
  */
 export function applyPrefs(prefs: Preferences) {
@@ -153,7 +178,7 @@ export function applyPrefs(prefs: Preferences) {
   const attrs: Record<string, string | null> = {
     "data-theme-choice": prefs.theme,
     "data-template": prefs.template === "atlas" ? null : prefs.template,
-    "data-accent": prefs.accent === "auto" ? null : prefs.accent,
+    "data-accent": prefs.accent === "auto" ? null : "custom",
     "data-shape": prefs.shape,
     "data-font": prefs.font,
     "data-text-size": prefs.textSize,
@@ -169,6 +194,8 @@ export function applyPrefs(prefs: Preferences) {
     if (value === null) html.removeAttribute(name);
     else html.setAttribute(name, value);
   }
+  if (prefs.accent === "auto") html.style.removeProperty("--aw-accent");
+  else html.style.setProperty("--aw-accent", prefs.accent);
 }
 
 export function writePrefsCookie(prefs: Preferences) {
@@ -177,9 +204,9 @@ export function writePrefsCookie(prefs: Preferences) {
 
 // ---- The same logic as plain text, for inline scripts (run before paint) ----
 
-const APPLY_JS = `function(p){var e=document.documentElement,d=p.theme==="dark"||(p.theme!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var a={"data-theme-choice":p.theme,"data-template":p.template==="atlas"?null:p.template,"data-accent":p.accent==="auto"?null:p.accent,"data-shape":p.shape,"data-font":p.font,"data-text-size":p.textSize,"data-density":p.density,"data-reduce-motion":p.reduceMotion?"true":null,"data-marker":p.activeMarker?"on":"off","data-menu-hover":p.menuOpenOnHover?"on":"off","data-sticky-headers":p.stickyHeaders?"on":"off","data-tooltips":p.showTooltips?"on":"off","data-nav-counts":p.showNavCounts?"on":"off"};for(var k in a){if(a[k]===null)e.removeAttribute(k);else e.setAttribute(k,a[k]);}}`;
+const APPLY_JS = `function(p){var e=document.documentElement,d=p.theme==="dark"||(p.theme!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var a={"data-theme-choice":p.theme,"data-template":p.template==="atlas"?null:p.template,"data-accent":p.accent==="auto"?null:"custom","data-shape":p.shape,"data-font":p.font,"data-text-size":p.textSize,"data-density":p.density,"data-reduce-motion":p.reduceMotion?"true":null,"data-marker":p.activeMarker?"on":"off","data-menu-hover":p.menuOpenOnHover?"on":"off","data-sticky-headers":p.stickyHeaders?"on":"off","data-tooltips":p.showTooltips?"on":"off","data-nav-counts":p.showNavCounts?"on":"off"};for(var k in a){if(a[k]===null)e.removeAttribute(k);else e.setAttribute(k,a[k]);}if(p.accent==="auto")e.style.removeProperty("--aw-accent");else e.style.setProperty("--aw-accent",p.accent);}`;
 
-const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false),showNavCounts:!(r&&r.showNavCounts===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}return o;}`;
+const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false),showNavCounts:!(r&&r.showNavCounts===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}var h=r&&typeof r.accent==="string"?/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(r.accent.trim()):null,d=h?h[1].toLowerCase():"";o.accent=h?"#"+(d.length===3?d.replace(/./g,function(x){return x+x;}):d):"auto";return o;}`;
 
 /**
  * <head> of every page (login too): the cookie copy, else the old per-browser

@@ -1,13 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
+
+/** The workspace appearance (owner only): design/workspace-appearance/api-contract.md. */
+const APPEARANCE_PATH = "/settings/appearance";
+
+/** The only page that changes preferences (staged there). */
+const GENERAL_PATH = "/settings/general";
 import {
   applyPrefs,
   DEFAULT_PREFS,
   LEGACY_THEME_KEY,
   normalizePrefs,
   PREFS_CHANNEL,
+  knowsCustomAccents,
   toRequest,
   writePrefsCookie,
   type PrefKey,
@@ -17,12 +25,13 @@ import {
 /** The page sections, for the "Saved" / error line next to the right title. */
 export type PrefSection = "colour" | "layout" | "text" | "comfort";
 
-type AnyKey = PrefKey | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts";
+type AnyKey = PrefKey | "accent" | "customAccents" | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts";
 
 const SECTION_OF: Record<AnyKey, PrefSection> = {
   theme: "colour",
   template: "colour",
   accent: "colour",
+  customAccents: "colour",
   shape: "layout",
   sidebar: "layout",
   font: "text",
@@ -38,47 +47,80 @@ const SECTION_OF: Record<AnyKey, PrefSection> = {
 
 export type SaveStatus = { section: PrefSection; state: "saved" | "error" } | null;
 
+/** Every field the page can change (for the "N changes not saved" list). */
+export type PrefField = AnyKey;
+export const PREF_FIELDS = Object.keys(SECTION_OF) as PrefField[];
+
 type PrefsContext = {
+  /** The account's SAVED values: what the whole app uses (theme, accent, menu…). */
   prefs: Preferences;
+  /** Settings › General's selections (saved values + changes not saved yet). Not applied to the app. */
+  draft: Preferences;
+  /** Fields whose selection differs from the saved value (compared as values, not clicks). */
+  changed: PrefField[];
   setPref: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
-  /** Several fields in one save (e.g. a template resets the accent to "auto"). */
+  /** Several fields at once (e.g. a template resets the accent to "auto"). */
   setPrefs: (patch: Partial<Preferences>) => void;
-  /** "Reset to defaults" (after the confirm dialog). */
+  /** "Reset to defaults": selections only, like any change. */
   reset: () => void;
+  /** Selections back to the saved values. */
+  discard: () => void;
+  /** ONE PUT with the selections, then the app takes them; throws on error (the page shows it). */
+  commit: () => Promise<void>;
   status: SaveStatus;
 };
+
+/** One shape for comparing: normalized, saved colours as a set (order and doubles don't count). */
+const canonical = (p: Preferences) => {
+  const n = normalizePrefs(p);
+  return { ...n, customAccents: [...n.customAccents].sort() };
+};
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // Outside the app (login pages): the defaults, nothing to save.
 const Context = createContext<PrefsContext>({
   prefs: DEFAULT_PREFS,
+  draft: DEFAULT_PREFS,
+  changed: [],
   setPref: () => {},
   setPrefs: () => {},
   reset: () => {},
+  discard: () => {},
+  commit: async () => {},
   status: null,
 });
 
 export const usePrefs = () => useContext(Context);
 
-const SAVE_DELAY_MS = 400;
-const SAVED_HINT_MS = 2000;
-
 /**
- * Holds the account's preferences. A change applies at once (page, cookie,
- * other tabs), then ONE PUT goes out after 400ms of calm. Only the newest
- * answer counts. On error everything goes back to the last saved state.
+ * Holds the account's preferences. Owner (Settings › General): picking an option
+ * only changes the page's SELECTION (draft); the app keeps the saved look (no
+ * live preview) until commit() — the page's "Save changes" — sends ONE PUT and
+ * applies it (this tab, the cookie copy, the other tabs). discard() resets the
+ * selections.
  */
-export function PreferencesProvider({ initial, children }: { initial: Preferences; children: ReactNode }) {
-  const [prefs, setPrefsState] = useState(initial);
-  const [status, setStatus] = useState<SaveStatus>(null);
-  const confirmed = useRef(initial);
+export function PreferencesProvider({
+  initial,
+  customAccentsKnown = true,
+  children,
+}: {
+  initial: Preferences;
+  /** The backend sends customAccents (saved colours); an older one refuses the field, so it is not sent. */
+  customAccentsKnown?: boolean;
+  children: ReactNode;
+}) {
+  const [saved, setSaved] = useState(initial);
+  const [draft, setDraftState] = useState(initial);
+  const withCustom = useRef(customAccentsKnown);
   const latest = useRef(initial);
-  const pending = useRef<Preferences | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hint = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seq = useRef(0);
+  const savedRef = useRef(initial);
   const channel = useRef<BroadcastChannel | null>(null);
 
-  // Server truth on load: keep the cookie copy in step, retire the old per-browser theme.
+  // Server truth wins on every load: the account's workspace look is applied before paint
+  // (even if this browser's cookie copy is old or missing), then the cookie copy follows.
+  useLayoutEffect(() => {
+    applyPrefs(initial);
+  }, [initial]);
   useEffect(() => {
     writePrefsCookie(initial);
     try {
@@ -88,16 +130,17 @@ export function PreferencesProvider({ initial, children }: { initial: Preference
     }
   }, [initial]);
 
-  // Another tab changed something: follow it (ThemeSync already repainted).
+  // Another tab saved something: follow it (ThemeSync already repainted).
   useEffect(() => {
     if (!("BroadcastChannel" in window)) return;
     const ch = new BroadcastChannel(PREFS_CHANNEL);
     channel.current = ch;
     ch.onmessage = (event) => {
       const next = normalizePrefs(event.data);
-      confirmed.current = next;
+      savedRef.current = next;
       latest.current = next;
-      setPrefsState(next);
+      setSaved(next);
+      setDraftState(next);
     };
     return () => {
       ch.close();
@@ -105,69 +148,47 @@ export function PreferencesProvider({ initial, children }: { initial: Preference
     };
   }, []);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-      if (hint.current) clearTimeout(hint.current);
-    },
-    []
-  );
-
-  const show = useCallback((next: Preferences) => {
+  /** A selection only (the app does not change). */
+  const select = useCallback((next: Preferences) => {
     latest.current = next;
-    setPrefsState(next);
+    setDraftState(next);
+  }, []);
+
+  const setPref = useCallback<PrefsContext["setPref"]>((key, value) => select({ ...latest.current, [key]: value }), [select]);
+  const setPrefs = useCallback<PrefsContext["setPrefs"]>((patch) => select({ ...latest.current, ...patch }), [select]);
+  const reset = useCallback(() => select({ ...DEFAULT_PREFS, customAccents: latest.current.customAccents }), [select]);
+  const discard = useCallback(() => select(savedRef.current), [select]);
+
+  const commit = useCallback(async () => {
+    const body = latest.current;
+    const raw = await api<Record<string, unknown>>(APPEARANCE_PATH, { method: "PUT", body: toRequest(body, withCustom.current) });
+    withCustom.current = knowsCustomAccents(raw);
+    const next = normalizePrefs(raw);
+    savedRef.current = next;
+    setSaved(next);
+    // Now the app takes it: this tab, the cookie copy (first paint), the other tabs.
     applyPrefs(next);
     writePrefsCookie(next);
     channel.current?.postMessage(next);
-  }, []);
+    // A newer selection made while saving stays; otherwise show what the server kept.
+    if (sameValue(latest.current, body)) select(next);
+  }, [select]);
 
-  const save = useCallback(
-    (next: Preferences, section: PrefSection) => {
-      show(next);
-      setStatus(null);
-      if (hint.current) clearTimeout(hint.current);
-      pending.current = next;
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(async () => {
-        const body = pending.current;
-        if (!body) return;
-        const mine = ++seq.current;
-        try {
-          const raw = await api<Record<string, unknown>>("/me/preferences", {
-            method: "PUT",
-            body: toRequest(body),
-          });
-          const saved = normalizePrefs(raw);
-          if (mine !== seq.current) return; // a newer change is on its way
-          confirmed.current = saved;
-          writePrefsCookie(saved);
-          setStatus({ section, state: "saved" });
-          hint.current = setTimeout(() => setStatus(null), SAVED_HINT_MS);
-        } catch {
-          if (mine !== seq.current) return;
-          show(confirmed.current);
-          setStatus({ section, state: "error" });
-        }
-      }, SAVE_DELAY_MS);
-    },
-    [show]
+  // Leaving Settings › General (any way, e.g. a menu link) drops the selections.
+  const pathname = usePathname();
+  useEffect(() => {
+    if (pathname !== GENERAL_PATH && !sameValue(latest.current, savedRef.current)) select(savedRef.current);
+  }, [pathname, select]);
+
+  const changed = useMemo(() => {
+    const a = canonical(draft);
+    const b = canonical(saved);
+    return PREF_FIELDS.filter((k) => !sameValue(a[k], b[k]));
+  }, [draft, saved]);
+
+  const value = useMemo(
+    () => ({ prefs: saved, draft, changed, setPref, setPrefs, reset, discard, commit, status: null }),
+    [saved, draft, changed, setPref, setPrefs, reset, discard, commit]
   );
-
-  const setPref = useCallback<PrefsContext["setPref"]>(
-    (key, value) => save({ ...latest.current, [key]: value }, SECTION_OF[key as AnyKey] ?? "colour"),
-    [save]
-  );
-
-  const setPrefs = useCallback<PrefsContext["setPrefs"]>(
-    (patch) => {
-      const first = Object.keys(patch)[0] as AnyKey | undefined;
-      save({ ...latest.current, ...patch }, (first && SECTION_OF[first]) ?? "colour");
-    },
-    [save]
-  );
-
-  const reset = useCallback(() => save(DEFAULT_PREFS, "comfort"), [save]);
-
-  const value = useMemo(() => ({ prefs, setPref, setPrefs, reset, status }), [prefs, setPref, setPrefs, reset, status]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

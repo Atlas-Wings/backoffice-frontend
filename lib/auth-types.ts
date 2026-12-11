@@ -16,7 +16,12 @@ export type CurrentUser = {
   twoFactorRequired?: boolean;
   twoFactorEnabled?: boolean;
   /** Appearance settings (Settings › General); checked with normalizePrefs before use. */
+  /** DEPRECATED: the user's own old settings (use appearance). */
   preferences?: unknown;
+  /** The workspace appearance (Settings › General, owner): the same for every user. */
+  appearance?: unknown;
+  /** Permission keys ("bookings.cancel"): OWNER all, MANAGER theirs, FLEET none (lib/permissions.ts). */
+  permissions?: string[] | null;
 };
 
 /** What login and accept-invite answer: the user (done), or the 2FA step still to do. */

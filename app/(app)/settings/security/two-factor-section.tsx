@@ -129,7 +129,7 @@ function ErrorLine({ text }: { text: string }) {
   );
 }
 
-const LABEL = "text-[12.5px] font-medium";
+const LABEL = "text-[calc(var(--aw-px)*12.5)] font-medium";
 /** Panel buttons: side by side; on phones each takes its share of the line. */
 const BUTTONS = "flex flex-wrap items-center gap-2 max-md:[&>*]:flex-1";
 
@@ -204,14 +204,14 @@ function SetupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (cod
   }
 
   const steps = (
-    <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[12.5px]">
+    <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[calc(var(--aw-px)*12.5)]">
       <li>
         <b className="block font-[550]">Install an authenticator app</b>
-        <span className="text-[11.5px] text-muted-foreground">Google Authenticator, Microsoft Authenticator, 1Password…</span>
+        <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Google Authenticator, Microsoft Authenticator, 1Password…</span>
       </li>
       <li>
         <b className="block font-[550]">Scan this QR code with the app</b>
-        <span className="text-[11.5px] text-muted-foreground">On this phone, tap “Open in app” or type the key.</span>
+        <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">On this phone, tap “Open in app” or type the key.</span>
       </li>
       <li>
         <b className="block font-[550]">Enter the 6-digit code the app shows</b>
@@ -224,7 +224,7 @@ function SetupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (cod
       <div className={PANEL}>
         <StepTitle n={1} title="Scan" />
         {steps}
-        {loadError ? <ErrorLine text={loadError} /> : <p className="text-[12.5px] text-muted-foreground" role="status">Preparing your key…</p>}
+        {loadError ? <ErrorLine text={loadError} /> : <p className="text-[calc(var(--aw-px)*12.5)] text-muted-foreground" role="status">Preparing your key…</p>}
         <div className={BUTTONS}>
           <Button variant="ghost" onClick={onCancel}>
             Cancel
@@ -252,14 +252,14 @@ function SetupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (cod
           <img
             src={info.qrCode}
             alt="QR code for your authenticator app"
-            className="size-[calc(102px*var(--aw-text-scale,1))] flex-none rounded-(--radius) border bg-white p-1 max-md:size-40"
+            className="size-[calc(calc(var(--aw-px)*102)*var(--aw-text-scale,1))] flex-none rounded-(--radius) border bg-white p-1 max-md:size-40"
           />
           <div className="flex min-w-0 flex-col items-start justify-center gap-1.5 max-md:items-center">
             <a href={info.otpauthUri} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4 md:hidden">
               Open in app
             </a>
             <span className={LABEL}>Or type this key</span>
-            <span className="max-w-[220px] rounded-(--radius-control) border border-dashed bg-card px-2.5 py-1.5 font-mono text-[13px] tracking-[0.04em] break-words select-all max-md:text-center">
+            <span className="max-w-[calc(var(--aw-px)*220)] rounded-(--radius-control) border border-dashed bg-card px-2.5 py-1.5 font-mono text-[calc(var(--aw-px)*13)] tracking-[0.04em] break-words select-all max-md:text-center">
               {groupKey(info.secret)}
             </span>
             <CopyButton text={info.secret} label="Copy key" />
@@ -278,7 +278,7 @@ function SetupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (cod
   return (
     <form onSubmit={onSubmit} aria-busy={pending} className={PANEL}>
       <StepTitle n={2} title="Enter the code" />
-      <p className="text-[12.5px] text-muted-foreground">Enter the 6-digit code your authenticator app shows.</p>
+      <p className="text-[calc(var(--aw-px)*12.5)] text-muted-foreground">Enter the 6-digit code your authenticator app shows.</p>
       <OtpInput id="setup-code" value={code} onChange={setCode} readOnly={pending} autoFocus invalid={Boolean(error)} />
       {error && <ErrorLine text={error} />}
       <div className={BUTTONS}>
@@ -297,7 +297,7 @@ function SetupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (cod
 /** "Step 1 of 2 · Scan": small and muted, above the panel's content. */
 function StepTitle({ n, title }: { n: 1 | 2; title: string }) {
   return (
-    <p className="text-[11.5px] text-muted-foreground">
+    <p className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
       Step {n} of 2 · <span className="font-medium text-foreground">{title}</span>
     </p>
   );
@@ -346,7 +346,7 @@ function CodePanel({
   // Owner: full width; the text, the code and the buttons on the left.
   return (
     <form onSubmit={onSubmit} aria-busy={pending} className={PANEL}>
-      <p className="text-[12.5px] text-muted-foreground">
+      <p className="text-[calc(var(--aw-px)*12.5)] text-muted-foreground">
         Enter a code from your app. Your old backup codes stop working.
       </p>
       {error && <ErrorLine text={error} />}
@@ -394,8 +394,8 @@ function DisablePanel({ onCancel, onDisabled }: { onCancel: () => void; onDisabl
 
   return (
     <form onSubmit={onSubmit} aria-busy={pending} className={PANEL}>
-      <p className="text-[12.5px] text-muted-foreground">To turn off two-factor, enter your password and a code from your app.</p>
-      <div className="flex w-full max-w-[320px] flex-col gap-1.5 max-md:max-w-none">
+      <p className="text-[calc(var(--aw-px)*12.5)] text-muted-foreground">To turn off two-factor, enter your password and a code from your app.</p>
+      <div className="flex w-full max-w-[calc(var(--aw-px)*320)] flex-col gap-1.5 max-md:max-w-none">
         <label htmlFor="disable-password" className={LABEL}>
           Password
         </label>
@@ -409,7 +409,7 @@ function DisablePanel({ onCancel, onDisabled }: { onCancel: () => void; onDisabl
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           aria-invalid={Boolean(error) || undefined}
-          className="h-[34px] bg-background max-md:h-11"
+          className="h-[calc(var(--aw-px)*34)] bg-background max-md:h-11"
         />
       </div>
       <div className="flex flex-col gap-1.5">
@@ -462,8 +462,8 @@ function BackupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (co
         setStep("code");
       }}
     >
-      <p className="text-[12.5px] text-muted-foreground">Enter your password to make new backup codes. Your old codes stop working.</p>
-      <div className="flex w-full max-w-[320px] flex-col gap-1.5 max-md:max-w-none">
+      <p className="text-[calc(var(--aw-px)*12.5)] text-muted-foreground">Enter your password to make new backup codes. Your old codes stop working.</p>
+      <div className="flex w-full max-w-[calc(var(--aw-px)*320)] flex-col gap-1.5 max-md:max-w-none">
         <label htmlFor="backup-password" className={LABEL}>
           Your password
         </label>
@@ -476,7 +476,7 @@ function BackupPanel({ onCancel, onCodes }: { onCancel: () => void; onCodes: (co
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           aria-invalid={Boolean(error) || undefined}
-          className="h-[34px] bg-background max-md:h-11"
+          className="h-[calc(var(--aw-px)*34)] bg-background max-md:h-11"
         />
         {error && <ErrorLine text={error} />}
       </div>
@@ -514,7 +514,7 @@ function CodesPanel({ codes, fresh, onDone }: { codes: string[]; fresh: boolean;
         <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
         {fresh ? "Two-factor is on." : "Your new backup codes are ready. The old ones no longer work."}
       </p>
-      <p className="flex flex-col gap-0.5 text-[13px]">
+      <p className="flex flex-col gap-0.5 text-[calc(var(--aw-px)*13)]">
         <b className="font-semibold">Save your backup codes</b>
         <span className="text-xs text-muted-foreground">If you lose your phone, each code lets you log in once. You will not see them again.</span>
       </p>
@@ -524,7 +524,7 @@ function CodesPanel({ codes, fresh, onDone }: { codes: string[]; fresh: boolean;
         className="grid w-max max-w-full grid-cols-[repeat(2,max-content)] gap-x-7 gap-y-1.5 rounded-(--radius) border bg-background px-4 py-3 dark:bg-card"
       >
         {codes.map((c) => (
-          <li key={c} className="py-px font-mono text-[13px] tracking-[0.04em] select-all">
+          <li key={c} className="py-px font-mono text-[calc(var(--aw-px)*13)] tracking-[0.04em] select-all">
             {c}
           </li>
         ))}
@@ -537,8 +537,8 @@ function CodesPanel({ codes, fresh, onDone }: { codes: string[]; fresh: boolean;
         </Button>
       </div>
       <div className="flex items-center justify-between gap-3 self-stretch border-t pt-2.5 max-md:flex-col max-md:items-stretch">
-        <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-[13px] max-md:min-h-11">
-          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="size-[18px] accent-primary" />
+        <label className="flex min-h-8 cursor-pointer items-center gap-2.5 text-[calc(var(--aw-px)*13)] max-md:min-h-11">
+          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="size-[calc(var(--aw-px)*18)] accent-primary" />
           I saved my backup codes in a safe place.
         </label>
         <Button type="button" onClick={onDone} disabled={!saved} className="max-md:h-11">

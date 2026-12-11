@@ -88,7 +88,7 @@ export function OtpInput({
 
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} id={`${id}-label`} className="text-[12.5px] font-medium">
+      <label htmlFor={id} id={`${id}-label`} className="text-[calc(var(--aw-px)*12.5)] font-medium">
         {label}
       </label>
       <div role="group" aria-labelledby={`${id}-label`} className="flex items-center gap-1.5">
@@ -96,7 +96,7 @@ export function OtpInput({
           <Fragment key={i}>
           {/* Owner: 3 – 3, easier to read off the app. */}
           {i === LENGTH / 2 && (
-            <span aria-hidden className="px-0.5 text-[13px] text-muted-foreground">
+            <span aria-hidden className="px-0.5 text-[calc(var(--aw-px)*13)] text-muted-foreground">
               –
             </span>
           )}
@@ -125,7 +125,7 @@ export function OtpInput({
             onKeyDown={(e) => onKeyDown(i, e)}
             onPaste={(e) => onPaste(i, e)}
             className={cn(
-              "h-8 w-7 rounded-(--radius-control) border border-input bg-background text-center font-mono text-[13px] font-medium outline-none dark:bg-input/30",
+              "h-8 w-7 rounded-(--radius-control) border border-input bg-background text-center font-mono text-[calc(var(--aw-px)*13)] font-medium outline-none dark:bg-input/30",
               "transition-[border-color,box-shadow] focus:border-ring focus:ring-3 focus:ring-ring/50 motion-reduce:transition-none",
               "read-only:opacity-70 max-md:h-10 max-md:w-9",
               invalid && "border-destructive focus:border-destructive focus:ring-destructive/20"

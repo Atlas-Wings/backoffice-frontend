@@ -10,13 +10,24 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { PageHeader } from "@/components/app/page-ui";
+import { useMyRole } from "@/components/app/permissions";
+import { useWorkspaceIcon } from "@/components/app/workspace-icon";
 import { usePrefs } from "@/components/app/preferences-provider";
+import { MAX_CUSTOM_ACCENTS, type Preferences } from "@/lib/preferences";
 import { Button } from "@/components/ui/button";
 import { SWITCH_SHAPE } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import {
-  ACCENTS,
+  FAVICON_ROW,
+  FAVICON_COPY,
+  DROP_BOX,
+  PREVIEW_SIZES,
+  HELP_LINE,
   AUTO_ACCENT_NAME,
+  CUSTOM_ACCENT_NAME,
+  SWATCH,
+  SWATCH_DOT,
+  SWATCH_NAME,
   BONE,
   COLOUR_TOP,
   COPY,
@@ -40,9 +51,6 @@ import {
   shapeCorners,
   SHAPES,
   SIDEBARS,
-  SWATCH,
-  SWATCH_DOT,
-  SWATCH_NAME,
   SWITCHES,
   TEMPLATE_CHIP,
   TEMPLATE_NAME,
@@ -62,28 +70,75 @@ import {
 
 const TEXT = TEXT_BONE;
 
-const ACCENT_NAMES = [{ id: "auto", name: AUTO_ACCENT_NAME }, ...ACCENTS];
+/** The saved colours, plus a custom accent saved before the list existed (same rule as the page). */
+const accentList = (p: Preferences) =>
+  p.accent !== "auto" && !p.customAccents.includes(p.accent) ? [...p.customAccents, p.accent].slice(-MAX_CUSTOM_ACCENTS) : p.customAccents;
+
 
 export function GeneralLoader() {
   const { prefs } = usePrefs();
+  const owner = useMyRole() === "OWNER";
+  const { url: logoUrl } = useWorkspaceIcon();
   return (
     <div aria-busy="true" aria-label="Loading general settings">
       <PageHeader
         title={PAGE_TITLE}
         description={PAGE_DESCRIPTION}
         action={
-          <div className="flex items-center gap-3">
-            <span className={cn(TEXT, "inline-flex items-center gap-1 text-xs max-sm:hidden")}>
-              <span className="size-3.5" />
-              Changes save by themselves
-            </span>
-            <Button variant="outline" size="sm" tabIndex={-1} aria-hidden className={cn(BONE, "pointer-events-none border-transparent text-transparent")}>
-              Reset to defaults
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" tabIndex={-1} aria-hidden className={cn(BONE, "pointer-events-none border-transparent text-transparent")}>
+            Reset to defaults
+          </Button>
         }
       />
       <div className="pb-4">
+        {/* Owner: the Favicon section first, same box as the page (tile, two lines, one button). */}
+        {owner && (
+          <Section title={FAVICON_COPY.section}>
+            <Row
+              label={FAVICON_COPY.label}
+              help={FAVICON_COPY.help}
+              below={
+                // Same row as the page: the square drop box, then the 3 previews (or the note).
+                <div data-m="group" className={FAVICON_ROW}>
+                  <div className={cn(DROP_BOX, "relative cursor-default")}>
+                    {logoUrl ? (
+                      // The icon inside the box, and the trash in its corner (as on the page).
+                      <>
+                        <span className={cn(BONE, "block size-24 rounded-2xl max-md:size-[calc(var(--aw-px)*72)] max-md:rounded-xl")} />
+                        <span className={cn(BONE, "absolute top-1.5 right-1.5 block size-7 rounded-md max-md:size-9")} />
+                      </>
+                    ) : (
+                      <>
+                        <span className={cn(BONE, "block size-11 rounded-xl max-md:size-9 max-md:rounded-lg")} />
+                        <span className={cn(TEXT, "text-sm leading-snug font-medium max-md:text-xs")}>{FAVICON_COPY.dropTitle}</span>
+                        <span className={cn(TEXT, "text-[calc(var(--aw-px)*11)]")}>or click to browse</span>
+                      </>
+                    )}
+                  </div>
+                  {logoUrl ? (
+                    <div>
+                      <div className="flex items-end gap-8 max-md:gap-6">
+                        {PREVIEW_SIZES.map((p) => (
+                          <div key={p.label} className="flex flex-col items-center gap-1.5">
+                            <span className={cn(BONE, "block border border-transparent", p.tile)} />
+                            <span className="flex flex-col items-center text-xs leading-tight">
+                              <span className={cn(TEXT, "tabular-nums")}>
+                                {p.px} × {p.px} px
+                              </span>
+                              <span className={cn(TEXT, "text-[calc(var(--aw-px)*11)]")}>{p.label}</span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <span className={cn(TEXT, HELP_LINE, "max-w-[calc(var(--aw-px)*220)] self-center")}>{FAVICON_COPY.dropTypes}. Or drag a file anywhere on this page.</span>
+                  )}
+                </div>
+              }
+            />
+          </Section>
+        )}
         <Section title="Theme & colour">
           <div className={COLOUR_TOP}>
             <Picker label={COPY.mode.label} help={COPY.mode.help}>
@@ -91,11 +146,16 @@ export function GeneralLoader() {
             </Picker>
             <Picker label={COPY.accent.label} help={COPY.accent.help(prefs.template)}>
               <div data-m="group" className={GRID.accent}>
-                {/* The chosen accent's name is medium weight on the page, so its bone is too. */}
-                {ACCENT_NAMES.map((a) => (
-                  <div key={a.id} className={SWATCH}>
+                {/* The chosen swatch's name is medium weight on the page, so its bone is too. */}
+                {/* Template, the saved colours, then "+" (hidden at 8), as on the page. */}
+                {[
+                  { name: AUTO_ACCENT_NAME, on: prefs.accent === "auto", mono: false },
+                  ...accentList(prefs).map((hex) => ({ name: hex, on: prefs.accent === hex, mono: true })),
+                  ...(accentList(prefs).length < MAX_CUSTOM_ACCENTS ? [{ name: CUSTOM_ACCENT_NAME, on: false, mono: false }] : []),
+                ].map((a) => (
+                  <div key={a.name} className={SWATCH}>
                     <span className={cn(BONE, "grid", SWATCH_DOT)} />
-                    <span className={cn(TEXT, SWATCH_NAME, a.id === prefs.accent && "font-medium")}>{a.name}</span>
+                    <span className={cn(TEXT, SWATCH_NAME, a.mono && "font-mono tracking-tight", a.on && "font-medium")}>{a.name}</span>
                   </div>
                 ))}
               </div>
@@ -104,8 +164,8 @@ export function GeneralLoader() {
           <Picker label={COPY.template.label} help={COPY.template.help}>
             <div data-m="group" className={GRID.template}>
               {TEMPLATES.map((t) => (
-                <div key={t.id} className={cn(TILE, "gap-[5px] pt-[5px]")}>
-                  <span className="flex flex-col px-[5px]">
+                <div key={t.id} className={cn(TILE, "gap-[calc(var(--aw-px)*5)] pt-[calc(var(--aw-px)*5)]")}>
+                  <span className="flex flex-col px-[calc(var(--aw-px)*5)]">
                     <span className={cn(BONE, TEMPLATE_PREVIEW)} />
                   </span>
                   <span className={cn(INNER, "items-center py-1")}>
@@ -147,8 +207,8 @@ export function GeneralLoader() {
                     font: f.family,
                     preview: (
                       <span className="flex w-full flex-col items-start" style={{ fontFamily: f.family }}>
-                        <span className={cn(TEXT, "text-[22px] leading-[1.1] font-semibold tracking-[-0.02em]")}>Aa</span>
-                        <span className={cn(TEXT, "max-w-full truncate text-[11px]")}>Agadir 09:40</span>
+                        <span className={cn(TEXT, "text-[calc(var(--aw-px)*22)] leading-[1.1] font-semibold tracking-[-0.02em]")}>Aa</span>
+                        <span className={cn(TEXT, "max-w-full truncate text-[calc(var(--aw-px)*11)]")}>Agadir 09:40</span>
                       </span>
                     ),
                   }))}
@@ -195,7 +255,7 @@ function Tiles({ grid, narrow, items }: { grid: string; narrow?: boolean; items:
   return (
     <div data-m="group" className={cn(GRID.tiles, grid)}>
       {items.map((o) => (
-        <div key={o.name} className={cn(TILE, "gap-[5px]")}>
+        <div key={o.name} className={cn(TILE, "gap-[calc(var(--aw-px)*5)]")}>
           <span className={TILE_PREVIEW}>{o.preview}</span>
           <span className={cn(INNER, narrow && INNER_NARROW)}>
             <span className="mt-px max-md:hidden">
@@ -223,10 +283,10 @@ function ShapeBone({ shape }: { shape: (typeof SHAPES)[number] }) {
   const squircle = (shape.squircle ? { cornerShape: "squircle" } : {}) as CSSProperties;
   return (
     <span
-      className={cn(BONE, "flex w-full max-w-[136px] flex-col gap-1.5 border border-transparent p-2 max-md:gap-1 max-md:p-1")}
+      className={cn(BONE, "flex w-full max-w-[calc(var(--aw-px)*136)] flex-col gap-1.5 border border-transparent p-2 max-md:gap-1 max-md:p-1")}
       style={{ borderRadius: card, ...squircle }}
     >
-      <span className="flex h-[22px] max-md:h-[18px]" style={{ borderRadius: control }} />
+      <span className="flex h-[calc(var(--aw-px)*22)] max-md:h-[calc(var(--aw-px)*18)]" style={{ borderRadius: control }} />
       <span className="flex items-center gap-1">
         <span className="inline-flex h-5 max-md:h-4" />
         <span className="inline-flex h-4 max-md:hidden" />
@@ -256,7 +316,7 @@ function SwitchBone() {
 function PreviewBone() {
   return (
     <div data-m="preview" className={PREVIEW_BOX}>
-      <p className="text-[10px] tracking-[0.06em] text-muted-foreground uppercase">Preview</p>
+      <p className="text-[calc(var(--aw-px)*10)] tracking-[0.06em] text-muted-foreground uppercase">Preview</p>
       <p className="mt-1.5 text-base leading-tight font-semibold">
         <span className={TEXT}>Trip #2418</span>
       </p>

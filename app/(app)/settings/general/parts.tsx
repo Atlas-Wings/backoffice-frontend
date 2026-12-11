@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { IconNoAccess } from "@/components/app/icons";
 import type { Preferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { sp } from "@/lib/px";
 
 // Shared by the page (general-settings.tsx) and its loader (general-loader.tsx):
 // texts, option lists, layout pieces and the size classes. Both use these, so
@@ -11,51 +12,34 @@ export const PAGE_TITLE = "General";
 export const PAGE_DESCRIPTION = "How the back office looks for you. Saved to your account, on every device.";
 
 type Template = Preferences["template"];
-type Accent = Exclude<Preferences["accent"], "auto">;
 
 export const TEMPLATES: { id: Template; name: string }[] = [
   { id: "atlas", name: "Atlas" },
   { id: "claude", name: "Claude" },
   { id: "supabase", name: "Supabase" },
   { id: "modern-minimal", name: "Modern Minimal" },
-  { id: "violet-bloom", name: "Violet Bloom" },
   { id: "ocean-breeze", name: "Ocean Breeze" },
-  { id: "sunset-horizon", name: "Sunset Horizon" },
-  { id: "nature", name: "Nature" },
-  { id: "mocha-mousse", name: "Mocha Mousse" },
-  { id: "solar-dusk", name: "Solar Dusk" },
   { id: "sage-garden", name: "Sage Garden" },
 ];
 
 export const templateName = (id: Template) => TEMPLATES.find((t) => t.id === id)?.name ?? "Atlas";
 
-/** The first accent swatch: the template's own colour. */
+/** The accent circles (owner: only these two). */
 export const AUTO_ACCENT_NAME = "Template";
+/** The dashed "+" circle that adds a saved colour. */
+export const CUSTOM_ACCENT_NAME = "Add";
+/** Shown in the empty hex field. */
+export const HEX_EXAMPLE = "#b4461f";
 
-/** Same values as globals.css (light colour + text, dark colour + text). */
-export const ACCENTS: { id: Accent; name: string; l: string; lf: string; d: string; df: string }[] = [
-  { id: "graphite", name: "Graphite", l: "#18181b", lf: "#ffffff", d: "#fafafa", df: "#0a0a0a" },
-  { id: "blue", name: "Atlas blue", l: "#2563eb", lf: "#ffffff", d: "#4f8cff", df: "#06122b" },
-  { id: "teal", name: "Teal", l: "#0f766e", lf: "#ffffff", d: "#2dd4bf", df: "#042f2c" },
-  { id: "green", name: "Green", l: "#15803d", lf: "#ffffff", d: "#4ade80", df: "#052e16" },
-  { id: "saffron", name: "Saffron", l: "#b45309", lf: "#ffffff", d: "#fbbf24", df: "#291703" },
-  { id: "terracotta", name: "Terracotta", l: "#c2410c", lf: "#ffffff", d: "#fb7a45", df: "#2a0d02" },
-  { id: "rose", name: "Rose", l: "#e11d48", lf: "#ffffff", d: "#fb7190", df: "#2b0510" },
-  { id: "violet", name: "Violet", l: "#7c3aed", lf: "#ffffff", d: "#a78bfa", df: "#1a0b3a" },
-  { id: "sky", name: "Sky", l: "#0369a1", lf: "#ffffff", d: "#38bdf8", df: "#082f49" },
-  { id: "indigo", name: "Indigo", l: "#4f46e5", lf: "#ffffff", d: "#818cf8", df: "#1e1b4b" },
-  { id: "cyan", name: "Cyan", l: "#0e7490", lf: "#ffffff", d: "#22d3ee", df: "#083344" },
-  { id: "emerald", name: "Emerald", l: "#047857", lf: "#ffffff", d: "#34d399", df: "#022c22" },
-  { id: "lime", name: "Lime", l: "#4d7c0f", lf: "#ffffff", d: "#a3e635", df: "#1a2e05" },
-  { id: "sand", name: "Sand", l: "#8a5a2b", lf: "#ffffff", d: "#d6a56a", df: "#2a1806" },
-  { id: "pink", name: "Pink", l: "#be185d", lf: "#ffffff", d: "#f472b6", df: "#3b0720" },
-  { id: "slate", name: "Slate", l: "#475569", lf: "#ffffff", d: "#94a3b8", df: "#0f172a" },
-  { id: "amber", name: "Amber", l: "#a16207", lf: "#ffffff", d: "#facc15", df: "#2a2002" },
-  { id: "coral", name: "Coral", l: "#c2364a", lf: "#ffffff", d: "#ff8a7a", df: "#33100b" },
-  { id: "mint", name: "Mint", l: "#0b7a68", lf: "#ffffff", d: "#6ee7c7", df: "#05302a" },
-  { id: "plum", name: "Plum", l: "#86198f", lf: "#ffffff", d: "#e879f9", df: "#3b0a3f" },
-  { id: "olive", name: "Olive", l: "#5c6b1f", lf: "#ffffff", d: "#b8c46a", df: "#1f240a" },
-];
+/**
+ * A custom accent's two shades as applied (same rule as globals.css): light = at most
+ * 62% lightness, dark = at least 70%. `hex` = the colour as typed (the circles show it).
+ */
+export const customShades = (hex: string) => ({
+  hex,
+  l: `oklch(from ${hex} min(l, 0.62) c h)`,
+  d: `oklch(from ${hex} max(l, 0.7) c h)`,
+});
 
 export const MODES: { id: Preferences["theme"]; name: string }[] = [
   { id: "light", name: "Light" },
@@ -74,8 +58,8 @@ export const SHAPES: { id: Preferences["shape"]; name: string; note: string; r: 
 
 /** The shape card's own corner and its controls' corner. */
 export const shapeCorners = (s: (typeof SHAPES)[number]) => ({
-  card: `${Math.round(s.r * 1.2)}px`,
-  control: s.pill ? "999px" : `${Math.round(s.r * 0.8)}px`,
+  card: sp(Math.round(s.r * 1.2)),
+  control: s.pill ? "999px" : sp(Math.round(s.r * 0.8)),
 });
 
 export const SIDEBARS: { id: Preferences["sidebar"]; name: string; note: string }[] = [
@@ -112,7 +96,7 @@ export const COPY = {
   mode: { label: "Mode", help: "Light, dark, or follow your device." },
   accent: {
     label: "Accent colour",
-    help: (template: Template) => `Buttons, active item, badges, focus ring. “Template” uses ${templateName(template)}’s own colour.`,
+    help: (template: Template) => `Buttons, active item, badges, focus ring. “Template” uses ${templateName(template)}’s own colour; “+” saves a hex colour (8 at most).`,
   },
   template: { label: "Template", help: "A full colour theme. Shape, font and size stay yours." },
   shape: { label: "Shape", help: "Corners of the panel, cards, buttons, fields and menu items." },
@@ -121,6 +105,27 @@ export const COPY = {
   textSize: { label: "Text size", help: "Bigger or smaller text everywhere." },
   density: { label: "Density", help: "Height of rows in menus, lists and tables." },
 };
+
+/** Favicon section (owner only, first on the page). */
+export const FAVICON_COPY = {
+  section: "Favicon",
+  label: "Workspace icon",
+  help: "Shown in the browser tab and the sidebar, for everyone. PNG, SVG, ICO or WebP, up to 512 KB; square works best.",
+  dropTitle: "Drag and drop your icon here",
+  replaceTitle: "Drop a new icon here",
+  replaceHint: "Drop or click to replace",
+  pendingInfo: "New icon · not saved",
+  overlayTitle: "Drop to set your workspace icon",
+  dropTypes: "PNG, SVG, ICO or WebP · up to 512 KB",
+};
+
+/** The favicon preview row (owner): big, medium, small. */
+export const PREVIEW_SIZES = [
+  // px / pxPhone: the real tile sizes (size-24 = 96px, size-16 = 64px…), shown under each preview.
+  { label: "Large", px: 96, pxPhone: 64, tile: "size-24 rounded-xl max-md:size-16", icon: "size-12 max-md:size-8" },
+  { label: "Medium", px: 48, pxPhone: 40, tile: "size-12 rounded-lg max-md:size-10", icon: "size-7 max-md:size-6" },
+  { label: "Small", px: 24, pxPhone: 24, tile: "size-6 rounded-[calc(var(--aw-px)*5)]", icon: "size-4" },
+];
 
 /** The Comfort switches, in page order. The marker row also shows a sample. */
 export const SWITCHES: {
@@ -147,19 +152,19 @@ export const ROWS = "divide-y divide-border [&>*]:py-4";
 /** Mode + Accent on one row (wide screens), then Template. */
 export const COLOUR_TOP = "grid gap-x-10 gap-y-5 min-[1100px]:grid-cols-[auto_minmax(0,1fr)]";
 /** Text: Font and Text size on the left, the preview on the right. */
-export const TEXT_GRID = "grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(180px,20%)] md:gap-6";
+export const TEXT_GRID = "grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(calc(var(--aw-px)*180),20%)] md:gap-6";
 export const TEXT_LEFT = cn("@container flex min-w-0 flex-col", ROWS, "[&>*:first-child]:pt-0 [&>*:last-child]:pb-0");
 export const TEXT_SIZE_ROW = "flex items-center justify-between gap-5 max-md:flex-wrap max-md:gap-2.5";
 
 export const GRID = {
   tiles: "grid w-full gap-2 max-md:gap-1.5",
-  mode: "grid-cols-[repeat(3,minmax(0,140px))] max-md:grid-cols-3",
-  shape: "grid-cols-[repeat(5,minmax(0,150px))] max-md:grid-cols-3",
-  sidebar: "grid-cols-[repeat(4,minmax(0,150px))] max-md:grid-cols-3",
+  mode: "grid-cols-[repeat(3,minmax(0,calc(var(--aw-px)*140)))] max-md:grid-cols-3",
+  shape: "grid-cols-[repeat(5,minmax(0,calc(var(--aw-px)*150)))] max-md:grid-cols-3",
+  sidebar: "grid-cols-[repeat(4,minmax(0,calc(var(--aw-px)*150)))] max-md:grid-cols-3",
   font: "grid-cols-8 @max-[860px]:grid-cols-4 @max-[440px]:grid-cols-2",
-  template: "grid w-full grid-cols-[repeat(auto-fill,128px)] gap-2 max-md:grid-cols-3 max-md:gap-1.5",
+  template: "grid w-full grid-cols-[repeat(auto-fill,calc(var(--aw-px)*128))] gap-2 max-md:grid-cols-3 max-md:gap-1.5",
   accent:
-    "grid w-full grid-cols-[repeat(auto-fill,60px)] gap-x-0.5 gap-y-1 max-md:grid-cols-[repeat(auto-fill,minmax(56px,1fr))] max-md:w-full",
+    "grid w-full grid-cols-[repeat(auto-fill,calc(var(--aw-px)*60))] gap-x-0.5 gap-y-1 max-md:grid-cols-[repeat(auto-fill,minmax(calc(var(--aw-px)*56),1fr))] max-md:w-full",
 };
 
 // Owner: cards inside a card. The preview and the name each sit in an inner card,
@@ -167,25 +172,35 @@ export const GRID = {
 // radius − 5px).
 export const TILE = "relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-muted/50 text-left";
 export const INNER =
-  "mx-[5px] mb-[5px] mt-auto flex min-w-0 items-start gap-1.5 rounded-[max(0px,calc(var(--radius)-5px))] border bg-card px-2 py-1.5 max-md:px-1.5 max-md:py-1";
+  "mx-[calc(var(--aw-px)*5)] mb-[calc(var(--aw-px)*5)] mt-auto flex min-w-0 items-start gap-1.5 rounded-[max(0px,calc(var(--radius)-calc(var(--aw-px)*5)))] border bg-card px-2 py-1.5 max-md:px-1.5 max-md:py-1";
 /** Narrow tiles (Font, 8 equal columns): the radio sits above the name. */
 export const INNER_NARROW = "flex-col gap-1 px-1";
 /** The preview slot of a tile. Owner: no box (a clear 1px border keeps the content in place). */
-export const TILE_PREVIEW = "m-[5px] mb-0 grid min-h-[64px] place-items-center border border-transparent p-1.5 max-md:min-h-12 max-md:p-1";
+export const TILE_PREVIEW = "m-[calc(var(--aw-px)*5)] mb-0 grid min-h-[calc(var(--aw-px)*64)] place-items-center border border-transparent p-1.5 max-md:min-h-12 max-md:p-1";
 export const TILE_NAME = "leading-tight font-medium";
-export const TILE_NAME_SIZE = { narrow: "h-[14px] text-[11px] leading-[14px] whitespace-nowrap", wide: "truncate text-[12.5px]" };
-export const TILE_NOTE = "truncate text-[11px] max-md:hidden";
+export const TILE_NAME_SIZE = { narrow: "h-[calc(var(--aw-px)*14)] text-[calc(var(--aw-px)*11)] leading-[calc(var(--aw-px)*14)] whitespace-nowrap", wide: "truncate text-[calc(var(--aw-px)*12.5)]" };
+export const TILE_NOTE = "truncate text-[calc(var(--aw-px)*11)] max-md:hidden";
 /** The mini app in Mode and Sidebar tiles. */
-export const MINI_BOX = "aspect-[16/10] w-full max-w-[132px]";
-export const TEMPLATE_PREVIEW = "h-[52px] rounded-[max(0px,calc(var(--radius)-5px))] max-md:h-11";
-export const TEMPLATE_NAME = "truncate text-[12px] leading-tight font-[550]";
-export const TEMPLATE_CHIP = "rounded-sm px-1 text-[10px] max-lg:hidden";
+export const MINI_BOX = "aspect-[16/10] w-full max-w-[calc(var(--aw-px)*132)]";
+export const TEMPLATE_PREVIEW = "h-[calc(var(--aw-px)*52)] rounded-[max(0px,calc(var(--radius)-calc(var(--aw-px)*5)))] max-md:h-11";
+export const TEMPLATE_NAME = "truncate text-[calc(var(--aw-px)*12)] leading-tight font-[550]";
+export const TEMPLATE_CHIP = "rounded-sm px-1 text-[calc(var(--aw-px)*10)] max-lg:hidden";
+/** The favicon row: the square drop box, then the preview (or a short note). */
+/** Desktop: the box and the previews on one bottom line, wide gaps. Phones: the previews wrap under the box. */
+export const FAVICON_ROW = "flex items-end gap-10 max-md:flex-wrap max-md:gap-4";
+/** The square drop box (owner: big, about twice the 96px preview; phone: 156px, the previews still beside it). */
+export const DROP_BOX =
+  "flex aspect-square w-[calc(var(--aw-px)*200)] max-md:w-[calc(var(--aw-px)*156)] max-md:gap-1.5 max-md:p-3 shrink-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-[calc(var(--radius)*1.1)] border border-dashed bg-muted/30 p-5 text-center transition-colors hover:border-foreground/30 disabled:cursor-wait";
+export const HELP_LINE = "text-[calc(var(--aw-px)*11.5)] text-muted-foreground";
 export const SWATCH = "flex flex-col items-center gap-1 rounded-md py-1 max-md:min-h-11";
-export const SWATCH_DOT = "size-[26px] rounded-full";
-export const SWATCH_NAME = "text-[10px] whitespace-nowrap";
+/** The swatch: the shape setting's control corner (Pill = a circle), like the other controls. */
+export const SWATCH_DOT = "size-[calc(var(--aw-px)*26)] rounded-(--radius-control)";
+export const SWATCH_NAME = "text-[calc(var(--aw-px)*10)] whitespace-nowrap";
+/** The colour preview inside the custom colour's hex field. */
+export const SWATCH_MINI = "block size-4 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,.14)]";
 export const SEGMENTED = "inline-flex gap-0.5 rounded-(--radius-control) border p-0.5 max-md:flex max-md:w-full";
-export const SEGMENT = "h-[26px] rounded-[calc(var(--radius-control)-2px)] px-2.5 text-[13px] max-md:h-10 max-md:flex-1";
-export const MARKER_SAMPLE = "inline-flex h-[26px] items-center rounded-(--radius-control) px-2.5 text-xs font-medium max-md:hidden";
+export const SEGMENT = "h-[calc(var(--aw-px)*26)] rounded-[calc(var(--radius-control)-calc(var(--aw-px)*2))] px-2.5 text-[calc(var(--aw-px)*13)] max-md:h-10 max-md:flex-1";
+export const MARKER_SAMPLE = "inline-flex h-[calc(var(--aw-px)*26)] items-center rounded-(--radius-control) px-2.5 text-xs font-medium max-md:hidden";
 export const PREVIEW_BOX = "flex h-full w-full flex-col rounded-lg bg-muted/50 p-3";
 
 // ---------- layout pieces ----------
@@ -221,11 +236,15 @@ export function Section({
   );
 }
 
-export function RowLabel({ label, help }: { label: string; help?: string }) {
+/** `changed`: a tiny dot after the title (owner): this setting has a change not saved yet. */
+export function RowLabel({ label, help, changed }: { label: string; help?: string; changed?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-[13px] font-medium">{label}</div>
-      {help && <div className="text-[11.5px] text-muted-foreground">{help}</div>}
+      <div className="flex items-center gap-1.5 text-[calc(var(--aw-px)*13)] font-medium">
+        {label}
+        {changed && <span role="img" aria-label="Not saved" className="size-[calc(var(--aw-px)*5)] shrink-0 rounded-full bg-amber-500" />}
+      </div>
+      {help && <div className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{help}</div>}
     </div>
   );
 }
@@ -237,12 +256,15 @@ export function RowLabel({ label, help }: { label: string; help?: string }) {
 export function Row({
   label,
   help,
+  changed,
   keepInline,
   below,
   children,
 }: {
   label: string;
   help?: string;
+  /** A change not saved yet: the tiny dot after the title. */
+  changed?: boolean;
   /** The switch rows stay on one line on phones. */
   keepInline?: boolean;
   below?: ReactNode;
@@ -250,7 +272,7 @@ export function Row({
 }) {
   const line = (
     <div className={cn("flex items-center justify-between gap-5 max-md:gap-2.5", !keepInline && "max-md:flex-wrap")}>
-      <RowLabel label={label} help={help} />
+      <RowLabel label={label} help={help} changed={changed} />
       {children != null && children !== false && (
         <div className={cn("flex-none", !keepInline && "max-md:w-full")}>{children}</div>
       )}
@@ -271,25 +293,25 @@ export function Row({
 export const BONE =
   "animate-pulse bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)] motion-reduce:animate-none [[data-reduce-motion=true]_&]:animate-none";
 /** A text bone: the real words, invisible, on a bone (exactly their size). */
-export const TEXT_BONE = cn(BONE, "rounded-[3px] text-transparent select-none");
+export const TEXT_BONE = cn(BONE, "rounded-[calc(var(--aw-px)*3)] text-transparent select-none");
 
 /** The right side of a read-only row: value + note (phone: each on its own line). */
 export const VALUE_SIDE = "flex min-w-0 items-center justify-end gap-2 max-md:flex-wrap max-md:justify-start";
 /** A value: one line cut with "…" (desktop), up to 2 lines (phone). */
 export const VALUE =
-  "max-w-[360px] text-[13px] font-medium max-md:line-clamp-2 max-md:max-w-full max-md:basis-full max-md:whitespace-normal max-md:[overflow-wrap:anywhere]";
-export const LOCK_NOTE = "inline-flex items-center gap-[5px] text-[11.5px] text-muted-foreground max-md:basis-full";
-export const CHIP = "inline-flex h-[22px] items-center rounded-[min(var(--radius-control),6px)] border bg-muted px-2 text-xs whitespace-nowrap";
+  "max-w-[calc(var(--aw-px)*360)] text-[calc(var(--aw-px)*13)] font-medium max-md:line-clamp-2 max-md:max-w-full max-md:basis-full max-md:whitespace-normal max-md:[overflow-wrap:anywhere]";
+export const LOCK_NOTE = "inline-flex items-center gap-[calc(var(--aw-px)*5)] text-[calc(var(--aw-px)*11.5)] text-muted-foreground max-md:basis-full";
+export const CHIP = "inline-flex h-[calc(var(--aw-px)*22)] items-center rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] border bg-muted px-2 text-xs whitespace-nowrap";
 /** A short line under a row: ✓ done, or an error in red. */
-export const NOTE_LINE = "flex items-start gap-[7px] text-[12.5px] [&_svg]:mt-px [&_svg]:size-3.5";
+export const NOTE_LINE = "flex items-start gap-[calc(var(--aw-px)*7)] text-[calc(var(--aw-px)*12.5)] [&_svg]:mt-px [&_svg]:size-3.5";
 /** The tinted panel that opens under a row (two-factor setup, codes). */
 export const PANEL = "flex flex-col gap-3.5 rounded-[calc(var(--radius)*1.1)] bg-muted/70 p-4";
 
 /** Label + help on top, the tiles under it. */
-export function Picker({ label, help, children }: { label: string; help: string; children: ReactNode }) {
+export function Picker({ label, help, changed, children }: { label: string; help: string; changed?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
-      <RowLabel label={label} help={help} />
+      <RowLabel label={label} help={help} changed={changed} />
       {children}
     </div>
   );

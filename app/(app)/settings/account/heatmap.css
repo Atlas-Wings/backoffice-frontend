@@ -2,8 +2,8 @@
    12px squares, 3px gap (phone: 14px). Signed in = accent, only failed = danger,
    no sign-in = foreground 8% (dark 10%). Shapes follow Settings › General. */
 .aw-hm {
-  --cell: 12px;
-  --gap: 3px;
+  --cell: calc(var(--aw-px) * 12);
+  --gap: calc(var(--aw-px) * 3);
   --hm-ok: var(--primary);
   --hm-failed: var(--destructive);
   --hm-none: color-mix(in oklab, var(--foreground) 8%, transparent);
@@ -32,23 +32,23 @@
 .aw-hm-c[data-k="out"] { background: transparent; }
 .aw-hm-c[data-k="future"] { background: transparent; box-shadow: inset 0 0 0 1px var(--hm-line); }
 .aw-hm-c[data-k="before"] {
-  background: repeating-linear-gradient(135deg, transparent 0 2px, var(--hm-line) 2px 3px);
+  background: repeating-linear-gradient(135deg, transparent 0 calc(var(--aw-px) * 2), var(--hm-line) calc(var(--aw-px) * 2) calc(var(--aw-px) * 3));
 }
 /* Loading: every day up to today is a bone; future days stay outlined. */
 .aw-hm-c[data-k="bone"] { background: var(--hm-bone); }
 /* Today: 1.5px gap + 1.5px ring. */
-.aw-hm-c[data-today] { box-shadow: 0 0 0 1.5px var(--background), 0 0 0 3px var(--foreground); z-index: 1; }
-.aw-hm-c[data-k="future"][data-today] { box-shadow: inset 0 0 0 1px var(--hm-line), 0 0 0 1.5px var(--background), 0 0 0 3px var(--foreground); }
+.aw-hm-c[data-today] { box-shadow: 0 0 0 calc(var(--aw-px) * 1.5) var(--background), 0 0 0 calc(var(--aw-px) * 3) var(--foreground); z-index: 1; }
+.aw-hm-c[data-k="future"][data-today] { box-shadow: inset 0 0 0 1px var(--hm-line), 0 0 0 calc(var(--aw-px) * 1.5) var(--background), 0 0 0 calc(var(--aw-px) * 3) var(--foreground); }
 /* The day with the open tooltip (hover, focus, tap). */
-.aw-hm-c[data-on] { outline: 2px solid var(--foreground); outline-offset: 1px; z-index: 2; }
+.aw-hm-c[data-on] { outline: calc(var(--aw-px) * 2) solid var(--foreground); outline-offset: 1px; z-index: 2; }
 
-.aw-hm-lg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.aw-hm-lg { display: inline-block; width: calc(var(--aw-px) * 10); height: calc(var(--aw-px) * 10); border-radius: calc(var(--aw-px) * 3); flex: none; }
 [data-shape="pill"] .aw-hm-lg { border-radius: 50%; }
 .aw-hm-lg[data-k="ok"] { background: var(--hm-ok); }
 .aw-hm-lg[data-k="failed"] { background: var(--hm-failed); }
 .aw-hm-lg[data-k="none"] { background: var(--hm-none); }
-.aw-hm-lg[data-k="today"] { background: var(--hm-none); box-shadow: 0 0 0 1px var(--background), 0 0 0 2px var(--foreground); }
-.aw-hm-lg[data-k="before"] { background: repeating-linear-gradient(135deg, transparent 0 2px, color-mix(in oklab, var(--foreground) 20%, transparent) 2px 3px); }
+.aw-hm-lg[data-k="today"] { background: var(--hm-none); box-shadow: 0 0 0 1px var(--background), 0 0 0 calc(var(--aw-px) * 2) var(--foreground); }
+.aw-hm-lg[data-k="before"] { background: repeating-linear-gradient(135deg, transparent 0 calc(var(--aw-px) * 2), color-mix(in oklab, var(--foreground) 20%, transparent) calc(var(--aw-px) * 2) calc(var(--aw-px) * 3)); }
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion="true"]) .aw-hm-c[data-k="bone"] { animation: aw-hm-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }

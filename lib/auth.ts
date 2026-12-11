@@ -5,6 +5,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { forbidden, redirect } from "next/navigation";
 import { SESSION_COOKIE_NAME, type CurrentUser } from "./auth-types";
+import { can } from "./permissions";
 
 const BACKEND_URL = process.env.BACKEND_URL?.trim().replace(/\/+$/, "");
 
@@ -41,6 +42,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
     // Appearance (Settings › General); normalizePrefs checks it before use.
     preferences: user.preferences,
+    // The workspace look (owner's Settings › General), for everyone. An older backend has none.
+    appearance: user.appearance,
+    // Permission keys; an older backend sends none (lib/permissions.ts then uses the managers' day-one set).
+    permissions: Array.isArray(user.permissions) ? user.permissions.map(String) : null,
   };
 });
 
@@ -57,6 +62,13 @@ export async function requireUser(nextPath = "/"): Promise<CurrentUser> {
 export async function requireRole(roles: string[]): Promise<CurrentUser> {
   const user = await requireUser();
   if (!roles.includes(user.role)) forbidden();
+  return user;
+}
+
+/** The logged-in user if they have this permission ("brands.view", "users.invite"); "No access" otherwise. */
+export async function requirePermission(key: string): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!can(user, key)) forbidden();
   return user;
 }
 

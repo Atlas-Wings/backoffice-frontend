@@ -144,7 +144,7 @@ function Details({ rows, loading }: { rows: AccountRow[]; loading: boolean }) {
 
 const TITLE_LINE = "flex items-center gap-3";
 const H2 = "text-sm font-semibold whitespace-nowrap";
-const SMALL = "text-[11px] text-muted-foreground";
+const SMALL = "text-[calc(var(--aw-px)*11)] text-muted-foreground";
 
 /** A value while loading: the words kept, invisible, on a bone (same size). */
 function V({ loading, text, children }: { loading: boolean; text: string; children?: ReactNode }) {
@@ -172,7 +172,7 @@ function Glance({ load, year, today, onRetry }: { load: Load; year: number; toda
       value:
         failed > 0 ? (
           <span className="inline-flex items-center gap-1.5 text-destructive">
-            <i aria-hidden className="size-[7px] rounded-full bg-destructive" />
+            <i aria-hidden className="size-[calc(var(--aw-px)*7)] rounded-full bg-destructive" />
             {failed}
           </span>
         ) : (
@@ -192,7 +192,7 @@ function Glance({ load, year, today, onRetry }: { load: Load; year: number; toda
         <span className="text-xs text-muted-foreground tabular-nums">{year}</span>
       </div>
       {load.s === "error" ? (
-        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-1.5 py-6 text-[12.5px] text-muted-foreground">
+        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-1.5 py-6 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">
           <IconLoadError className="size-6 text-destructive" />
           Could not load.
           <Button variant="outline" size="sm" onClick={onRetry}>
@@ -212,8 +212,8 @@ function Glance({ load, year, today, onRetry }: { load: Load; year: number; toda
                   i >= 2 && "border-t"
                 )}
               >
-                <dt className="text-[11.5px] text-muted-foreground">{c.label}</dt>
-                <dd className="text-[17px] font-[650] tracking-[-0.01em] whitespace-nowrap tabular-nums">
+                <dt className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{c.label}</dt>
+                <dd className="text-[calc(var(--aw-px)*17)] font-[650] tracking-[-0.01em] whitespace-nowrap tabular-nums">
                   <V loading={loading} text={c.bone}>
                     {c.value}
                   </V>
@@ -229,7 +229,7 @@ function Glance({ load, year, today, onRetry }: { load: Load; year: number; toda
             ))}
           </dl>
           <p className="flex min-w-0 items-center gap-1.5 pt-2.5 text-xs font-medium">
-            <IconCalendar linear className="size-[13px] text-muted-foreground" />
+            <IconCalendar linear className="size-[calc(var(--aw-px)*13)] text-muted-foreground" />
             <span className="truncate">
               <V loading={loading} text="Joined 12 Mar 2025 · 1 year 9 months ago">
                 {joinedKey && (
@@ -294,7 +294,7 @@ function Activity({
               <IconChevronLeft className="size-3.5" />
             </Button>
           </Tip>
-          <span aria-live="polite" className="min-w-10 text-center text-[13px] font-semibold tabular-nums">
+          <span aria-live="polite" className="min-w-10 text-center text-[calc(var(--aw-px)*13)] font-semibold tabular-nums">
             {year}
           </span>
           <Tip label={`Show ${year + 1}`}>
@@ -321,18 +321,18 @@ function Activity({
             ))}
           </div>
           {empty && (
-            <div className="absolute inset-[0_0_20px_38px] flex flex-col items-center justify-center gap-1 bg-[color-mix(in_oklab,var(--background)_70%,transparent)] text-center text-[12.5px] max-md:inset-0">
+            <div className="absolute inset-[0_0_calc(var(--aw-px)*20)_calc(var(--aw-px)*38)] flex flex-col items-center justify-center gap-1 bg-[color-mix(in_oklab,var(--background)_70%,transparent)] text-center text-[calc(var(--aw-px)*12.5)] max-md:inset-0">
               <IconCalendar className="mb-1 size-6 text-muted-foreground" />
-              <b className="text-[13.5px] font-semibold">No sign-ins yet</b>
+              <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">No sign-ins yet</b>
               <span className="text-muted-foreground">Your sign-ins will show here, one square per day.</span>
             </div>
           )}
         </div>
         <Legend before={before} className={cn(error && "invisible")} />
         {error && (
-          <div role="alert" className="absolute inset-[16px_0_0] flex flex-col items-center justify-center gap-1 text-center text-[12.5px]">
+          <div role="alert" className="absolute inset-[calc(var(--aw-px)*16)_0_0] flex flex-col items-center justify-center gap-1 text-center text-[calc(var(--aw-px)*12.5)]">
             <IconLoadError className="mb-1 size-8 text-destructive" />
-            <b className="text-[13.5px] font-semibold">Could not load your sign-ins</b>
+            <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">Could not load your sign-ins</b>
             <p className="mb-2 text-muted-foreground">The server did not answer.</p>
             <Button variant="outline" size="sm" onClick={onRetry}>
               <IconRefresh />
@@ -353,7 +353,7 @@ function Legend({ before, className }: { before: boolean; className?: string }) 
     </span>
   );
   return (
-    <div className={cn("flex flex-col gap-2 pt-0.5 text-[11.5px] text-muted-foreground max-md:mt-1 max-md:flex-row max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5", className)}>
+    <div className={cn("flex flex-col gap-2 pt-0.5 text-[calc(var(--aw-px)*11.5)] text-muted-foreground max-md:mt-1 max-md:flex-row max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1.5", className)}>
       {item("ok", "Signed in")}
       {item("failed", "Only failed tries")}
       {item("none", "No sign-in")}
@@ -407,7 +407,7 @@ function Grid({ cells, year, bones }: { cells: Cell[]; year: number; bones: bool
 
   return (
     <div className="flex gap-2">
-      <div aria-hidden className="aw-hm-days pb-5 text-[10px] text-muted-foreground">
+      <div aria-hidden className="aw-hm-days pb-5 text-[calc(var(--aw-px)*10)] text-muted-foreground">
         {["Mon", "", "Wed", "", "Fri", "", ""].map((d, i) => (
           <span key={i} className="flex items-center leading-none">
             {d}
@@ -455,7 +455,7 @@ function Grid({ cells, year, bones }: { cells: Cell[]; year: number; bones: bool
           {tipCell && pos && (
             <span
               role="tooltip"
-              className="pointer-events-none absolute z-10 flex min-w-[170px] flex-col gap-[3px] rounded-(--radius) bg-foreground px-2.5 py-2 text-[11.5px] whitespace-nowrap text-background shadow-lg"
+              className="pointer-events-none absolute z-10 flex min-w-[calc(var(--aw-px)*170)] flex-col gap-[calc(var(--aw-px)*3)] rounded-(--radius) bg-foreground px-2.5 py-2 text-[calc(var(--aw-px)*11.5)] whitespace-nowrap text-background shadow-lg"
               style={
                 pos.x > 190
                   ? { left: pos.x - 8, top: pos.y + pos.w / 2, transform: "translate(-100%, -50%)" }
@@ -480,7 +480,7 @@ function Grid({ cells, year, bones }: { cells: Cell[]; year: number; bones: bool
             </span>
           )}
         </div>
-        <div aria-hidden className="relative mt-1.5 h-3.5 text-[10.5px] text-muted-foreground">
+        <div aria-hidden className="relative mt-1.5 h-3.5 text-[calc(var(--aw-px)*10.5)] text-muted-foreground">
           {monthStarts(cells).map((m) => (
             <span key={m.month} className="absolute top-0" style={{ left: `calc(${m.week} * (var(--cell) + var(--gap)))` }}>
               {MONTHS[m.month]}
