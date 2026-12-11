@@ -1,7 +1,7 @@
 "use client";
 
 import "./legal-doc.css";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { EditorContent, useEditor, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
@@ -83,6 +83,16 @@ const EXTENSIONS = [
   DocImage.configure({ inline: false, allowBase64: false }),
 ];
 
+/** The reduced mode (product Additional information): paragraphs, lists, tables, bold, italic, links. */
+const SIMPLE_EXTENSIONS = [
+  StarterKit.configure({ heading: false, blockquote: false, codeBlock: false, code: false, strike: false, horizontalRule: false, link: false, underline: false }),
+  Link.configure({ openOnClick: false, autolink: true, protocols: ["mailto"], HTMLAttributes: { rel: "noopener noreferrer nofollow", target: null } }),
+  Table.configure({ resizable: false }),
+  TableRow,
+  TableHeader,
+  TableCell,
+];
+
 // ---------------- small parts ----------------
 
 function ToolBtn({ label, on, disabled, onClick, children }: { label: string; on?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
@@ -126,10 +136,18 @@ const BLOCKS: Block[] = [
   { id: "ol", label: "Numbered list", preview: "text-[calc(var(--aw-px)*13)]", is: (e) => e.isActive("orderedList"), run: (e) => (e.isActive("orderedList") ? e.chain().focus().run() : e.chain().focus().clearNodes().toggleOrderedList().run()) },
   { id: "quote", label: "Quote", preview: "text-[calc(var(--aw-px)*13)] italic text-muted-foreground", is: (e) => e.isActive("blockquote"), run: (e) => (e.isActive("blockquote") ? e.chain().focus().run() : e.chain().focus().clearNodes().toggleBlockquote().run()) },
 ];
+/** The reduced mode's choices: Paragraph, Bullet list, Numbered list, Table (a 3 × 3 table, first row = header). */
+const SIMPLE_BLOCKS: Block[] = [
+  BLOCKS[3],
+  BLOCKS[4],
+  BLOCKS[5],
+  { id: "table", label: "Table", preview: "text-[calc(var(--aw-px)*13)]", is: (e) => e.isActive("table"), run: (e) => (e.isActive("table") ? e.chain().focus().run() : e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()) },
+];
 
-function BlockMenu({ editor, disabled, open, onOpenChange }: { editor: Editor; disabled?: boolean; open?: boolean; onOpenChange?: (o: boolean) => void }) {
-  // Lists and quotes first: their inner paragraph is "Paragraph" too.
-  const current = [BLOCKS[4], BLOCKS[5], BLOCKS[6], ...BLOCKS.slice(0, 4)].find((b) => b.is(editor)) ?? BLOCKS[3];
+function BlockMenu({ editor, disabled, open, onOpenChange, blocks = BLOCKS }: { editor: Editor; disabled?: boolean; open?: boolean; onOpenChange?: (o: boolean) => void; blocks?: Block[] }) {
+  // Tables, lists and quotes first: their inner paragraph is "Paragraph" too.
+  const para = blocks.find((b) => b.id === "p")!;
+  const current = [...blocks.filter((b) => ["table", "ul", "ol", "quote"].includes(b.id)), ...blocks].find((b) => b.is(editor)) ?? para;
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger
@@ -141,14 +159,14 @@ function BlockMenu({ editor, disabled, open, onOpenChange }: { editor: Editor; d
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*220)]">
-        {BLOCKS.map((b, i) => (
+        {blocks.map((b, i) => (
           <DropdownMenuItem key={b.id} onClick={() => b.run(editor)} className={cn("min-h-9", b.id === current.id && "bg-muted/70")}>
             <span className={cn("min-w-0 flex-1 truncate", b.preview)}>
-              {b.id === "ul" ? "• " : b.id === "ol" ? "1. " : b.id === "quote" ? "“ " : ""}
+              {b.id === "ul" ? "• " : b.id === "ol" ? "1. " : b.id === "quote" ? "“ " : b.id === "table" ? "▦ " : ""}
               {b.label}
             </span>
             {b.id === current.id && <span className="text-[calc(var(--aw-px)*11)] text-muted-foreground">Now</span>}
-            {i === 2 && <span className="sr-only">,</span>}
+            {i === 2 && blocks === BLOCKS && <span className="sr-only">,</span>}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -442,6 +460,47 @@ const prettyHtml = (html: string) =>
 
 // ---------------- the editor ----------------
 
+/**
+ * Owner: the editor card reaches the bottom of the screen (it still grows with long text and the
+ * page scrolls). Its top inside the page's scroll box is measured (like the toolbar's offset); the
+ * card's min-height = the scroll box's height − that top − `gapRem` (the page's bottom padding,
+ * bigger while the save bar shows). Returns [the card's ref callback, its min-height].
+ */
+export function useFillHeight(gapRem: number) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const [minH, setMinH] = useState<number | undefined>(undefined);
+  const attach = useCallback((node: HTMLElement | null) => setEl(node), []);
+  useEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      // The page's scroll box: the inset panel (it scrolls even when short), else the window.
+      let sc: HTMLElement | null = el.parentElement;
+      while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const top = sc ? el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop : el.getBoundingClientRect().top + window.scrollY;
+      const viewH = sc ? sc.clientHeight : window.innerHeight;
+      // Phones: the settings panel is on top, so the editor starts low; it fills one screen
+      // under the sticky top bar once scrolled to (the page scrolls anyway).
+      const bar = [...document.querySelectorAll("header")].find((h) => getComputedStyle(h).position === "sticky");
+      const phone = window.matchMedia("(max-width: 767px)").matches;
+      const room = phone ? viewH - (bar?.getBoundingClientRect().height ?? 0) : viewH - top;
+      setMinH(Math.max(rem * 20, Math.floor(room - gapRem * rem)));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    // What sits above can change height (the panel on phones, the "Saved" line…).
+    if (el.parentElement) ro.observe(el.parentElement);
+    const page = el.closest("[data-fill-page]");
+    if (page) ro.observe(page);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [el, gapRem]);
+  return [attach, minH] as const;
+}
+
 /** The app's sticky top bar (breadcrumbs) height: the toolbar sticks just under it. */
 export function useStickyTop() {
   const [top, setTop] = useState(0);
@@ -472,23 +531,32 @@ export function RichEditor({
   label,
   invalid,
   menus,
+  fillGapRem = 1.5,
+  simple = false,
 }: {
   initial: JSONContent;
   onChange: (doc: JSONContent) => void;
   label: string;
   invalid?: boolean;
   menus?: { block?: boolean; table?: boolean };
+  /** The space kept under the card, in rem (the page padding; more while the save bar shows). */
+  fillGapRem?: number;
+  /** Reduced mode (product Additional information): Paragraph / Bullet list / Numbered list / Table, bold,
+   * italic, link. No colours, headings, images or HTML view; the card does not fill the screen. */
+  simple?: boolean;
 }) {
   const stickyTop = useStickyTop();
+  const [fillNode, fillMin] = useFillHeight(fillGapRem);
+  const fillMinH = simple ? undefined : fillMin;
   const [source, setSource] = useState<string | null>(null);
   const [blockOpen, setBlockOpen] = useState(Boolean(menus?.block));
   const [tableOpen, setTableOpen] = useState(Boolean(menus?.table));
   const editor = useEditor({
-    extensions: EXTENSIONS,
+    extensions: simple ? SIMPLE_EXTENSIONS : EXTENSIONS,
     content: initial,
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
-    editorProps: { attributes: { class: "aw-doc", "aria-label": label, role: "textbox", "aria-multiline": "true" } },
+    editorProps: { attributes: { class: simple ? "aw-doc aw-doc-simple" : "aw-doc", "aria-label": label, role: "textbox", "aria-multiline": "true" } },
     onUpdate: ({ editor: e }) => onChange(e.getJSON()),
   });
 
@@ -503,7 +571,7 @@ export function RichEditor({
 
   if (!editor)
     return (
-      <div className={cn("overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card", invalid && "border-destructive")}>
+      <div ref={fillNode} style={{ minHeight: fillMinH }} className={cn("overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card", invalid && "border-destructive")}>
         <EditorToolbarSkeleton />
         <div className="mx-auto flex max-w-[calc(var(--aw-px)*760)] flex-col gap-3 px-12 py-10 max-md:px-4 max-md:py-5">
           <span className="h-7 w-1/2 animate-pulse rounded bg-muted" />
@@ -518,8 +586,46 @@ export function RichEditor({
   const can = e.can();
   const colour = (e.getAttributes("textStyle").color as string | undefined) ?? null;
   const mark = (e.getAttributes("highlight").color as string | undefined) ?? null;
+  if (simple)
+    return (
+      <div className={cn("flex flex-col rounded-[calc(var(--radius)*1.2)] border bg-card", invalid && "border-destructive")}>
+        <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-x-0.5 gap-y-1 rounded-t-[calc(var(--radius)*1.2)] border-b bg-card px-2 py-1.5">
+          <Group label="History">
+            <ToolBtn label="Undo" disabled={!can.undo()} onClick={() => e.chain().focus().undo().run()}>
+              <Undo2 />
+            </ToolBtn>
+            <ToolBtn label="Redo" disabled={!can.redo()} onClick={() => e.chain().focus().redo().run()}>
+              <Redo2 />
+            </ToolBtn>
+          </Group>
+          <Sep />
+          <Group label="Block">
+            <BlockMenu editor={e} blocks={SIMPLE_BLOCKS} open={blockOpen} onOpenChange={setBlockOpen} />
+          </Group>
+          <Sep />
+          <Group label="Font">
+            <ToolBtn label="Bold" on={e.isActive("bold")} onClick={() => e.chain().focus().toggleBold().run()}>
+              <Bold />
+            </ToolBtn>
+            <ToolBtn label="Italic" on={e.isActive("italic")} onClick={() => e.chain().focus().toggleItalic().run()}>
+              <Italic />
+            </ToolBtn>
+            <LinkPop editor={e} />
+          </Group>
+          {e.isActive("table") && (
+            <>
+              <Sep />
+              <Group label="Table">
+                <TableMenu editor={e} open={tableOpen} onOpenChange={setTableOpen} />
+              </Group>
+            </>
+          )}
+        </div>
+        <EditorContent editor={e} className="flex min-h-0 flex-1 flex-col" />
+      </div>
+    );
   return (
-    <div className={cn("rounded-[calc(var(--radius)*1.2)] border bg-card", invalid && "border-destructive")}>
+    <div ref={fillNode} style={{ minHeight: fillMinH }} className={cn("flex flex-col rounded-[calc(var(--radius)*1.2)] border bg-card", invalid && "border-destructive")}>
       <div
         role="toolbar"
         aria-label="Formatting"
@@ -620,14 +726,15 @@ export function RichEditor({
         </Group>
       </div>
       {html ? (
-        <div>
+        <div className="flex min-h-0 flex-1 flex-col">
           <p className="border-b bg-muted/40 px-4 py-2 text-[calc(var(--aw-px)*12)] text-muted-foreground">
             HTML view. Only the allowed tags stay: headings, paragraphs, lists, quotes, tables, links, images, colours. Click <b className="font-mono text-foreground">HTML</b> again to go back.
           </p>
           <textarea aria-label="HTML source" spellCheck={false} value={source ?? ""} onChange={(ev) => setSource(ev.target.value)} className="aw-source" />
         </div>
       ) : (
-        <EditorContent editor={e} />
+        // The document fills the card (a click anywhere below the text still puts the cursor in it).
+        <EditorContent editor={e} className="flex min-h-0 flex-1 flex-col" />
       )}
     </div>
   );

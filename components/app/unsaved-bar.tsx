@@ -32,7 +32,7 @@ export function UnsavedBar({
     <div
       role="region"
       aria-label="Changes not saved"
-      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex h-[calc(var(--aw-px)*52)] w-auto max-w-[calc(var(--aw-px)*560)] flex-nowrap items-center gap-2 rounded-[calc(var(--radius)*1.3)] border bg-card pr-2 pl-4 shadow-lg max-md:pl-3 md:left-[calc(var(--sidebar-width,16rem)+1rem)]"
+      className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex h-[calc(var(--aw-px)*52)] w-auto max-w-[calc(var(--aw-px)*560)] flex-nowrap items-center gap-2 rounded-[calc(var(--radius)*1.3)] border bg-card pr-2 pl-4 shadow-lg max-md:pl-3 md:right-[calc(1rem+var(--aw-scroll-size))] md:left-[calc(var(--sidebar-width,16rem)+1rem)]"
     >
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full ring-3", error ? "bg-destructive ring-destructive/25" : "bg-amber-500 ring-amber-500/25")} />
       <span

@@ -423,16 +423,51 @@
  * scrollbar-color (only given to Firefox: in Chrome it would turn the
  * ::-webkit-scrollbar rules off).
  */
-:root { --aw-scroll-thumb: color-mix(in oklab, var(--muted-foreground) 45%, var(--border)); }
-::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+:root {
+  --aw-scroll-thumb: color-mix(in oklab, var(--muted-foreground) 45%, var(--border));
+  /* The bar takes its own gutter (never an overlay). The thumb is inset inside it
+     by a clear border, so it never touches an input's border, a card or the text. */
+  --aw-scroll-size: calc(var(--aw-px) * 10);
+  --aw-scroll-inset: calc(var(--aw-px) * 2);
+}
+::-webkit-scrollbar { width: var(--aw-scroll-size); height: var(--aw-scroll-size); background: transparent; }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-::-webkit-scrollbar-thumb { background: var(--aw-scroll-thumb); border-radius: 0; }
-::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground); }
+::-webkit-scrollbar-thumb {
+  background: var(--aw-scroll-thumb) padding-box;
+  border: var(--aw-scroll-inset) solid transparent;
+  border-radius: 0;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--muted-foreground) padding-box; }
+/* Fields (textarea, the Legal HTML view, any scrolling input box): the bar lives
+   inside the field's border, so keep the thumb off the rounded corners and away
+   from the border line. */
+:is(textarea, [contenteditable="true"], .aw-field-scroll)::-webkit-scrollbar-track {
+  margin-block: calc(var(--radius-control, var(--radius)) * 0.75);
+}
+:is(textarea, [contenteditable="true"], .aw-field-scroll)::-webkit-scrollbar-thumb {
+  border-width: calc(var(--aw-px) * 3);
+}
+/* Floating layers (popovers, dropdowns, menus) have round corners: keep the
+   thumb off the curve at the top and bottom. */
+.aw-layer::-webkit-scrollbar-track,
+.aw-layer *::-webkit-scrollbar-track { margin-block: calc(var(--aw-px) * 6); }
+/* Chrome / Edge / Safari: a scrollbar-width or scrollbar-color anywhere (a class,
+   a library) turns the ::-webkit-scrollbar rules off for that box, and it falls
+   back to the browser's own bar (an overlay on Windows 11 / macOS, drawn over the
+   content). Keep every box on the app bar. Hidden bars still hide (they also set
+   ::-webkit-scrollbar { display: none }). */
+@supports not (-moz-appearance: none) {
+  * { scrollbar-width: auto !important; scrollbar-color: auto !important; }
+}
+/* Firefox has no ::-webkit-scrollbar: the closest thin bar in the same colour. */
 @supports (-moz-appearance: none) {
   * { scrollbar-width: thin; scrollbar-color: var(--aw-scroll-thumb) transparent; }
 }
+/* Select lists: Base UI hides the bar when it shows its scroll arrows; show the
+   app bar there too, like every other dropdown list. */
+[data-slot="select-list"].base-ui-disable-scrollbar::-webkit-scrollbar { display: block; }
 
 /* App scale (owner, 2026-12-11): the whole app at 0.9 of its first size. Every
    size is rem: Tailwind's own, and the design px written as calc(var(--aw-px) * N)

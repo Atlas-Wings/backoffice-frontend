@@ -1,5 +1,7 @@
 /* The legal page editor's document look (design/legal-pages): a clean page, like a Word document. */
 .aw-doc {
+  /* Fills the card down to the screen bottom (rich-editor.tsx useFillHeight). */
+  flex: 1 1 auto;
   max-width: calc(var(--aw-px) * 760);
   margin: 0 auto;
   padding: calc(var(--aw-px) * 40) calc(var(--aw-px) * 48) calc(var(--aw-px) * 64);
@@ -66,6 +68,7 @@
 .aw-doc img.ProseMirror-selectednode { outline: calc(var(--aw-px) * 2) solid var(--ring); }
 /* The HTML source view */
 .aw-source {
+  flex: 1 1 auto;
   display: block;
   width: 100%;
   min-height: calc(var(--aw-px) * 460);
@@ -80,4 +83,10 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;
+}
+
+/* The reduced editor (product Additional information): a box, not a page. */
+.aw-doc.aw-doc-simple { max-width: none; margin: 0; padding: calc(var(--aw-px) * 14) calc(var(--aw-px) * 16) calc(var(--aw-px) * 18); font-size: calc(var(--aw-px) * 14); line-height: 1.6; min-height: calc(var(--aw-px) * 160); }
+@media (max-width: 767px) {
+  .aw-doc.aw-doc-simple { padding: calc(var(--aw-px) * 12); font-size: calc(var(--aw-px) * 16); }
 }

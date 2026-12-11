@@ -9,19 +9,24 @@
  * (React Activity), so a hidden fill page would lock scrolling on every other
  * page. The flag is set by an effect, which cleans up when the page hides.
  * Frontend 1 (shell) may move these rules into app/(app)/shell.css.
+ * The flag alone is not enough: a fill loader (legal-pages/loading.tsx also
+ * wraps /legal-pages/[id]) sets it with its inline script on a full page load,
+ * then the real page streams in and replaces it before FillFlag ever mounts,
+ * so the flag stayed and the Legal editor could not scroll. So the rules also
+ * need a [data-aw-fill] in the page.
  */
-:root[data-aw-fill-on] [data-slot="sidebar-wrapper"] {
+:root[data-aw-fill-on]:has([data-aw-fill]) [data-slot="sidebar-wrapper"] {
   height: 100svh;
   min-height: 0;
   overflow: hidden;
 }
-:root[data-aw-fill-on] [data-slot="sidebar-inset"] {
+:root[data-aw-fill-on]:has([data-aw-fill]) [data-slot="sidebar-inset"] {
   min-height: 0;
 }
-:root[data-aw-fill-on] .aw-main-scroll {
+:root[data-aw-fill-on]:has([data-aw-fill]) .aw-main-scroll {
   overflow: hidden !important;
 }
-:root[data-aw-fill-on] .aw-main-scroll > :has(> [data-aw-fill]) {
+:root[data-aw-fill-on]:has([data-aw-fill]) .aw-main-scroll > :has(> [data-aw-fill]) {
   display: flex;
   flex-direction: column;
   min-height: 0;

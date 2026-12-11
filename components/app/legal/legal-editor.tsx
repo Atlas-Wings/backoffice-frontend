@@ -24,7 +24,7 @@ import { brandKey, byName, EMPTY_DOC, LEGAL_SLUG_MIN, LEGAL_TITLE_MAX, legalApi,
 import { productsApi, SLUG_MAX, SLUG_RULE, slugify, type LinkBrand } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAllBrands } from "./icons";
-import { EditorToolbarSkeleton, RichEditor, useStickyTop } from "./rich-editor";
+import { EditorToolbarSkeleton, RichEditor, useFillHeight, useStickyTop } from "./rich-editor";
 
 const LIST = "/configuration/legal-pages";
 type Draft = { title: string; slug: string; slugTouched: boolean; brandId: string; active: boolean; content: JSONContent };
@@ -166,6 +166,8 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
     setServer({});
   };
 
+  // The save bar: the page keeps room for it at the bottom (and the editor stops above it).
+  const barShown = canSave && dirty && (changes.length > 0 || Boolean(error));
   const isBrand = (b: LinkBrand, key: string) => b.publicId === key || b.id === key;
   const brandName = draft.brandId ? (brands.find((b) => isBrand(b, draft.brandId))?.name ?? saved?.brand?.name ?? "A brand that is off") : "All brands";
   // Logos like the Bookings brand filter; "All brands" gets a neutral icon.
@@ -178,7 +180,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
     options.push({ value: draft.brandId, label: saved?.brand?.name ? `${saved.brand.name} (off)` : "A brand that is off", icon: <BrandLogo brand={{ id: saved?.brand?.id ?? "", name: saved?.brand?.name ?? "" }} size={16} /> });
 
   return (
-    <div className="pb-28">
+    <div data-fill-page className={barShown ? "pb-28" : "pb-6"}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
           <Link href={LIST} className="mb-1.5 inline-flex items-center gap-1 rounded-sm text-[calc(var(--aw-px)*12.5)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9 max-md:text-[calc(var(--aw-px)*14)]">
@@ -286,7 +288,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
       </section>
 
       <div className="min-w-0 md:order-1">
-        <RichEditor key={docKey} initial={draft.content} onChange={(doc) => set("content", doc)} label={`${draft.title || "Legal page"}: text`} invalid={Boolean(shown.content)} />
+        <RichEditor key={docKey} initial={draft.content} onChange={(doc) => set("content", doc)} label={`${draft.title || "Legal page"}: text`} invalid={Boolean(shown.content)} fillGapRem={barShown ? 7 : 1.5} />
         {shown.content && (
           <span className="mt-2 block">
             <Err text={shown.content} />
@@ -295,7 +297,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
       </div>
       </div>
 
-      {canSave && dirty && (changes.length > 0 || error) && (
+      {barShown && (
         <UnsavedBar pending={pending} error={error} onDiscard={discard} onSave={save}>
           <b className="font-semibold">{changes.length === 1 ? "1 change" : `${changes.length} changes`}</b> not saved
         </UnsavedBar>
@@ -306,6 +308,8 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
 
 /** The editor page while it loads: the same header, settings row and editor card. */
 export function LegalEditorSkeleton({ isNew }: { isNew?: boolean }) {
+  // The same full height as the editor card.
+  const [fillNode, fillMinH] = useFillHeight(1.5);
   const field = (w: number, i: number) => (
     <span key={i} className="flex flex-col gap-2">
       <Bone w={w} h={10} />
@@ -314,7 +318,7 @@ export function LegalEditorSkeleton({ isNew }: { isNew?: boolean }) {
     </span>
   );
   return (
-    <div className="pb-28" aria-busy="true" aria-label="Loading the legal page">
+    <div data-fill-page className="pb-6" aria-busy="true" aria-label="Loading the legal page">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Bone w={84} h={10} />
@@ -333,7 +337,7 @@ export function LegalEditorSkeleton({ isNew }: { isNew?: boolean }) {
             <Bone w={150} h={8} />
           </span>
         </div>
-        <div className="overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card md:order-1">
+        <div ref={fillNode} style={{ minHeight: fillMinH }} className="overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card md:order-1">
           <EditorToolbarSkeleton />
           <div className="mx-auto flex max-w-[calc(var(--aw-px)*760)] flex-col gap-3 px-12 py-10 max-md:px-4 max-md:py-5">
             <Bone w="55%" h={26} />
