@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/auth/password-input";
 import { AuthHeader, Field, Notice, TEXT_LINK } from "@/components/auth/auth-ui";
 import { TwoFactorStep } from "@/components/auth/two-factor";
+import { Turnstile, type TurnstileHandle } from "@/components/auth/turnstile";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { twoFactorStep, type LoginAnswer } from "@/lib/auth-types";
 
@@ -29,10 +30,13 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
   // Fields are readOnly (not disabled) while sending, so they keep the focus
   // and Enter works again right after an error.
   const sending = useRef(false);
+  // The bot check (Cloudflare Turnstile): Log in waits for its token; a token works once.
+  const [token, setToken] = useState<string | null>(null);
+  const check = useRef<TurnstileHandle>(null);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || !token) return;
     sending.current = true;
     const form = new FormData(event.currentTarget);
     setEmail(String(form.get("email")).trim());
@@ -41,7 +45,7 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
     try {
       const answer = await api<LoginAnswer>("/auth/login", {
         method: "POST",
-        body: { email: String(form.get("email")).trim(), password: String(form.get("password")) },
+        body: { email: String(form.get("email")).trim(), password: String(form.get("password")), turnstileToken: token },
       });
       const nextStep = twoFactorStep(answer);
       if (nextStep) {
@@ -55,7 +59,15 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
     } catch (err) {
       sending.current = false;
       setPending(false);
-      setError(err instanceof ApiError && err.code === "locked" ? lockedMessage(err) : errorMessage(err));
+      // The token is used up either way: a fresh check for the next try (email and password stay).
+      check.current?.reset();
+      setError(
+        err instanceof ApiError && err.code === "locked"
+          ? lockedMessage(err)
+          : err instanceof ApiError && err.code === "captcha_failed"
+            ? "Please complete the check and try again."
+            : errorMessage(err)
+      );
     }
   }
 
@@ -117,7 +129,8 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
             readOnly={pending}
           />
         </Field>
-        <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        <Turnstile ref={check} onToken={setToken} />
+        <Button type="submit" size="lg" className="w-full" disabled={pending || !token}>
           {pending ? "Logging in…" : "Log in"}
         </Button>
       </form>
