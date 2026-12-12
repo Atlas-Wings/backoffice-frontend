@@ -1,5 +1,6 @@
 "use client"
 
+import type * as React from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
@@ -66,6 +67,23 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
   )
 }
 
+/**
+ * A count in a tab ("All 2", "New 1"): a small pill with its digits centred, so it sits on
+ * the label's middle (owner), the same gap (the trigger's gap-1.5) in every tab list.
+ */
+function TabsCount({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="tabs-count"
+      className={cn(
+        "inline-grid h-[calc(var(--aw-px)*16)] min-w-[calc(var(--aw-px)*16)] shrink-0 place-items-center rounded-full bg-foreground/[0.07] px-[calc(var(--aw-px)*4)] text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] leading-none font-medium tabular-nums max-md:h-[calc(var(--aw-px)*18)] max-md:min-w-[calc(var(--aw-px)*18)] max-md:text-[calc(var(--aw-px)*11.5)]",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
@@ -76,4 +94,4 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   )
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants }
+export { Tabs, TabsList, TabsTrigger, TabsCount, TabsContent, tabsListVariants }

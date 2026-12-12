@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsCount, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCan } from "@/components/app/permissions";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
@@ -274,7 +274,7 @@ function UserTabs({ value, counts, onPick }: { value: UserTab; counts?: StatusCo
               className="h-full gap-1.5 rounded-[max(0px,calc(var(--radius-control)-calc(var(--aw-px)*3)))] px-2.5 py-0 text-xs font-normal text-muted-foreground data-active:font-semibold max-md:text-[calc(var(--aw-px)*13)] dark:data-active:border-transparent dark:data-active:bg-background"
             >
               {t.label}
-              <span className="text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] tabular-nums max-md:text-[calc(var(--aw-px)*12)]">{c === null ? "–" : c.toLocaleString("en")}</span>
+              <TabsCount>{c === null ? "–" : c.toLocaleString("en")}</TabsCount>
             </TabsTrigger>
           );
         })}

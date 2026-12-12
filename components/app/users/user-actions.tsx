@@ -181,7 +181,7 @@ export function RowMenu({ user, me, actions, className }: { user: UserSummary; m
           <IconMore />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*210)]">
+      <DropdownMenuContent align="end" className="min-w-[calc(var(--aw-px)*210)]">
         {invite ? (
           <>
             {can.invite && (

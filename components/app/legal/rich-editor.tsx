@@ -158,7 +158,7 @@ function BlockMenu({ editor, disabled, open, onOpenChange, blocks = BLOCKS }: { 
         <span className="truncate">{current.label}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*220)]">
+      <DropdownMenuContent align="start" className="min-w-[calc(var(--aw-px)*220)]">
         {blocks.map((b, i) => (
           <DropdownMenuItem key={b.id} onClick={() => b.run(editor)} className={cn("min-h-9", b.id === current.id && "bg-muted/70")}>
             <span className={cn("min-w-0 flex-1 truncate", b.preview)}>
@@ -315,7 +315,7 @@ function TableMenu({ editor, open, onOpenChange }: { editor: Editor; open?: bool
           <ChevronDown className="size-3!" />
         </DropdownMenuTrigger>
       </Tip>
-      <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*200)]">
+      <DropdownMenuContent align="start" className="min-w-[calc(var(--aw-px)*200)]">
         {items.map((it, i) =>
           it === "sep" ? (
             <DropdownMenuSeparator key={i} />

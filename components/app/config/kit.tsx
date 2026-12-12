@@ -139,7 +139,7 @@ export function RowMenu({ name, items }: { name: string; items: MenuItem[] }) {
           <IconMoreLine />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*230)]">
+      <DropdownMenuContent align="end" className="min-w-[calc(var(--aw-px)*230)]">
         {items.map((it, i) =>
           it === "separator" ? (
             <DropdownMenuSeparator key={i} />

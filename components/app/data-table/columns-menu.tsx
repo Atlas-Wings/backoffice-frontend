@@ -141,7 +141,7 @@ export function ColumnsMenu({
                   aria-describedby="dt-cols-keys"
                   className="size-3.5 accent-primary"
                 />
-                <span className="truncate">{col.label}</span>
+                <span className="truncate" title={col.label}>{col.label}</span>
                 {moved.has(id) && <span className="text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold text-primary">moved</span>}
               </label>
               <span className="flex opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">

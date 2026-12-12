@@ -492,6 +492,9 @@ export function DataTable<T>({
     // Design sizes follow the app scale (lib/px.ts).
     "--dt-row": sp(rowH),
     "--dt-head": sp(compact ? 32 : 36),
+    // Owner: text never touches the row's edges. A cell's height includes this padding, so
+    // one-line rows keep their height; a taller cell (two stacked badges) grows the row a bit.
+    "--dt-cell-py": sp(4),
   } as CSSProperties;
 
   const cellState = (id: string, head: boolean) =>
@@ -775,7 +778,7 @@ export function DataTable<T>({
                         </td>
                       )}
                       {visibleCols.map((c) => (
-                        <td key={c.id} data-col={c.id} className="h-(--dt-row) overflow-hidden border-b border-b-border/60 px-3 align-middle">
+                        <td key={c.id} data-col={c.id} className="h-(--dt-row) overflow-hidden border-b border-b-border/60 px-3 py-(--dt-cell-py) align-middle">
                           {c.skeleton?.(i, ctx) ?? <Bone w={`${55 + ((i * 17) % 35)}%`} />}
                         </td>
                       ))}
@@ -846,7 +849,7 @@ export function DataTable<T>({
                             <td
                               key={c.id}
                               data-col={c.id}
-                              className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 align-middle", cellState(c.id, false))}
+                              className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 py-(--dt-cell-py) align-middle", cellState(c.id, false))}
                             >
                               {c.cell(row, ctx)}
                             </td>
@@ -883,7 +886,7 @@ export function DataTable<T>({
                                   {selection && <td data-pin className="h-(--dt-row) border-b p-0" />}
                                   {expandable && <td data-pin className="h-(--dt-row) border-b p-0" />}
                                   {visibleCols.map((c) => (
-                                    <td key={c.id} data-col={c.id} className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 align-middle", cellState(c.id, false))}>
+                                    <td key={c.id} data-col={c.id} className={cn("h-(--dt-row) max-w-0 overflow-hidden border-b px-3 py-(--dt-cell-py) align-middle", cellState(c.id, false))}>
                                       {c.cell(sub, ctx)}
                                     </td>
                                   ))}
