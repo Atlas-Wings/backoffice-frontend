@@ -93,7 +93,7 @@ const FIELD_NAMES: Record<PrefField, string> = {
 
 export function GeneralSettings() {
   // The page shows the SELECTIONS (draft); the app keeps the saved look until Save.
-  const { draft: prefs, setPref, setPrefs, status, changed, commit, discard } = usePrefs();
+  const { draft: prefs, setPref, setPrefs, status, changed, commit, discard, subMenuHoverKnown } = usePrefs();
   const fav = useFaviconDraft();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -228,9 +228,11 @@ export function GeneralSettings() {
           <Segmented label={COPY.density.label} value={prefs.density} onChange={(v) => setPref("density", v)} options={DENSITIES} />
         </Row>
         {SWITCHES.map((s) => {
-          const toggle = <Switch aria-label={s.label} checked={prefs[s.key]} onCheckedChange={(v) => setPref(s.key, v)} />;
+          // "Open sub-menus on hover" needs the backend field: an older backend refuses it, so the switch stays off and locked.
+          const locked = s.key === "subMenuOpenOnHover" && !subMenuHoverKnown;
+          const toggle = <Switch aria-label={s.label} checked={prefs[s.key]} disabled={locked} onCheckedChange={(v) => setPref(s.key, v)} />;
           return (
-            <Row key={s.key} label={s.label} help={s.help} changed={dirty(s.key)} keepInline>
+            <Row key={s.key} label={s.label} help={locked ? `${s.help} Coming soon: needs a server update.` : s.help} changed={dirty(s.key)} keepInline>
               {s.key === "activeMarker" ? (
                 <span className="flex items-center gap-3">
                   <MarkerSample on={prefs.activeMarker} />

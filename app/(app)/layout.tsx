@@ -12,7 +12,7 @@ import { PreferencesProvider } from "@/components/app/preferences-provider";
 import { AccessGate, PermissionsProvider } from "@/components/app/permissions";
 import { InlineScript } from "@/components/app/theme-sync";
 import { WorkspaceIconProvider } from "@/components/app/workspace-icon";
-import { knowsCustomAccents, normalizePrefs, prefsFixScript } from "@/lib/preferences";
+import { knowsCustomAccents, knowsSubMenuHover, normalizePrefs, prefsFixScript } from "@/lib/preferences";
 import "./shell.css";
 
 // Private pages must wait for the session check: nothing may show before we
@@ -50,7 +50,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       user={{ role: user.role, permissions: user.permissions ?? null }}
     >
       <WorkspaceIconProvider initial={faviconUrl}>
-      <PreferencesProvider initial={prefs} customAccentsKnown={knowsCustomAccents(source)}>
+      <PreferencesProvider initial={prefs} customAccentsKnown={knowsCustomAccents(source)} subMenuHoverKnown={knowsSubMenuHover(source)}>
         {/* Server truth before the menu paints (new device, change made elsewhere). */}
         <InlineScript html={prefsFixScript(prefs)} />
         <TooltipProvider>

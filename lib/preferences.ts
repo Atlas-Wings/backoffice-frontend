@@ -48,6 +48,8 @@ export type Preferences = {
   activeMarker: boolean;
   /** A folded menu opens while the mouse is on it (off by default). */
   menuOpenOnHover: boolean;
+  /** Menu groups with sub-pages open while the mouse is on them (off by default). */
+  subMenuOpenOnHover: boolean;
   /** Table column titles stay on top while the table scrolls (on by default). */
   stickyHeaders: boolean;
   /** Small hints on icons and buttons (on by default). */
@@ -73,6 +75,7 @@ export const DEFAULT_PREFS: Preferences = {
   reduceMotion: false,
   activeMarker: false,
   menuOpenOnHover: false,
+  subMenuOpenOnHover: false,
   stickyHeaders: true,
   showTooltips: true,
   showNavCounts: true,
@@ -127,6 +130,7 @@ export function normalizePrefs(raw: unknown): Preferences {
     activeMarker: source.activeMarker === true,
     // A missing field is the default: two of these are on by default.
     menuOpenOnHover: source.menuOpenOnHover === true,
+    subMenuOpenOnHover: source.subMenuOpenOnHover === true,
     stickyHeaders: source.stickyHeaders !== false,
     showTooltips: source.showTooltips !== false,
     showNavCounts: source.showNavCounts !== false,
@@ -148,12 +152,17 @@ export function normalizePrefs(raw: unknown): Preferences {
 }
 
 /** The PUT body: the full object (the server keeps the icon set fixed, so it is left out). */
-export function toRequest(prefs: Preferences, withCustomAccents = true): Record<string, unknown> {
+export function toRequest(prefs: Preferences, withCustomAccents = true, withSubMenuHover = true): Record<string, unknown> {
   const body: Record<string, unknown> = { ...prefs, version: PREF_VERSION };
-  // A backend without the saved-colours field refuses unknown keys: then it is left out.
+  // A backend without one of these fields refuses unknown keys: then it is left out.
   if (!withCustomAccents) delete body.customAccents;
+  if (!withSubMenuHover) delete body.subMenuOpenOnHover;
   return body;
 }
+
+/** Does this backend know "Open sub-menus on hover"? (It sends subMenuOpenOnHover back.) */
+export const knowsSubMenuHover = (raw: unknown) =>
+  Boolean(raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).subMenuOpenOnHover === "boolean");
 
 /** Does this backend know the saved colours? (It sends customAccents back.) */
 export const knowsCustomAccents = (raw: unknown) =>
@@ -206,7 +215,7 @@ export function writePrefsCookie(prefs: Preferences) {
 
 const APPLY_JS = `function(p){var e=document.documentElement,d=p.theme==="dark"||(p.theme!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);e.classList.toggle("dark",d);e.style.colorScheme=d?"dark":"light";var a={"data-theme-choice":p.theme,"data-template":p.template==="atlas"?null:p.template,"data-accent":p.accent==="auto"?null:"custom","data-shape":p.shape,"data-font":p.font,"data-text-size":p.textSize,"data-density":p.density,"data-reduce-motion":p.reduceMotion?"true":null,"data-marker":p.activeMarker?"on":"off","data-menu-hover":p.menuOpenOnHover?"on":"off","data-sticky-headers":p.stickyHeaders?"on":"off","data-tooltips":p.showTooltips?"on":"off","data-nav-counts":p.showNavCounts?"on":"off"};for(var k in a){if(a[k]===null)e.removeAttribute(k);else e.setAttribute(k,a[k]);}if(p.accent==="auto")e.style.removeProperty("--aw-accent");else e.style.setProperty("--aw-accent",p.accent);}`;
 
-const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false),showNavCounts:!(r&&r.showNavCounts===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}var h=r&&typeof r.accent==="string"?/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(r.accent.trim()):null,d=h?h[1].toLowerCase():"";o.accent=h?"#"+(d.length===3?d.replace(/./g,function(x){return x+x;}):d):"auto";return o;}`;
+const NORMALIZE_JS = `function(r){var c=${JSON.stringify(PREF_CHOICES)},n=${JSON.stringify(RENAMED)},o={version:${PREF_VERSION},reduceMotion:!!(r&&r.reduceMotion===true),activeMarker:!!(r&&r.activeMarker===true),menuOpenOnHover:!!(r&&r.menuOpenOnHover===true),subMenuOpenOnHover:!!(r&&r.subMenuOpenOnHover===true),stickyHeaders:!(r&&r.stickyHeaders===false),showTooltips:!(r&&r.showTooltips===false),showNavCounts:!(r&&r.showNavCounts===false)};for(var k in c){var v=r&&r[k];if(n[k]&&n[k][v])v=n[k][v];o[k]=c[k].indexOf(v)>=0?v:c[k][0];}var h=r&&typeof r.accent==="string"?/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(r.accent.trim()):null,d=h?h[1].toLowerCase():"";o.accent=h?"#"+(d.length===3?d.replace(/./g,function(x){return x+x;}):d):"auto";return o;}`;
 
 /**
  * <head> of every page (login too): the cookie copy, else the old per-browser

@@ -129,13 +129,14 @@ export const PREVIEW_SIZES = [
 
 /** The Comfort switches, in page order. The marker row also shows a sample. */
 export const SWITCHES: {
-  key: "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts";
+  key: "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts";
   label: string;
   help: string;
 }[] = [
   { key: "reduceMotion", label: "Reduce motion", help: "No slides or fades. On by itself when your device asks for it." },
   { key: "activeMarker", label: "Active item marker", help: "A thin line on the left of the open page in the menu." },
-  { key: "menuOpenOnHover", label: "Open menu on hover", help: "When the menu is folded, it opens while your mouse is on it." },
+  { key: "menuOpenOnHover", label: "Open folded menu on hover", help: "When the menu is folded to icons, it opens while your mouse is on it." },
+  { key: "subMenuOpenOnHover", label: "Open sub-menus on hover", help: "Groups like Products open while your mouse is on them. A click keeps one open." },
   { key: "stickyHeaders", label: "Sticky table headers", help: "Column titles stay on top while you scroll a table." },
   { key: "showTooltips", label: "Show tooltips", help: "Small hints when you point at icons and buttons." },
   { key: "showNavCounts", label: "Show counters in the sidebar", help: "Shows numbers such as +1 next to Action log." },

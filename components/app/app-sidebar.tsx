@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -79,6 +79,9 @@ function Badge({ badge }: { badge: NavBadgeInfo }) {
   );
 }
 
+/** "Open sub-menus on hover": wait this long before opening or closing (no flicker). */
+const HOVER_DELAY = 150;
+
 function saveOpen(id: string | null) {
   document.cookie = `${NAV_OPEN_COOKIE}=${id ?? NAV_NONE}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
 }
@@ -107,28 +110,57 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
 
   const parents = menu.flatMap((c) => c.items).filter((i) => i.children).map((i) => i.id);
 
-  // Only ONE sub-list is open. First paint: the saved one (cookie) if this
-  // menu has it (another role's id is ignored), else the current page's parent.
-  const [openId, setOpenId] = useState<string | null>(() => {
-    if (savedOpen === NAV_NONE) return null;
-    if (savedOpen && parents.includes(savedOpen)) return savedOpen;
-    return activeParent;
-  });
+  // Only ONE sub-list is open (owner). The group of the open page is "home": it is
+  // open unless another group was opened by hand; when that group closes (any way
+  // but leaving the page), home opens again. Closing home by hand keeps it closed
+  // until the next page. First paint: the saved choice (cookie) if this menu has it.
+  const [handId, setHandId] = useState<string | null>(() =>
+    savedOpen && savedOpen !== NAV_NONE && parents.includes(savedOpen) && savedOpen !== activeParent ? savedOpen : null
+  );
+  const [homeClosed, setHomeClosed] = useState(() => savedOpen === NAV_NONE && activeParent !== null);
+  // "Open sub-menus on hover": the group under the mouse (wins while the mouse is there).
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const [seenPath, setSeenPath] = useState(pathname);
   if (seenPath !== pathname) {
-    // New page: its parent opens by itself (React's "adjust state on change" pattern, no effect).
+    // New page: its group is home and opens (React's "adjust state on change" pattern, no effect).
     setSeenPath(pathname);
-    if (activeParent && activeParent !== openId) setOpenId(activeParent);
+    setHandId(null);
+    setHomeClosed(false);
+    setHoverId(null);
   }
+  const settledId = handId ?? (homeClosed ? null : activeParent);
+  const openId = hoverId ?? settledId;
 
   // Remember the choice for the next visit (read on the server: no jump on load).
   useEffect(() => {
-    saveOpen(openId);
-  }, [openId]);
+    saveOpen(settledId);
+  }, [settledId]);
 
+  /** Open a group by hand (click, keyboard, the folded menu). */
+  function openGroup(id: string) {
+    if (id === activeParent) {
+      setHandId(null);
+      setHomeClosed(false);
+    } else setHandId(id);
+  }
   function toggle(id: string, isOpen: boolean) {
-    // Opening one closes the other; clicking the open one closes it.
-    setOpenId(isOpen ? id : openId === id ? null : openId);
+    if (isOpen) return openGroup(id);
+    // A click on a group that is only open on hover keeps it open (pins it).
+    if (hoverId === id && settledId !== id) return openGroup(id);
+    setHoverId(null);
+    if (id === handId) setHandId(null);
+    else if (id === activeParent) setHomeClosed(true);
+  }
+
+  // Hover: open after a short wait, and back to the rule above when the mouse leaves (no flicker).
+  const hoverOn = prefs.subMenuOpenOnHover && !isMobile;
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+  }, []);
+  function hoverTo(id: string | null) {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => setHoverId(id), HOVER_DELAY);
   }
 
   // Phones: the menu is a sheet; close it once the new page is there.
@@ -213,7 +245,16 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
         // closes (animated); unfolding, it opens again once the width is back.
         open={!flyout && openId === item.id}
         onOpenChange={(isOpen) => toggle(item.id, isOpen)}
-        render={<SidebarMenuItem />}
+        render={
+          <SidebarMenuItem
+            onPointerEnter={hoverOn && !flyout ? (e) => {
+              if (e.pointerType === "mouse") hoverTo(item.id);
+            } : undefined}
+            onPointerLeave={hoverOn && !flyout ? (e) => {
+              if (e.pointerType === "mouse") hoverTo(null);
+            } : undefined}
+          />
+        }
       >
         {flyout ? (
           // Folded to icons: the name in a tooltip. A click (or Enter / Space)
@@ -226,7 +267,7 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
             tooltip={tip(item.label)}
             aria-expanded={false}
             onClick={() => {
-              setOpenId(item.id);
+              openGroup(item.id);
               if (!peeking) setOpen(true);
             }}
           >
