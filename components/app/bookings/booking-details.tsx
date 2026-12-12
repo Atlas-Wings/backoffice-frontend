@@ -546,8 +546,8 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                     {e.name} <span className="text-muted-foreground">{e.pricing === "perGroup" && e.quantity > 1 ? `× ${e.quantity}` : "extra"}</span>
                   </>
                 }
-                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "perPerson" ? "per person" : "per group"}</span>}
-                c={eur(e.amount)}
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "included" ? "included" : e.pricing === "perPerson" ? "per person" : "per group"}</span>}
+                c={e.pricing === "included" ? "Included" : eur(e.amount)}
               />
             ))}
             {b.price.guidePrice != null && (

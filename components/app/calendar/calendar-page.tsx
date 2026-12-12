@@ -28,7 +28,7 @@ import { BookingPeek, bookingsBy, daysBy, miniDays, useCal, type Peek } from "./
 import { MonthGrid, PhoneMonthGrid, monthRange } from "./gc-month";
 import { FiltersForm, GcLegend, RulesList, START, filterCount, type Filters } from "./gc-rail";
 import { WeekGrid } from "./gc-week";
-import { BookAheadContext, useBookAhead } from "@/components/app/products/calendar/book-ahead";
+import { AheadNote, BookAheadContext, useBookAhead } from "@/components/app/products/calendar/book-ahead";
 import { YearGrid, YearScroll, yearRange, yearTitle } from "@/components/app/products/calendar/cal-year";
 
 // ---------------- the view, remembered per user ----------------
@@ -376,7 +376,12 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
   // ---- year (desktop and phones): the product calendar's year grid, never taller than the screen ----
   const yearBody = (
-    <YearScroll gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25} className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0">
+    <YearScroll
+      gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25}
+      top={<AheadNote to={yearRange(monthStart(cursor)).to} />}
+      bottom={<YearLegend />}
+      className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0"
+    >
       <YearGrid
         start={monthStart(cursor)}
         days={miniDays(main.data)}
@@ -388,7 +393,6 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         }}
         onSelectMonth={(dates) => setSel(new Set(dates))}
       />
-      <YearLegend />
     </YearScroll>
   );
 
@@ -476,9 +480,15 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
     view === "year" ? (
       yearBody
     ) : view === "month" ? (
+      <>
+      <AheadNote to={monthEnd(cursor)} />
       <MonthGrid month={cursor} days={days} bookings={byDay} cells={oneCells} today={today} input={input} onPeek={onPeek} onDay={goDay} onMonth={move} />
+      </>
     ) : view === "week" ? (
+      <>
+      <AheadNote to={addDays(monday, 6)} />
       <WeekGrid monday={monday} days={days} bookings={byDay} today={today} input={input} onPeek={onPeek} onDay={goDay} />
+      </>
     ) : (
       <DayList date={cursor} day={days?.get(cursor) ?? null} list={dayList} imageOf={imageOf} today={today} onPeek={onPeek} />
     );

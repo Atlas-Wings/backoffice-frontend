@@ -40,7 +40,7 @@ export type DayBooking = CalBooking & { tripDate: string; imageUrl: string | nul
 
 export type DayRule = { id: string; kind: RuleKind; scope: ScopeType; scopeName: string | null };
 /** One line per option (V34): seats are per option. `optionId`/`optionName`: older answers have none. */
-export type ProductSeats = { productId: string; productName: string; optionId?: string | null; optionName?: string | null; seatsTaken: number; seatsLimit: number; full: boolean; open: boolean };
+export type ProductSeats = { productId: string; productName: string; optionId?: string | null; optionName?: string | null; seatsTaken: number; seatsLimit: number | null; full: boolean; open: boolean };
 /** "Ourika day trip · Shared tour" (the option's name when there is one). */
 export const lineName = (p: { productName: string; optionName?: string | null }) => (p.optionName ? `${p.productName} · ${p.optionName}` : p.productName);
 
@@ -51,7 +51,7 @@ export type CalDay = {
   bookingCount: number;
   peopleCount: number;
   /** The top border; null = no seats taken. */
-  busiest: { productId: string; productName: string; optionId?: string | null; optionName?: string | null; seatsTaken: number; seatsLimit: number; ratio: number } | null;
+  busiest: { productId: string; productName: string; optionId?: string | null; optionName?: string | null; seatsTaken: number; seatsLimit: number | null; ratio: number } | null;
   /** "2 full". */
   fullProducts: number;
   /** A stop rule hits this day for the filtered scope. */
@@ -190,7 +190,8 @@ export function dayLoad(d: CalDay, today: string): Load | null {
   if (!d.busiest) return null;
   return d.busiest.ratio >= WARN_AT ? "warn" : "ok";
 }
-export const seatsLoad = (p: { seatsTaken: number; seatsLimit: number; full?: boolean }) => (p.full || (p.seatsLimit > 0 && p.seatsTaken >= p.seatsLimit) ? "full" : p.seatsLimit > 0 && p.seatsTaken / p.seatsLimit >= WARN_AT ? "warn" : "ok");
+/** null limit = unlimited: never full or filling up (Update 3). */
+export const seatsLoad = (p: { seatsTaken: number; seatsLimit: number | null; full?: boolean }) => (p.seatsLimit == null ? "ok" : p.full || (p.seatsLimit > 0 && p.seatsTaken >= p.seatsLimit) ? "full" : p.seatsLimit > 0 && p.seatsTaken / p.seatsLimit >= WARN_AT ? "warn" : "ok");
 
 /** "Ourika", "Airport", "Essaouira", "Merzouga", "Agafay" (the month cells). */
 export function shortName(name: string) {

@@ -11,7 +11,7 @@
 import { api, ApiError } from "./api";
 import * as mock from "./bookings-mock";
 import type { ApiCalendar } from "./product-calendar";
-import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, TRAVELER, durationText, scheduleTimes, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
+import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, perkName, TRAVELER, durationText, scheduleTimes, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
 
 export const BOOKINGS_MOCK = false;
 
@@ -58,7 +58,7 @@ export type BookingRow = {
 };
 
 export type PriceLine = { code: string; label: string; count: number; unitPrice: number; basePrice: number; amount: number };
-export type ExtraLine = { id: string; name: string; type: string; pricing: "perPerson" | "perGroup"; quantity: number; amount: number };
+export type ExtraLine = { id: string; name: string; type: string; pricing: "included" | "perPerson" | "perGroup"; quantity: number; amount: number };
 export type BookingPrice = {
   people: PriceLine[];
   extras: ExtraLine[];
@@ -252,7 +252,7 @@ export type FormOption = {
 /** The people counted for a booking of this option (its own; older data: the product's). */
 export const peopleOf = (p: FormProduct, optionId: string | null | undefined): FormPeopleType[] => p.options.find((o) => o.id === optionId)?.peopleTypes ?? p.peopleTypes;
 export const PRIVACY_LABEL: Record<OptionPrivacy, string> = { private: "Private", shared: "Shared (not private)", both: "Private or shared (customer's choice)" };
-export type FormExtra = { id: string; name: string; sub: string; pricing: "perPerson" | "perGroup" };
+export type FormExtra = { id: string; name: string; sub: string; pricing: "included" | "perPerson" | "perGroup" };
 export type FormProductRow = { id: string; name: string; imageUrl: string | null; categoryPath: string[] };
 export type FormProduct = FormProductRow & {
   pickup: boolean;
@@ -272,7 +272,8 @@ export type AvailabilityDay = {
   /** The day price (Adult of the cheapest option) and the product price. */
   price: number | null;
   basePrice: number | null;
-  seatsLeft: number;
+  /** null = unlimited (Update 3). */
+  seatsLeft: number | null;
 };
 /** The lists of the filters and the new / edit page. A list the user can't read (403) is empty. */
 /** A brand for the filters: logoUrl from /config/brands (Owner only; Managers get no list). */
@@ -367,16 +368,12 @@ async function realProduct(id: string): Promise<FormProduct> {
       privacy: x.privacy ?? null,
       peopleTypes: optionPeople(x, x.capacity?.maxPeople ?? p.capacity.maxPeople),
     })),
+    // design/perks: the catalog name; Included = no price (shown as included, nothing to add).
     extras: p.extras.map((e) => ({
-      id: e.id ?? e.name,
-      name: e.name,
+      id: e.id ?? perkName(e),
+      name: perkName(e),
       pricing: e.pricing,
-      sub:
-        e.pricing === "perGroup"
-          ? `per group · ${eur(e.price ?? 0)}`
-          : e.peopleTypePrices?.length
-            ? `per person · ${e.peopleTypePrices.map((x) => `${eur(x.price)} ${(peopleTypes.find((t) => t.code === x.peopleType)?.label ?? x.peopleType).toLowerCase()}`).join(", ")}`
-            : `per person · ${eur(e.price ?? 0)}`,
+      sub: e.pricing === "included" ? "Included" : e.pricing === "perGroup" ? `per group · ${eur(e.price ?? 0)}` : `per person · ${eur(e.price ?? 0)}`,
     })),
     minPeople: p.capacity.minPeople,
     maxPeople: p.capacity.maxPeople,
@@ -392,7 +389,8 @@ async function realMonth(productId: string, month: string, optionId?: string | n
     state: d.past ? "PAST" : !d.active || !c.productActive ? "CLOSED" : d.full ? "FULL" : "OPEN",
     price: d.price,
     basePrice: d.basePrice,
-    seatsLeft: Math.max(0, d.seatsLimit - d.seatsTaken),
+    // Unlimited (null): no daily seat check (Update 3).
+    seatsLeft: d.seatsLimit == null ? null : Math.max(0, d.seatsLimit - d.seatsTaken),
   }));
 }
 const orEmpty = async <T,>(p: Promise<T>, empty: T): Promise<T> => {

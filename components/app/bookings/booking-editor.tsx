@@ -586,7 +586,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
               />
             ))}
           {shownPrice.extras.map((e) => (
-            <SumRow key={e.id} a={`${e.name}${e.pricing === "perGroup" && e.quantity > 1 ? ` × ${e.quantity}` : ""}`} c={eur(e.amount)} />
+            <SumRow key={e.id} a={`${e.name}${e.pricing === "perGroup" && e.quantity > 1 ? ` × ${e.quantity}` : ""}`} c={e.pricing === "included" ? "Included" : eur(e.amount)} />
           ))}
           {shownPrice.guidePrice != null && <SumRow a="Guide (per booking)" c={eur(shownPrice.guidePrice)} />}
           <SumRow
@@ -823,7 +823,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                                 <small className={HINT}>{x.sub}</small>
                               </span>
                             </label>
-                            {/* Per group: a quantity (1–20). Per person: for everyone (always 1). */}
+                            {/* Per group: a quantity (1–20). Per person and Included (V45): always 1; Included adds nothing to the total. */}
                             {qn > 0 && x.pricing === "perGroup" && (
                               <span className="-my-1 -mr-2">
                                 <Stepper name={x.name.toLowerCase()} label="" value={qn} min={1} max={20} onChange={(v) => set({ extras: { ...d.extras, [x.id]: v } })} />

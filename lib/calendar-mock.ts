@@ -195,7 +195,7 @@ async function allBookings(from: string, to: string, q: Partial<CalQuery>, produ
 
 // ---------------- seats and prices of a product day ----------------
 
-type Avail = { price: number | null; basePrice: number | null; seatsLeft: number; state: string };
+type Avail = { price: number | null; basePrice: number | null; seatsLeft: number | null; state: string };
 async function availOf(products: P[], from: string, to: string) {
   const months = [...new Set(dayList(from, to).map((d) => d.slice(0, 7)))];
   const m = new Map<string, Avail>();
@@ -204,7 +204,7 @@ async function availOf(products: P[], from: string, to: string) {
   return m;
 }
 function seatsOn(p: P, date: string, a: Avail | undefined, sampleSeats: number) {
-  const form = a?.state === "OPEN" ? p.seats - a.seatsLeft : a?.state === "FULL" ? p.seats : (dom(date) * 7 + p.seats) % Math.round(p.seats * 0.7);
+  const form = a?.state === "OPEN" ? p.seats - (a.seatsLeft ?? p.seats) : a?.state === "FULL" ? p.seats : (dom(date) * 7 + p.seats) % Math.round(p.seats * 0.7);
   return Math.min(p.seats, Math.max(0, form) + Math.round(sampleSeats / 2));
 }
 const sampleSeats = (list: B[], date: string, productId: string) => list.filter((b) => b.sample && b.tripDate === date && b.productId === productId && b.status !== "CANCELLED").reduce((n, b) => n + b.peopleCount, 0);
@@ -234,14 +234,15 @@ export async function range(q: CalQuery): Promise<CalRange> {
       return { productId: p.id, productName: p.name, seatsTaken: taken, seatsLimit: p.seats, full: taken >= p.seats, open: !onDay("STOP", date, (r) => hits(r, p)).length };
     });
     const open = seats.filter((s) => s.open);
-    const top = [...open].sort((a, b) => b.seatsTaken / b.seatsLimit - a.seatsTaken / a.seatsLimit)[0];
+    const ratio = (s: { seatsTaken: number; seatsLimit: number | null }) => (s.seatsLimit ? s.seatsTaken / s.seatsLimit : 0);
+    const top = [...open].sort((a, b) => ratio(b) - ratio(a))[0];
     const raise = onDay("RAISE", date, forScope)[0];
     return {
       date,
       past: date < today,
       bookingCount: own.length,
       peopleCount: own.reduce((n, b) => n + b.peopleCount, 0),
-      busiest: top && top.seatsTaken > 0 ? { productId: top.productId, productName: top.productName, seatsTaken: top.seatsTaken, seatsLimit: top.seatsLimit, ratio: round2(top.seatsTaken / top.seatsLimit) } : null,
+      busiest: top && top.seatsTaken > 0 ? { productId: top.productId, productName: top.productName, seatsTaken: top.seatsTaken, seatsLimit: top.seatsLimit, ratio: round2(ratio(top)) } : null,
       fullProducts: open.filter((s) => s.full).length,
       stopped: onDay("STOP", date, forScope).length > 0,
       raise: raise?.priceChange ? { ruleId: raise.id, ...raise.priceChange } : null,

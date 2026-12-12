@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { Assigned } from "@/components/app/bookings/parts";
 import { lineName, seatsLoad, type CalDay, type DayBooking } from "@/lib/calendar";
+import { limitText } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { Bar, shortDay, useFitRows } from "@/components/app/products/calendar/cal-kit";
 import { LINE, StatusDot, Thumb, bookingsWord, peopleText } from "./gc-kit";
@@ -106,7 +107,7 @@ export function SeatsPanel({ date, day, imageOf, today }: { date: string; day: C
                     <>
                       <Bar value={p.seatsTaken} max={p.seatsLimit} />
                       <span className={cn("text-right text-muted-foreground tabular-nums", seatsLoad(p) === "full" && date >= today && "awc-bad font-semibold")}>
-                        {p.seatsTaken}/{p.seatsLimit}
+                        {p.seatsTaken}/{limitText(p.seatsLimit)}
                       </span>
                     </>
                   )}
