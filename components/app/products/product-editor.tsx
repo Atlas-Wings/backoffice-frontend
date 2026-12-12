@@ -22,12 +22,12 @@ import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, 
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
 import { FaqSection, FaqSkeleton } from "./product-faq";
 import { AccessSection, AccessSkeleton } from "./product-access";
+import { PerksSection } from "./product-perks";
 import { AdditionalInfoSection } from "./product-additional";
 import { OptionsSection } from "./product-options";
 import {
   CancelSection,
   DepositSection,
-  ExtrasSection,
   HighlightsSection,
   ImagesPart,
   IncludedSections,
@@ -331,7 +331,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
           <HighlightsSection {...props} />
           <IncludedSections {...props} />
           <FaqSection {...props} bad={badBy.faq ?? 0} />
-          <ExtrasSection {...props} bad={badBy.extras ?? 0} />
+          <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
           <TrustSection {...props} defs={options.trustSignals} />
           <CancelSection {...props} hours={options.freeCancellationHours} />
           <AdditionalInfoSection {...props} />

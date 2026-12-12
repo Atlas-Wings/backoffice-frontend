@@ -91,10 +91,10 @@ export function InactiveTag({ className }: { className?: string }) {
   return <span className={cn("inline-flex h-[calc(var(--aw-px)*18)] shrink-0 items-center gap-1 rounded-[calc(var(--aw-px)*5)] border bg-card px-1.5 text-[calc(var(--aw-px)*10.5)] font-semibold text-muted-foreground", className)}>Inactive</span>;
 }
 
-export function Bar({ value, max, className }: { value: number; max: number; className?: string }) {
+export function Bar({ value, max, className }: { value: number; /** null = unlimited (an empty bar). */ max: number | null; className?: string }) {
   return (
     <span className={cn("awc-bar", className)} aria-hidden>
-      <i style={{ width: `${Math.min(100, max > 0 ? (value / max) * 100 : 0)}%` }} />
+      <i style={{ width: `${Math.min(100, max != null && max > 0 ? (value / max) * 100 : 0)}%` }} />
     </span>
   );
 }
@@ -248,8 +248,9 @@ export function WeekSummary({ days, today }: { days: CalendarDay[] | null; today
     );
   const open = days.filter((d) => d.active);
   const taken = open.reduce((n, d) => n + d.seatsTaken, 0);
-  const total = open.reduce((n, d) => n + d.seatsLimit, 0);
-  const full = open.filter((d) => dayStatus(d, today) === "full" || (d.date < today && d.seatsTaken >= d.seatsLimit)).length;
+  // Unlimited days (null) make the total unlimited (Update 3).
+  const total = open.some((d) => d.seatsLimit == null) ? null : open.reduce((n, d) => n + (d.seatsLimit ?? 0), 0);
+  const full = open.filter((d) => dayStatus(d, today) === "full" || (d.date < today && d.seatsLimit != null && d.seatsTaken >= d.seatsLimit)).length;
   const closed = days.length - open.length;
   return (
     <div className="flex flex-col gap-1.5">

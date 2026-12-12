@@ -12,7 +12,7 @@ import { LINE, StatusDot } from "@/components/app/calendar/gc-kit";
 import { BOOKING_STATUSES } from "@/lib/bookings";
 import { calApi, calError, type CalBooking } from "@/lib/calendar";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { applyChange, changeText, dayTimes, productTimes, dayStatus, isCustom, type CalendarDay } from "@/lib/product-calendar";
+import { applyChange, changeText, dayTimes, limitText, productTimes, dayStatus, isCustom, type CalendarDay } from "@/lib/product-calendar";
 import { euro, type Product } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconCalendar, IconCopy, IconEye, IconLock, IconMoneyChange, IconPeople, IconRotateLeft, IconTickSquare, IconUnlock } from "../icons";
@@ -77,7 +77,7 @@ function PanelBody({ d, product, today, phone, actions }: { d: CalendarDay; prod
           {st === "full" && <span className="rounded-full bg-destructive px-2 py-px text-[calc(var(--aw-px)*11)] font-semibold text-white">Full</span>}
           {!d.active && <InactiveTag />}
           <span className="tabular-nums">
-            <b className="font-semibold">{d.seatsTaken}</b> of {d.seatsLimit} seats
+            <b className="font-semibold">{d.seatsTaken}</b> {d.seatsLimit == null ? "seats taken · Unlimited" : `of ${d.seatsLimit} seats`}
           </span>
           <span className="text-muted-foreground tabular-nums">· {bookingsText(d.bookings)}</span>
           {d.price != null && <span className="text-muted-foreground tabular-nums">· from {euro(d.price)}</span>}
@@ -205,7 +205,7 @@ export function DayMenu({
   const allOff = allDays.length > 0 && allDays.every((d) => !d.active);
   const anyCustom = allDays.some(isCustom);
   const title = many ? daysText(dates.length) : longDay(day.date).replace(/ \d{4}$/, "");
-  const sub = many ? "" : `${day.seatsTaken}/${day.seatsLimit} seats`;
+  const sub = many ? "" : `${day.seatsTaken}/${limitText(day.seatsLimit)} seats`;
   const run = (f: () => void) => () => {
     onClose();
     f();

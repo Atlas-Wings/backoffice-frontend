@@ -193,7 +193,7 @@ function AgendaRow({ d, today, times, input }: { d: CalendarDay; today: string; 
             return (
               <span key={t} className="grid grid-cols-[calc(var(--aw-px)*22)_minmax(0,1fr)] items-center gap-1.5 text-[calc(var(--aw-px)*12.5)]">
                 <b className="font-semibold tabular-nums">{s?.seats ?? 0}</b>
-                <Bar value={s?.seats ?? 0} max={d.seatsLimit / Math.max(1, times.length)} />
+                <Bar value={s?.seats ?? 0} max={d.seatsLimit == null ? null : d.seatsLimit / Math.max(1, times.length)} />
               </span>
             );
           })}

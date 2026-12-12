@@ -141,8 +141,10 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                 <div className="flex flex-col gap-4 px-4 pt-1 pb-4 max-md:px-3">
                   {/* Owner: private? · offered by · max · min · seats in one grid, then the rest. No line under the header. */}
                   <OptionTopGrid option={o} issues={issues} onChange={(c) => edit(o.key, c)} />
-                  <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*340)] gap-3 border-t border-dashed pt-4 max-md:grid-cols-1">
-                    <Field id={`o-name-${o.key}`} label="Option name" error={e("name")}>
+                  {/* Owner: 3 columns. Left 1/3: name, then duration (stacked). Right 2/3: the description,
+                      spanning both rows (as tall as the two together). Phones: stacked. */}
+                  <div className="grid grid-cols-3 items-stretch gap-x-4 gap-y-3 border-t border-dashed pt-4 max-md:grid-cols-1">
+                    <Field id={`o-name-${o.key}`} label="Option name" error={e("name")} className="col-start-1 row-start-1 max-md:row-auto">
                       <Input
                         id={`o-name-${o.key}`}
                         value={o.name}
@@ -152,8 +154,8 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                         aria-invalid={e("name") ? true : undefined}
                       />
                     </Field>
-                    <Field label="Duration" help={`Days or hours. ${DURATION_DAYS_MAX} days (${DURATION_HOURS_MAX} h) at most.`} error={e("duration")}>
-                      <span className="flex items-center gap-2 max-md:flex-wrap">
+                    <Field label="Duration" help={`Days or hours. ${DURATION_DAYS_MAX} days (${DURATION_HOURS_MAX} h) at most.`} error={e("duration")} className="col-start-1 row-start-2 max-md:row-auto">
+                      <span className="flex flex-wrap items-center gap-2">
                         <Segmented label="Duration unit" value={o.durUnit} options={UNIT_CHOICES} onChange={(u) => edit(o.key, switchUnit(o, u))} className="shrink-0 max-md:w-auto" />
                         <NumberBox
                           value={o.durAmount}
@@ -164,23 +166,24 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                           invalid={Boolean(e("duration"))}
                           className="w-[calc(var(--aw-px)*88)] shrink-0"
                         />
+                        {/* Plain muted text (owner): the other unit. */}
                         <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">{otherUnit(o.durUnit, o.durAmount)}</span>
                       </span>
                       {/* An older duration that isn't whole hours: the boxes show it rounded; it is kept until edited. */}
                       {!o.durationEdited && o.savedMinutes != null && o.savedMinutes % 60 !== 0 && <small className={NOTE}>Was {durationText(o.savedMinutes)}</small>}
                     </Field>
+                    <Field id={`o-desc-${o.key}`} label="Short description" help="One line under the option name on the form." error={e("description")} className="col-span-2 col-start-2 row-span-2 row-start-1 max-md:col-span-1 max-md:col-start-1 max-md:row-span-1 max-md:row-auto">
+                      <textarea
+                        id={`o-desc-${o.key}`}
+                        rows={2}
+                        value={o.description}
+                        maxLength={200}
+                        onChange={(ev) => edit(o.key, { description: ev.target.value.replace(/\n/g, " ") })}
+                        aria-invalid={e("description") ? true : undefined}
+                        className={cn(AREA, "min-h-0 flex-1 resize-none max-md:min-h-20 max-md:flex-none")}
+                      />
+                    </Field>
                   </div>
-                  <Field id={`o-desc-${o.key}`} label="Short description" help="One line under the option name on the form." error={e("description")}>
-                    <textarea
-                      id={`o-desc-${o.key}`}
-                      rows={2}
-                      value={o.description}
-                      maxLength={200}
-                      onChange={(ev) => edit(o.key, { description: ev.target.value.replace(/\n/g, " ") })}
-                      aria-invalid={e("description") ? true : undefined}
-                      className={cn(AREA, "resize-none")}
-                    />
-                  </Field>
                   <div className="border-t border-dashed pt-4">
                     <ScheduleBlock option={o} issues={issues} onChange={(c) => edit(o.key, c)} />
                   </div>

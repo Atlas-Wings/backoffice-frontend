@@ -45,6 +45,9 @@ export type ProductOptions = {
   freeCancellationHours: number[];
   infantsCountTowardMax: boolean;
   currency: "EUR";
+  /** design/perks (V45): the catalog and the pricings. */
+  perkTypes?: PerkTypeDef[];
+  perkPricings?: string[];
 };
 
 export type ProductRow = {
@@ -237,20 +240,43 @@ export const PICKUP_RADIUS_MAX_KM = 300;
 /** The map's first view (owner): Marrakech. */
 export const MAP_HOME = { lat: 31.6295, lng: -7.9811, zoom: 11 };
 export type NeedToKnow = { whatToBring: string[]; notAllowed: string[]; accessibility: string[]; additionalInfo: string[] };
-export type Capacity = { minPeople: number; maxPeople: number; seatsPerDay: number };
+/** seatsPerDay null = unlimited (Update 3). */
+export type Capacity = { minPeople: number; maxPeople: number; seatsPerDay: number | null };
 export type Payment = { depositType: "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean };
-export type ExtraType = "guide" | "meal" | "other";
-export type ExtraPricing = "perPerson" | "perGroup";
+/** design/perks: Type → Perk (catalog item; Other = a free name) → Pricing → Price. "meal" is gone. */
+export type ExtraType = "food_drinks" | "accommodation" | "transport" | "experience" | "fees" | "other";
+export type ExtraPricing = "included" | "perPerson" | "perGroup";
 export type Extra = {
-  id?: string;
-  name: string;
+  id?: string | null;
   type: ExtraType;
+  /** The catalog item; null for Other. */
+  item?: string | null;
+  /** Other: the free name (1..80). Others: the catalog's label (sent as null). */
+  name: string | null;
   pricing: ExtraPricing;
-  /** Every case but a meal per person. */
+  /** null when included; ≥ 0 otherwise. */
   price?: number | null;
-  /** A meal per person: one price per enabled people type. */
+  /** Older data only (no longer sent). */
   peopleTypePrices?: { peopleType: string; price: number }[] | null;
 };
+/** The perks catalog (design/perks, V45: GET /products/options `perkTypes`). */
+export type PerkTypeDef = { code: ExtraType; label: string; items: { code: string; label: string }[] };
+/** Fallback only, when the options answer has no `perkTypes` (the server's list is the one used). */
+export const PERK_CATALOG: PerkTypeDef[] = [
+  { code: "food_drinks", label: "Food & drinks", items: [["coffee_tea", "Coffee or tea"], ["breakfast", "Breakfast"], ["brunch", "Brunch"], ["lunch", "Lunch"], ["dinner", "Dinner"], ["snacks", "Snacks"], ["bottled_water", "Bottled water"]].map(([code, label]) => ({ code, label })) },
+  { code: "accommodation", label: "Hotel & accommodation", items: [["hotel_night", "Hotel night"], ["riad_night", "Riad night"], ["desert_camp_night", "Desert camp night"], ["room_upgrade", "Room upgrade"]].map(([code, label]) => ({ code, label })) },
+  { code: "transport", label: "Transportation & amenities", items: [["ac_vehicle", "Air-conditioned vehicle"], ["private_transport", "Private transportation"], ["wifi_on_board", "Wi-Fi on board"], ["luxury_transport", "Luxury transportation"]].map(([code, label]) => ({ code, label })) },
+  { code: "experience", label: "Experience", items: [["camel_ride", "Camel ride"], ["quad", "Quad"], ["buggy", "Buggy"]].map(([code, label]) => ({ code, label })) },
+  { code: "fees", label: "Fees", items: [["admission_fee", "Admission fee"], ["entrance_fee", "Entrance fee"], ["gratuities", "Gratuities"], ["local_guide", "Local guide"]].map(([code, label]) => ({ code, label })) },
+  { code: "other", label: "Other", items: [] },
+];
+export const PERK_NAME_MAX = 80;
+/** A perk's shown name: the catalog label (the server also sets it as `name`), or the free name (Other). */
+export const perkName = (x: Pick<Extra, "type" | "item" | "name">, catalog: PerkTypeDef[] = PERK_CATALOG) =>
+  (x.type !== "other" && catalog.find((t) => t.code === x.type)?.items.find((i) => i.code === x.item)?.label) || x.name || "";
+/** "Included", "€12 per person", "€60 per group". */
+export const perkPriceText = (x: Pick<Extra, "pricing" | "price">, eur: (n: number) => string) =>
+  x.pricing === "included" ? "Included" : `${eur(x.price ?? 0)} ${x.pricing === "perPerson" ? "per person" : "per group"}`;
 
 /** A question and its answer on the product page (design/product-faq). */
 export type ProductFaqInput = { question: string; answer: string };

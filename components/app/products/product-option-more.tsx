@@ -57,6 +57,10 @@ export function Segmented<V extends string>({ label, value, options, onChange, c
 
 // ---------------- The option's top grid (owner: use the space) ----------------
 
+const SEAT_MODES: { value: "limited" | "unlimited"; label: string }[] = [
+  { value: "limited", label: "Limited" },
+  { value: "unlimited", label: "Unlimited" },
+];
 const LABEL = "flex h-5 items-center gap-1.5 text-[calc(var(--aw-px)*12.5)] font-medium whitespace-nowrap";
 
 /** Private? · Offered by (coming soon) · Max · Min · Seats per day, in one grid (it wraps on phones). */
@@ -101,7 +105,21 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
         </div>
         {box("maxPeople", "Max participants", "Per booking, all people together.")}
         {box("minPeople", "Min participants", "Per booking, all people together.")}
-        <div className="max-md:col-span-2">{box("seats", "Seats per day", "All bookings of this option together. The calendars count it.")}</div>
+        {/* Update 3: Limited / Unlimited; Unlimited hides the number (sends null). */}
+        <div className="flex min-w-0 flex-col gap-1.5 max-md:col-span-2">
+          <span className={cn(LABEL, "justify-between")}>
+            <label htmlFor={`o-seats-${o.key}`} title="All bookings of this option together. The calendars count it.">
+              Seats per day
+            </label>
+            <Segmented label="Seats per day" value={o.seatsUnlimited ? "unlimited" : "limited"} options={SEAT_MODES} onChange={(v) => onChange({ seatsUnlimited: v === "unlimited" })} className="h-5 p-px [&>button]:px-1.5 [&>button]:py-0 [&>button]:text-[calc(var(--aw-px)*10.5)] max-md:w-auto max-md:[&>button]:py-0" />
+          </span>
+          {o.seatsUnlimited ? (
+            <span className="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground max-md:h-11">∞ Unlimited</span>
+          ) : (
+            <NumberBox id={`o-seats-${o.key}`} value={o.seats} onChange={(v) => onChange({ seats: v.replace(/\D/g, "").slice(0, 5) })} invalid={Boolean(e("seats"))} />
+          )}
+          {!o.seatsUnlimited && e("seats") && <Err text={e("seats")!} />}
+        </div>
       </div>
       <p className={NOTE}>Private: only the customer’s own group. Both: the customer chooses. Participants count per booking; seats per day count all bookings of this option.</p>
     </div>
@@ -111,7 +129,7 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
 // ---------------- Capacity ----------------
 
 /** "20 seats" (the closed card's line). */
-export const capacityLine = (o: OptionRow) => (Number(o.seats) > 0 ? `${o.seats} ${Number(o.seats) === 1 ? "seat" : "seats"}` : null);
+export const capacityLine = (o: OptionRow) => (o.seatsUnlimited ? "Unlimited seats" : Number(o.seats) > 0 ? `${o.seats} ${Number(o.seats) === 1 ? "seat" : "seats"}` : null);
 
 // ---------------- Guide ----------------
 

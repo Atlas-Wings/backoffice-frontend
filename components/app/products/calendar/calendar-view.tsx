@@ -23,7 +23,7 @@ import { Legend, LegendButton, MiniMonth, PrevNext, WD, WeekSummary, YearLegend,
 import { MonthGrid, monthGrid } from "./cal-month";
 import { WeekGrid } from "./cal-week";
 import { YearGrid, YearScroll, yearRange, yearTitle } from "./cal-year";
-import { BookAheadContext, useBookAhead } from "./book-ahead";
+import { AheadNote, BookAheadContext, useBookAhead } from "./book-ahead";
 
 // ---------------- the view, remembered per user ----------------
 
@@ -307,7 +307,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
                 {stripOpen ? <IconArrowUp className="size-3.5" /> : <IconArrowDown className="size-3.5" />}
               </button>
               <span className="ml-auto text-[calc(var(--aw-px)*12)] text-muted-foreground tabular-nums">
-                {weekTotal ? `${weekTotal.reduce((n, d) => n + d.seatsTaken, 0)}/${weekTotal.reduce((n, d) => n + d.seatsLimit, 0)} this week` : ""}
+                {weekTotal ? `${weekTotal.reduce((n, d) => n + d.seatsTaken, 0)}/${weekTotal.some((d) => d.seatsLimit == null) ? "∞" : weekTotal.reduce((n, d) => n + (d.seatsLimit ?? 0), 0)} this week` : ""}
               </span>
             </div>
             {stripOpen ? (
@@ -321,7 +321,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
                 {Array.from({ length: 7 }, (_, i) => addDays(stripWeek, i)).map((date, i) => {
                   const d = stripDays.get(date);
                   const on = input.picked === date;
-                  const dot = !d ? null : !d.active ? "cl" : d.seatsTaken >= d.seatsLimit ? "fu" : d.seatsTaken > 0 ? "bk" : null;
+                  const dot = !d ? null : !d.active ? "cl" : d.seatsLimit != null && d.seatsTaken >= d.seatsLimit ? "fu" : d.seatsTaken > 0 ? "bk" : null;
                   return (
                     <button
                       key={date}
@@ -347,10 +347,21 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
       ) : (
         <AgendaRows days={agenda.days} today={today} times={times ?? []} input={input} busy={agenda.busy} canMore={agenda.canMore} onMore={agenda.more} />
       );
-    if (view === "week") return <WeekGrid monday={mondayOf(cursor)} days={main.data ? mainDays : null} today={today} times={times} seatsPerDay={seatsPerDay} input={input} />;
+    if (view === "week")
+      return (
+        <>
+          <AheadNote to={addDays(mondayOf(cursor), 6)} />
+          <WeekGrid monday={mondayOf(cursor)} days={main.data ? mainDays : null} today={today} times={times} seatsPerDay={seatsPerDay} input={input} />
+        </>
+      );
     if (view === "year")
       return (
-        <YearScroll gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25} className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0">
+        <YearScroll
+          gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25}
+          top={<AheadNote to={yearRange(monthStart(cursor)).to} />}
+          bottom={<YearLegend />}
+          className="rounded-[calc(var(--radius)*1.3)] border bg-card p-[calc(var(--aw-px)*18)] max-md:border-0 max-md:bg-transparent max-md:p-0"
+        >
           <YearGrid
             start={monthStart(cursor)}
             days={main.data ? mainDays : null}
@@ -362,10 +373,14 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
             }}
             onSelectMonth={(dates) => setSel(new Set(dates))}
           />
-          <YearLegend />
         </YearScroll>
       );
-    return <MonthGrid month={cursor} days={main.data ? mainDays : null} today={today} input={input} onMonth={move} />;
+    return (
+      <>
+        <AheadNote to={monthEnd(cursor)} />
+        <MonthGrid month={cursor} days={main.data ? mainDays : null} today={today} input={input} onMonth={move} />
+      </>
+    );
   })();
 
   const toolbar = (

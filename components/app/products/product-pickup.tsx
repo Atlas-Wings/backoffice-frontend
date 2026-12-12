@@ -18,8 +18,10 @@ import { newKey, type OptionRow, type PickupDraft } from "./product-model";
 // as coloured chips with a legend, labels on the circles, Fit to rings. Data and rules unchanged.
 
 /** The map is client-only (Leaflet needs the browser); its loader has the map's exact size. */
-const MAP_H = "h-90 max-md:h-64";
-const PickupMap = dynamic(() => import("./pickup-map"), { ssr: false, loading: () => <span aria-hidden className={cn(MAP_H, "block w-full animate-pulse bg-muted motion-reduce:animate-none")} /> });
+/** One height for a map and the panel beside it (owner): --aw-map-h, set on their row. */
+export const MAP_ROW = "[--aw-map-h:calc(var(--aw-px)*360)] max-md:[--aw-map-h:calc(var(--aw-px)*256)]";
+const MAP_H = "h-(--aw-map-h)";
+const PickupMap = dynamic(() => import("./pickup-map"), { ssr: false, loading: () => <span aria-hidden className={cn("h-(--aw-map-h,calc(var(--aw-px)*360))", "block w-full animate-pulse bg-muted motion-reduce:animate-none")} /> });
 /** Ring colours, inner to outer (the map draws the same). */
 const RING_COLOURS = ["#16a34a", "#2563eb", "#9333ea", "#ea580c", "#db2777"];
 const MODES: { value: PickupMode; label: string; line: string }[] = [
@@ -142,9 +144,10 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
           </p>
 
           {p.mode === "places" && (
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,20rem)] items-start gap-4 max-lg:grid-cols-1">
+            <div className={cn(MAP_ROW, "grid grid-cols-[minmax(0,1fr)_minmax(0,20rem)] items-start gap-4 max-lg:grid-cols-1")}>
               {map}
-              <div className="flex min-w-0 flex-col gap-2 lg:max-h-90 lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
+              {/* Exactly the map's height on desktop (top and bottom aligned); scrolls inside when longer. */}
+              <div className="flex min-w-0 flex-col gap-2 lg:h-(--aw-map-h) lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">
                 <div className="flex items-baseline justify-between text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">
                     {p.places.length} {p.places.length === 1 ? "place" : "places"}
@@ -152,7 +155,7 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
                   <span>{PICKUP_PLACES_MAX} at most</span>
                 </div>
                 {p.places.length === 0 ? (
-                  <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-6 text-center">
+                  <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-6 text-center lg:flex-1">
                     <IconLocation className="size-5 text-muted-foreground" />
                     <p className="text-sm font-medium">No places yet</p>
                     <p className={NOTE}>Click the map or search to add the first place.</p>

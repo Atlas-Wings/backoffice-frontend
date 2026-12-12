@@ -3,7 +3,7 @@
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { addMonths, dayList, dayStatus, monthEnd, weekday, type CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
-import { BookAheadContext, aheadNote } from "./book-ahead";
+import { BookAheadContext } from "./book-ahead";
 import type { DayInput } from "./cal-input";
 import { MONTHS, WD, dayNum, dayLabel, monthName } from "./cal-kit";
 
@@ -12,7 +12,7 @@ import { MONTHS, WD, dayNum, dayLabel, monthName } from "./cal-kit";
  * stays put; only this box scrolls, with the app scrollbar. Its height = the screen bottom − its top
  * − `gapRem` (the hint line and the page's bottom space).
  */
-export function YearScroll({ children, gapRem = 3, className }: { children: ReactNode; gapRem?: number; className?: string }) {
+export function YearScroll({ children, top, bottom, gapRem = 3, className }: { children: ReactNode; /** Stays put above the grid (the "Not open yet" note). */ top?: ReactNode; /** Stays put under it (the legend). */ bottom?: ReactNode; gapRem?: number; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState<number | null>(null);
   useEffect(() => {
@@ -35,8 +35,11 @@ export function YearScroll({ children, gapRem = 3, className }: { children: Reac
     };
   }, [gapRem]);
   return (
-    <div ref={ref} style={h ? { maxHeight: h } : undefined} className={cn("min-h-0 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]", className)}>
-      {children}
+    <div ref={ref} style={h ? { maxHeight: h } : undefined} className={cn("flex min-h-0 flex-col", className)}>
+      {top && <div className="shrink-0">{top}</div>}
+      {/* Owner: only the grid scrolls, between the note and the legend (the app scrollbar). */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">{children}</div>
+      {bottom && <div className="shrink-0">{bottom}</div>}
     </div>
   );
 }
@@ -78,10 +81,8 @@ export function YearGrid({
   // Form settings › "Book up to": later months are shown, muted and hatched, with a note.
   const limit = useContext(BookAheadContext);
   const after = (date: string) => Boolean(limit && date > limit.last);
-  const anyAfter = Boolean(limit && monthEnd(addMonths(start, 11)) > limit.last);
   return (
     <>
-    {anyAfter && limit && <p className="mb-3 inline-flex items-center gap-2 rounded-md bg-muted/60 px-2.5 py-1.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">{aheadNote(limit.months)}</p>}
     <div className="grid grid-cols-4 gap-x-[calc(var(--aw-px)*26)] gap-y-[calc(var(--aw-px)*22)] select-none max-lg:grid-cols-3 max-md:grid-cols-2 max-md:gap-3">
       {yearMonths(start).map((m) => {
         const list = dayList(m, monthEnd(m));

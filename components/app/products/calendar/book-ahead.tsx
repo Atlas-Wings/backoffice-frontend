@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 
 // Form settings › "Book up to" (dates.maxMonthsAhead): days after today + N months are not open for
@@ -41,3 +42,10 @@ export function useAhead() {
 }
 /** "Not open yet — bookings open up to 6 months ahead." */
 export const aheadNote = (months: number) => `Not open yet — bookings open up to ${months} ${months === 1 ? "month" : "months"} ahead.`;
+
+/** The note above a view, when some of its days `to` are after the limit (nothing otherwise). */
+export function AheadNote({ to, className }: { to: string; className?: string }) {
+  const b = useContext(BookAheadContext);
+  if (!b || to <= b.last) return null;
+  return <p className={cn("mb-3 inline-flex items-center gap-2 rounded-md bg-muted/60 px-2.5 py-1.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground", className)}>{aheadNote(b.months)}</p>;
+}

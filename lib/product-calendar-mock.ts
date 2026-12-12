@@ -62,7 +62,8 @@ function cheapestAdult(p: Product, change: Stored["priceChange"]) {
 function build(p: Product, date: string, today: string): ApiDay {
   const o = overridesOf(p.id).get(date) ?? null;
   const times = [...new Set(p.options.flatMap((x) => x.startTimes))].sort();
-  const limit = o?.seatsLimit ?? p.capacity.seatsPerDay;
+  // The mock treats unlimited (null) as 999.
+  const limit = o?.seatsLimit ?? p.capacity.seatsPerDay ?? 999;
   const active = o?.active ?? true;
   const seats = active ? Math.min(limit, seatsOf(date, limit, today)) : 0;
   const s = split(seats, times.length);

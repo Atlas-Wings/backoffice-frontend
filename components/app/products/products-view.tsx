@@ -79,7 +79,8 @@ const SORTS = {
   category: (p: ProductRow) => pathText(p.categoryPath),
   price: (p: ProductRow) => p.priceFrom ?? Number.MAX_SAFE_INTEGER,
   options: (p: ProductRow) => p.optionCount,
-  seats: (p: ProductRow) => p.seatsPerDay ?? -1,
+  // Unlimited (null) sorts last (the most seats).
+  seats: (p: ProductRow) => (p.seatsPerDay === null ? Number.MAX_SAFE_INTEGER : (p.seatsPerDay ?? -1)),
   // Newest first on the first click.
   updated: (p: ProductRow) => -(p.updatedAt ? Date.parse(p.updatedAt) : 0),
   requests: (p: ProductRow) => (p.requestsPerMonth ?? []).reduce((n, x) => n + x, 0) || p.requestCount,
@@ -298,7 +299,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
       width: "116px",
       sortable: true,
       sort: table.sortOf("seats"),
-      cell: (p) => (p.seatsPerDay == null ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums">{count(p.seatsPerDay)}</span>),
+      cell: (p) => (p.seatsPerDay === null ? <span>Unlimited</span> : p.seatsPerDay === undefined ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums">{count(p.seatsPerDay)}</span>),
       skeleton: () => <Bone w={28} h={10} />,
     },
     {

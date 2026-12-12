@@ -10,14 +10,15 @@ import { cn } from "@/lib/utils";
 import { IconArrowDown, IconArrowUp, IconLocation, IconMore, IconRoute, IconTrash } from "./icons";
 import type { MapFound } from "./pickup-map";
 import { AREA, Err, Field, NOTE, NumberBox } from "./product-fields";
+import { MAP_ROW } from "./product-pickup";
 import { Segmented } from "./product-option-more";
 import { newKey, stopsKey, type ItineraryDraft, type OptionRow, type StopDraft } from "./product-model";
 
 // The itinerary of an option (design/option-itinerary): numbered stops on the pickup map, joined by
 // the road line. The server makes the stored route on save; while editing, the preview call draws it.
 
-const MAP_H = "h-90 max-md:h-64";
-const PickupMap = dynamic(() => import("./pickup-map"), { ssr: false, loading: () => <span aria-hidden className={cn(MAP_H, "block w-full animate-pulse bg-muted motion-reduce:animate-none")} /> });
+const MAP_H = "h-(--aw-map-h)";
+const PickupMap = dynamic(() => import("./pickup-map"), { ssr: false, loading: () => <span aria-hidden className={cn("h-(--aw-map-h,calc(var(--aw-px)*360))", "block w-full animate-pulse bg-muted motion-reduce:animate-none")} /> });
 const NAV_BTN = "grid size-8 place-items-center text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-40 max-md:size-10";
 
 /** An encoded polyline (precision 5) → [lat, lng] points. */
@@ -133,7 +134,7 @@ export function ItineraryBlock({ option: o, productId, issues, onChange }: { opt
   const bad = (x: StopDraft) => ["name", "activity", "minutes"].some((f) => issues[`opt:${o.key}:stop:${x.key}:${f}`]);
 
   const panel = !s ? (
-    <div className="flex h-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-6 text-center">
+    <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed px-3 py-6 text-center lg:h-full">
       <IconLocation className="size-5 text-muted-foreground" />
       <p className="text-sm font-medium">No stops yet</p>
       <p className={NOTE}>Click the map or search to add the first stop.</p>
@@ -242,8 +243,9 @@ export function ItineraryBlock({ option: o, productId, issues, onChange }: { opt
       <p className={NOTE}>Click the map or search to add a stop. Click a pin to see it; drag a pin to move it. The line follows the roads.</p>
 
       {/* Owner: the stop panel left (1/3), the map right (2/3); phones: the map first. */}
-      <div className="grid grid-cols-3 items-start gap-4 max-lg:grid-cols-1">
-        <div className="min-w-0 max-lg:order-2">{panel}</div>
+      <div className={cn(MAP_ROW, "grid grid-cols-3 items-start gap-4 max-lg:grid-cols-1")}>
+        {/* Exactly the map's height on desktop (the empty state too); scrolls inside when longer. */}
+        <div className="min-w-0 max-lg:order-2 lg:h-(--aw-map-h) lg:overflow-y-auto lg:pr-2 lg:[scrollbar-gutter:stable]">{panel}</div>
         <div className="col-span-2 flex min-w-0 flex-col gap-1.5 max-lg:order-1 max-lg:col-span-1">
           <div className={cn(MAP_H, "relative z-0 min-w-0 overflow-hidden rounded-[calc(var(--radius)*1.1)] border", e("itinerary") && "border-destructive")}>
             <PickupMap

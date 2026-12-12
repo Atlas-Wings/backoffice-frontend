@@ -183,8 +183,8 @@ let PRODUCTS: Product[] = [
   // Ourika: a guide, a lunch with a price per people type, a camel ride.
   const o = PRODUCTS.find((p) => p.id === "p-ourika")!;
   o.extras = [
-    { id: "x-guide", name: "Private guide", type: "guide", pricing: "perGroup", price: 30 },
-    { id: "x-lunch", name: "Lunch in the valley", type: "meal", pricing: "perPerson", peopleTypePrices: [{ peopleType: "adult", price: 12 }, { peopleType: "child", price: 8 }, { peopleType: "infant", price: 0 }] },
+    { id: "x-guide", name: "Private guide", type: "other", pricing: "perGroup", price: 30 },
+    { id: "x-lunch", name: null, type: "food_drinks", item: "lunch", pricing: "perPerson", price: 12 },
     { id: "x-camel", name: "Camel ride", type: "other", pricing: "perPerson", price: 15 },
   ];
 }

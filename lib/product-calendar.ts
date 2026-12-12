@@ -26,8 +26,8 @@ export type CalendarDay = {
   date: string; // YYYY-MM-DD (Africa/Casablanca)
   /** false = not offered on the form (hatched "Inactive"). */
   active: boolean;
-  /** The day's seats limit (override or the product's). */
-  seatsLimit: number;
+  /** The day's seats limit (override or the product's); null = unlimited (Update 3): never full. */
+  seatsLimit: number | null;
   /** 0 until Module 4. */
   seatsTaken: number;
   bookings: number;
@@ -54,7 +54,8 @@ export type CalendarRange = {
   optionId?: string | null;
   optionName?: string | null;
   /** The option's seats per day and base price (its Adult price, else its lowest). */
-  seatsPerDay: number;
+  /** null = unlimited (Update 3). */
+  seatsPerDay: number | null;
   basePrice: number | null;
   /** Product switch off = no day is on the form. */
   productActive: boolean;
@@ -129,6 +130,8 @@ export type DayStatus = "ok" | "warn" | "full" | "past" | "off";
 export function dayStatus(d: CalendarDay, today: string): DayStatus {
   if (!d.active) return "off";
   if (d.past || d.date < today) return "past";
+  // Unlimited (null): never full (Update 3).
+  if (d.seatsLimit == null) return "ok";
   if (d.full || (d.seatsLimit > 0 && d.seatsTaken >= d.seatsLimit)) return "full";
   return d.seatsLimit > 0 && d.seatsTaken / d.seatsLimit >= WARN_AT ? "warn" : "ok";
 }
@@ -185,3 +188,6 @@ export function dayList(a: string, b: string) {
   for (let d = a; d <= b; d = addDays(d, 1)) out.push(d);
   return out;
 }
+
+/** A seats limit as text: "20", or "∞" when unlimited (Update 3). */
+export const limitText = (n: number | null | undefined) => (n == null ? "∞" : String(n));

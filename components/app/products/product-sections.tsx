@@ -6,19 +6,17 @@ import { Bone } from "@/components/app/data-table/parts";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconDanger } from "@/components/app/icons";
-import { Tip } from "@/components/app/tip";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type ExtraType, type Payment, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
+import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type Payment, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconCloseSquare, IconCross, IconInfoCircle, IconLock, IconPlus, IconStar, IconTick, IconTickSquare, IconTrash } from "./icons";
+import { IconCloseSquare, IconCross, IconInfoCircle, IconStar, IconTick, IconTickSquare } from "./icons";
 import { LabelChipRow, ProductLabelsField } from "./labels";
 import { ImageGallery, fileItems, type GalleryUpload } from "./image-gallery";
 import { SlugField } from "./product-slug";
 import { CategoryPicker } from "./parts";
 import { AREA, CHANGED, Card, Err, Field, ListEditor, MoneyBox, NOTE, NumberBox, type SectionProps } from "./product-fields";
-import { newKey, type ExtraRow, type PeopleCell } from "./product-model";
+import type { PeopleCell } from "./product-model";
 
 // The product page's sections (design/products/v2). Options and prices: product-options.tsx.
 
@@ -299,7 +297,8 @@ export function PeopleSection({ draft, set, issues, changed, bad, defs, infantsC
 
 function Preview({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-[calc(var(--radius)*0.9)] bg-muted/60 px-3.5 py-3 text-[calc(var(--aw-px)*12.5)]">
+    // Owner: a dashed border (the drop cards' style), so it reads as a preview.
+    <div className="rounded-[calc(var(--radius)*0.9)] border border-dashed bg-muted/30 px-3.5 py-3 text-[calc(var(--aw-px)*12.5)]">
       <p className="mb-1.5 text-muted-foreground">The form shows</p>
       {children}
     </div>
@@ -397,87 +396,4 @@ export function DepositSection({ error, payment }: { error?: string; payment?: P
 
 // ---------------- Extras ----------------
 
-const TYPES = [
-  { value: "other", label: "Other" },
-  { value: "guide", label: "Guide" },
-  { value: "meal", label: "Meal" },
-];
-const PRICING = [
-  { value: "perPerson", label: "Per person" },
-  { value: "perGroup", label: "Per group" },
-];
-
-export function ExtrasSection({ draft, set, issues, changed, bad }: SectionProps & { bad: number }) {
-  const edit = (key: string, change: Partial<ExtraRow>) => set("extras", (list) => list.map((x) => (x.key === key ? { ...x, ...change } : x)));
-  const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*112)_calc(var(--aw-px)*130)_minmax(0,1.2fr)_calc(var(--aw-px)*36)] gap-2";
-  return (
-    <Card id="extras" title="Perks (Optional)" sub="Things the customer can add on the form, like a camel ride. The total includes them." bad={bad} error={issues["section:extras"]}>
-      <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        {draft.extras.length > 0 && (
-          <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
-            <span>Perk</span>
-            <span>Type</span>
-            <span>Pricing</span>
-            <span>Price</span>
-            <span />
-          </div>
-        )}
-        {draft.extras.map((x) => {
-          const guide = x.type === "guide";
-          const e = (f: string) => issues[`extra:${x.key}:${f}`];
-          return (
-            <div key={x.key} className={cn(GRID, "items-start border-b pb-2 last:border-b-0 max-md:grid-cols-2 max-md:rounded-lg max-md:border max-md:p-2.5")}>
-              <span className="max-md:col-span-2">
-                <Input value={x.name} maxLength={60} placeholder="e.g. Camel ride" aria-label="Perk name" onChange={(ev) => edit(x.key, { name: ev.target.value })} aria-invalid={e("name") ? true : undefined} />
-                {e("name") && <Err text={e("name")!} />}
-              </span>
-              {/* The guide is its own block in each option now (owner): "Guide" stays only on an older extra. */}
-              <OptionSelect value={x.type} onChange={(v) => edit(x.key, { type: v as ExtraType, ...(v === "guide" ? { pricing: "perGroup" as const } : {}) })} options={guide ? TYPES : TYPES.filter((t) => t.value !== "guide")} label={`${x.name || "Perk"} type`} className="w-full" />
-              {guide ? (
-                <Tip label="A guide is always per group.">
-                  <span className="flex h-8 items-center justify-between gap-2 rounded-lg border bg-muted/50 px-2.5 text-[calc(var(--aw-px)*13)] max-md:h-11">
-                    Per group
-                    <IconLock className="size-3.5 text-muted-foreground" />
-                  </span>
-                </Tip>
-              ) : (
-                <OptionSelect value={x.pricing} onChange={(v) => edit(x.key, { pricing: v as ExtraRow["pricing"] })} options={PRICING} label={`${x.name || "Perk"} pricing`} className="w-full" />
-              )}
-              <span className="max-md:col-span-2">
-                  <MoneyBox value={x.price} onChange={(v) => edit(x.key, { price: v })} placeholder="0" label={`${x.name || "Perk"} price`} invalid={Boolean(e("price"))} />
-                  {e("price") && <Err text={e("price")!} />}
-              </span>
-              <Tip label={`Remove ${x.name || "this perk"}`}>
-                <button
-                  type="button"
-                  aria-label={`Remove ${x.name || "this perk"}`}
-                  onClick={() => set("extras", (list) => list.filter((y) => y.key !== x.key))}
-                  className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:col-span-2 max-md:h-11 max-md:w-full max-md:border"
-                >
-                  <IconTrash className="size-4" />
-                </button>
-              </Tip>
-              {guide && <small className={cn(NOTE, "col-span-full")}>A guide is always per group.</small>}
-              {e("prices") && (
-                <span className="col-span-full">
-                  <Err text={e("prices")!} />
-                </span>
-              )}
-            </div>
-          );
-        })}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          disabled={draft.extras.length >= 20}
-          onClick={() => set("extras", (list) => [...list, { key: newKey(), id: null, name: "", type: "other", pricing: "perPerson", price: "", byType: {} }])}
-        >
-          <IconPlus />
-          Add a perk
-        </Button>
-      </div>
-    </Card>
-  );
-}
+// Perks (Optional): product-perks.tsx (design/perks).

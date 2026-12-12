@@ -70,6 +70,7 @@ import {
   SLUG_RESERVED,
   SLUG_RULE,
   type ExtraPricing,
+  PERK_NAME_MAX,
   type ExtraType,
   type PeopleTypeDef,
   type Product,
@@ -154,6 +155,8 @@ export type OptionRow = {
   minPeople: string;
   maxPeople: string;
   seats: string;
+  /** Update 3: no daily seat limit (seatsPerDay null). */
+  seatsUnlimited: boolean;
   guide: GuideDraft;
   dropoff: DropoffDraft;
   itinerary: ItineraryDraft;
@@ -161,7 +164,7 @@ export type OptionRow = {
   prices: Record<string, PriceCell>;
 };
 export type PeopleCell = { enabled: boolean; minAge: string; maxAge: string; minCount: string; maxCount: string };
-export type ExtraRow = { key: string; id: string | null; name: string; type: ExtraType; pricing: ExtraPricing; price: string; byType: Record<string, string> };
+export type ExtraRow = { key: string; id: string | null; type: ExtraType; item: string | null; name: string; pricing: ExtraPricing; price: string };
 /** Accessibility and fitness (design/product-accessibility). null = not answered. */
 export type AccessDraft = {
   wheelchair: boolean | null;
@@ -387,16 +390,20 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
     additionalInfo: p.additionalInfo?.content ?? null,
     cancelOn: p.freeCancellationHours != null,
     cancelHours: String(p.freeCancellationHours ?? o.freeCancellationHours[0] ?? 24),
-    extras: p.extras.map((x) => ({
-      key: newKey(),
-      id: x.id ?? null,
-      name: x.name,
-      type: x.type,
-      pricing: x.pricing,
-      // Owner: ONE price per person now. An older meal priced per people type opens with its Adult price (else the first).
-      price: str(x.price ?? (x.peopleTypePrices?.find((v) => v.peopleType === "adult") ?? x.peopleTypePrices?.[0])?.price),
-      byType: {},
-    })),
+    extras: p.extras.map((x) => {
+      // design/perks migration: an older "meal" = Food & drinks › Lunch; "guide" = Other with its name.
+      const old = x.type as string;
+      const type: ExtraType = old === "meal" ? "food_drinks" : old === "guide" ? "other" : x.type;
+      return {
+        key: newKey(),
+        id: x.id ?? null,
+        type,
+        item: old === "meal" ? (x.item ?? "lunch") : type === "other" ? null : (x.item ?? null),
+        name: x.name ?? "",
+        pricing: x.pricing,
+        price: str(x.price ?? (x.peopleTypePrices?.find((v) => v.peopleType === "adult") ?? x.peopleTypePrices?.[0])?.price),
+      };
+    }),
   };
 }
 
@@ -485,7 +492,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       notIncluded: texts(o.notIncluded),
       prices: optionTypes(o).map((t) => ({ peopleType: t.code, price: num(o.prices[t.code]?.price ?? ""), oldPrice: orNull(o.prices[t.code]?.old ?? "") })),
       pickup: pickupBody(o.pickup),
-      capacity: { minPeople: num(o.minPeople), maxPeople: num(o.maxPeople), seatsPerDay: num(o.seats) },
+      capacity: { minPeople: num(o.minPeople), maxPeople: num(o.maxPeople), seatsPerDay: o.seatsUnlimited ? null : num(o.seats) },
       guide: guideBody(o.guide),
       dropoff: dropoffBody(o.dropoff, o.pickup.mode),
       itinerary: itineraryBody(o.itinerary),
@@ -498,11 +505,14 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     capacity: saved.capacity ?? DEFAULT_CAPACITY,
     // Coming soon: stored only, the page keeps what was there.
     payment: saved.payment,
-    extras: d.extras.map((x) => {
-      const pricing: ExtraPricing = x.type === "guide" ? "perGroup" : x.pricing;
-      const base = { ...(x.id ? { id: x.id } : {}), name: x.name.trim(), type: x.type, pricing };
-      return { ...base, price: num(x.price) };
-    }),
+    extras: d.extras.map((x) => ({
+      ...(x.id ? { id: x.id } : {}),
+      type: x.type,
+      item: x.type === "other" ? null : x.item,
+      name: x.type === "other" ? x.name.trim() : null,
+      pricing: x.pricing,
+      price: x.pricing === "included" ? null : num(x.price),
+    })),
   };
 }
 
@@ -519,7 +529,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -528,7 +538,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "trust", of: (d) => [...d.trust].sort() },
   { key: "cancel", of: (d) => (d.cancelOn ? d.cancelHours : null) },
   { key: "additional", of: (d) => infoBody(d.additionalInfo) },
-  { key: "extras", of: (d) => d.extras.map((x) => [x.name.trim(), x.type, x.pricing, x.price, x.byType]) },
+  { key: "extras", of: (d) => d.extras.map((x) => [x.type, x.item, x.type === "other" ? x.name.trim() : null, x.pricing, x.pricing === "included" ? null : x.price]) },
 ];
 
 export function changedParts(d: Draft, saved: Draft): string[] {
@@ -605,7 +615,7 @@ function pickupKey(o: OptionRow, rest: string[]): string {
 
 // ---------------- capacity, guide and drop-off per option (design/option-capacity-guide-dropoff) ----------------
 
-const capacityDraft = (c: Capacity) => ({ minPeople: str(c.minPeople), maxPeople: str(c.maxPeople), seats: str(c.seatsPerDay) });
+const capacityDraft = (c: Capacity) => ({ minPeople: str(c.minPeople), maxPeople: str(c.maxPeople), seats: str(c.seatsPerDay), seatsUnlimited: c.seatsPerDay === null });
 
 /** Not provided: everything else empty (the server ignores it anyway). */
 export function guideBody(g: GuideDraft): OptionGuide {
@@ -639,7 +649,9 @@ function optionMoreProblems(o: OptionRow, p: Problems) {
   if (!(min >= 1 && min <= OPTION_MAX_PEOPLE)) p[`${k}:minPeople`] = `A whole number from 1 to ${OPTION_MAX_PEOPLE}.`;
   if (!(max >= 1 && max <= OPTION_MAX_PEOPLE)) p[`${k}:maxPeople`] = `A whole number from 1 to ${OPTION_MAX_PEOPLE}.`;
   else if (min >= 1 && max < min) p[`${k}:maxPeople`] = `At least the min people (${min}).`;
-  if (!(seats >= 1 && seats <= OPTION_SEATS_MAX)) p[`${k}:seats`] = "A whole number from 1 to 10,000.";
+  if (o.seatsUnlimited) {
+    // Unlimited (Update 3): no number to check.
+  } else if (!(seats >= 1 && seats <= OPTION_SEATS_MAX)) p[`${k}:seats`] = "A whole number from 1 to 10,000.";
   else if (min >= 1 && seats < min) p[`${k}:seats`] = `At least the min people (${min}).`;
   // Guide
   const g = o.guide;
@@ -800,13 +812,15 @@ export function problems(d: Draft): Problems {
   if (d.additionalInfo && JSON.stringify(d.additionalInfo).length > ADDITIONAL_INFO_MAX_BYTES) p["section:additional"] = "Too long: make it shorter (100 KB at most).";
   // Extras
   if (d.extras.length > 20) p["section:extras"] = "20 perks at most.";
-  const extraNames = new Set<string>();
+  const seen = new Set<string>();
   d.extras.forEach((x) => {
-    const n = x.name.trim().toLowerCase();
-    if (!n) p[`extra:${x.key}:name`] = "Enter a name.";
-    else if (extraNames.has(n)) p[`extra:${x.key}:name`] = "This name is used twice.";
-    extraNames.add(n);
-    if (!(money(x.price) >= 0)) p[`extra:${x.key}:price`] = "Enter a price (0 or more).";
+    const id = x.type === "other" ? `other:${x.name.trim().toLowerCase()}` : `${x.type}:${x.item}`;
+    if (x.type === "other" && !x.name.trim()) p[`extra:${x.key}:name`] = "Enter a name.";
+    else if (x.type === "other" && x.name.trim().length > PERK_NAME_MAX) p[`extra:${x.key}:name`] = `Use ${PERK_NAME_MAX} characters or fewer.`;
+    else if (x.type !== "other" && !x.item) p[`extra:${x.key}:name`] = "Choose a perk.";
+    else if (seen.has(id)) p[`extra:${x.key}:name`] = "Already in the list.";
+    seen.add(id);
+    if (x.pricing !== "included" && !(money(x.price) >= 0)) p[`extra:${x.key}:price`] = "Enter a price (0 or more).";
   });
   return p;
 }
