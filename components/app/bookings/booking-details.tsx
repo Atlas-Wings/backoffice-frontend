@@ -8,6 +8,7 @@ import { TableTip } from "@/components/app/data-table/table-tip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
+import { BrandLogo } from "@/components/app/config/brand-logo";
 import { bookingsApi, cancelReasonLabel, eur, inputFrom, PAYMENT_STATUSES, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine } from "@/lib/bookings";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText } from "@/lib/products";
@@ -89,7 +90,7 @@ function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingAction
       <DropdownMenuTrigger aria-label={`Status: ${b.status.toLowerCase()}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <StatusPill status={b.status} caret />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*290)]">
+      <DropdownMenuContent align="start" className="min-w-[calc(var(--aw-px)*290)]">
         <div aria-hidden className="flex flex-wrap items-center gap-1 px-2 pt-1.5 pb-2 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">
           {flow.map((s, i) => (
             <span key={s} className="flex items-center gap-1">
@@ -137,7 +138,7 @@ function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActio
       <DropdownMenuTrigger aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <PayPill status={b.paymentStatus} caret boxed />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-[calc(var(--aw-px)*260)]">
+      <DropdownMenuContent align="start" className="min-w-[calc(var(--aw-px)*260)]">
         {PAYMENT_STATUSES.map((s) => (
           <DropdownMenuItem key={s} onClick={() => void actions.payment(b, s)}>
             <PayPill status={s} />
@@ -164,10 +165,10 @@ function MoreMenu({ b, actions, locked, page }: { b: Booking; actions: BookingAc
           <IconMore />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*260)]">
+      <DropdownMenuContent align="end" className="min-w-[calc(var(--aw-px)*260)]">
         <DropdownMenuItem onClick={() => actions.copy(b)}>
           <IconCopy />
-          Copy the booking details
+          Copy details
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push(actionLogUrl(b.id))}>
           <IconLog />
@@ -619,7 +620,15 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             {b.channel?.name ?? "—"}
           </Row>
           <Row k="Brand" icon={<IconBrand />}>
-            {b.brand?.name ?? "—"}
+            {b.brand ? (
+              // Owner: the brand's logo (as in the Bookings brand filter; no logo = the globe).
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <BrandLogo brand={b.brand} size={18} />
+                <span className="truncate">{b.brand.name}</span>
+              </span>
+            ) : (
+              "—"
+            )}
           </Row>
           {b.source === "MANUAL" && (
             <Row k="Added by" icon={<IconAddedBy />}>

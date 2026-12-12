@@ -19,7 +19,9 @@ import { PageHeader } from "@/components/app/page-ui";
 import { ReloadButton } from "@/components/app/reload-button";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsCount, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tip } from "@/components/app/tip";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -30,6 +32,7 @@ import {
   eur,
   peopleShort,
   peopleText,
+  saveBookingNav,
   type Booking,
   type BookingLists,
   type BookingPage,
@@ -143,9 +146,9 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
               )}
             >
               {tabLabel(s)}
-              <span className={cn("text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] tabular-nums", phone && "text-[calc(var(--aw-px)*12)]", !on && (s === "NEW" || s === "TO_CHECK") && "font-semibold text-amber-700 dark:text-amber-400")}>
+              <TabsCount className={cn(phone && "h-[calc(var(--aw-px)*18)] min-w-[calc(var(--aw-px)*18)] text-[calc(var(--aw-px)*11.5)]", !on && (s === "NEW" || s === "TO_CHECK") && "bg-amber-500/15 font-semibold text-amber-700 dark:text-amber-400")}>
                 {counts ? tabCount(counts, s).toLocaleString("en") : "–"}
-              </span>
+              </TabsCount>
             </TabsTrigger>
           );
         })}
@@ -169,7 +172,7 @@ function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; ru
           <IconMore />
         </DropdownMenuTrigger>
       </TableTip>
-      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*230)]">
+      <DropdownMenuContent align="end" className="min-w-[calc(var(--aw-px)*230)]">
         <DropdownMenuItem onClick={onOpen}>
           <IconOpen />
           Open
@@ -194,7 +197,7 @@ function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; ru
         )}
         <DropdownMenuItem onClick={() => run(row, "copy")}>
           <IconCopy />
-          Copy the booking details
+          Copy details
         </DropdownMenuItem>
         {!fixed && (
           <>
@@ -539,6 +542,8 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
 
   // The list (mock or API). A newer query wins over an older answer.
   const seq = useRef(0);
+  // ↑/↓ across a page edge (owner): the next page's first booking, or the previous page's last.
+  const stepTo = useRef<"first" | "last" | null>(null);
   useEffect(() => {
     if (loading) return;
     const n = ++seq.current;
@@ -547,6 +552,13 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
         if (n !== seq.current) return;
         setData(p);
         setFailed(null);
+        const want = stepTo.current;
+        stepTo.current = null;
+        const row = want === "first" ? p.items[0] : want === "last" ? p.items[p.items.length - 1] : undefined;
+        if (row) {
+          setDetails(null);
+          setOpen(row.id);
+        }
       },
       (err) => {
         if (n !== seq.current) return;
@@ -617,7 +629,11 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
       (err) => actions.say(errorMessage(err))
     );
   const openRow = (r: BookingRow) => {
-    if (phone) router.push(`/bookings/${r.id}`);
+    if (phone) {
+      // The booking page's ↑ / ↓ step through this list (same order, crossing pages).
+      if (data) saveBookingNav({ ids: data.items.map((x) => x.id), query, totalPages: data.totalPages });
+      router.push(`/bookings/${r.id}`);
+    }
     else {
       setDetails(null);
       setOpen(r.id);
@@ -626,6 +642,47 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
 
   const rows = loading ? null : (data?.items ?? null);
   const cols = useMemo(() => columns(), []);
+
+  // Previous / next booking (owner): in the list's current order (tab, search, filters, sort,
+  // page), crossing to the next or previous page; disabled at the ends. J/K or ↑/↓ too.
+  const at = open && data ? data.items.findIndex((x) => x.id === open) : -1;
+  const lastPage = data?.totalPages ?? 1;
+  const canPrev = at > 0 || (at === 0 && page > 1);
+  const canNext = at >= 0 && data !== null && (at < data.items.length - 1 || page < lastPage);
+  const step = useCallback(
+    (by: -1 | 1) => {
+      if (!data || at < 0) return;
+      const row = data.items[at + by];
+      if (row) {
+        setDetails(null);
+        setOpen(row.id);
+      } else if (by === 1 && page < lastPage) {
+        stepTo.current = "first";
+        setPage(page + 1);
+      } else if (by === -1 && page > 1) {
+        stepTo.current = "last";
+        setPage(page - 1);
+      }
+    },
+    [data, at, page, lastPage]
+  );
+  useEffect(() => {
+    if (!open || phone) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.metaKey || e.ctrlKey || e.altKey || (t && (t.closest("input, textarea, select, [contenteditable=true], [role=combobox], [role=menu], [role=listbox]") || t.isContentEditable))) return;
+      if (e.key === "j" || e.key === "J" || e.key === "ArrowDown") {
+        e.preventDefault();
+        step(1);
+      } else if (e.key === "k" || e.key === "K" || e.key === "ArrowUp") {
+        e.preventDefault();
+        step(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, phone, step]);
+  const NAV = "grid size-9 place-items-center rounded-full border bg-popover text-foreground shadow-md outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
 
   // Selection (desktop table). The table gives keys; keep each row, so a CSV of picked rows needs no call.
   const pickedKeys = useMemo(() => new Set(picked.keys()), [picked]);
@@ -876,9 +933,23 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
           />
       </div>
       <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[calc(var(--aw-px)*480)] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[calc(var(--aw-px)*480)]">
+        <SheetContent side="right" className="gap-0 p-0">
           <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
           <SheetDescription className="sr-only">The booking details.</SheetDescription>
+          {/* Owner: ↑ / ↓ float OUTSIDE the sheet, a clear gap (0.75rem) left of its top-left edge;
+              placed from the sheet's own edge, so they follow any sheet width. */}
+          <div className="absolute top-3 right-full mr-3 flex flex-col gap-2">
+            <Tip label="Previous booking" side="left">
+              <button type="button" aria-label="Previous booking" aria-keyshortcuts="K ArrowUp" disabled={!canPrev} onClick={() => step(-1)} className={NAV}>
+                <ChevronUp className="size-4" />
+              </button>
+            </Tip>
+            <Tip label="Next booking" side="left">
+              <button type="button" aria-label="Next booking" aria-keyshortcuts="J ArrowDown" disabled={!canNext} onClick={() => step(1)} className={NAV}>
+                <ChevronDown className="size-4" />
+              </button>
+            </Tip>
+          </div>
           {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}
         </SheetContent>
       </Sheet>

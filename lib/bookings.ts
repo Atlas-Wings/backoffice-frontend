@@ -230,6 +230,25 @@ export const CANCEL_REASONS: { value: CancelReason; label: string }[] = [
 ];
 export const cancelReasonLabel = (r: string) => CANCEL_REASONS.find((c) => c.value === r)?.label.replace(" (write a note)", "") ?? r;
 
+// ----- prev / next on the phone booking page: the list it was opened from (this tab only) -----
+export type BookingNav = { ids: string[]; query: BookingQuery; totalPages: number };
+const NAV_KEY = "aw.bookings.nav";
+export function saveBookingNav(nav: BookingNav) {
+  try {
+    sessionStorage.setItem(NAV_KEY, JSON.stringify(nav));
+  } catch {
+    // Private mode: no prev / next.
+  }
+}
+export function readBookingNav(): BookingNav | null {
+  try {
+    const raw = sessionStorage.getItem(NAV_KEY);
+    return raw ? (JSON.parse(raw) as BookingNav) : null;
+  } catch {
+    return null;
+  }
+}
+
 // ----- the new / edit page (adapter over Products + the product calendar) -----
 export type FormPeopleType = { code: string; label: string; ages: string; minCount: number; maxCount: number; countsSeat: boolean };
 /** min/max people and the guide are the option's (V33). */
