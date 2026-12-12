@@ -377,6 +377,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
   // ---- year (desktop and phones): the product calendar's year grid, never taller than the screen ----
   const yearBody = (
     <YearScroll
+      fill
       gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25}
       top={<AheadNote to={yearRange(monthStart(cursor)).to} />}
       bottom={<YearLegend />}
@@ -510,16 +511,18 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
   return (
     <BookAheadContext.Provider value={bookAhead}>
-    <div className={cn("awc pb-6", phone && selDates.length > 0 && "pb-40")}>
+    {/* Owner: the page never scrolls (FillPage); only the calendar / list area (and the rail) scroll. */}
+    <div className={cn("awc flex min-h-0 flex-1 flex-col [&>*]:shrink-0", phone && selDates.length > 0 && "pb-40")}>
       {head}
       {phone ? (
         <>
           <ViewSwitch view={view} onChange={setView} className="mb-4 flex w-full" />
-          {phoneBody}
+          {/* Phones: the lists scroll here; the first block (toolbar or the week strip) stays on top. */}
+          <div className="flex min-h-0 flex-1 shrink! flex-col overflow-y-auto overscroll-contain [&>*:first-child]:sticky [&>*:first-child]:top-0 [&>*:first-child]:z-10 [&>*:first-child]:bg-background">{phoneBody}</div>
           {selBar}
         </>
       ) : (
-        <div className="grid grid-cols-[calc(var(--aw-px)*248)_minmax(0,1fr)] items-stretch gap-6 [--hint-h:calc(var(--aw-px)*30)] max-lg:grid-cols-1">
+        <div className="grid min-h-0 flex-1 shrink! grid-cols-[calc(var(--aw-px)*248)_minmax(0,1fr)] items-stretch gap-6 [--hint-h:calc(var(--aw-px)*30)] max-lg:grid-cols-1">
           {/* Owner: the rail lines up with the calendar, top and bottom, and stops above the hint
               line (--hint-h = its 10px margin + 20px). The small month is never cut: it is in the
               flow, so the row is at least as tall as it. Only the parts under it (filters, stops)
@@ -559,24 +562,25 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
           </div>
           </div>
           </aside>
-          <section className="min-w-0">
-            {toolbar}
-            {body}
-            <p className="mt-2.5 flex h-5 items-start gap-1.5 overflow-hidden text-[calc(var(--aw-px)*12)] text-muted-foreground">
+          <section className="relative flex min-h-0 min-w-0 flex-col">
+            <div className="shrink-0">{toolbar}</div>
+            {/* Only this area scrolls (a long day list); the month, week and year fit it. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">{body}</div>
+            <p className="mt-2.5 flex h-5 shrink-0 items-start gap-1.5 overflow-hidden text-[calc(var(--aw-px)*12)] text-muted-foreground">
               <IconMouse className="mt-px size-[calc(var(--aw-px)*13)]" />
               {HINT[view]}
             </p>
             {/* The dock floats over the calendar (owner): a 0-height sticky holder, so opening or
                 closing it never moves or shrinks the calendar. It sits over the hint line and the
                 page's bottom space, and stays on screen when a tall view scrolls. */}
-            <div className="sticky bottom-7 z-30 h-0">{selBar}</div>
+            <div className="absolute inset-x-0 bottom-7 z-30 h-0">{selBar}</div>
           </section>
         </div>
       )}
 
       <BookingPeek peek={peek} onClose={() => setPeek(null)} onOpen={openBooking} onAssign={assign} />
       <Sheet open={Boolean(open) && !phone} onOpenChange={(o) => !o && setOpen(null)}>
-        <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[calc(var(--aw-px)*480)] data-[side=right]:max-w-[calc(100vw-2rem)] data-[side=right]:sm:max-w-[calc(var(--aw-px)*480)]">
+        <SheetContent side="right" className="gap-0 p-0">
           <SheetTitle className="sr-only">Booking {details?.reference ?? ""}</SheetTitle>
           <SheetDescription className="sr-only">The booking details.</SheetDescription>
           {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}

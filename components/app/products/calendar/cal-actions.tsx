@@ -62,7 +62,10 @@ export function SelectionBar({
   onSeats,
   onReset,
   onClear,
+  lead,
 }: {
+  /** At the dock's start (the product calendar's "Apply to"). */
+  lead?: ReactNode;
   dates: string[];
   days: CalendarDay[];
   today: string;
@@ -81,6 +84,7 @@ export function SelectionBar({
       aria-label="Selected days"
       className="awc z-30 flex items-center gap-1 rounded-[calc(var(--radius)*1.3)] border bg-card py-2 pr-2 pl-4 shadow-lg max-md:fixed max-md:inset-x-2 max-md:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-md:flex-wrap max-md:px-2 md:absolute md:-bottom-4 md:left-1/2 md:w-max md:max-w-full md:-translate-x-1/2"
     >
+      {lead && <span className="mr-1 shrink-0 max-md:order-first max-md:w-full max-md:px-1 max-md:pb-1 [&>button]:max-md:w-full [&>button]:max-md:max-w-none">{lead}</span>}
       <span className="mr-2 flex min-w-0 flex-col leading-tight max-md:w-full max-md:flex-row max-md:items-baseline max-md:gap-2 max-md:px-1 max-md:pb-1">
         <b className="text-[calc(var(--aw-px)*13)] font-semibold tabular-nums">{daysText(dates.length)}</b>
         <small className="truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{selectionText(dates, today)}</small>
@@ -160,7 +164,7 @@ export function Modal({ open, onOpenChange, pending, title, sub, children, foot,
   );
 }
 
-export function Seg<T extends string>({ value, options, onChange, label, className }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string; className?: string }) {
+export function Seg<T extends string>({ value, options, onChange, label, className }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
     <span role="radiogroup" aria-label={label} className={cn("inline-flex rounded-lg border bg-muted/50 p-0.5", className)}>
       {options.map(([v, t]) => (
@@ -170,7 +174,7 @@ export function Seg<T extends string>({ value, options, onChange, label, classNa
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={cn("flex-1 rounded-md px-3.5 py-1.5 text-[calc(var(--aw-px)*12.5)] outline-none focus-visible:ring-2 focus-visible:ring-ring", value === v ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground")}
+          className={cn("inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-[calc(var(--aw-px)*12.5)] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring", value === v ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground")}
         >
           {t}
         </button>
@@ -288,17 +292,30 @@ export function PriceDialog({
       }
     >
       {applyTo}
-      <Seg
-        label="Raise or lower"
-        value={mode}
-        onChange={setMode}
-        options={[
-          ["raise", "Raise"],
-          ["lower", "Lower"],
-        ]}
-        className="justify-self-start max-md:w-full"
-      />
+      {/* Owner: [↑ Raise | ↓ Lower] [amount] [% / €] on one row. */}
       <div className="flex flex-wrap items-center gap-2.5">
+        <Seg
+          label="Raise or lower"
+          value={mode}
+          onChange={setMode}
+          options={[
+            [
+              "raise",
+              <>
+                <IconArrowUp className="size-3.5" />
+                Raise
+              </>,
+            ],
+            [
+              "lower",
+              <>
+                <IconArrowDown className="size-3.5" />
+                Lower
+              </>,
+            ],
+          ]}
+          className="shrink-0"
+        />
         <input
           inputMode="decimal"
           autoFocus

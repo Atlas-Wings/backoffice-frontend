@@ -164,7 +164,7 @@ export function ItineraryBlock({ option: o, productId, issues, onChange }: { opt
           <DropdownMenuTrigger aria-label={`Actions for stop ${idx + 1}`} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11">
             <IconMore className="size-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuContent align="end" className="min-w-44">
             <DropdownMenuItem disabled={idx === 0} onClick={() => move(-1)}>
               <IconArrowUp />
               Move up

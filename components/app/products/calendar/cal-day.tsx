@@ -264,7 +264,7 @@ export function DayMenu({
     <Menu.Root open onOpenChange={(o) => !o && onClose()}>
       <Menu.Portal>
         <Menu.Positioner anchor={anchor} side="bottom" align="start" sideOffset={4} className="isolate z-50 outline-none">
-          <Menu.Popup className="aw-layer awc w-[calc(var(--aw-px)*300)] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95">
+          <Menu.Popup className="aw-layer awc w-max min-w-[calc(var(--aw-px)*300)] max-w-[min(26rem,calc(100vw-1rem))] origin-(--transform-origin) overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95">
             <div className="flex items-baseline justify-between gap-3 border-b px-2 pt-1.5 pb-2 text-[calc(var(--aw-px)*12.5)]">
               <b className="font-semibold">{title}</b>
               <span className="text-muted-foreground tabular-nums">{sub}</span>

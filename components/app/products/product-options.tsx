@@ -119,7 +119,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                   <DropdownMenuTrigger aria-label={`Actions for option ${i + 1}`} className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11">
                     <IconMore className="size-4" />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuContent align="end" className="min-w-44">
                     <DropdownMenuItem disabled={draft.options.length >= OPTIONS_MAX} onClick={() => duplicate(o)}>
                       <IconCopy />
                       Duplicate

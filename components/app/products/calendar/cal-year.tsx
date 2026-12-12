@@ -12,12 +12,12 @@ import { MONTHS, WD, dayNum, dayLabel, monthName } from "./cal-kit";
  * stays put; only this box scrolls, with the app scrollbar. Its height = the screen bottom − its top
  * − `gapRem` (the hint line and the page's bottom space).
  */
-export function YearScroll({ children, top, bottom, gapRem = 3, className }: { children: ReactNode; /** Stays put above the grid (the "Not open yet" note). */ top?: ReactNode; /** Stays put under it (the legend). */ bottom?: ReactNode; gapRem?: number; className?: string }) {
+export function YearScroll({ children, top, bottom, gapRem = 3, className, fill = false }: { children: ReactNode; /** Stays put above the grid (the "Not open yet" note). */ top?: ReactNode; /** Stays put under it (the legend). */ bottom?: ReactNode; gapRem?: number; className?: string; /** Inside a page that already fits the screen: fill the parent instead of measuring. */ fill?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState<number | null>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || fill) return;
     let raf = 0;
     const fit = () => {
       cancelAnimationFrame(raf);
@@ -33,9 +33,9 @@ export function YearScroll({ children, top, bottom, gapRem = 3, className }: { c
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", fit);
     };
-  }, [gapRem]);
+  }, [gapRem, fill]);
   return (
-    <div ref={ref} style={h ? { maxHeight: h } : undefined} className={cn("flex min-h-0 flex-col", className)}>
+    <div ref={ref} style={h && !fill ? { maxHeight: h } : undefined} className={cn("flex min-h-0 flex-col", fill && "h-full", className)}>
       {top && <div className="shrink-0">{top}</div>}
       {/* Owner: only the grid scrolls, between the note and the legend (the app scrollbar). */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">{children}</div>

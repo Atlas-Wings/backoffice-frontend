@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
+import { FillPage } from "@/components/app/data-table/fill-page";
 import { GlobalCalendarView } from "@/components/app/calendar/calendar-page";
 
 export const metadata: Metadata = { title: "Calendar" };
@@ -8,5 +9,10 @@ export const metadata: Metadata = { title: "Calendar" };
 // "No access" page, even by URL (they see their trips in My trips).
 export default async function CalendarPage() {
   const user = await requireRole(["OWNER", "MANAGER"]);
-  return <GlobalCalendarView userId={user.id} />;
+  // Owner: the page never scrolls (only the calendar / list area): it fills the screen.
+  return (
+    <FillPage>
+      <GlobalCalendarView userId={user.id} />
+    </FillPage>
+  );
 }

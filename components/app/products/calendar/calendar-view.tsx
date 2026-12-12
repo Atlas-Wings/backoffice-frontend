@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { IconArrowDown, IconArrowLeft, IconArrowUp, IconEdit, IconLock, IconMouse, IconTickSquare } from "../icons";
 import { useLoad } from "../parts";
 import { InactiveDialog, PriceDialog, SeatsDialog, SelectionBar, daysText } from "./cal-actions";
-import { APPLY_THIS, ApplyToControl, OptionSwitcher, applyIds, applyText, type ApplyTo, type CalOption } from "./cal-options";
+import { APPLY_THIS, ApplyToControl, ApplyToDock, OptionSwitcher, applyIds, applyText, type ApplyTo, type CalOption } from "./cal-options";
 import { AgendaCards, AgendaRows, useAgenda, weekTitle } from "./cal-agenda";
 import { DayMenu, DayPanel, type DayActions, type MenuState } from "./cal-day";
 import { useDayInput, type Anchor } from "./cal-input";
@@ -357,6 +357,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
     if (view === "year")
       return (
         <YearScroll
+          fill
           gapRem={phone ? (selDates.length > 0 ? 10 : 1.5) : 3.25}
           top={<AheadNote to={yearRange(monthStart(cursor)).to} />}
           bottom={<YearLegend />}
@@ -420,24 +421,31 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
         onSeats={() => actions.seats(selDates)}
         onReset={() => actions.reset(selDates)}
         onClear={clear}
+        lead={<ApplyToDock options={options} current={optionId} value={applyTo} onChange={setApplyTo} />}
       />
     ) : null;
 
+  // Owner: the option switcher sits at the top of the rail (phones: at the top, where the rail goes).
+  const switcher = (cls?: string) => (
+    <OptionSwitcher
+      options={options}
+      value={optionId}
+      className={cls}
+      onChange={(o) => {
+        setPicked(o);
+        setApplyTo(APPLY_THIS);
+        clear();
+      }}
+    />
+  );
+
   return (
     <BookAheadContext.Provider value={bookAhead}>
-    <div className={cn("awc pb-6", phone && selDates.length > 0 && "pb-36")}>
+    {/* Owner: the page never scrolls (like the main Calendar): it fills the screen (FillPage), the
+        header, toolbar, switcher, note and legend stay put; only the grid and the rail scroll. */}
+    <div className={cn("awc flex min-h-0 flex-1 flex-col [&>*]:shrink-0", phone && selDates.length > 0 && "pb-36")}>
       {head}
-      <OptionSwitcher
-        options={options}
-        value={optionId}
-        onChange={(o) => {
-          setPicked(o);
-          setApplyTo(APPLY_THIS);
-          clear();
-        }}
-      />
       {/* Days selected: the changes from the bar or the menu go to these options. */}
-      {sel.size > 0 && options.length > 1 && <div className="mb-3 max-w-xl">{applyBox}</div>}
       {(main.data?.productActive === false || product.data?.active === false) && (
         <p role="status" className="mb-4 flex items-center gap-2 rounded-[var(--radius)] border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-[calc(var(--aw-px)*12.5)]">
           <IconLock className="size-4 shrink-0 text-amber-700 dark:text-amber-400" />
@@ -448,6 +456,7 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
       )}
       {phone ? (
         <>
+          {switcher("mb-3")}
           <ViewSwitch view={view} onChange={setView} className="mb-3 flex w-full" />
           {pick.selecting && (
             <p className="mb-2 flex items-center justify-between gap-2 rounded-md bg-muted/60 px-3 py-2 text-[calc(var(--aw-px)*12.5)]">
@@ -458,13 +467,15 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
             </p>
           )}
           {toolbar}
-          {body}
+          <div className="flex min-h-0 flex-1 shrink! flex-col overflow-y-auto overscroll-contain">{body}</div>
           {selBar}
         </>
       ) : (
-        <div className="grid grid-cols-[calc(var(--aw-px)*248)_minmax(0,1fr)] items-start gap-6 max-lg:grid-cols-1">
-          {/* Never taller than the screen (the month fits the screen; the rail scrolls on its own, with a gap before its scrollbar). */}
-          <aside className="sticky top-3 flex max-h-[calc(100svh-16rem)] flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable] max-lg:hidden">
+        <div className="grid min-h-0 flex-1 shrink! grid-cols-[calc(var(--aw-px)*248)_minmax(0,1fr)] items-stretch gap-6 max-lg:grid-cols-1">
+          {/* The rail: the switcher stays put; the small month and "This week" scroll on their own when too tall. */}
+          <aside className="flex min-h-0 flex-col gap-3.5 max-lg:hidden">
+            {switcher("shrink-0")}
+            <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]">
             <MiniMonth
               month={railMonth}
               days={rail.data ? byDate(rail.data) : null}
@@ -481,18 +492,20 @@ export function ProductCalendarView({ id, userId, skeleton }: { id: string; user
               <h4 className="mb-2 text-[calc(var(--aw-px)*12.5)] font-semibold text-muted-foreground">This week</h4>
               <WeekSummary days={thisWeek.data?.days ?? null} today={today} />
             </section>
+            </div>
           </aside>
-          <section className="min-w-0">
-            {toolbar}
-            {body}
-            <p className="mt-2.5 flex items-start gap-1.5 text-[calc(var(--aw-px)*12)] text-muted-foreground">
+          <section className="relative flex min-h-0 min-w-0 flex-col">
+            <div className="shrink-0">{toolbar}</div>
+            {/* Only this area scrolls (the views that are taller than the screen). */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">{body}</div>
+            <p className="mt-2.5 flex shrink-0 items-start gap-1.5 text-[calc(var(--aw-px)*12)] text-muted-foreground">
               <IconMouse className="mt-px size-[calc(var(--aw-px)*13)]" />
               {HINT[view]}
             </p>
             {/* The dock floats over the calendar (owner): a 0-height sticky holder, so opening or
                 closing it never moves or shrinks the calendar. It sits over the hint line and the
                 page's bottom space, and stays on screen when a tall view scrolls. */}
-            <div className="sticky bottom-7 z-30 h-0">{selBar}</div>
+            <div className="absolute inset-x-0 bottom-7 z-30 h-0">{selBar}</div>
           </section>
         </div>
       )}
