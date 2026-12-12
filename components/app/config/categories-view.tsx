@@ -14,6 +14,7 @@ import type { DataTableColumn } from "@/components/app/data-table/types";
 import { IconChevronRight } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { PopoverSwitch } from "@/components/app/popover-switch";
+import { useCan } from "@/components/app/permissions";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
 import { actionLogUrl, activePath, BOOKING_FORMS, categoryMovePath, formLabel, type Category } from "@/lib/config";
@@ -99,6 +100,8 @@ type DragView = { id: string; x: number; y: number; line: { y: number; left: num
  */
 export function CategoriesView({ categories, failed, loading }: { categories: Category[] | null; failed?: boolean; loading?: boolean }) {
   const router = useRouter();
+  // Turn on/off is its own key ("categories.delete", shown as "Turn on/off"), like the backend.
+  const canToggle = useCan("categories.delete");
   const actions = useConfigActions("categories");
   const say = actions.say;
   const [sheet, setSheet] = useState<{ open: boolean; category: Category | null; parentId?: string; at?: number; n: number }>({ open: false, category: null, n: 0 });
@@ -403,6 +406,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
         key={`${c.id}:${c.active}`}
         value={c.active}
         label={`${c.name} on the booking form`}
+        lockedReason={canToggle ? null : "You can't turn categories on or off"}
         confirmTitle={`Turn off ${c.name}?`}
         confirmText={`${c.name} is hidden from the booking form${inside ? `, and the ${kidsText(inside)} inside it ${inside === 1 ? "is" : "are"} hidden too` : ""}.${stay} You can turn it on again.`}
         save={(on) => api(activePath("categories", c.id, on), { method: "POST" })}

@@ -22,8 +22,8 @@ export function TableTip({
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent side={side} sideOffset={6} className="pointer-events-none">
-        {label}
+      <TooltipContent side={side} sideOffset={6} className="pointer-events-none max-w-[min(20rem,calc(100vw-2rem))]">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       </TooltipContent>
     </Tooltip>
   );

@@ -29,7 +29,10 @@ export function Tip({ label, children, ...content }: TipProps) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent {...content}>{label}</TooltipContent>
+      {/* Long unbroken text (URLs, emails, slugs) wraps inside the box (max 20rem), never past it. */}
+      <TooltipContent {...content} className="max-w-[min(20rem,calc(100vw-2rem))]">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+      </TooltipContent>
     </Tooltip>
   );
 }

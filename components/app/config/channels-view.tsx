@@ -95,7 +95,8 @@ export function ChannelsView({
 }) {
   const router = useRouter();
   // Permissions: hide what this user can't do (turning on / off is "Edit": api-contract.md).
-  const may = useCanMany({ create: "channels.create", edit: "channels.edit", log: "action-log.view" });
+  // Turn on/off is its own key ("channels.delete", shown as "Turn on/off"), like the backend.
+  const may = useCanMany({ create: "channels.create", edit: "channels.edit", toggle: "channels.delete", log: "action-log.view" });
   const [rangePending, startRange] = useTransition();
   const statsBusy = Boolean(loading || rangePending);
   const byId = useMemo(() => new Map((stats?.channels ?? []).map((l) => [l.channelId, l])), [stats]);
@@ -186,7 +187,7 @@ export function ChannelsView({
         key={`${c.id}:${c.active}`}
         value={c.active}
         label={`${c.name} active`}
-        lockedReason={may.edit ? null : "You can't turn channels on or off"}
+        lockedReason={may.toggle ? null : "You can't turn channels on or off"}
         confirmTitle={`Turn off ${c.name}?`}
         confirmText="No new tracking links, and its links stop counting new visits. Old requests keep this channel. You can turn it on again."
         save={(on) => api(activePath("channels", c.id, on), { method: "POST" })}

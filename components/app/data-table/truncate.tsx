@@ -27,7 +27,9 @@ export function Truncate({ text, children, className }: { text: string; children
   return (
     <Tooltip open={open} onOpenChange={(next) => setOpen(next && cut())}>
       <TooltipTrigger render={span} />
-      <TooltipContent className="pointer-events-none max-w-[calc(var(--aw-px)*360)] break-words">{text}</TooltipContent>
+      <TooltipContent className="pointer-events-none max-w-[min(calc(var(--aw-px)*360),calc(100vw-2rem))]">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+      </TooltipContent>
     </Tooltip>
   );
 }
