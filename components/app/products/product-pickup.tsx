@@ -214,7 +214,7 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
           )}
 
           {p.mode === "radius" && (
-            <div className="flex flex-col gap-3">
+            <div className={cn(MAP_ROW, "flex flex-col gap-3")}>
               {map}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
                 <span className="text-muted-foreground">Center:</span>
