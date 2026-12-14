@@ -12,7 +12,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { MAX_CUSTOM_ACCENTS, parseHex, type Preferences } from "@/lib/preferences";
+import { allNavCountsPatch, MAX_CUSTOM_ACCENTS, navCountsShown, navCountsState, oneNavCountPatch, parseHex, type Preferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 import { sp } from "@/lib/px";
 import {
@@ -46,6 +46,7 @@ import {
   SWATCH_MINI,
   SWATCH_NAME,
   SWITCHES,
+  NavCountRows,
   TEMPLATE_CHIP,
   TEMPLATE_NAME,
   TEMPLATE_PREVIEW,
@@ -88,12 +89,13 @@ const FIELD_NAMES: Record<PrefField, string> = {
   font: COPY.font.label,
   textSize: COPY.textSize.label,
   density: COPY.density.label,
+  navCountModules: "Counters per item",
   ...(Object.fromEntries(SWITCHES.map((w) => [w.key, w.label])) as Record<(typeof SWITCHES)[number]["key"], string>),
 };
 
 export function GeneralSettings() {
   // The page shows the SELECTIONS (draft); the app keeps the saved look until Save.
-  const { draft: prefs, setPref, setPrefs, status, changed, commit, discard, subMenuHoverKnown } = usePrefs();
+  const { prefs: saved, draft: prefs, setPref, setPrefs, status, changed, commit, discard, subMenuHoverKnown, navCountsKnown } = usePrefs();
   const fav = useFaviconDraft();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -230,9 +232,31 @@ export function GeneralSettings() {
         {SWITCHES.map((s) => {
           // "Open sub-menus on hover" needs the backend field: an older backend refuses it, so the switch stays off and locked.
           const locked = s.key === "subMenuOpenOnHover" && !subMenuHoverKnown;
-          const toggle = <Switch aria-label={s.label} checked={prefs[s.key]} disabled={locked} onCheckedChange={(v) => setPref(s.key, v)} />;
+          // "Show counters" is an "all" switch over the items below (on / mixed "–" / off); a click from mixed turns all on.
+          const counts = s.key === "showNavCounts" && navCountsKnown ? navCountsState(prefs) : null;
+          const toggle = counts ? (
+            <Switch aria-label={s.label} checked={counts === "on"} mixed={counts === "mixed"} onCheckedChange={() => setPrefs(allNavCountsPatch(counts !== "on"))} />
+          ) : (
+            <Switch aria-label={s.label} checked={prefs[s.key]} disabled={locked} onCheckedChange={(v) => setPref(s.key, v)} />
+          );
           return (
-            <Row key={s.key} label={s.label} help={locked ? `${s.help} Coming soon: needs a server update.` : s.help} changed={dirty(s.key)} keepInline>
+            <Row
+              key={s.key}
+              label={s.label}
+              help={locked ? `${s.help} Coming soon: needs a server update.` : s.help}
+              changed={dirty(s.key)}
+              keepInline
+              below={
+                s.key === "showNavCounts" && (
+                  <NavCountRows
+                    values={navCountsShown(prefs)}
+                    saved={navCountsShown(saved)}
+                    known={navCountsKnown}
+                    onChange={(id, on) => setPrefs(oneNavCountPatch(prefs, id, on))}
+                  />
+                )
+              }
+            >
               {s.key === "activeMarker" ? (
                 <span className="flex items-center gap-3">
                   <MarkerSample on={prefs.activeMarker} />

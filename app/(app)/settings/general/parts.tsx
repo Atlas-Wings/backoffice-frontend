@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { IconNoAccess } from "@/components/app/icons";
-import type { Preferences } from "@/lib/preferences";
+import { NAV_COUNT_MODULES, type NavCountModule, type Preferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 import { sp } from "@/lib/px";
 
 // Shared by the page (general-settings.tsx) and its loader (general-loader.tsx):
@@ -139,8 +140,41 @@ export const SWITCHES: {
   { key: "subMenuOpenOnHover", label: "Open sub-menus on hover", help: "Groups like Products open while your mouse is on them. A click keeps one open." },
   { key: "stickyHeaders", label: "Sticky table headers", help: "Column titles stay on top while you scroll a table." },
   { key: "showTooltips", label: "Show tooltips", help: "Small hints when you point at icons and buttons." },
-  { key: "showNavCounts", label: "Show counters in the sidebar", help: "Shows numbers such as +1 next to Action log." },
+  { key: "showNavCounts", label: "Show counters in the sidebar", help: "Numbers next to menu items, such as new bookings. Pick the items below." },
 ];
+
+/**
+ * Under "Show counters in the sidebar" (an "all" switch): one indented row per
+ * menu item that can show a counter, label on the left, its switch on the right
+ * under the other switches (a small inset: nested). An older backend refuses the
+ * field: then they are locked with a note.
+ */
+export function NavCountRows({
+  values,
+  saved,
+  known,
+  onChange,
+}: {
+  /** What each switch shows (navCountsShown). */
+  values: Record<NavCountModule, boolean>;
+  saved: Record<NavCountModule, boolean>;
+  known: boolean;
+  onChange: (id: NavCountModule, on: boolean) => void;
+}) {
+  return (
+    <div className="ml-[calc(var(--aw-px)*6)] border-l border-border pl-4">
+      <ul className={cn("flex flex-col gap-2.5", !known && "opacity-50")} aria-label="Counters per item">
+        {NAV_COUNT_MODULES.map((m) => (
+          <li key={m.id} className="flex items-center justify-between gap-5 pr-3 max-md:gap-2.5">
+            <RowLabel label={m.label} help={m.help} changed={values[m.id] !== saved[m.id]} />
+            <Switch aria-label={m.label} checked={values[m.id]} disabled={!known} onCheckedChange={(on) => onChange(m.id, on)} />
+          </li>
+        ))}
+      </ul>
+      {!known && <p className="mt-2 text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Coming soon: needs a server update.</p>}
+    </div>
+  );
+}
 
 // ---------- size classes (page + loader) ----------
 

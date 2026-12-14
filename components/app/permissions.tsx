@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { NoAccessScreen } from "@/components/app/error-screens";
 import { activePlace } from "@/lib/nav";
-import { can, startPage, type PermissionHolder } from "@/lib/permissions";
+import { can, canAny, startPage, type PermissionHolder } from "@/lib/permissions";
 
 const PermissionsContext = createContext<PermissionHolder | null>(null);
 
@@ -49,7 +49,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const place = user ? activePlace(pathname, user.role) : null;
   const perm = place?.leaf?.perm ?? place?.item.perm;
-  const blocked = Boolean(user && perm && !can(user, perm));
+  const blocked = Boolean(user && perm && !canAny(user, perm));
   const toStart = blocked && pathname === "/dashboard";
   useEffect(() => {
     if (toStart && user) router.replace(startPage(user));

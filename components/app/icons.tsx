@@ -91,6 +91,8 @@ const ICONS = {
   Refresh: { icon: Isx.Refresh },
   Home: { icon: Isx.Home2 },
   Login: { icon: Isx.LoginCurve },
+  // Products › Labels & destinations, Destinations tab (batch-5 §4): the permissions matrix row.
+  Destinations: { icon: Isx.Location },
 } satisfies Record<string, IconDef>;
 
 export type IconId = keyof typeof ICONS;
@@ -135,6 +137,7 @@ export const IconDashboard = make("Dashboard");
 export const IconGeneral = make("General");
 export const IconUsers = make("Users");
 export const IconActionLog = make("ActionLog");
+export const IconDestinations = make("Destinations");
 export const IconTrips = make("Trips");
 export const IconHelp = make("Help");
 export const IconSettings = make("Settings");

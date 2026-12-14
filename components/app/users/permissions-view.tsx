@@ -8,6 +8,7 @@ import { Bone } from "@/components/app/data-table/parts";
 import { Truncate } from "@/components/app/data-table/truncate";
 import {
   IconActionLog,
+  IconDestinations,
   IconBrands,
   IconCategories,
   IconChannels,
@@ -37,6 +38,7 @@ export const PAGE_ICON: Record<string, ComponentType<AppIconProps>> = {
   bookings: IconBookings,
   products: IconProducts,
   labels: IconLabels,
+  destinations: IconDestinations,
   categories: IconCategories,
   "vehicle-classes": IconVehicleClasses,
   users: IconUsers,

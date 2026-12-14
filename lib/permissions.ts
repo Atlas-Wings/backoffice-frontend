@@ -11,6 +11,7 @@ export const PERMISSION_PAGES = [
   "categories",
   "vehicle-classes",
   "labels",
+  "destinations",
   "users",
   "action-log",
   "brands",
@@ -51,6 +52,11 @@ export function can(user: PermissionHolder | null | undefined, key: string): boo
   return (user.permissions ?? MANAGER_DEFAULTS).includes(k);
 }
 
+/** A page that needs one of several views (e.g. Labels & destinations: labels OR destinations). */
+export type PagePerm = PermissionPage | readonly PermissionPage[];
+export const canAny = (user: PermissionHolder | null | undefined, perm: PagePerm) =>
+  typeof perm === "string" ? can(user, perm) : perm.some((p) => can(user, p));
+
 /** Where each page lives (the first page a user can open = their start page). */
 const PAGE_HREF: Record<PermissionPage, string> = {
   dashboard: "/dashboard",
@@ -60,6 +66,7 @@ const PAGE_HREF: Record<PermissionPage, string> = {
   categories: "/products/categories",
   "vehicle-classes": "/products/vehicle-classes",
   labels: "/products/labels",
+  destinations: "/products/labels?tab=destinations",
   users: "/users",
   "action-log": "/action-log",
   brands: "/configuration/brands",

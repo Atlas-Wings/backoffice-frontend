@@ -39,6 +39,50 @@ export const PREF_VERSION = 4;
 
 type Choices = typeof PREF_CHOICES;
 export type PrefKey = keyof Choices;
+
+/**
+ * The menu items that can show a counter, in menu order. The ids are the menu
+ * item ids (lib/nav.ts) and the keys of navCountModules (backend allow-list).
+ */
+export const NAV_COUNT_MODULES = [
+  { id: "bookings", label: "Bookings", help: "New bookings." },
+  { id: "action-log", label: "Action log", help: "Entries since you last opened it." },
+] as const;
+export type NavCountModule = (typeof NAV_COUNT_MODULES)[number]["id"];
+
+function allNavCounts(on: boolean): Record<NavCountModule, boolean> {
+  return Object.fromEntries(NAV_COUNT_MODULES.map((m) => [m.id, on])) as Record<NavCountModule, boolean>;
+}
+
+/** Saved per-item switches → one boolean per known item (missing or not a boolean = on). */
+export function normalizeNavCountModules(value: unknown): Record<NavCountModule, boolean> {
+  const source = (value && typeof value === "object" && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  return Object.fromEntries(NAV_COUNT_MODULES.map((m) => [m.id, source[m.id] !== false])) as Record<NavCountModule, boolean>;
+}
+
+/**
+ * "Show counters in the sidebar" is an "all" switch over the items (owner):
+ * what each item's switch shows = its own value, and every item is off while
+ * showNavCounts is off (older saves). The master shows on (all on), mixed or off.
+ */
+export function navCountsShown(prefs: Preferences): Record<NavCountModule, boolean> {
+  return prefs.showNavCounts ? prefs.navCountModules : allNavCounts(false);
+}
+export function navCountsState(prefs: Preferences): "on" | "mixed" | "off" {
+  const on = Object.values(navCountsShown(prefs)).filter(Boolean).length;
+  return on === 0 ? "off" : on === NAV_COUNT_MODULES.length ? "on" : "mixed";
+}
+/** The master: on = every item on; off = every item off (no counters). */
+export const allNavCountsPatch = (on: boolean): Pick<Preferences, "showNavCounts" | "navCountModules"> => ({ showNavCounts: on, navCountModules: allNavCounts(on) });
+/** One item's switch; the master stays on while at least one item is on. */
+export function oneNavCountPatch(prefs: Preferences, id: NavCountModule, on: boolean): Pick<Preferences, "showNavCounts" | "navCountModules"> {
+  const navCountModules = { ...navCountsShown(prefs), [id]: on };
+  return { showNavCounts: Object.values(navCountModules).some(Boolean), navCountModules };
+}
+
+/** Does this menu item show its counter? (The master switch, then the item's own.) */
+export const showsNavCount = (prefs: Preferences, id: string) =>
+  prefs.showNavCounts && (prefs.navCountModules as Record<string, boolean>)[id] !== false;
 /** "auto" = the template's own colour; else a custom colour "#rrggbb" (lower case). */
 export type Accent = "auto" | `#${string}`;
 export type Preferences = {
@@ -56,6 +100,8 @@ export type Preferences = {
   showTooltips: boolean;
   /** Counters next to menu items, e.g. "+1" on Action log (on by default). */
   showNavCounts: boolean;
+  /** Per menu item: show its counter (Show counters must be on too). Missing = on. */
+  navCountModules: Record<NavCountModule, boolean>;
   accent: Accent;
   /** The owner's saved custom colours ("#rrggbb", newest last, at most 8); the circles in Settings › General. */
   customAccents: `#${string}`[];
@@ -79,6 +125,7 @@ export const DEFAULT_PREFS: Preferences = {
   stickyHeaders: true,
   showTooltips: true,
   showNavCounts: true,
+  navCountModules: allNavCounts(true),
 };
 
 /** Cookie mirror read by the <head> script (not HttpOnly on purpose). */
@@ -134,6 +181,7 @@ export function normalizePrefs(raw: unknown): Preferences {
     stickyHeaders: source.stickyHeaders !== false,
     showTooltips: source.showTooltips !== false,
     showNavCounts: source.showNavCounts !== false,
+    navCountModules: normalizeNavCountModules(source.navCountModules),
     accent: normalizeAccent(source.accent),
     customAccents: normalizeCustomAccents(source.customAccents),
   };
@@ -152,17 +200,24 @@ export function normalizePrefs(raw: unknown): Preferences {
 }
 
 /** The PUT body: the full object (the server keeps the icon set fixed, so it is left out). */
-export function toRequest(prefs: Preferences, withCustomAccents = true, withSubMenuHover = true): Record<string, unknown> {
+export function toRequest(prefs: Preferences, withCustomAccents = true, withSubMenuHover = true, withNavCountModules = true): Record<string, unknown> {
   const body: Record<string, unknown> = { ...prefs, version: PREF_VERSION };
   // A backend without one of these fields refuses unknown keys: then it is left out.
   if (!withCustomAccents) delete body.customAccents;
   if (!withSubMenuHover) delete body.subMenuOpenOnHover;
+  if (!withNavCountModules) delete body.navCountModules;
   return body;
 }
 
 /** Does this backend know "Open sub-menus on hover"? (It sends subMenuOpenOnHover back.) */
 export const knowsSubMenuHover = (raw: unknown) =>
   Boolean(raw && typeof raw === "object" && typeof (raw as Record<string, unknown>).subMenuOpenOnHover === "boolean");
+
+/** Does this backend know the per-item counters? (It sends navCountModules back, an object.) */
+export const knowsNavCountModules = (raw: unknown) => {
+  const v = raw && typeof raw === "object" ? (raw as Record<string, unknown>).navCountModules : undefined;
+  return Boolean(v && typeof v === "object" && !Array.isArray(v));
+};
 
 /** Does this backend know the saved colours? (It sends customAccents back.) */
 export const knowsCustomAccents = (raw: unknown) =>

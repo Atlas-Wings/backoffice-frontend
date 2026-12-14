@@ -12,7 +12,7 @@ import { fullDay } from "./cells";
 import { isInvite, uiStatus } from "./model";
 import { rowPermissions, type Me, type UserActions } from "./user-actions";
 import { ForgotPasswordSwitch } from "./two-factor-switch";
-import { IconActive, IconCancel, IconDisabled, IconPermissions, IconRole, IconSend, IconTwoFactor } from "./user-icons";
+import { IconActive, IconCancel, IconDisabled, IconEdit, IconPermissions, IconSend, IconTwoFactor } from "./user-icons";
 
 const HEAD = "mb-1.5 flex items-baseline justify-between text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
 const KV = "grid grid-cols-[calc(var(--aw-px)*104)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1";
@@ -218,10 +218,10 @@ export function UserDetails({ user, me, actions, stacked }: { user: UserSummary;
               Permissions
             </Button>
           )}
-          {can.changeRole && (
-            <Button variant="outline" size="sm" onClick={() => actions.ask("role", user)}>
-              <IconRole />
-              Change role
+          {can.edit && (
+            <Button variant="outline" size="sm" onClick={() => actions.edit(user)}>
+              <IconEdit />
+              Edit user
             </Button>
           )}
           {can.reset2fa && (

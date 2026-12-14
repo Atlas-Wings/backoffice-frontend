@@ -82,6 +82,12 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
   }, [link]);
   // Invite sheet (owner: a sheet, not a dialog). ?invite=1 opens it once, then leaves the URL.
   const [inviteOpen, setInviteOpen] = useState(Boolean(inviteOnOpen));
+  // A "new" screen always opens empty: each open is a fresh sheet (Cancel never keeps typed values).
+  const [inviteKey, setInviteKey] = useState(0);
+  const openInvite = () => {
+    setInviteKey((k) => k + 1);
+    setInviteOpen(true);
+  };
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has("invite")) return;
@@ -115,7 +121,7 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
   };
 
   const inviteButton = (
-    <Button onClick={() => setInviteOpen(true)}>
+    <Button onClick={openInvite}>
       <IconUserAdd />
       Invite
     </Button>
@@ -165,7 +171,7 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
   return (
     <>
       {description !== undefined && (
-        <PageHeader title="Users" description={description} action={canInvite ? <InviteButton onClick={() => setInviteOpen(true)} /> : undefined} />
+        <PageHeader title="Users" description={description} action={canInvite ? <InviteButton onClick={openInvite} /> : undefined} />
       )}
       <UserTabs value={filters.tab} counts={counts} onPick={(tab) => onFilters({ ...NO_FILTERS, tab, q: filters.q, sort: filters.sort })} />
       <DataTable
@@ -212,7 +218,7 @@ export function UsersView({ me, users, total, page, counts, filters, failed, loa
         openId={link?.openId ?? null}
         onFilters={onFilters}
       />
-      {canInvite && <InviteSheet open={inviteOpen} onOpenChange={setInviteOpen} onInvited={onInvited} />}
+      {canInvite && <InviteSheet key={inviteKey} open={inviteOpen} onOpenChange={setInviteOpen} onInvited={onInvited} />}
       {actions.dialogs}
     </>
   );

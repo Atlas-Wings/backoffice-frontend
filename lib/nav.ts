@@ -23,7 +23,7 @@ import {
 import { IconBookings, IconCalendar, IconLabels, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
 import { IconLegal } from "@/components/app/legal/icons";
 import type { Role } from "./auth-types";
-import { can, type PermissionPage } from "./permissions";
+import { canAny, type PagePerm } from "./permissions";
 
 const OFFICE: Role[] = ["OWNER", "MANAGER"];
 const OWNER: Role[] = ["OWNER"];
@@ -39,8 +39,8 @@ export type NavLeaf = {
   match?: RegExp[];
   /** Breadcrumb shows only the parent ("Workspace › Users") on this sub-item's own page. */
   isDefault?: boolean;
-  /** Permissions: shown only with "<perm>.view" (lib/permissions.ts); its URL shows "No access" without it. */
-  perm?: PermissionPage;
+  /** Permissions: shown only with "<perm>.view" (lib/permissions.ts; a list = any of them); its URL shows "No access" without it. */
+  perm?: PagePerm;
 };
 
 export type NavItem = {
@@ -53,8 +53,8 @@ export type NavItem = {
   action?: "logout";
   match?: RegExp[];
   children?: NavLeaf[];
-  /** Permissions: shown only with "<perm>.view". */
-  perm?: PermissionPage;
+  /** Permissions: shown only with "<perm>.view" (a list = any of them). */
+  perm?: PagePerm;
 };
 
 export type NavCategory = {
@@ -106,7 +106,7 @@ const NAV: NavCategory[] = [
             perm: "products",
             match: [/^\/products\/(?!categories$|vehicle-classes$|labels$)[^/]+(\/calendar)?$/],
           },
-          { id: "products-labels", label: "Labels", icon: IconLabels, href: "/products/labels", perm: "labels" },
+          { id: "products-labels", label: "Labels & destinations", icon: IconLabels, href: "/products/labels", perm: ["labels", "destinations"] },
           { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", perm: "categories" },
           { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", perm: "vehicle-classes" },
         ],
@@ -178,8 +178,8 @@ const allowed = (roles: Role[] | undefined, role: string) => !roles || roles.inc
  * role menu (breadcrumbs, "where is this page").
  */
 export function navFor(role: string, permissions?: string[] | null): NavCategory[] {
-  const shown = (entry: { roles?: Role[]; perm?: PermissionPage }) =>
-    allowed(entry.roles, role) && (permissions === undefined || !entry.perm || can({ role, permissions }, entry.perm));
+  const shown = (entry: { roles?: Role[]; perm?: PagePerm }) =>
+    allowed(entry.roles, role) && (permissions === undefined || !entry.perm || canAny({ role, permissions }, entry.perm));
   return NAV.filter((category) => allowed(category.roles, role))
     .map((category) => ({
       ...category,

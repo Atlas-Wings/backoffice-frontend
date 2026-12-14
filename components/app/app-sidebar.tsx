@@ -26,6 +26,7 @@ import { LogoutDialog } from "@/components/auth/logout-buttons";
 import { NavBadge, NavBadgeDot, type NavBadgeInfo } from "@/components/app/nav-badge";
 import { useNavBadges } from "@/components/app/use-nav-badges";
 import { usePrefs } from "@/components/app/preferences-provider";
+import { showsNavCount } from "@/lib/preferences";
 import { useTooltipsOn } from "@/components/app/tip";
 import { MARKER, SHELL_VARIANT, shellStyle } from "@/components/app/shell-style";
 import type { CurrentUser } from "@/lib/auth-types";
@@ -102,7 +103,9 @@ export function AppSidebar({ user, savedOpen }: { user: CurrentUser; savedOpen: 
   // Only the pages this user can view (permissions); the owner sees all.
   const menu = navFor(user.role, user.permissions ?? null);
   const hasActionLog = menu.some((c) => c.items.some((i) => i.id === "action-log"));
-  const badges = useNavBadges(user.id, pathname, hasActionLog, menu.some((c) => c.items.some((i) => i.id === "bookings")));
+  const allBadges = useNavBadges(user.id, pathname, hasActionLog, menu.some((c) => c.items.some((i) => i.id === "bookings")));
+  // Settings › General: each item's own box (the master switch also hides them in CSS, from the first paint).
+  const badges = Object.fromEntries(Object.entries(allBadges).filter(([id]) => showsNavCount(prefs, id)));
   const main = menu.filter((c) => c.placement !== "bottom");
   const bottom = menu.filter((c) => c.placement === "bottom");
   const place = activePlace(pathname, user.role);

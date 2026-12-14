@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMyRole } from "@/components/app/permissions";
 import { ordered } from "@/lib/permissions";
+import { IconInfo } from "@/components/app/icons";
 import { InvitePermissions, useCatalogue } from "./invite-permissions";
 import * as Isx from "iconsax-react";
 import { IconDanger } from "@/components/app/icons";
@@ -14,7 +15,7 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@
 import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import type { UserSummary } from "@/lib/users";
+import { userName, type UserSummary } from "@/lib/users";
 import { cn } from "@/lib/utils";
 import { SIDE_SHEET_WIDTH } from "@/components/app/side-sheet";
 
@@ -62,6 +63,19 @@ const CHOICES: Record<Choice, { title: string; line: string; name: string; nameP
     emailPh: "e.g. car5@atlaswings.ma",
   },
 };
+
+/** Edit user: the user's account type now. */
+const choiceOf = (u: UserSummary): Choice => (u.role === "MANAGER" ? "MANAGER" : u.fleetType === "CAR" ? "CAR" : "DRIVER");
+
+/** Edit user: what a new role changes (users v3 §2), only when the choice differs. */
+function roleChanges(from: Choice, to: Choice): string[] {
+  if (from === "MANAGER") return ["They can no longer open the back office.", "They use the phone app instead.", "Their open sessions end now."];
+  if (to === "MANAGER") return ["They can open the back office: bookings, users and more.", "They can still use the phone app.", "Their open sessions end now."];
+  return [`They show as a ${to === "CAR" ? "car" : "driver"} in the fleet and in the phone app.`, "Their trips and history stay."];
+}
+
+const BAD_EMAIL = "Enter a full email, like name@example.com.";
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((k) => b.has(k));
 
 const bulk = (Icon: unknown, className: string) => {
   const C = Icon as React.ComponentType<{ variant: "Bulk"; color: string; className?: string; "aria-hidden"?: boolean }>;
@@ -123,24 +137,53 @@ export function InviteSheet({
   open,
   onOpenChange,
   onInvited,
+  edit = null,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onInvited: (user: Partial<UserSummary>, email: string) => void;
+  onInvited?: (user: Partial<UserSummary>, email: string) => void;
+  /**
+   * "Edit user" (owner): the same sheet, filled with this user. Save sends only
+   * what changed: PUT /users/{id}/profile (name, email), /role, /permissions,
+   * /two-factor, /password-reset. Mount it fresh on each open (a key).
+   */
+  edit?: UserSummary | null;
+  onSaved?: (text: string) => void;
 }) {
   const phone = useIsMobile();
   // Only the owner invites managers (a manager with Users › Invite invites fleet only).
   const owner = useMyRole() === "OWNER";
   const choices: Choice[] = owner ? ["MANAGER", "DRIVER", "CAR"] : ["DRIVER", "CAR"];
-  const [choice, setChoice] = useState<Choice>("DRIVER");
-  // "What they can do" (owner, Manager only): starts with the managers' usual set.
+  const startChoice = edit ? choiceOf(edit) : "DRIVER";
+  const [choice, setChoice] = useState<Choice>(startChoice);
+  // The Owner's role never changes (the last-owner guard; the backend checks again).
+  const roleLocked = Boolean(edit && edit.role === "OWNER");
+  // "What they can do" (owner, Manager only): starts with the managers' usual set (edit: their own keys).
   const catalogue = useCatalogue(owner && open);
   const defaults = catalogue && catalogue !== "error" ? catalogue.managerDefaults : null;
   const [perms, setPerms] = useState<Set<string> | null>(null);
-  const keys = perms ?? new Set(defaults ?? []);
-  const [twoFactor, setTwoFactor] = useState(false);
-  const [forgot, setForgot] = useState(true);
+  const [theirPerms, setTheirPerms] = useState<Set<string> | null>(null);
+  const editManager = Boolean(edit && edit.role === "MANAGER" && owner);
+  useEffect(() => {
+    if (!editManager || !edit) return;
+    let live = true;
+    api<{ permissions: string[] }>(`/users/${encodeURIComponent(edit.id)}/permissions`).then(
+      (a) => live && setTheirPerms(new Set(a.permissions)),
+      () => live && setTheirPerms(new Set())
+    );
+    return () => {
+      live = false;
+    };
+  }, [editManager, edit]);
+  const startKeys = theirPerms ?? new Set(defaults ?? []);
+  const keys = perms ?? startKeys;
+  const [twoFactor, setTwoFactor] = useState(Boolean(edit?.twoFactorRequired));
+  const [forgot, setForgot] = useState(edit ? edit.passwordResetAllowed !== false : true);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [emailNow, setEmailNow] = useState(edit?.email ?? "");
+  const emailChanged = Boolean(edit && emailNow.trim().toLowerCase() !== edit.email.toLowerCase());
   const [emailError, setEmailError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -155,10 +198,74 @@ export function InviteSheet({
     setTwoFactor(false);
     setForgot(true);
     setError(null);
+    setNameError(null);
     setEmailError(null);
     setPhoneError(null);
     formRef.current?.reset();
   };
+
+  /** Edit user: only what changed, one call each; the profile first (its errors show under the fields). */
+  async function saveEdit(u: UserSummary, name: string, email: string) {
+    const nameChanged = name !== (u.displayName ?? "").trim();
+    const mailChanged = email.toLowerCase() !== u.email.toLowerCase();
+    const roleChanged = choice !== startChoice && !roleLocked;
+    const cat = catalogue && catalogue !== "error" ? catalogue : null;
+    const permsChanged = owner && choice === "MANAGER" && Boolean(cat) && (roleChanged || !sameSet(keys, startKeys));
+    const tfaChanged = owner && twoFactor !== Boolean(u.twoFactorRequired);
+    const forgotChanged = owner && forgot !== (u.passwordResetAllowed !== false);
+    if (!nameChanged && !mailChanged && !roleChanged && !permsChanged && !tfaChanged && !forgotChanged) {
+      onOpenChange(false);
+      return;
+    }
+    const id = encodeURIComponent(u.id);
+    let saved = 0;
+    try {
+      if (nameChanged || mailChanged) {
+        try {
+          await api(`/users/${id}/profile`, { method: "PUT", body: { ...(nameChanged ? { displayName: name } : {}), ...(mailChanged ? { email } : {}) } });
+        } catch (err) {
+          if (err instanceof ApiError && err.code === "email_taken") {
+            setEmailError("This email already has an account.");
+            emailRef.current?.focus();
+            return;
+          }
+          if (err instanceof ApiError && err.code === "invalid_profile") {
+            const why = JSON.stringify(err.data ?? {});
+            if (/displayName/.test(why)) setNameError("Enter a name of 1 to 80 characters.");
+            if (/email/.test(why) || !/displayName/.test(why)) setEmailError(BAD_EMAIL);
+            return;
+          }
+          throw err;
+        }
+        saved++;
+      }
+      if (roleChanged) {
+        await api(`/users/${id}/role`, { method: "PUT", body: { role: choice === "MANAGER" ? "MANAGER" : "FLEET", fleetType: choice === "MANAGER" ? null : choice } });
+        saved++;
+      }
+      if (permsChanged && cat) {
+        await api(`/users/${id}/permissions`, { method: "PUT", body: { permissions: ordered(cat, keys) } });
+        saved++;
+      }
+      if (tfaChanged) {
+        await api(`/users/${id}/two-factor`, { method: "PUT", body: { required: twoFactor } });
+        saved++;
+      }
+      if (forgotChanged) await api(`/users/${id}/password-reset`, { method: "PUT", body: { allowed: forgot } });
+      const who = name || email;
+      onSaved?.(
+        mailChanged
+          ? `Saved. ${who} must now log in with ${email}.`
+          : roleChanged
+            ? `Saved. ${who} is now ${CHOICES[choice].title}.`
+            : `Saved ${who}.`
+      );
+      onOpenChange(false);
+    } catch (err) {
+      setError(`${saved ? "Some changes were saved. " : ""}${errorMessage(err)}`);
+      if (saved) onSaved?.("");
+    }
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,11 +274,12 @@ export function InviteSheet({
     const email = String(form.get("email")).trim();
     const name = String(form.get("displayName")).trim();
     if (!name) {
+      if (edit) setNameError("Enter a name.");
       (event.currentTarget.elements.namedItem("displayName") as HTMLInputElement | null)?.focus();
       return;
     }
     const tel = String(form.get("phone") ?? "").trim();
-    const telProblem = phoneProblem(tel);
+    const telProblem = edit ? null : phoneProblem(tel);
     if (telProblem) {
       setPhoneError(telProblem);
       (event.currentTarget.elements.namedItem("phone") as HTMLInputElement | null)?.focus();
@@ -179,7 +287,7 @@ export function InviteSheet({
     }
     // Checked in the browser first: a full email, like name@example.com.
     if (!emailRef.current?.validity.valid || !email.includes(".")) {
-      setEmailError("Enter a full email, like name@example.com.");
+      setEmailError(BAD_EMAIL);
       emailRef.current?.focus();
       return;
     }
@@ -187,6 +295,15 @@ export function InviteSheet({
     setPending(true);
     setError(null);
     setEmailError(null);
+    if (edit) {
+      try {
+        await saveEdit(edit, name, email.toLowerCase());
+      } finally {
+        sending.current = false;
+        setPending(false);
+      }
+      return;
+    }
     try {
       const user = await api<Partial<UserSummary> | undefined>("/users/invitations", {
         method: "POST",
@@ -203,7 +320,7 @@ export function InviteSheet({
           ...(choice === "MANAGER" && catalogue && catalogue !== "error" ? { permissions: ordered(catalogue, keys) } : {}),
         },
       });
-      onInvited(user ?? {}, email);
+      onInvited?.(user ?? {}, email);
       onOpenChange(false);
       reset();
     } catch (err) {
@@ -247,10 +364,12 @@ export function InviteSheet({
         {phone && <span aria-hidden className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />}
         {/* Header (fixed) */}
         <div className="flex shrink-0 items-start gap-3 pt-5 pr-12 pb-4 pl-6">
-          {bulk(Isx.UserAdd, "size-7 shrink-0 text-muted-foreground")}
+          {bulk(edit ? Isx.UserEdit : Isx.UserAdd, "size-7 shrink-0 text-muted-foreground")}
           <div className="min-w-0 flex-1">
-            <SheetTitle className="text-base font-semibold">Invite a user</SheetTitle>
-            <SheetDescription className="mt-0.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">Add someone to your team.</SheetDescription>
+            <SheetTitle className="text-base font-semibold">{edit ? "Edit user" : "Invite a user"}</SheetTitle>
+            <SheetDescription className="mt-0.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
+              {edit ? <Truncate text={userName(edit)} /> : "Add someone to your team."}
+            </SheetDescription>
           </div>
         </div>
 
@@ -276,16 +395,26 @@ export function InviteSheet({
                     name="displayName"
                     autoComplete="off"
                     required
-                    maxLength={100}
+                    maxLength={edit ? 80 : 100}
                     readOnly={pending}
-                    autoFocus
+                    autoFocus={!edit}
+                    defaultValue={edit?.displayName ?? undefined}
                     placeholder={c.namePh}
-                    aria-describedby="inv-name-help"
+                    aria-invalid={Boolean(nameError) || undefined}
+                    aria-describedby={nameError ? "inv-name-error" : "inv-name-help"}
+                    onChange={() => nameError && setNameError(null)}
                     className="h-[calc(var(--aw-px)*38)]"
                   />
-                  <p id="inv-name-help" className={help}>
-                    {c.nameHelp}
-                  </p>
+                  {nameError ? (
+                    <p id="inv-name-error" className="flex items-center gap-1 text-xs text-destructive">
+                      <IconDanger className="size-3 shrink-0" />
+                      {nameError}
+                    </p>
+                  ) : (
+                    <p id="inv-name-help" className={help}>
+                      {c.nameHelp}
+                    </p>
+                  )}
                 </div>
                 <div className="min-w-0 space-y-1.5">
                   <Label htmlFor="inv-phone" className={label}>
@@ -298,8 +427,10 @@ export function InviteSheet({
                     inputMode="tel"
                     autoComplete="tel"
                     maxLength={24}
-                    readOnly={pending}
-                    placeholder="e.g. +212 6 12 34 56 78"
+                    readOnly={pending || Boolean(edit)}
+                    defaultValue={edit?.phone ?? undefined}
+                    title={edit ? "The phone can't be changed here yet." : undefined}
+                    placeholder={edit ? "—" : "e.g. +212 6 12 34 56 78"}
                     aria-invalid={Boolean(phoneError) || undefined}
                     aria-describedby={phoneError ? "inv-phone-error" : undefined}
                     onChange={() => phoneError && setPhoneError(null)}
@@ -331,7 +462,11 @@ export function InviteSheet({
                   readOnly={pending}
                   aria-invalid={Boolean(emailError) || undefined}
                   aria-describedby={emailError ? "inv-email-error" : "inv-email-help"}
-                  onChange={() => emailError && setEmailError(null)}
+                  defaultValue={edit?.email}
+                  onChange={(e) => {
+                    if (emailError) setEmailError(null);
+                    if (edit) setEmailNow(e.target.value);
+                  }}
                   className="h-[calc(var(--aw-px)*38)]"
                 />
                 {emailError ? (
@@ -339,9 +474,14 @@ export function InviteSheet({
                     <IconDanger className="size-3 shrink-0" />
                     {emailError}
                   </p>
+                ) : emailChanged ? (
+                  <p id="inv-email-help" className={cn(help, "flex items-start gap-1.5 rounded-(--radius) bg-amber-500/10 px-2.5 py-2 text-amber-800 dark:text-amber-300")}>
+                    <IconInfo className="mt-px size-3.5 shrink-0" />
+                    They will be signed out and must log in with the new email.
+                  </p>
                 ) : (
                   <p id="inv-email-help" className={help}>
-                    We send the invite to this email. They log in with it.
+                    {edit ? "They log in with this email." : "We send the invite to this email. They log in with it."}
                   </p>
                 )}
               </div>
@@ -368,7 +508,7 @@ export function InviteSheet({
                           value={key}
                           checked={on}
                           onChange={() => setChoice(key)}
-                          disabled={pending}
+                          disabled={pending || roleLocked}
                           className="size-4 shrink-0 accent-primary"
                         />
                         <Truncate text={item.title} className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold" />
@@ -384,7 +524,8 @@ export function InviteSheet({
 
             {choice === "MANAGER" && owner && (
               <Section title="What they can do" aside={catalogue && catalogue !== "error" ? `${keys.size} of ${catalogue.total}` : undefined}>
-                <InvitePermissions catalogue={catalogue} value={keys} onChange={setPerms} disabled={pending} />
+                {/* Edit: their own keys (loading until they come). */}
+                <InvitePermissions catalogue={editManager && !theirPerms ? null : catalogue} value={keys} onChange={setPerms} disabled={pending} />
               </Section>
             )}
 
@@ -407,6 +548,21 @@ export function InviteSheet({
               </div>
             </Section>
 
+            {edit ? (
+              choice !== startChoice && (
+                <div className="rounded-[calc(var(--radius)*1.1)] bg-muted/60 p-4">
+                  <p className="flex items-center gap-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">
+                    {bulk(Isx.Personalcard, "size-4 text-muted-foreground")}
+                    New role: {CHOICES[startChoice].title} → {CHOICES[choice].title}
+                  </p>
+                  <ul className="mt-2 list-disc space-y-1 pl-9 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground marker:text-muted-foreground">
+                    {roleChanges(startChoice, choice).map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            ) : (
             <div className="rounded-[calc(var(--radius)*1.1)] bg-muted/60 p-4">
               <p className="flex items-center gap-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">
                 {bulk(Isx.Sms, "size-4 text-muted-foreground")}
@@ -422,6 +578,7 @@ export function InviteSheet({
               </ol>
               <p className="mt-2 pl-6 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">If it expires, you can send a new invite from the list.</p>
             </div>
+            )}
           </div>
 
           {/* Footer (fixed): Cancel + Send invite */}
@@ -431,7 +588,7 @@ export function InviteSheet({
             </SheetClose>
             <Button type="submit" disabled={pending} size={phone ? "lg" : "default"} className={cn(phone && "h-11 w-full")}>
               {pending && <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />}
-              {pending ? "Sending invite…" : "Send invite"}
+              {edit ? (pending ? "Saving…" : "Save") : pending ? "Sending invite…" : "Send invite"}
             </Button>
           </div>
         </form>

@@ -17,9 +17,9 @@ import { canChangeRole, canManage, userName, type UserSummary } from "@/lib/user
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { isInvite, uiStatus } from "./model";
-import { IconActive, IconCancel, IconDisabled, IconLog, IconMore, IconPermissions, IconRole, IconSend, IconTwoFactor } from "./user-icons";
+import { IconActive, IconCancel, IconDisabled, IconEdit, IconLog, IconMore, IconPermissions, IconSend, IconTwoFactor } from "./user-icons";
 import { IconCopy } from "@/components/app/icons";
-import { RoleDialog } from "./role-dialog";
+import { InviteSheet } from "./invite-sheet";
 
 /** The logged-in user: role and permission keys (a manager with Users › View sees fleet users). */
 export type Me = { id: string; role: string; permissions?: string[] | null };
@@ -36,7 +36,9 @@ export function rowPermissions(me: Me, u: UserSummary) {
     // The owner only: a manager's permissions page.
     permissions: me.role === "OWNER" && u.role === "MANAGER" && !isInvite(uiStatus(u)),
     actionLog: can(me, "action-log.view"),
-    changeRole: canChangeRole(me, u) && !isInvite(uiStatus(u)),
+    // "Edit user" (owner): name, email, role, permissions and options in one sheet. Only the Owner
+    // changes roles, never the Owner's own (their own name and email: Settings › Account).
+    edit: canChangeRole(me, u) && !isInvite(uiStatus(u)),
     // Never on the Owner, only when two-factor is set up.
     reset2fa: u.role !== "OWNER" && !isInvite(uiStatus(u)) && Boolean(u.twoFactorEnabled),
   };
@@ -74,8 +76,9 @@ export function useUserActions(firstToast?: string) {
       () => say(`Copied ${u.email}.`),
       () => say("Could not copy the email.")
     );
-  // Change role: its own dialog (users v3 §2, option A).
-  const [roleUser, setRoleUser] = useState<UserSummary | null>(null);
+  // "Edit user" (owner): the Invite sheet filled with the user; a fresh sheet on every open.
+  const [editing, setEditing] = useState<{ user: UserSummary; key: number; open: boolean } | null>(null);
+  const edit = (u: UserSummary) => setEditing({ user: u, key: ++seq.current, open: true });
   const actionLog = (u: UserSummary) => router.push(`/action-log?userId=${u.id}`);
   // A manager's permissions page (owner).
   const permissions = (u: UserSummary) => router.push(`/users/${encodeURIComponent(u.id)}/permissions`);
@@ -134,13 +137,14 @@ export function useUserActions(firstToast?: string) {
           }}
         />
       )}
-      {roleUser && (
-        <RoleDialog
-          user={roleUser}
-          onClose={() => setRoleUser(null)}
+      {editing && (
+        <InviteSheet
+          key={editing.key}
+          edit={editing.user}
+          open={editing.open}
+          onOpenChange={(open) => setEditing((e) => e && { ...e, open })}
           onSaved={(text) => {
-            setRoleUser(null);
-            say(text);
+            if (text) say(text);
             router.refresh();
           }}
         />
@@ -157,7 +161,8 @@ export function useUserActions(firstToast?: string) {
     copyEmail,
     actionLog,
     permissions,
-    ask: (kind: NonNullable<Confirm>["kind"] | "role", user: UserSummary) => (kind === "role" ? setRoleUser(user) : setConfirm({ kind, user })),
+    edit,
+    ask: (kind: NonNullable<Confirm>["kind"], user: UserSummary) => setConfirm({ kind, user }),
   };
 }
 
@@ -206,10 +211,10 @@ export function RowMenu({ user, me, actions, className }: { user: UserSummary; m
           </>
         ) : (
           <>
-            {can.changeRole && (
-              <DropdownMenuItem onClick={() => actions.ask("role", user)}>
-                <IconRole />
-                Change role
+            {can.edit && (
+              <DropdownMenuItem onClick={() => actions.edit(user)}>
+                <IconEdit />
+                Edit user
               </DropdownMenuItem>
             )}
             {can.reset2fa && (

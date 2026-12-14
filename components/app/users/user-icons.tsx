@@ -29,3 +29,4 @@ export const IconSearchLine = make(Isx.SearchNormal1 as IconsaxIcon, "Linear");
 export const IconPeopleBig = make(Isx.Profile2User as IconsaxIcon);
 /** A manager's permissions page. */
 export const IconPermissions = make(Isx.ShieldTick as IconsaxIcon);
+export const IconEdit = make(Isx.Edit2 as IconsaxIcon);
