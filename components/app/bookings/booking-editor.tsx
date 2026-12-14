@@ -323,7 +323,7 @@ function ProductPicker({ products, value, onChange, invalid }: { products: FormP
 }
 
 /** "By vehicle" (batch-6 §2): the classes that take this many people, cheapest first. None fits = WhatsApp. */
-function VehiclePick({ vehicles, people, value, onChange, error }: { vehicles: NonNullable<FormProduct["options"][number]["vehicles"]>; people: number; value: string; onChange: (id: string) => void; error?: string | null }) {
+function VehiclePick({ vehicles, people, value, onChange, error, perSeat }: { vehicles: NonNullable<FormProduct["options"][number]["vehicles"]>; people: number; value: string; onChange: (id: string) => void; error?: string | null; /** batch-10 §3: the price is per seat (× people). */ perSeat?: boolean }) {
   const fit = vehicles.filter((v) => v.maxPeople >= people).sort((a, b) => a.price - b.price);
   return (
     <Field id="nb-vehicle" label="Vehicle" error={error ?? null}>
@@ -342,7 +342,16 @@ function VehiclePick({ vehicles, people, value, onChange, error }: { vehicles: N
                   <b className="truncate font-semibold">{v.name}</b>
                   <small className={HINT}>Up to {v.maxPeople} people</small>
                 </span>
-                <span className="shrink-0 font-semibold tabular-nums">{eur(v.price)}</span>
+                {perSeat ? (
+                  <span className="flex shrink-0 flex-col items-end leading-tight tabular-nums">
+                    <b className="font-semibold">{eur(v.price * Math.max(1, people))}</b>
+                    <small className={HINT}>
+                      {eur(v.price)} per seat × {Math.max(1, people)}
+                    </small>
+                  </span>
+                ) : (
+                  <span className="shrink-0 font-semibold tabular-nums">{eur(v.price)}</span>
+                )}
                 {i === 0 && <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-px text-[calc(var(--aw-px)*10.5)] font-semibold text-emerald-800 dark:text-emerald-300">Cheapest</span>}
               </label>
             );
@@ -811,7 +820,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                   </Field>
                   {option.vehicles && (
                     // batch-6 §2: the vehicles that fit the people, cheapest first; staff may pick another.
-                    <VehiclePick vehicles={option.vehicles} people={seatsChosen} value={d.vehicleClassId} onChange={(vehicleClassId) => set({ vehicleClassId })} error={errors.vehicle} />
+                    <VehiclePick vehicles={option.vehicles} people={seatsChosen} value={d.vehicleClassId} onChange={(vehicleClassId) => set({ vehicleClassId })} error={errors.vehicle} perSeat={option.vehicleCharge === "SEAT"} />
                   )}
                 </div>
               </div>

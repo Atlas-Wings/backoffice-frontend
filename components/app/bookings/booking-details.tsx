@@ -58,8 +58,8 @@ import {
   waLink,
 } from "./parts";
 
-const ROW = "grid grid-cols-[calc(var(--aw-px)*120)_minmax(0,1fr)] items-start gap-x-3 py-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] max-md:grid-cols-[calc(var(--aw-px)*108)_minmax(0,1fr)]";
-const KEY = "flex items-center gap-2 text-muted-foreground [&_svg]:size-3.5";
+const ROW = "grid grid-cols-[calc(var(--aw-px)*136)_minmax(0,1fr)] items-start gap-x-3 py-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] max-md:grid-cols-[calc(var(--aw-px)*128)_minmax(0,1fr)]";
+const KEY = "flex items-center gap-2 whitespace-nowrap text-muted-foreground [&_svg]:size-3.5";
 /** batch-6 §4: an open-hours booking has no start time: "Open 09:00–17:00" from its option's windows. */
 function OpenHours({ productId, optionId }: { productId: string; optionId: string }) {
   const [text, setText] = useState("Open hours");
@@ -485,7 +485,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
           <div className="flex items-center gap-2 pt-1">
             {next}
             {assignBtn}
-            {!ended && (
+            {!ended && !b.transfer && (
               <Link href={editUrl(b)} className={buttonVariants({ variant: "outline" })}>
                 <IconEdit />
                 Edit
@@ -536,7 +536,14 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
               · {b.seats} {b.seats === 1 ? "seat" : "seats"}
             </span>
           </Row>
-          {b.seatsThatDay && (
+          {b.seatsThatDay && b.seatsThatDay.limit == null && (
+            <Row k="Seats that day" icon={<IconSeats />}>
+              <span className="tabular-nums">
+                {b.seatsThatDay.taken} <span className="text-muted-foreground">· no limit</span>
+              </span>
+            </Row>
+          )}
+          {b.seatsThatDay && b.seatsThatDay.limit != null && (
             <Row k="Seats that day" icon={<IconSeats />}>
               <span className="flex items-center gap-2.5">
                 <span className="tabular-nums">
@@ -544,8 +551,8 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 </span>
                 <span aria-hidden className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
                   <i
-                    className={cn("block h-full rounded-full", b.seatsThatDay.taken >= b.seatsThatDay.limit ? "bg-destructive" : b.seatsThatDay.taken / b.seatsThatDay.limit > 0.8 ? "bg-amber-600" : "bg-foreground/60")}
-                    style={{ width: `${Math.min(100, (b.seatsThatDay.taken / b.seatsThatDay.limit) * 100)}%` }}
+                    className={cn("block h-full rounded-full", b.seatsThatDay.taken >= b.seatsThatDay.limit! ? "bg-destructive" : b.seatsThatDay.taken / b.seatsThatDay.limit! > 0.8 ? "bg-amber-600" : "bg-foreground/60")}
+                    style={{ width: `${Math.min(100, (b.seatsThatDay.taken / b.seatsThatDay.limit!) * 100)}%` }}
                   />
                 </span>
               </span>
@@ -767,10 +774,12 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
       {/* Phone: the next step at the bottom */}
       {page && !locked && !ended && (
         <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-          <Link href={editUrl(b)} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 flex-1")}>
-            <IconEdit />
-            Edit
-          </Link>
+          {!b.transfer && (
+            <Link href={editUrl(b)} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 flex-1")}>
+              <IconEdit />
+              Edit
+            </Link>
+          )}
           {next ?? (
             <Button size="lg" className="h-11 flex-1" onClick={() => actions.assign(b)}>
               <IconDriving />

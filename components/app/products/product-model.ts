@@ -19,6 +19,7 @@ import {
   WEEKDAYS,
   WINDOWS_MAX,
   type OptionPeople,
+  type VehicleCharge,
   type OptionSchedule,
   type PeopleCode,
   type PeopleMode,
@@ -151,6 +152,8 @@ export type OptionRow = {
   ptypes: Record<PeopleCode, AgeRow>;
   /** batch-6 §2 "By vehicle": vehicle class + max people + price per vehicle. */
   vrows: VehicleRow[];
+  /** batch-10 §3: Whole vehicle | Per seat (one switch for the option). */
+  vcharge: VehicleCharge;
   /** batch-6 §1: the product perks this option includes (perk ids; new perks start off). */
   perkIds: string[];
   included: TextItem[];
@@ -229,16 +232,16 @@ export const scheduleBody = (o: OptionRow): OptionSchedule => ({
   windows: o.schedMode !== "fixed" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
   everyMinutes: o.schedMode === "repeating" ? o.every : null,
 });
-function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes" | "vrows" | "perkIds"> {
+function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes" | "vrows" | "vcharge" | "perkIds"> {
   const ptypes = defaultAges();
   for (const t of x.people?.types ?? []) if (ptypes[t.code]) ptypes[t.code] = { on: true, minAge: String(t.minAge), maxAge: String(t.maxAge) };
   const vrows = (x.people?.vehicles ?? []).map((v) => ({ key: newKey(), vehicleClassId: v.vehicleClassId, price: str(v.price) }));
-  return { peopleMode: x.people?.mode ?? "travelers", ptypes, vrows, perkIds: x.perkIds ?? [] };
+  return { peopleMode: x.people?.mode ?? "travelers", ptypes, vrows, vcharge: x.people?.vehicleCharge ?? "VEHICLE", perkIds: x.perkIds ?? [] };
 }
 export const peopleBody = (o: OptionRow): OptionPeople => ({
   mode: o.peopleMode,
   types: o.peopleMode === "byType" ? OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, minAge: num(o.ptypes[t.code].minAge), maxAge: num(o.ptypes[t.code].maxAge) })) : [],
-  ...(o.peopleMode === "byVehicle" ? { vehicles: o.vrows.map((v) => ({ vehicleClassId: v.vehicleClassId, price: num(v.price) })) } : {}),
+  ...(o.peopleMode === "byVehicle" ? { vehicleCharge: o.vcharge, vehicles: o.vrows.map((v) => ({ vehicleClassId: v.vehicleClassId, price: num(v.price) })) } : {}),
 });
 /** Older options are "travelers" now: the traveler price is the Adult one, else the lowest (as the migration). */
 function travelerCell(x: ProductOptionItem): Record<string, PriceCell> {
@@ -350,7 +353,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vrows: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vrows: [], vcharge: "VEHICLE", perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -744,7 +747,7 @@ function peopleProblems(o: OptionRow, p: Problems) {
       const vk = `${k}:veh:${v.key}`;
       if (!v.vehicleClassId) p[vk] = "Choose a vehicle class.";
       else if (seen.has(v.vehicleClassId)) p[vk] = "This class is in the list twice.";
-      else if (!(money(v.price) >= 0)) p[vk] = "Enter a price per vehicle (0 or more).";
+      else if (!(money(v.price) >= 0)) p[vk] = o.vcharge === "SEAT" ? "Enter a price per seat (0 or more)." : "Enter a price per vehicle (0 or more).";
       seen.add(v.vehicleClassId);
     }
     return;
@@ -783,6 +786,9 @@ export function problems(d: Draft): Problems {
   else if (slug.length < SLUG_MIN || slug.length > SLUG_MAX || !SLUG_RULE.test(slug)) p.slug = `Use a-z, 0-9 and single hyphens, ${SLUG_MIN} to ${SLUG_MAX} characters.`;
   else if (SLUG_RESERVED.has(slug)) p.slug = "This word is reserved. Pick another.";
   if (!d.categoryId) p.category = "Choose a category.";
+  // batch-10 §1 (owner): at least 1 destination and 1 label, on every save.
+  if (!d.destinations.length) p.destinations = "Choose at least 1 destination.";
+  if (!d.labels.length) p.labels = "Choose at least 1 label.";
   if (d.overview.trim().length > OVERVIEW_MAX) p.overview = `Use ${OVERVIEW_MAX} characters or fewer.`;
   if (d.description.trim().length > DESCRIPTION_MAX) p.description = `Use ${DESCRIPTION_MAX} characters or fewer.`;
   // Lists

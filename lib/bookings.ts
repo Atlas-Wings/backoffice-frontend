@@ -101,7 +101,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   /** Update 2 (V38): the option's privacy when booked (null = not set). */
   optionPrivacy?: OptionPrivacy | null;
   seats: number;
-  seatsThatDay: { taken: number; limit: number } | null;
+  /** `limit` null = no limit that day (unlimited seats, e.g. the Transfer product). */
+  seatsThatDay: { taken: number; limit: number | null } | null;
   pickupAddress: string | null;
   flight: string | null;
   vehicleClass: Named | null;
@@ -122,6 +123,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   history: HistoryLine[];
   /** Allowed, but worth a look, e.g. "brand_stopped" (Module 5 stopped this brand that day). */
   warnings: string[];
+  /** A transfer request (transfer.atlaswings.ma): its trip can't be edited in v1 (409 transfer_booking_edit). */
+  transfer?: Record<string, unknown> | null;
 };
 
 export type BookingCounts = { all: number; toCheck: number } & Record<BookingStatus, number>;
@@ -179,7 +182,8 @@ export type Quote = {
   /** null when the input has errors (the real API, today). */
   price: BookingPrice | null;
   seats: number;
-  seatsThatDay: { taken: number; limit: number } | null;
+  /** `limit` null = no limit that day (unlimited seats, e.g. the Transfer product). */
+  seatsThatDay: { taken: number; limit: number | null } | null;
   seatsLeft: number | null;
   dayOpen: boolean;
   /** Allowed, show a warning: "brand_stopped" (Module 5). */
@@ -286,6 +290,8 @@ export type FormOption = {
   privacy?: OptionPrivacy | null;
   /** batch-6 §2: "By vehicle" rows (a price per vehicle). */
   vehicles?: { vehicleClassId: string; name: string; maxPeople: number; price: number }[];
+  /** batch-10 §3: the vehicle price is for the whole vehicle (default) or per seat (× people). */
+  vehicleCharge?: "VEHICLE" | "SEAT";
   /** batch-6 §4: open hours (no start time). */
   openHours?: { from: string; to: string }[];
   /** batch-6 §1: the product perks this option offers (left out = every perk). */
@@ -418,6 +424,7 @@ async function realProduct(id: string): Promise<FormProduct> {
               })
               .sort((a, b) => a.price - b.price)
           : undefined,
+      vehicleCharge: x.people?.mode === "byVehicle" ? (x.people.vehicleCharge ?? "VEHICLE") : undefined,
       openHours: x.schedule?.mode === "open" ? x.schedule.windows : undefined,
       perkIds: x.perkIds,
     })),

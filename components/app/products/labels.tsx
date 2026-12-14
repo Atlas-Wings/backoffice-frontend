@@ -70,7 +70,7 @@ export function LabelChip({ label, className, off, onRemove }: { label: Pick<Pro
         className
       )}
     >
-      <span className="truncate" title={label.name}>
+      <span className="truncate leading-normal" title={label.name}>
         {label.name}
       </span>
       {onRemove && (
@@ -464,7 +464,7 @@ export function ProductLabelsField({ draft, set, issues, changed, kind = "labels
   const labels = useLoad(() => tagApi(kind).list(), [kind]);
   const id = `p-${kind}`;
   return (
-    <Field id={id} label={K.Many} optional help={kind === "labels" ? "Small tags, like Best seller." : "Where it goes, like Ourika valley."} error={issues[kind]}>
+    <Field id={id} label={K.Many} help={kind === "labels" ? "Small tags, like Best seller." : "Where it goes, like Ourika valley."} error={issues[kind]}>
       {labels.loading ? (
         <Bone w="100%" h={32} r={8} />
       ) : (

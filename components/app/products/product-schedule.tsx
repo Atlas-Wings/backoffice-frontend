@@ -292,6 +292,8 @@ function VehicleRows({ option: o, issues, onChange }: { option: OptionRow; issue
   // Owner: a row is a vehicle class + a price; the class's Max passengers is the limit (no field here).
   const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*150)_calc(var(--aw-px)*36)] items-start gap-x-3 gap-y-1.5 max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*44)]";
   const noCapacity = (classes ?? []).filter((c) => c.active && !c.capacity);
+  const seat = o.vcharge === "SEAT";
+  const unit = seat ? "Price per seat" : "Price per vehicle";
   const setFirst = (
     <Link href="/products/vehicle-classes" className="font-medium text-foreground underline underline-offset-2 hover:no-underline">
       Vehicle classes
@@ -299,11 +301,26 @@ function VehicleRows({ option: o, issues, onChange }: { option: OptionRow; issue
   );
   return (
     <div className="flex flex-col gap-2">
-      <p className={NOTE}>A price per vehicle. The customer gives the number of people and picks one of the vehicles that fit (cheapest first); too many people for every vehicle = “Contact us on WhatsApp”.</p>
+      {/* batch-10 §3 (owner): one switch for the option, whole vehicle or per seat. */}
+      <Segmented
+        label="Charge"
+        value={o.vcharge}
+        options={[
+          { value: "VEHICLE", label: "Whole vehicle" },
+          { value: "SEAT", label: "Per seat" },
+        ]}
+        onChange={(vcharge) => onChange({ vcharge: vcharge as OptionRow["vcharge"] })}
+        className="self-start max-md:self-stretch"
+      />
+      <p className={NOTE}>
+        {seat
+          ? "A price per seat: the customer pays it for each person. They give the number of people and pick one of the vehicles that fit; too many people for every vehicle = “Contact us on WhatsApp”."
+          : "A price per vehicle. The customer gives the number of people and picks one of the vehicles that fit (cheapest first); too many people for every vehicle = “Contact us on WhatsApp”."}
+      </p>
       {o.vrows.length > 0 && (
         <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
           <span>Vehicle class</span>
-          <span>Price per vehicle</span>
+          <span>{unit}</span>
           <span />
         </div>
       )}
@@ -329,7 +346,7 @@ function VehicleRows({ option: o, issues, onChange }: { option: OptionRow; issue
                 />
               </span>
               <span className="min-w-0 max-md:order-3 max-md:col-span-2">
-                <MoneyBox value={r.price} onChange={(price) => setRow(r.key, { price })} label="Price per vehicle" placeholder="0" invalid={Boolean(err)} />
+                <MoneyBox value={r.price} onChange={(price) => setRow(r.key, { price })} label={unit} placeholder="0" invalid={Boolean(err)} />
               </span>
               <Tip label="Remove this vehicle">
                 <button type="button" aria-label="Remove this vehicle" onClick={() => onChange({ vrows: o.vrows.filter((x) => x.key !== r.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">

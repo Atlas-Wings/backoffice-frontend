@@ -26,6 +26,8 @@ export type VehicleClass = {
   images?: VehicleClassImage[];
   /** batch-6 §2: max passengers (1..60). Older classes: null until set (needed for "By vehicle"). */
   capacity?: number | null;
+  /** Transfer form (contract (a)): max bags 0..60, null = no limit. Left out on PUT = unchanged. */
+  maxBags?: number | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   updatedBy?: By;
@@ -142,7 +144,9 @@ export type PeopleCode = "adult" | "senior" | "youth" | "child" | "infant";
 export type PeopleMode = "travelers" | "byType" | "byVehicle";
 /** maxPeople left out = the vehicle class capacity (Backend as built, batch-6 §2). */
 export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price: number };
-export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[] };
+/** batch-10 §3: by vehicle, the price is for the whole vehicle (default) or for one seat (× people). */
+export type VehicleCharge = "VEHICLE" | "SEAT";
+export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[]; vehicleCharge?: VehicleCharge };
 export const VEHICLE_ROWS_MAX = 10;
 export const VEHICLE_CAPACITY_MAX = 60;
 /** The 5 types, in order, with the owner's default ages. Adult is always on in "By age type". */

@@ -92,7 +92,8 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
     />
   );
   const menu = (l: LabelItem): MenuItem[] => [
-    ...(can.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(l) }] : []),
+    // batch-10 §2 (owner): a destination's name and colour are fixed after create, so no Edit (Active + Delete stay).
+    ...(can.edit && kind !== "destinations" ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(l) }] : []),
     ...(can.edit && can.remove ? ["separator" as const] : []),
     ...(can.remove ? [{ label: "Delete", icon: <IconTrash />, destructive: true, onClick: () => setAsking(l) }] : []),
   ];
@@ -322,7 +323,7 @@ function LabelSheet({ kind, open, onOpenChange, item, onSaved }: { kind: TagKind
             className={FIELD}
           />
         </Field>
-        <Field id="lb-colour" label="Colour" help="How the chip looks on the products.">
+        <Field id="lb-colour" label="Colour" help={kind === "destinations" && !item ? "How the chip looks. You can't change the name or colour later." : "How the chip looks on the products."}>
           <ColourPicker id="lb-colour" value={colour} onChange={setColour} disabled={pending} />
         </Field>
       </Section>
