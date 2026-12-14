@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/app/page-ui";
@@ -29,20 +29,21 @@ import { bookingFormsApi, FORM_DESCRIPTION_MAX, FORM_KEY, FORM_KEY_MAX, FORM_NAM
 import { actionLogUrl, CONFIG_PATHS, toList, type Category } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import { FormSettingsView } from "./form-settings-view";
+import { preloadTransfer, TransferTab } from "./transfer-tab";
 
 // Configuration › Form settings (batch-5 §5, batch-9 §3): Users-style tabs Settings | Forms (?tab=forms).
 // Forms: a real data table like the other lists. Name, Key, URL (opens in a new tab), Categories (the
 // count, a link to Categories filtered on it), Active (asks first when categories use it), Updated.
 // "New form" sheet; row menu Edit / Delete (Delete only when no category uses it).
 
-type Tab = "settings" | "forms";
+type Tab = "settings" | "forms" | "transfer";
 
 export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; initial: unknown }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const pick = (t: Tab) => {
     setTab(t);
     const url = new URL(window.location.href);
-    if (t === "forms") url.searchParams.set("tab", t);
+    if (t !== "settings") url.searchParams.set("tab", t);
     else url.searchParams.delete("tab");
     window.history.replaceState(window.history.state, "", url.pathname + url.search);
   };
@@ -50,13 +51,14 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
     <Tabs value={tab} onValueChange={(v) => v !== tab && pick(v as Tab)} className="mb-4 shrink-0 max-md:mb-3">
       <TabsList
         data-aw-control
-        aria-label="Settings or forms"
+        aria-label="Settings, forms or transfer form"
         className="rounded-(--radius-control) border bg-muted/50 p-0.5 group-data-[orientation=horizontal]/tabs:h-[calc(var(--aw-px)*30)] max-md:w-full max-md:group-data-[orientation=horizontal]/tabs:h-11"
       >
         {(
           [
             ["settings", "Settings"],
             ["forms", "Forms"],
+            ["transfer", "Transfer form"],
           ] as const
         ).map(([k, label]) => (
           <TabsTrigger
@@ -65,13 +67,45 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
             className="h-full rounded-[max(0px,calc(var(--radius-control)-calc(var(--aw-px)*3)))] px-2.5 py-0 text-xs font-normal text-muted-foreground data-active:font-semibold max-md:text-[calc(var(--aw-px)*13)] dark:data-active:border-transparent dark:data-active:bg-background"
           >
             {label}
+            {k === "transfer" && <span className="ml-1.5 inline-flex h-4 items-center rounded-full bg-primary/10 px-1.5 text-[calc(var(--aw-px)*10)] font-semibold text-primary">New</span>}
           </TabsTrigger>
         ))}
       </TabsList>
     </Tabs>
   );
-  return tab === "settings" ? <FormSettingsView initial={initial} tabs={tabs} /> : <FormsTab tabs={tabs} />;
+  // Settings stays mounted (its draft and saved values survive a switch). Forms mounts only while shown (it is a
+  // full-height table page; a hidden one would lock scrolling), but opens at once from the last list (cache),
+  // which is fetched in the background as soon as the page opens.
+  // Transfer form: a settings page like Settings, so once opened it stays mounted (its draft survives a switch).
+  const [transferSeen, setTransferSeen] = useState(initialTab === "transfer");
+  if (tab === "transfer" && !transferSeen) setTransferSeen(true);
+  useEffect(() => {
+    void loadForms();
+    void loadCategories();
+    void preloadTransfer();
+  }, []);
+  return (
+    <>
+      <div className={tab === "settings" ? "contents" : "hidden"}>
+        <FormSettingsView initial={initial} tabs={tabs} />
+      </div>
+      {tab === "forms" && <FormsTab tabs={tabs} />}
+      {transferSeen && (
+        <div className={tab === "transfer" ? "contents" : "hidden"}>
+          <TransferTab tabs={tabs} />
+        </div>
+      )}
+    </>
+  );
 }
+
+// The last lists seen (this browser tab): the Forms tab shows them at once, then asks again.
+const cache: { forms: BookingFormItem[] | null; categories: Category[] | null } = { forms: null, categories: null };
+const loadForms = () => bookingFormsApi.list().then((l) => (cache.forms = l));
+const loadCategories = () =>
+  api<unknown>(CONFIG_PATHS.categories)
+    .then((d) => (cache.categories = toList<Category>(d)))
+    .catch(() => cache.categories ?? ([] as Category[]));
 
 const categoriesWord = (n: number) => `${n} ${n === 1 ? "category" : "categories"}`;
 const hostOf = (url?: string | null) => (url ? url.replace(/^https?:\/\//, "").replace(/\/$/, "") : "");
@@ -100,9 +134,9 @@ function UrlLink({ url }: { url?: string | null }) {
 function FormsTab({ tabs }: { tabs: ReactNode }) {
   const router = useRouter();
   const may = useCanMany({ edit: "form-settings.edit", log: "action-log.view" });
-  const forms = useLoad(() => bookingFormsApi.list());
+  const forms = useLoad(loadForms, [], cache.forms);
   // The server's count when it sends one; else counted from the categories (the form each one really uses).
-  const categories = useLoad(() => api<unknown>(CONFIG_PATHS.categories).then((d) => toList<Category>(d)).catch(() => [] as Category[]));
+  const categories = useLoad(loadCategories, [], cache.categories);
   const [sheet, setSheet] = useState<{ open: boolean; item: BookingFormItem | null; n: number }>({ open: false, item: null, n: 0 });
   const [asking, setAsking] = useState<BookingFormItem | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);

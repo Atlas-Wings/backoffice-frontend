@@ -10,10 +10,11 @@ import { IconArrowRight, IconImage } from "./icons";
 import { sp } from "@/lib/px";
 
 /** Load once on the client (the mock and the real API go through lib/products). `reload` asks again. */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = []) {
+/** initial: data already known (a cache) shows at once, with no skeleton; it is still asked again. */
+export function useLoad<T>(load: () => Promise<T>, deps: unknown[] = [], initial?: T | null) {
   const [n, setN] = useState(0);
   const key = JSON.stringify([n, ...deps]);
-  const [res, setRes] = useState<{ key: string; data: T | null; error: string | null; raw?: unknown }>({ key: "", data: null, error: null });
+  const [res, setRes] = useState<{ key: string; data: T | null; error: string | null; raw?: unknown }>(() => (initial != null ? { key, data: initial, error: null } : { key: "", data: null, error: null }));
   useEffect(() => {
     let live = true;
     load().then(
