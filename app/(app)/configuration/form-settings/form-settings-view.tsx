@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useCan } from "@/components/app/permissions";
+import { Bone } from "@/components/app/data-table/parts";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { Button } from "@/components/ui/button";
@@ -415,11 +416,24 @@ function Toggle({ label, checked, onChange, changed, bones }: { label: string; c
 }
 
 /** The route's loader: the same header, note, sections and rows; every control is a bone. */
+/** The Settings | Forms | Transfer form bar while the route loads (loading.tsx has no tabs): same box, same size. */
+function TabsBone() {
+  return (
+    <div aria-hidden className="mb-4 inline-flex h-[calc(var(--aw-px)*30)] shrink-0 items-center gap-1 self-start rounded-(--radius-control) border bg-muted/50 p-0.5 max-md:mb-3 max-md:flex max-md:h-11 max-md:w-full">
+      {[56, 44, 104].map((w, i) => (
+        <span key={i} className="grid h-full place-items-center px-2.5 max-md:flex-1">
+          <Bone w={w} h={9} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function FormSettingsLoader({ tabs }: { tabs?: ReactNode } = {}) {
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
-      {tabs}
+      {tabs ?? <TabsBone />}
       <Body draft={toDraft(normalize(DEFAULTS))} bones />
     </div>
   );
