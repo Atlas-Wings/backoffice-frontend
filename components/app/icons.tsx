@@ -28,8 +28,9 @@ function DrawnLogout({ className, role, "aria-label": label, "aria-hidden": hidd
   const arrow =
     "M7.4 10.6h7.35V7.45c0-.67.8-1 1.28-.54l5.1 4.55c.31.29.31.79 0 1.08l-5.1 4.55c-.48.46-1.28.13-1.28-.54V13.4H7.4a1.4 1.4 0 0 1 0-2.8Z";
   return (
-    <svg viewBox="0 0 24 24" width={24} height={24} fill="currentColor" role={role} aria-label={label} aria-hidden={hidden} className={className}>
-      <mask id={gap} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    // Optical centring: the door pulls the eye left (weight centre x 11.44 of 24), so the drawing sits 0.55 to the right.
+    <svg viewBox="-0.55 0 24 24" width={24} height={24} fill="currentColor" role={role} aria-label={label} aria-hidden={hidden} className={className}>
+      <mask id={gap} maskUnits="userSpaceOnUse" x="-1" y="0" width="26" height="24">
         <rect width="24" height="24" fill="white" />
         <path d={arrow} fill="black" stroke="black" strokeWidth="2.5" strokeLinejoin="round" />
       </mask>

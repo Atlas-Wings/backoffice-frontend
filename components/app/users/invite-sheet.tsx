@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMyRole } from "@/components/app/permissions";
-import { ordered } from "@/lib/permissions";
 import { IconInfo } from "@/components/app/icons";
-import { InvitePermissions, useCatalogue } from "./invite-permissions";
 import * as Isx from "iconsax-react";
 import { IconDanger } from "@/components/app/icons";
 import { Truncate } from "@/components/app/data-table/truncate";
@@ -75,7 +73,6 @@ function roleChanges(from: Choice, to: Choice): string[] {
 }
 
 const BAD_EMAIL = "Enter a full email, like name@example.com.";
-const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((k) => b.has(k));
 
 const bulk = (Icon: unknown, className: string) => {
   const C = Icon as React.ComponentType<{ variant: "Bulk"; color: string; className?: string; "aria-hidden"?: boolean }>;
@@ -145,7 +142,7 @@ export function InviteSheet({
   onInvited?: (user: Partial<UserSummary>, email: string) => void;
   /**
    * "Edit user" (owner): the same sheet, filled with this user. Save sends only
-   * what changed: PUT /users/{id}/profile (name, email), /role, /permissions,
+   * what changed: PUT /users/{id}/profile (name, email), /role (a new manager gets the default permissions; change them on the Permissions page),
    * /two-factor, /password-reset. Mount it fresh on each open (a key).
    */
   edit?: UserSummary | null;
@@ -159,25 +156,6 @@ export function InviteSheet({
   const [choice, setChoice] = useState<Choice>(startChoice);
   // The Owner's role never changes (the last-owner guard; the backend checks again).
   const roleLocked = Boolean(edit && edit.role === "OWNER");
-  // "What they can do" (owner, Manager only): starts with the managers' usual set (edit: their own keys).
-  const catalogue = useCatalogue(owner && open);
-  const defaults = catalogue && catalogue !== "error" ? catalogue.managerDefaults : null;
-  const [perms, setPerms] = useState<Set<string> | null>(null);
-  const [theirPerms, setTheirPerms] = useState<Set<string> | null>(null);
-  const editManager = Boolean(edit && edit.role === "MANAGER" && owner);
-  useEffect(() => {
-    if (!editManager || !edit) return;
-    let live = true;
-    api<{ permissions: string[] }>(`/users/${encodeURIComponent(edit.id)}/permissions`).then(
-      (a) => live && setTheirPerms(new Set(a.permissions)),
-      () => live && setTheirPerms(new Set())
-    );
-    return () => {
-      live = false;
-    };
-  }, [editManager, edit]);
-  const startKeys = theirPerms ?? new Set(defaults ?? []);
-  const keys = perms ?? startKeys;
   const [twoFactor, setTwoFactor] = useState(Boolean(edit?.twoFactorRequired));
   const [forgot, setForgot] = useState(edit ? edit.passwordResetAllowed !== false : true);
   const [error, setError] = useState<string | null>(null);
@@ -194,7 +172,6 @@ export function InviteSheet({
 
   const reset = () => {
     setChoice("DRIVER");
-    setPerms(null);
     setTwoFactor(false);
     setForgot(true);
     setError(null);
@@ -209,11 +186,9 @@ export function InviteSheet({
     const nameChanged = name !== (u.displayName ?? "").trim();
     const mailChanged = email.toLowerCase() !== u.email.toLowerCase();
     const roleChanged = choice !== startChoice && !roleLocked;
-    const cat = catalogue && catalogue !== "error" ? catalogue : null;
-    const permsChanged = owner && choice === "MANAGER" && Boolean(cat) && (roleChanged || !sameSet(keys, startKeys));
     const tfaChanged = owner && twoFactor !== Boolean(u.twoFactorRequired);
     const forgotChanged = owner && forgot !== (u.passwordResetAllowed !== false);
-    if (!nameChanged && !mailChanged && !roleChanged && !permsChanged && !tfaChanged && !forgotChanged) {
+    if (!nameChanged && !mailChanged && !roleChanged && !tfaChanged && !forgotChanged) {
       onOpenChange(false);
       return;
     }
@@ -241,10 +216,6 @@ export function InviteSheet({
       }
       if (roleChanged) {
         await api(`/users/${id}/role`, { method: "PUT", body: { role: choice === "MANAGER" ? "MANAGER" : "FLEET", fleetType: choice === "MANAGER" ? null : choice } });
-        saved++;
-      }
-      if (permsChanged && cat) {
-        await api(`/users/${id}/permissions`, { method: "PUT", body: { permissions: ordered(cat, keys) } });
         saved++;
       }
       if (tfaChanged) {
@@ -316,8 +287,6 @@ export function InviteSheet({
           // Owner only; a Manager leaves them out (the defaults apply).
           twoFactorRequired: twoFactor,
           passwordResetAllowed: forgot,
-          // A manager's permissions (left out = the server's default set).
-          ...(choice === "MANAGER" && catalogue && catalogue !== "error" ? { permissions: ordered(catalogue, keys) } : {}),
         },
       });
       onInvited?.(user ?? {}, email);
@@ -521,13 +490,6 @@ export function InviteSheet({
                 })}
               </div>
             </Section>
-
-            {choice === "MANAGER" && owner && (
-              <Section title="What they can do" aside={catalogue && catalogue !== "error" ? `${keys.size} of ${catalogue.total}` : undefined}>
-                {/* Edit: their own keys (loading until they come). */}
-                <InvitePermissions catalogue={editManager && !theirPerms ? null : catalogue} value={keys} onChange={setPerms} disabled={pending} />
-              </Section>
-            )}
 
             <Section title="Account options">
               <div>

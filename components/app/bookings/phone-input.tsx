@@ -23,7 +23,9 @@ function countries(): Country[] {
   } catch {
     // Old browser: the ISO codes.
   }
+  // EH (Western Sahara) shares +212 with Morocco: left out; its numbers show as Morocco.
   const all = getCountries()
+    .filter((iso) => iso !== "EH")
     .map((iso) => ({ iso, name: names?.of(iso) ?? iso, dial: `+${getCountryCallingCode(iso)}` }))
     .sort((a, b) => a.name.localeCompare(b.name));
   cache = [...TOP.map((iso) => all.find((c) => c.iso === iso)!).filter(Boolean), ...all.filter((c) => !TOP.includes(c.iso))];
@@ -37,7 +39,7 @@ const matches = (c: Country, query: string) => {
 /** "+33612489031" → country + the national number as people type it. */
 export function splitPhone(e164: string): { country: CountryCode; number: string } {
   const p = parsePhoneNumberFromString(e164);
-  return p?.country ? { country: p.country, number: p.formatNational() } : { country: "MA", number: e164 };
+  return p?.country ? { country: p.country === "EH" ? "MA" : p.country, number: p.formatNational() } : { country: "MA", number: e164 };
 }
 /** The E.164 number, or null when it is not a valid phone number. */
 export function toE164(country: CountryCode, number: string): string | null {
@@ -70,7 +72,8 @@ export function PhoneInput({
     const clean = text.replace(/[^\d+ ()-]/g, "").slice(0, 24);
     onNumber(clean);
     if (clean.trim().startsWith("+")) {
-      const found = parsePhoneNumberFromString(clean)?.country;
+      const raw = parsePhoneNumberFromString(clean)?.country;
+      const found = raw === "EH" ? "MA" : raw;
       if (found && found !== country) onCountry(found);
     }
   }

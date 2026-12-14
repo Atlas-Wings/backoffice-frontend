@@ -76,7 +76,7 @@ function TabsCount({ className, ...props }: React.ComponentProps<"span">) {
     <span
       data-slot="tabs-count"
       className={cn(
-        "inline-grid h-[calc(var(--aw-px)*16)] min-w-[calc(var(--aw-px)*16)] shrink-0 place-items-center rounded-full bg-foreground/[0.07] px-[calc(var(--aw-px)*4)] text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] leading-none font-medium tabular-nums max-md:h-[calc(var(--aw-px)*18)] max-md:min-w-[calc(var(--aw-px)*18)] max-md:text-[calc(var(--aw-px)*11.5)]",
+        "inline-grid h-[calc(var(--aw-px)*16)] min-w-[calc(var(--aw-px)*16)] shrink-0 place-items-center rounded-full bg-foreground/[0.07] px-[calc(var(--aw-px)*4)] pt-[0.09em] text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] leading-none font-medium tabular-nums max-md:h-[calc(var(--aw-px)*18)] max-md:min-w-[calc(var(--aw-px)*18)] max-md:text-[calc(var(--aw-px)*11.5)]",
         className
       )}
       {...props}

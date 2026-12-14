@@ -26,7 +26,9 @@ function countries(): Country[] {
   } catch {
     // Old browser: the ISO codes.
   }
+  // EH (Western Sahara) shares +212 with Morocco: left out; its numbers show as Morocco.
   const all = getCountries()
+    .filter((iso) => iso !== "EH")
     .map((iso) => ({ iso, name: names?.of(iso) ?? iso, dial: `+${getCountryCallingCode(iso)}` }))
     .sort((a, b) => a.name.localeCompare(b.name));
   cache = [...TOP.map((iso) => all.find((c) => c.iso === iso)!).filter(Boolean), ...all.filter((c) => !TOP.includes(c.iso))];
@@ -64,7 +66,8 @@ export function PhoneField({
     onNumber(clean);
     // "+212 6…": the picker follows the number.
     if (clean.trim().startsWith("+")) {
-      const found = parsePhoneNumberFromString(clean)?.country;
+      const raw = parsePhoneNumberFromString(clean)?.country;
+      const found = raw === "EH" ? "MA" : raw;
       if (found && found !== country) onCountry(found);
     }
   }

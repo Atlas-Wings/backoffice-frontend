@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { ProductCombobox } from "@/components/app/product-combobox";
 import { Bone } from "@/components/app/data-table/parts";
-import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconChevronDown } from "@/components/app/icons";
 import { STATUS } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
@@ -59,21 +58,24 @@ export function FiltersForm({ f, set, lists, phone }: { f: Filters; set: (p: Par
   return (
     <div className="flex flex-col gap-3">
       <Row id="gc-category" label="Category">
-        <OptionSelect id="gc-category" value={f.categoryId} onChange={(v) => set({ categoryId: v, productId: "" })} options={[{ value: "", label: "All categories" }, ...lists.categories.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
+        <ProductCombobox id="gc-category" value={f.categoryId} onChange={(v) => set({ categoryId: v, productId: "" })} allLabel="All categories" placeholder="Search a category" noMatch="No category matches." products={lists.categories.map((c) => ({ id: c.id, name: c.name }))} className={field} />
       </Row>
       <Row id="gc-brand" label="Brand">
-        <OptionSelect id="gc-brand" value={f.brandId} onChange={(v) => set({ brandId: v })} options={[{ value: "", label: "All brands" }, ...lists.brands.map((b) => ({ value: b.id, label: b.name, icon: <BrandLogo brand={b} size={16} /> }))]} className={field} />
+        <ProductCombobox id="gc-brand" value={f.brandId} onChange={(v) => set({ brandId: v })} allLabel="All brands" placeholder="Search a brand" noMatch="No brand matches." products={lists.brands.map((b) => ({ id: b.id, name: b.name, icon: <BrandLogo brand={b} size={16} /> }))} className={field} />
       </Row>
       <Row id="gc-product" label="Product">
         {/* batch-6 §3: the shared searchable product list. */}
         <ProductCombobox id="gc-product" value={f.productId} onChange={(v) => set({ productId: v })} allLabel="All products" products={products.map((p) => ({ id: p.id, name: p.name }))} className={field} />
       </Row>
       <Row id="gc-fleet" label="Driver or car">
-        <OptionSelect
+        <ProductCombobox
           id="gc-fleet"
           value={f.assignedTo}
           onChange={(v) => set({ assignedTo: v })}
-          options={[{ value: "", label: "Everyone" }, { value: "none", label: "Not assigned" }, ...lists.fleet.map((c) => ({ value: c.id, label: c.name }))]}
+          allLabel="Everyone"
+          placeholder="Search a driver or car"
+          noMatch="No driver or car matches."
+          products={[{ id: "none", name: "Not assigned", pinned: true }, ...lists.fleet.map((c) => ({ id: c.id, name: c.name }))]}
           className={field}
         />
       </Row>
