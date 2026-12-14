@@ -9,7 +9,7 @@ import { ADMISSIONS, ITINERARY_STOPS_MAX, STOP_ACTIVITY_MAX, STOP_NAME_MAX, prod
 import { cn } from "@/lib/utils";
 import { IconArrowDown, IconArrowUp, IconLocation, IconMore, IconRoute, IconTrash } from "./icons";
 import type { MapFound } from "./pickup-map";
-import { AREA, Err, Field, NOTE, NumberBox } from "./product-fields";
+import { AREA, BlockTitle, Err, Field, NOTE, NumberBox } from "./product-fields";
 import { MAP_ROW } from "./product-pickup";
 import { Segmented } from "./product-option-more";
 import { newKey, stopsKey, type ItineraryDraft, type OptionRow, type StopDraft } from "./product-model";
@@ -231,15 +231,15 @@ export function ItineraryBlock({ option: o, productId, issues, onChange }: { opt
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-sm font-medium">
-          <IconRoute className="size-4 text-muted-foreground" />
-          Itinerary
-        </span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {it.stops.length} {it.stops.length === 1 ? "stop" : "stops"} · {ITINERARY_STOPS_MAX} at most
-        </span>
-      </div>
+      <BlockTitle
+        icon={<IconRoute className="size-4 text-muted-foreground" />}
+        title="Itinerary"
+        aside={
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {it.stops.length} {it.stops.length === 1 ? "stop" : "stops"} · {ITINERARY_STOPS_MAX} at most
+          </span>
+        }
+      />
       <p className={NOTE}>Click the map or search to add a stop. Click a pin to see it; drag a pin to move it. The line follows the roads.</p>
 
       {/* Owner: the stop panel left (1/3), the map right (2/3); phones: the map first. */}

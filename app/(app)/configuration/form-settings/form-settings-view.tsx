@@ -41,7 +41,7 @@ import {
 /** A changed control: amber ring until it is saved or discarded. */
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
 
-export function FormSettingsView({ initial }: { initial: unknown }) {
+export function FormSettingsView({ initial, tabs }: { initial: unknown; /** batch-5 §5: Settings | Forms, under the header. */ tabs?: ReactNode }) {
   const router = useRouter();
   // Without Form settings › Edit (permissions): read-only, no save bar.
   const canEdit = useCan("form-settings.edit");
@@ -73,6 +73,7 @@ export function FormSettingsView({ initial }: { initial: unknown }) {
     return (
       <div className="pb-4">
         <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+        {tabs}
         <div role="alert" className="flex flex-col items-center gap-1.5 px-4 py-16 text-center text-[calc(var(--aw-px)*12.5)]">
           <IconLoadError className="mb-1 size-10 text-destructive" />
           <b className="text-[calc(var(--aw-px)*13.5)] font-semibold">Could not load the form settings</b>
@@ -127,6 +128,7 @@ export function FormSettingsView({ initial }: { initial: unknown }) {
   return (
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+      {tabs}
       {done && !n && (
         <p role="status" className={cn(NOTE_LINE, "mb-5")}>
           <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
@@ -413,10 +415,11 @@ function Toggle({ label, checked, onChange, changed, bones }: { label: string; c
 }
 
 /** The route's loader: the same header, note, sections and rows; every control is a bone. */
-export function FormSettingsLoader() {
+export function FormSettingsLoader({ tabs }: { tabs?: ReactNode } = {}) {
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+      {tabs}
       <Body draft={toDraft(normalize(DEFAULTS))} bones />
     </div>
   );

@@ -9,7 +9,7 @@ import { PICKUP_NOTE_MAX, PICKUP_PLACE_NAME_MAX, PICKUP_PLACES_MAX, PICKUP_RINGS
 import { cn } from "@/lib/utils";
 import { IconLocation, IconPlus, IconTrash } from "./icons";
 import type { MapFound } from "./pickup-map";
-import { Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
+import { BlockTitle, Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
 import { newKey, type OptionRow, type PickupDraft } from "./product-model";
 
 // Pickup per option (design/pickup-zones): None / Places / Radius, on an OpenStreetMap map.
@@ -99,30 +99,30 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-sm font-medium">
-          <IconLocation className="size-4 text-muted-foreground" />
-          Pickup
-        </span>
-        <div role="radiogroup" aria-label={`Pickup for ${o.name || "this option"}`} className="inline-flex rounded-lg bg-muted p-0.5 max-md:w-full">
-          {MODES.map((m) => (
-            <button
-              key={m.value}
-              type="button"
-              role="radio"
-              aria-checked={p.mode === m.value}
-              title={m.line}
-              onClick={() => set({ mode: m.value })}
-              className={cn(
-                "rounded-md px-3.5 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:flex-1 max-md:py-2.5 max-md:text-sm",
-                p.mode === m.value ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <BlockTitle
+        icon={<IconLocation className="size-4 text-muted-foreground" />}
+        title="Pickup"
+        aside={
+          <div role="radiogroup" aria-label={`Pickup for ${o.name || "this option"}`} className="inline-flex rounded-lg bg-muted p-0.5 max-md:w-full">
+      {MODES.map((m) => (
+        <button
+          key={m.value}
+          type="button"
+          role="radio"
+          aria-checked={p.mode === m.value}
+          title={m.line}
+          onClick={() => set({ mode: m.value })}
+          className={cn(
+            "rounded-md px-3.5 py-1.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:flex-1 max-md:py-2.5 max-md:text-sm",
+            p.mode === m.value ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
+          )}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+        }
+      />
 
       {p.mode === "none" ? (
         <div className="flex items-center gap-3 rounded-[calc(var(--radius)*1.1)] border border-dashed px-4 py-3.5">

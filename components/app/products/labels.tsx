@@ -1,13 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement } from "react";
+import { Check } from "lucide-react";
 import { Bone } from "@/components/app/data-table/parts";
 import { TableTip } from "@/components/app/data-table/table-tip";
 import { ToolbarPopover } from "@/components/app/data-table/popover";
 import { IconChevronDown, IconSearch } from "@/components/app/icons";
 import { useCan } from "@/components/app/permissions";
 import { ApiError, errorMessage } from "@/lib/api";
-import { byName, colourName, colourOf, DEFAULT_LABEL_COLOUR, LABEL_COLOURS, LABEL_NAME_MAX, labelsApi, type LabelColour, type LabelItem, type ProductLabel } from "@/lib/labels";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { byName, colourName, colourOf, DEFAULT_LABEL_COLOUR, isHexColour, LABEL_COLOURS, TAG_KINDS, tagApi, type LabelColour, type LabelItem, type ProductLabel, type TagColour, type TagKind } from "@/lib/labels";
+import { parseHex } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 import { IconCross, IconPlus } from "./icons";
 import { useLoad } from "./parts";
@@ -32,16 +36,35 @@ const TONES: Record<LabelColour, { chip: string; dot: string }> = {
 
 /** The small round colour mark (filters, the Colour column). */
 export function ColourDot({ colour, className }: { colour: string; className?: string }) {
-  return <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", TONES[colourOf(colour)].dot, className)} />;
+  const c = colourOf(colour);
+  return isHexColour(c) ? (
+    <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full bg-(--tc)", className)} style={{ "--tc": c } as CSSProperties} />
+  ) : (
+    <span aria-hidden className={cn("inline-block size-2.5 shrink-0 rounded-full", TONES[c].dot, className)} />
+  );
+}
+/**
+ * A chip's colours: the named shades, or for a custom hex (batch-5 §3) the same idea computed:
+ * the colour as text (darker in light mode, lighter in dark mode) on a light tint of it.
+ */
+function chipTone(colour: string): { className: string; style?: CSSProperties } {
+  const c = colourOf(colour);
+  if (!isHexColour(c)) return { className: TONES[c].chip };
+  return {
+    className: "bg-[color-mix(in_oklab,var(--tc)_16%,transparent)] text-[color-mix(in_oklab,var(--tc)_62%,black)] dark:bg-[color-mix(in_oklab,var(--tc)_22%,transparent)] dark:text-[color-mix(in_oklab,var(--tc)_55%,white)]",
+    style: { "--tc": c } as CSSProperties,
+  };
 }
 
 /** A label as a coloured chip: one line, cut with "…" (never wider than `max-w`). */
 export function LabelChip({ label, className, off, onRemove }: { label: Pick<ProductLabel, "name" | "colour">; className?: string; off?: boolean; /** The product page: a × that removes it (same colours). */ onRemove?: () => void }) {
+  const tone = chipTone(label.colour);
   return (
     <span
+      style={tone.style}
       className={cn(
         "inline-flex h-5 max-w-[calc(var(--aw-px)*160)] min-w-0 shrink-0 items-center rounded-md px-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-none font-medium whitespace-nowrap",
-        TONES[colourOf(label.colour)].chip,
+        tone.className,
         off && "opacity-60",
         onRemove && "pr-0.5",
         className
@@ -93,7 +116,7 @@ export function LabelChips({ labels, max = 2, className }: { labels: ProductLabe
 }
 
 /** The colour dots of the New / Edit sheet (a radio group). */
-export function ColourPicker({ id, value, onChange, disabled }: { id?: string; value: LabelColour; onChange: (c: LabelColour) => void; disabled?: boolean }) {
+export function ColourPicker({ id, value, onChange, disabled }: { id?: string; value: TagColour; onChange: (c: TagColour) => void; disabled?: boolean }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (i: number) => (e: KeyboardEvent<HTMLButtonElement>) => {
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -131,7 +154,101 @@ export function ColourPicker({ id, value, onChange, disabled }: { id?: string; v
           </TableTip>
         );
       })}
+      <CustomColour value={value} onChange={onChange} disabled={disabled} />
     </div>
+  );
+}
+
+/**
+ * The "+" custom colour (batch-5 §3): the same tiny popover as the accent colour in Settings ›
+ * General: a hex field with its swatch and a check button (Enter applies, Esc closes). A custom
+ * colour in use shows as a filled swatch (click it to change the code).
+ */
+function CustomColour({ value, onChange, disabled }: { value: TagColour; onChange: (c: TagColour) => void; disabled?: boolean }) {
+  const custom = isHexColour(value) ? value : null;
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(custom ?? "");
+  const [bad, setBad] = useState(false);
+  const typed = parseHex(text);
+  const apply = () => {
+    if (!typed) {
+      setBad(true);
+      return false;
+    }
+    onChange(typed);
+    return true;
+  };
+  return (
+    <ToolbarPopover
+      label="Custom colour"
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) {
+          setText(custom ?? "");
+          setBad(false);
+        }
+      }}
+      className="w-[calc(var(--aw-px)*212)] max-w-[calc(100vw-2rem)] p-2"
+      trigger={
+        <button
+          type="button"
+          role="radio"
+          aria-checked={Boolean(custom)}
+          aria-label={custom ? `Custom colour ${custom}` : "Add a custom colour"}
+          disabled={disabled}
+          className={cn(
+            "grid size-8 place-items-center rounded-full border outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 max-md:size-10",
+            custom ? "border-foreground" : "border-transparent hover:border-foreground/30"
+          )}
+        >
+          {custom ? (
+            <span className="size-5 rounded-full bg-(--tc)" style={{ "--tc": custom } as CSSProperties} />
+          ) : (
+            <span className="grid size-5 place-items-center rounded-full border-[calc(var(--aw-px)*1.5)] border-dashed border-muted-foreground/55 text-muted-foreground">
+              <IconPlus className="size-3" />
+            </span>
+          )}
+        </button>
+      }
+    >
+      <div className="flex items-center gap-1.5">
+        <div className="relative min-w-0 flex-1">
+          <span className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2">
+            {typed ? (
+              <span className="block size-3.5 rounded-full bg-(--tc) shadow-sm" style={{ "--tc": typed } as CSSProperties} />
+            ) : (
+              <span className="block size-3.5 rounded-full border border-dashed border-muted-foreground/60" />
+            )}
+          </span>
+          <Input
+            autoFocus
+            aria-label="Hex code"
+            aria-invalid={bad || undefined}
+            placeholder="#1e90ff"
+            maxLength={7}
+            spellCheck={false}
+            autoComplete="off"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setBad(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                if (apply()) setOpen(false);
+              }
+            }}
+            className="h-7 rounded-md pr-1.5 pl-7 font-mono text-xs max-md:h-8 md:text-xs"
+          />
+        </div>
+        <Button type="button" size="icon-sm" aria-label="Apply" className="size-7 max-md:size-8" onClick={() => apply() && setOpen(false)}>
+          <Check className="size-3.5" strokeWidth={3} />
+        </Button>
+      </div>
+      {bad && <p className="px-0.5 pt-1.5 text-xs text-destructive">Type a colour like #1e90ff.</p>}
+    </ToolbarPopover>
   );
 }
 
@@ -145,6 +262,7 @@ export function ColourPicker({ id, value, onChange, disabled }: { id?: string; v
  * Typing a new name offers "Create label" (with `canCreate`): made gray and added.
  */
 export function LabelPicker({
+  kind = "labels",
   id,
   all,
   value,
@@ -155,6 +273,8 @@ export function LabelPicker({
   changed,
   describedBy,
 }: {
+  /** Labels, or Destinations (batch-5 §4: the same picker). */
+  kind?: TagKind;
   id: string;
   /** Every label (null = loading). */
   all: LabelItem[] | null;
@@ -181,7 +301,8 @@ export function LabelPicker({
   );
   const exact = (all ?? []).some((l) => l.name.trim().toLowerCase() === needle);
   const name = q.trim().replace(/\s+/g, " ");
-  const canMake = canCreate && Boolean(all) && name.length > 0 && name.length <= LABEL_NAME_MAX && !exact;
+  const K = TAG_KINDS[kind];
+  const canMake = canCreate && Boolean(all) && name.length > 0 && name.length <= K.nameMax && !exact;
   const rows = offered.length + (canMake ? 1 : 0);
   const at = Math.min(hover, Math.max(0, rows - 1));
 
@@ -195,13 +316,13 @@ export function LabelPicker({
     setCreating(true);
     setError(null);
     try {
-      const made = await labelsApi.create({ name, colour: DEFAULT_LABEL_COLOUR });
+      const made = await tagApi(kind).create({ name, colour: DEFAULT_LABEL_COLOUR });
       onCreated(made);
       onChange([...value, { id: made.id, name: made.name, colour: made.colour, active: made.active }].sort(byName));
       setQ("");
       setHover(0);
     } catch (err) {
-      setError(err instanceof ApiError && err.code === "label_name_taken" ? "A label with this name already exists." : errorMessage(err));
+      setError(err instanceof ApiError && err.code === K.taken ? `A ${K.one} with this name already exists.` : errorMessage(err));
     }
     setCreating(false);
   };
@@ -240,7 +361,7 @@ export function LabelPicker({
       )}
     >
       <IconPlus className="size-3.5" />
-      Add a label
+      Add a {K.one}
       {value.length > 0 && <span className="rounded-full bg-muted px-1.5 text-[calc(var(--aw-px)*11)] font-medium text-foreground tabular-nums">{value.length} selected</span>}
       <IconChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
     </button>
@@ -249,7 +370,7 @@ export function LabelPicker({
   return (
     <ChipField changed={changed && !invalid && value.length === 0}>
       <ToolbarPopover
-        label="Labels"
+        label={K.Many}
         trigger={trigger}
         open={open}
         onOpenChange={(o) => {
@@ -267,20 +388,20 @@ export function LabelPicker({
           <input
             autoFocus
             value={q}
-            maxLength={LABEL_NAME_MAX + 20}
+            maxLength={K.nameMax + 20}
             onChange={(e) => {
               setQ(e.target.value);
               setHover(0);
               setError(null);
             }}
             onKeyDown={onKey}
-            placeholder={canCreate ? "Search or create a label" : "Search labels"}
-            aria-label="Search labels"
+            placeholder={canCreate ? `Search or create a ${K.one}` : `Search ${K.many}`}
+            aria-label={`Search ${K.many}`}
             className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground max-md:text-base"
           />
         </div>
-        <ul className="max-h-64 overflow-y-auto" role="listbox" aria-label="Labels">
-          {all === null && <li className="px-2 py-2 text-xs text-muted-foreground">Loading labels…</li>}
+        <ul className="max-h-64 overflow-y-auto" role="listbox" aria-label={K.Many}>
+          {all === null && <li className="px-2 py-2 text-xs text-muted-foreground">Loading {K.many}…</li>}
           {offered.map((l, i) => (
             <li key={l.id} role="option" aria-selected={false}>
               <button type="button" onClick={() => add(l)} onPointerMove={() => setHover(i)} className={cn(row, i === at ? "bg-muted" : "hover:bg-muted")}>
@@ -290,7 +411,7 @@ export function LabelPicker({
             </li>
           ))}
           {all !== null && offered.length === 0 && !canMake && (
-            <li className="px-2 py-2 text-xs text-muted-foreground">{needle ? "No label matches." : picked.size ? "All labels are added." : "No labels yet."}</li>
+            <li className="px-2 py-2 text-xs text-muted-foreground">{needle ? `No ${K.one} matches.` : picked.size ? `All ${K.many} are added.` : `No ${K.many} yet.`}</li>
           )}
           {canMake && (
             <li role="option" aria-selected={false}>
@@ -302,12 +423,12 @@ export function LabelPicker({
                 className={cn(row, "font-medium", at === offered.length ? "bg-muted" : "hover:bg-muted")}
               >
                 <IconPlus className="size-3.5 shrink-0" />
-                <span className="min-w-0 truncate">{creating ? "Creating…" : `Create label “${name}”`}</span>
+                <span className="min-w-0 truncate">{creating ? "Creating…" : `Create ${K.one} “${name}”`}</span>
               </button>
             </li>
           )}
         </ul>
-        {canCreate && name.length > LABEL_NAME_MAX && <p className="px-2 pt-1 text-xs text-destructive">{LABEL_NAME_MAX} characters at most.</p>}
+        {canCreate && name.length > K.nameMax && <p className="px-2 pt-1 text-xs text-destructive">{K.nameMax} characters at most.</p>}
         {error && (
           <p role="alert" className="px-2 pt-1 text-xs text-destructive">
             {error}
@@ -322,38 +443,42 @@ export function LabelPicker({
  * The chosen labels as removable chips (colour dot + ×), in their own full-width row under
  * Category | Labels (on phones: under the Labels field). Nothing when none are chosen.
  */
-export function LabelChipRow({ draft, set, changed }: Pick<SectionProps, "draft" | "set" | "changed">) {
-  if (!draft.labels.length) return null;
+export function LabelChipRow({ draft, set, changed, kind = "labels" }: Pick<SectionProps, "draft" | "set" | "changed"> & { kind?: TagKind }) {
+  const list = draft[kind];
+  if (!list.length) return null;
   return (
-    <ChipField changed={changed.has("labels")} className="-mt-1">
-      <span className="sr-only">Chosen labels:</span>
+    <ChipField changed={changed.has(kind)} className="-mt-1">
+      <span className="sr-only">Chosen {TAG_KINDS[kind].many}:</span>
       {/* Owner: exactly the Labels table's chip (colour text on a light shade of it), with a ×. */}
-      {draft.labels.map((l) => (
-        <LabelChip key={l.id} label={l} off={l.active === false} onRemove={() => set("labels", (list) => list.filter((x) => x.id !== l.id))} className="h-6 max-w-[calc(var(--aw-px)*260)] max-md:h-8" />
+      {list.map((l) => (
+        <LabelChip key={l.id} label={l} off={l.active === false} onRemove={() => set(kind, (x) => x.filter((y) => y.id !== l.id))} className="h-6 max-w-[calc(var(--aw-px)*260)] max-md:h-8" />
       ))}
     </ChipField>
   );
 }
 
 /** The product page's Labels field (Info section). The list loads here (labels.view or products.view). */
-export function ProductLabelsField({ draft, set, issues, changed }: SectionProps) {
-  const canCreate = useCan("labels.create");
-  const labels = useLoad(() => labelsApi.list());
+export function ProductLabelsField({ draft, set, issues, changed, kind = "labels" }: SectionProps & { kind?: TagKind }) {
+  const K = TAG_KINDS[kind];
+  const canCreate = useCan(`${K.perm}.create`);
+  const labels = useLoad(() => tagApi(kind).list(), [kind]);
+  const id = `p-${kind}`;
   return (
-    <Field id="p-labels" label="Labels" optional help="Small tags, like Best seller." error={issues.labels}>
+    <Field id={id} label={K.Many} optional help={kind === "labels" ? "Small tags, like Best seller." : "Where it goes, like Ourika valley."} error={issues[kind]}>
       {labels.loading ? (
         <Bone w="100%" h={32} r={8} />
       ) : (
         <LabelPicker
-          id="p-labels"
-          all={labels.data ?? (labels.error ? draft.labels.map((l) => ({ ...l, active: l.active ?? true, productCount: 0 })) : null)}
-          value={draft.labels}
-          onChange={(next) => set("labels", next)}
+          kind={kind}
+          id={id}
+          all={labels.data ?? (labels.error ? draft[kind].map((l) => ({ ...l, active: l.active ?? true, productCount: 0 })) : null)}
+          value={draft[kind]}
+          onChange={(next) => set(kind, next)}
           onCreated={(made) => labels.setData((l) => (l ? [...l, made].sort(byName) : l))}
           canCreate={canCreate && !labels.error}
-          invalid={Boolean(issues.labels)}
-          changed={changed.has("labels")}
-          describedBy={issues.labels ? "p-labels-error" : "p-labels-help"}
+          invalid={Boolean(issues[kind])}
+          changed={changed.has(kind)}
+          describedBy={issues[kind] ? `${id}-error` : `${id}-help`}
         />
       )}
     </Field>

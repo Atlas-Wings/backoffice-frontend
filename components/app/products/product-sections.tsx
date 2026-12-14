@@ -50,7 +50,8 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
       <SlugField draft={draft} set={set} issues={issues} changed={changed} productId={productId} savedSlug={savedSlug} />
       {/* Owner: one row, a 3-column grid: Category spans 2, Labels 1 (stacked on phones). */}
       <div className="grid grid-cols-3 items-start gap-4 max-md:grid-cols-1">
-      <Field id="p-category" label="Category" help="One category, at any level." error={issues.category} className="col-span-2 max-md:col-span-1">
+      {/* batch-5 §4: Category | Labels | Destinations in thirds (stacked on phones). */}
+      <Field id="p-category" label="Category" help="One category, at any level." error={issues.category} className="min-w-0">
         {roots ? (
           <CategoryPicker
             id="p-category"
@@ -68,9 +69,13 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
       <div className="min-w-0">
         <ProductLabelsField draft={draft} set={set} issues={issues} changed={changed} />
       </div>
+      <div className="min-w-0">
+        <ProductLabelsField kind="destinations" draft={draft} set={set} issues={issues} changed={changed} />
+      </div>
       </div>
       {/* The chosen labels: their own row under Category | Labels (none = no row). */}
       <LabelChipRow draft={draft} set={set} changed={changed} />
+      <LabelChipRow kind="destinations" draft={draft} set={set} changed={changed} />
       <Field id="p-overview" label="Overview" help={`Shown at the top of the form. ${OVERVIEW_MAX} characters max.`} error={issues.overview}>
         <span className="relative block">
           <textarea

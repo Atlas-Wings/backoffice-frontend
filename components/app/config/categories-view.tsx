@@ -17,10 +17,11 @@ import { PopoverSwitch } from "@/components/app/popover-switch";
 import { useCan } from "@/components/app/permissions";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/api";
-import { actionLogUrl, activePath, BOOKING_FORMS, categoryMovePath, formLabel, type Category } from "@/lib/config";
+import { actionLogUrl, activePath, categoryMovePath, type Category } from "@/lib/config";
+import { formName, useBookingForms, type BookingFormItem } from "@/lib/booking-forms";
 import { cn } from "@/lib/utils";
 import { CategorySheet } from "./category-sheet";
-import { countInside, flatten, isVisible, kidsOf, locate, searchText, subtreeIds, type TreeRow } from "./category-tree";
+import { countInside, effectiveForm, flatten, isVisible, kidsOf, locate, searchText, subtreeIds, type TreeRow } from "./category-tree";
 import {
   bones2,
   ConfigFilterBar,
@@ -47,9 +48,15 @@ import { MoveSheet } from "./move-sheet";
 import { sp } from "@/lib/px";
 
 const STEP = 22; // indent per level (px)
-const FILTERS: FilterSpec<Category>[] = [
+/** batch-9: does this main category, or anything inside it, really use this form (own key, else the parent's)? */
+const usesForm = (c: Category, key: string, inherited: string | null = null): boolean => {
+  const eff = c.bookingFormKey || inherited;
+  return eff === key || (c.children ?? []).some((k) => usesForm(k, key, eff));
+};
+/** The filters; the booking forms come from the Forms list (batch-5 §5); a main category matches when it or anything inside it uses the form. */
+const filtersOf = (forms: BookingFormItem[]): FilterSpec<Category>[] => [
   { id: "status", label: "Active", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: (c) => (c.active ? "on" : "off") },
-  { id: "form", label: "Booking form", options: BOOKING_FORMS.map((f) => ({ value: f.value, label: f.label })), value: (c) => c.bookingFormKey ?? "" },
+  { id: "form", label: "Booking form", options: forms.map((f) => ({ value: f.key, label: f.name })), value: (c) => c.bookingFormKey ?? "", match: (c, key) => usesForm(c, key) },
 ];
 const SORTS = { order: (c: Category) => c.displayOrder };
 const noun: [string, string] = ["main category", "main categories"];
@@ -98,10 +105,12 @@ type DragView = { id: string; x: number; y: number; line: { y: number; left: num
  * inside it); ⋯ › Move to… / Move up a level (keyboard and phone). The Active
  * switch is last (popover on OFF). No icons, no add rows (owner), no delete.
  */
-export function CategoriesView({ categories, failed, loading }: { categories: Category[] | null; failed?: boolean; loading?: boolean }) {
+export function CategoriesView({ categories, failed, loading, initialForm }: { categories: Category[] | null; failed?: boolean; loading?: boolean; /** batch-9: ?form= from the Forms tab. */ initialForm?: string }) {
   const router = useRouter();
   // Turn on/off is its own key ("categories.delete", shown as "Turn on/off"), like the backend.
   const canToggle = useCan("categories.delete");
+  const forms = useBookingForms();
+  const FILTERS = useMemo(() => filtersOf(forms), [forms]);
   const actions = useConfigActions("categories");
   const say = actions.say;
   const [sheet, setSheet] = useState<{ open: boolean; category: Category | null; parentId?: string; at?: number; n: number }>({ open: false, category: null, n: 0 });
@@ -129,7 +138,8 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
   );
 
   // Search, filters and pages work on the main categories; their trees come with them.
-  const table = useClientTable({ rows: roots, search: searchText, filters: FILTERS, sorts: SORTS, defaultSort: { key: "order", dir: "asc" } });
+  // batch-9: Forms › Categories count links here with ?form=<key>: that filter is picked at first.
+  const table = useClientTable({ rows: roots, search: searchText, filters: FILTERS, sorts: SORTS, defaultSort: { key: "order", dir: "asc" }, initialPicked: initialForm ? { form: initialForm } : undefined });
   const q = table.q.trim().toLowerCase();
   const rows = useMemo(() => (table.shown ? flatten(table.shown, closed, Boolean(q)) : null), [table.shown, closed, q]);
   const byId = useMemo(() => new Map((rows ?? []).map((r) => [r.c.id, r])), [rows]);
@@ -180,8 +190,10 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
   const formAfter = (item: Category, parentId: string | null): string | null | undefined => {
     if (!roots) return undefined;
     const from = locate(roots, item.id);
-    const oldForm = from?.top.bookingFormKey ?? null;
-    const newForm = parentId ? (locate(roots, parentId)?.top.bookingFormKey ?? null) : from?.parent ? null : (item.bookingFormKey ?? null);
+    // batch-9: its own form stays; with none ("Same as main category") it follows the new parent.
+    const oldForm = effectiveForm(roots, item.id).key;
+    // (V50: a sub with none moved to the top gets "booking".)
+    const newForm = item.bookingFormKey ? item.bookingFormKey : parentId ? effectiveForm(roots, parentId).key : from?.parent ? "booking" : oldForm;
     return oldForm !== newForm ? newForm : undefined;
   };
   /** Ask first only when the booking form changes. Every move goes here (drag, keys, menu, "Move to…"). */
@@ -192,7 +204,7 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
     if (newForm !== undefined) {
       const products = item.productCount;
       setConfirm({
-        text: `${item.name} will use the ${formLabel(newForm)}.${products ? ` Its ${count(products)} ${products === 1 ? "product stays" : "products stay"}.` : ""}`,
+        text: `${item.name} will use the ${formName(newForm, forms)}.${products ? ` Its ${count(products)} ${products === 1 ? "product stays" : "products stay"}.` : ""}`,
         run,
       });
     } else void run();
@@ -493,17 +505,18 @@ export function CategoriesView({ categories, failed, loading }: { categories: Ca
     {
       id: "form",
       label: "Booking form",
-      width: "180px",
-      // Inside a main category: its form (owner: "Same as {main category}").
-      cell: (r) =>
-        r.depth > 0 ? (
-          <Truncate text={`Same as ${r.top.name}`} className="text-muted-foreground" />
-        ) : (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <IconForm className="size-3.5 text-muted-foreground" />
-            <Truncate text={formLabel(r.c.bookingFormKey)} />
+      width: "230px",
+      // batch-9: the form it really uses; muted + "from main" when it follows its main category.
+      cell: (r) => {
+        const eff = roots ? effectiveForm(roots, r.c.id) : { key: r.c.bookingFormKey ?? null, inherited: false };
+        return (
+          <span className={cn("flex min-w-0 items-center gap-1.5", eff.inherited && "text-muted-foreground")}>
+            <IconForm className="size-3.5 shrink-0 text-muted-foreground" />
+            <Truncate text={formName(eff.key, forms)} />
+            {eff.inherited && <span className="shrink-0 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))]">· from main</span>}
           </span>
-        ),
+        );
+      },
       skeleton: () => <Bone w={100} h={10} />,
     },
     {

@@ -298,7 +298,7 @@ function DayBookings({ date, productId, phone }: { date: string; productId: stri
   useEffect(() => {
     let live = true;
     calApi.range({ from: date, to: date, productId, statuses: LIVE }).then(
-      (r) => live && setRes({ list: [...(r.days[0]?.bookings ?? [])].sort((a, b) => a.startTime.localeCompare(b.startTime)), error: null }),
+      (r) => live && setRes({ list: [...(r.days[0]?.bookings ?? [])].sort((a, b) => (a.startTime ?? "").localeCompare(b.startTime ?? "")), error: null }),
       (e) => live && setRes({ list: [], error: calError(e) })
     );
     return () => {
@@ -324,7 +324,7 @@ function DayBookings({ date, productId, phone }: { date: string; productId: stri
           href={phone ? `/bookings/${b.id}` : `/bookings?open=${b.id}`}
           className={cn("grid grid-cols-[calc(var(--aw-px)*52)_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-l-4 px-3.5 py-2.5 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
         >
-          <b className="font-semibold tabular-nums">{b.startTime}</b>
+          <b className="font-semibold tabular-nums">{b.startTime ?? "Open"}</b>
           <span className="flex min-w-0 flex-col">
             <span className="truncate font-medium">{b.customerName}</span>
             <small className="truncate text-[calc(var(--aw-px)*12)] text-muted-foreground">

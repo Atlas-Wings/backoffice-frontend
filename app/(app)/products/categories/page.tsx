@@ -8,13 +8,15 @@ import { CategoriesView } from "@/components/app/config/categories-view";
 export const metadata: Metadata = { title: "Categories" };
 
 // Owner only: Managers and Fleet get the 403 page, even by URL (the backend refuses them too).
-export default async function CategoriesPage() {
+// batch-9: ?form=<key> (from Form settings › Forms) opens it filtered on that booking form.
+export default async function CategoriesPage({ searchParams }: PageProps<"/products/categories">) {
   await requireRole(["OWNER"]);
+  const { form } = await searchParams;
   const result = await serverGet<unknown>(CONFIG_PATHS.categories);
   if (!result.ok && result.status === 403) forbidden();
   return (
     <FillPage>
-      <CategoriesView categories={result.ok ? toList<Category>(result.data) : null} failed={!result.ok} />
+      <CategoriesView categories={result.ok ? toList<Category>(result.data) : null} failed={!result.ok} initialForm={typeof form === "string" ? form : undefined} />
     </FillPage>
   );
 }

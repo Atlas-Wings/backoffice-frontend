@@ -218,7 +218,8 @@ export type ConfigActions = ReturnType<typeof useConfigActions>;
 
 // ---------------- search, filters, sort and pages (in the browser) ----------------
 export const PAGE_SIZE = 20;
-export type FilterSpec<T> = { id: string; label: string; options: Option[]; value: (row: T) => string; render?: (value: string) => ReactNode };
+/** `match` (optional): a row matches a picked value some other way than `value(row) === picked` (e.g. a tree). */
+export type FilterSpec<T> = { id: string; label: string; options: Option[]; value: (row: T) => string; match?: (row: T, picked: string) => boolean; render?: (value: string) => ReactNode };
 export type SortSpec<T> = Record<string, (row: T) => string | number>;
 export type ClientSort = { key: string; dir: "asc" | "desc" };
 
@@ -228,15 +229,18 @@ export function useClientTable<T>({
   filters,
   sorts,
   defaultSort,
+  initialPicked,
 }: {
   rows: T[] | null;
   search: (row: T) => string;
   filters: FilterSpec<T>[];
   sorts: SortSpec<T>;
   defaultSort: ClientSort;
+  /** Filters picked at first (e.g. from a link: Categories ?form=booking). */
+  initialPicked?: Record<string, string>;
 }) {
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string>>(initialPicked ?? {});
   const [sort, setSort] = useState<ClientSort>(defaultSort);
   const [page, setPage] = useState(1);
   // Clear all empties the search box too (it keeps its own text while typing).
@@ -246,7 +250,7 @@ export function useClientTable<T>({
     if (!rows) return null;
     const needle = q.trim().toLowerCase();
     const list = rows.filter(
-      (r) => (!needle || search(r).toLowerCase().includes(needle)) && filters.every((f) => !picked[f.id] || f.value(r) === picked[f.id])
+      (r) => (!needle || search(r).toLowerCase().includes(needle)) && filters.every((f) => !picked[f.id] || (f.match ? f.match(r, picked[f.id]) : f.value(r) === picked[f.id]))
     );
     const get = sorts[sort.key];
     if (get) {

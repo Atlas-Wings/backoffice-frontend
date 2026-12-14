@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ReloadButton, type ReloadAction } from "@/components/app/reload-button";
 import { ColumnsMenu } from "./columns-menu";
-import { TableTip } from "./table-tip";
+import { HeadTip, TableTip } from "./table-tip";
 import { IconComfortable, IconCompact, IconDown, IconKeyboard, IconLock, IconUp } from "./dt-icons";
 import { moveTo, sameOrder } from "./order";
 import { Bone, GripDots, Kbd } from "./parts";
@@ -707,6 +707,7 @@ export function DataTable<T>({
                     cellState(c.id, true)
                   )}
                 >
+                  <HeadTip label={c.label} hidden={Boolean(drag) || picked?.id === c.id} measure={() => thRefs.current.get(c.id)?.querySelector<HTMLElement>("[data-head-label]")}>
                   <span className="flex min-w-0 items-center gap-1">
                     <button
                       ref={(el) => {
@@ -741,16 +742,17 @@ export function DataTable<T>({
                         aria-label={`Sort by ${c.label}${c.sort ? (c.sort === "ascending" ? ", now A to Z" : ", now Z to A") : ""}`}
                         className="group/sort flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <span className="truncate">{c.label}</span>
+                        <span data-head-label className="truncate">{c.label}</span>
                         <SortChevron sort={c.sort} />
                       </button>
                     ) : (
                       <>
-                        <span className="truncate">{c.label}</span>
+                        <span data-head-label className="truncate">{c.label}</span>
                         {c.sort && <SortChevron sort={c.sort} />}
                       </>
                     )}
                   </span>
+                  </HeadTip>
                 </th>
               ))}
               {renderRowActions && (

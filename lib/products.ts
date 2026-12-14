@@ -24,6 +24,8 @@ export type VehicleClass = {
   active: boolean;
   /** design/vehicle-class-images: 0..10, ordered (the first is the cover). */
   images?: VehicleClassImage[];
+  /** batch-6 §2: max passengers (1..60). Older classes: null until set (needed for "By vehicle"). */
+  capacity?: number | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   updatedBy?: By;
@@ -71,6 +73,8 @@ export type ProductRow = {
   updatedAt?: string | null;
   /** Labels (design/labels): sorted by name. */
   labels?: ProductLabel[];
+  /** Destinations (batch-7 §B): {id, name, colour}, A to Z. */
+  destinations?: ProductLabel[];
   /** The website URL name (design/product-slug). */
   slug?: string;
 };
@@ -111,6 +115,8 @@ export type ProductOptionItem = {
   schedule?: OptionSchedule | null;
   /** People pricing per option. Left out (older data) = travelers. */
   people?: OptionPeople | null;
+  /** batch-6 §1: the product perks this option includes (ids of `extras`). */
+  perkIds?: string[];
 };
 
 // ---------------- schedule and people per option (design/option-schedule-people-info) ----------------
@@ -124,15 +130,21 @@ export const WEEKDAYS: { value: Weekday; label: string }[] = [
   { value: "sat", label: "Sat" },
   { value: "sun", label: "Sun" },
 ];
-export type ScheduleMode = "fixed" | "repeating";
+/** batch-6 §4: "open" = opening hours (windows), no start time. */
+export type ScheduleMode = "fixed" | "repeating" | "open";
 export type OptionSchedule = { weekdays: Weekday[]; mode: ScheduleMode; times: string[]; windows: { from: string; to: string }[]; everyMinutes: number | null };
 export const EVERY_MINUTES = [15, 30, 45, 60] as const;
 export const FIXED_TIMES_MAX = 48;
 export const WINDOWS_MAX = 6;
 export const GENERATED_TIMES_MAX = 96;
 export type PeopleCode = "adult" | "senior" | "youth" | "child" | "infant";
-export type PeopleMode = "travelers" | "byType";
-export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[] };
+/** batch-6 §2: byVehicle = a price per vehicle (rows of vehicle class + max people). */
+export type PeopleMode = "travelers" | "byType" | "byVehicle";
+/** maxPeople left out = the vehicle class capacity (Backend as built, batch-6 §2). */
+export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price: number };
+export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[] };
+export const VEHICLE_ROWS_MAX = 10;
+export const VEHICLE_CAPACITY_MAX = 60;
 /** The 5 types, in order, with the owner's default ages. Adult is always on in "By age type". */
 export const OPTION_PEOPLE_TYPES: { code: PeopleCode; label: string; minAge: number; maxAge: number }[] = [
   { code: "adult", label: "Adult", minAge: 18, maxAge: 64 },
@@ -148,6 +160,7 @@ const hm = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 
 export function scheduleTimes(s: OptionSchedule | null | undefined, fallback: string[] = []): string[] {
   if (!s) return [...fallback].sort();
   if (s.mode === "fixed") return [...s.times].sort();
+  if (s.mode === "open") return [];
   const out = new Set<string>();
   for (const w of s.windows) {
     const a = hm(w.from);
@@ -321,6 +334,8 @@ export type ProductRequest = {
   active?: boolean;
   /** Labels (design/labels). Update: left out = they stay as they are; [] removes them all. */
   labelIds?: string[];
+  /** Destinations (batch-5 §4): the full list; left out = they stay. */
+  destinationIds?: string[];
   /** FAQ (design/product-faq): the full list, in order. */
   faqs?: ProductFaqInput[];
   /** The website URL name (design/product-slug). Create: left out = made from the name. Update: left out = stays. */
@@ -347,6 +362,8 @@ export type Product = ProductRequest & {
   active: boolean;
   /** Labels (design/labels): sorted by name. */
   labels?: ProductLabel[];
+  /** Destinations (batch-5 §4), sorted by name. */
+  destinations?: ProductLabel[];
   /** FAQ (design/product-faq), in order. */
   faqs?: ProductFaq[];
   createdAt?: string | null;
@@ -439,7 +456,7 @@ export const productsApi = {
   /** A hint while typing (the save checks again). Needs products.create or products.edit. */
   slugAvailable: (slug: string, excludeId?: string | null): Promise<SlugCheck> => api<SlugCheck>(PRODUCT_PATHS.slugAvailable(slug, excludeId)),
   classes: (): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.classes() : api<VehicleClass[]>(PRODUCT_PATHS.classes)),
-  saveClass: (id: string | null, body: { name: string; description: string | null }): Promise<VehicleClass> =>
+  saveClass: (id: string | null, body: { name: string; description: string | null; capacity?: number | null }): Promise<VehicleClass> =>
     PRODUCTS_MOCK ? mock.saveClass(id, body) : api<VehicleClass>(id ? PRODUCT_PATHS.classItem(id) : PRODUCT_PATHS.classes, { method: id ? "PUT" : "POST", body }),
   setClassActive: (id: string, on: boolean): Promise<VehicleClass> =>
     PRODUCTS_MOCK ? mock.setClassActive(id, on) : api<VehicleClass>(PRODUCT_PATHS.classActive(id, on), { method: "POST" }),

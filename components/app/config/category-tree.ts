@@ -51,3 +51,26 @@ export function locate(roots: Category[], id: string): { c: Category; parent: Ca
 
 /** Search text of an item and everything inside it. */
 export const searchText = (c: Category): string => [c.name, c.description ?? "", ...(c.children ?? []).map(searchText)].join(" ");
+
+/**
+ * batch-9: the form a category really uses = its own key, else its parent's (up to the main category).
+ * `inherited` = it has no own key (a sub-category "Same as main category").
+ */
+export function effectiveForm(roots: Category[], id: string): { key: string | null; inherited: boolean } {
+  const path: Category[] = [];
+  const go = (list: Category[]): boolean => {
+    for (const c of list) {
+      path.push(c);
+      if (c.id === id || go(c.children ?? [])) return true;
+      path.pop();
+    }
+    return false;
+  };
+  if (!go(roots)) return { key: null, inherited: false };
+  const self = path[path.length - 1];
+  if (self.bookingFormKey) return { key: self.bookingFormKey, inherited: false };
+  // The server's answer when it has one (V50), else the nearest category above with a form.
+  if (self.effectiveBookingFormKey) return { key: self.effectiveBookingFormKey, inherited: path.length > 1 };
+  for (let i = path.length - 2; i >= 0; i--) if (path[i].bookingFormKey) return { key: path[i].bookingFormKey ?? null, inherited: true };
+  return { key: self.effectiveBookingFormKey ?? null, inherited: path.length > 1 };
+}

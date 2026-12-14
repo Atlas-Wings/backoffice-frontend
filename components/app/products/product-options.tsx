@@ -6,24 +6,25 @@ import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTIONS_MAX, durationText, euro } from "@/lib/products";
+import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText } from "@/lib/products";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { IconChevronDown } from "@/components/app/icons";
-import { IconCopy, IconCross, IconMenu, IconMore, IconPlus, IconTick, IconTrash } from "./icons";
+import { IconAddSquare, IconClock, IconCopy, IconCross, IconMenu, IconMore, IconPeople, IconPlus, IconTick, IconTrash } from "./icons";
 import { PickupBlock, pickupLine } from "./product-pickup";
 import { ItineraryBlock } from "./product-itinerary";
 import { PeopleBlock, ScheduleBlock } from "./product-schedule";
 import { DropoffBlock, GuideBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
-import { AREA, Card, Err, Field, ListEditor, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
-import { generatedTimes, newKey, newOption, num, optionMinutes, optionProblems, optionTypes, type OptionRow, type TextItem } from "./product-model";
+import { AREA, BlockTitle, Card, Err, Field, ListEditor, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
+import { generatedTimes, newKey, newOption, num, optionMinutes, optionProblems, optionTypes, type OptionRow, type ExtraRow, type TextItem } from "./product-model";
 
 const copyItems = (l: TextItem[]) => l.map((i) => ({ key: newKey(), text: i.text }));
 
 /** "8 h · 08:00, 09:30 · from €20" (the closed card's line). */
 function optionLine(o: OptionRow) {
   const rows = optionTypes(o);
-  const prices = rows.map((t) => num(o.prices[t.code]?.price ?? "")).filter((n) => n >= 0);
-  const first = num(o.prices[rows[0].code]?.price ?? "");
+  const prices = (rows.length ? rows.map((t) => num(o.prices[t.code]?.price ?? "")) : o.vrows.map((v) => num(v.price))).filter((n) => n >= 0);
+  const first = rows.length ? num(o.prices[rows[0].code]?.price ?? "") : -1;
   const from = first >= 0 ? first : prices.length ? Math.min(...prices) : null;
   const times = generatedTimes(o);
   return [durationText(optionMinutes(o)), times.length > 4 ? `${times.length} start times` : times.join(", ") || null, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guide), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
@@ -138,12 +139,15 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
               </div>
 
               {isOpen && (
-                <div className="flex flex-col gap-4 px-4 pt-1 pb-4 max-md:px-3">
-                  {/* Owner: private? · offered by · max · min · seats in one grid, then the rest. No line under the header. */}
+                <div className="flex flex-col gap-5 px-4 pt-1 pb-4 max-md:px-3">
+                  {/* Owner: every block starts with its title + a dashed line on the same row (no lines between blocks). */}
+                  <BlockTitle icon={<IconPeople className="size-4 text-muted-foreground" />} title="Capacity" />
+                  {/* Owner: private? · offered by · max · min · seats in one grid, then the rest. */}
                   <OptionTopGrid option={o} issues={issues} onChange={(c) => edit(o.key, c)} />
                   {/* Owner: 3 columns. Left 1/3: name, then duration (stacked). Right 2/3: the description,
                       spanning both rows (as tall as the two together). Phones: stacked. */}
-                  <div className="grid grid-cols-3 items-stretch gap-x-4 gap-y-3 border-t border-dashed pt-4 max-md:grid-cols-1">
+                  <BlockTitle icon={<IconClock className="size-4 text-muted-foreground" />} title="Name and duration" />
+                  <div className="grid grid-cols-3 items-stretch gap-x-4 gap-y-3 max-md:grid-cols-1">
                     <Field id={`o-name-${o.key}`} label="Option name" error={e("name")} className="col-start-1 row-start-1 max-md:row-auto">
                       <Input
                         id={`o-name-${o.key}`}
@@ -184,13 +188,14 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                       />
                     </Field>
                   </div>
-                  <div className="border-t border-dashed pt-4">
+                  <div>
                     <ScheduleBlock option={o} issues={issues} onChange={(c) => edit(o.key, c)} />
                   </div>
                   {/* People live in each option now (owner): how this option prices people, then its prices. */}
-                  <div className="flex flex-col gap-4 border-t border-dashed pt-4">
+                  <div className="flex flex-col gap-4">
                     <PeopleBlock option={o} issues={issues} onChange={(c) => edit(o.key, c)} />
                   </div>
+                  <BlockTitle icon={<IconTick className="size-4 text-muted-foreground" />} title="Included / Not included" />
                   <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
                     <Field label="Included in this option" help="Added to the product's Included list.">
                       <ListEditor label="Included in this option" items={o.included} onChange={(v) => edit(o.key, { included: v })} placeholder="Add, e.g. Lunch in a Berber house" icon={<IconTick className="size-4 text-emerald-600 dark:text-emerald-400" />} />
@@ -200,17 +205,21 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                     </Field>
                   </div>
                   {e("lists") && <Err text={e("lists")!} />}
+                  {/* batch-6 §1: which of the product's perks this option includes (new perks start off). */}
+                  <div>
+                    <OptionPerks extras={draft.extras} value={o.perkIds} onChange={(perkIds) => edit(o.key, { perkIds })} />
+                  </div>
                   {/* Guide (design/option-capacity-guide-dropoff), pickup (design/pickup-zones), drop-off. */}
-                  <div className="border-t border-dashed pt-4">
+                  <div>
                     <GuideBlock option={o} issues={issues} onChange={(guide) => edit(o.key, { guide })} />
                   </div>
-                  <div className="border-t border-dashed pt-4">
+                  <div>
                     <PickupBlock option={o} issues={issues} onChange={(pickup) => edit(o.key, { pickup })} />
                   </div>
-                  <div className="border-t border-dashed pt-4">
+                  <div>
                     <DropoffBlock option={o} issues={issues} onChange={(dropoff) => edit(o.key, { dropoff })} />
                   </div>
-                  <div className="border-t border-dashed pt-4">
+                  <div>
                     <ItineraryBlock option={o} productId={productId ?? null} issues={issues} onChange={(itinerary) => edit(o.key, { itinerary })} />
                   </div>
                 </div>
@@ -228,3 +237,34 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
 }
 
 /** Price per people type (the enabled ones): price, optional old price, and what the form shows. */
+
+/** The product's perks with a switch each: ON = this option includes it. A perk not saved yet can't be picked. */
+function OptionPerks({ extras, value, onChange }: { extras: ExtraRow[]; value: string[]; onChange: (ids: string[]) => void }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <BlockTitle icon={<IconAddSquare className="size-4 text-muted-foreground" />} title="Perks" />
+      {extras.length === 0 ? (
+        <p className={NOTE}>No perks yet. Add them in Perks (Optional); then switch on the ones this option includes.</p>
+      ) : (
+        <>
+          <p className={NOTE}>Only the perks switched on are offered with this option.</p>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5 max-md:grid-cols-1">
+            {extras.map((x) => {
+              const on = !!x.id && value.includes(x.id);
+              const name = perkName({ type: x.type, item: x.item, name: x.name });
+              return (
+                <li key={x.key}>
+                  <label className={cn("flex min-h-9 items-center gap-2.5 rounded-md px-1 text-sm", x.id ? "cursor-pointer hover:bg-muted/40" : "text-muted-foreground")} title={x.id ? undefined : "Save the product first: then it can be switched on here."}>
+                    <Switch checked={on} disabled={!x.id} onCheckedChange={(c) => x.id && onChange(c ? [...value, x.id] : value.filter((id) => id !== x.id))} aria-label={`${name} in this option`} />
+                    <span className="min-w-0 flex-1 truncate">{name || "—"}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{perkPriceText({ pricing: x.pricing, price: x.price.trim() ? Number(x.price.replace(",", ".")) : 0 }, euro)}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

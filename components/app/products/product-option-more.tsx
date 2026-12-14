@@ -9,7 +9,7 @@ import { DROPOFF_ADDRESS_MAX, DROPOFF_NAME_MAX, GUIDE_LANGUAGES, GUIDE_TYPES, OT
 import { cn } from "@/lib/utils";
 import { IconClock, IconLocation, IconLock, IconPeople, IconTick } from "./icons";
 import type { MapFound } from "./pickup-map";
-import { Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
+import { BlockTitle, Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
 import type { DropoffDraft, GuideDraft, OptionRow } from "./product-model";
 
 // Each option's Capacity, Guide and Drop-off (design/option-capacity-guide-dropoff), in the
@@ -17,17 +17,9 @@ import type { DropoffDraft, GuideDraft, OptionRow } from "./product-model";
 
 const PickupMap = dynamic(() => import("./pickup-map"), { ssr: false, loading: () => <span aria-hidden className="block h-72 w-full animate-pulse bg-muted max-md:h-56 motion-reduce:animate-none" /> });
 
-/** A block's title row (the same as Pickup's). */
+/** A block's title row: the shared BlockTitle (title + dashed line + the control at the end). */
 function Head({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="flex items-center gap-1.5 text-sm font-medium">
-        {icon}
-        {title}
-      </span>
-      {children}
-    </div>
-  );
+  return <BlockTitle icon={icon} title={title} aside={children} />;
 }
 
 /** A small segmented choice (the same look as Pickup's None / Places / Radius). `null` = nothing chosen yet. */

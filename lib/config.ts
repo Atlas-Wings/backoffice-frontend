@@ -27,7 +27,10 @@ export type Category = {
   displayOrder: number;
   active: boolean;
   visible?: boolean;
+  /** Own form; batch-9: null on a sub-category = "Same as main category". */
   bookingFormKey?: string | null;
+  /** batch-9: own key ?? the parent's (from the server). */
+  effectiveBookingFormKey?: string | null;
   children?: Category[];
   /** 0 until Module 3. */
   productCount: number;

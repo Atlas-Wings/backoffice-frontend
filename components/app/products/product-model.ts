@@ -10,6 +10,7 @@ import {
   DURATION_HOURS_MAX,
   type OptionPrivacy,
   EVERY_MINUTES,
+  VEHICLE_ROWS_MAX,
   ADDITIONAL_INFO_MAX_BYTES,
   FIXED_TIMES_MAX,
   GENERATED_TIMES_MAX,
@@ -148,6 +149,10 @@ export type OptionRow = {
   /** People pricing of this option: one Traveler price, or a price per age type. */
   peopleMode: PeopleMode;
   ptypes: Record<PeopleCode, AgeRow>;
+  /** batch-6 §2 "By vehicle": vehicle class + max people + price per vehicle. */
+  vrows: VehicleRow[];
+  /** batch-6 §1: the product perks this option includes (perk ids; new perks start off). */
+  perkIds: string[];
   included: TextItem[];
   notIncluded: TextItem[];
   pickup: PickupDraft;
@@ -179,6 +184,7 @@ export type AccessDraft = {
   difficulty: Difficulty | null;
 };
 export type WindowRow = { key: string; from: string; to: string };
+export type VehicleRow = { key: string; vehicleClassId: string; price: string };
 export type AgeRow = { on: boolean; minAge: string; maxAge: string };
 const ALL_DAYS: Weekday[] = WEEKDAYS.map((w) => w.value);
 const defaultAges = (): Record<PeopleCode, AgeRow> =>
@@ -186,6 +192,8 @@ const defaultAges = (): Record<PeopleCode, AgeRow> =>
 /** The price rows of an option: "Traveler", or its enabled age types (Adult first). */
 export function optionTypes(o: Pick<OptionRow, "peopleMode" | "ptypes">): { code: string; label: string }[] {
   if (o.peopleMode === "travelers") return [{ code: TRAVELER, label: "Traveler" }];
+  // By vehicle: the price is per vehicle (the vehicle rows), not per person.
+  if (o.peopleMode === "byVehicle") return [];
   return OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, label: t.label }));
 }
 const toMin = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
@@ -193,6 +201,8 @@ const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${
 /** Repeating: from, from + every … up to and including to, for each window (sorted, unique). Fixed: the chips. */
 export function generatedTimes(o: Pick<OptionRow, "schedMode" | "startTimes" | "windows" | "every">): string[] {
   if (o.schedMode === "fixed") return [...o.startTimes].sort();
+  // Open hours: no start times (the customer comes any time in the windows).
+  if (o.schedMode === "open") return [];
   const out = new Set<string>();
   for (const w of o.windows) {
     const a = toMin(w.from);
@@ -216,17 +226,19 @@ export const scheduleBody = (o: OptionRow): OptionSchedule => ({
   weekdays: ALL_DAYS.filter((d) => o.weekdays.includes(d)),
   mode: o.schedMode,
   times: o.schedMode === "fixed" ? [...o.startTimes].sort() : [],
-  windows: o.schedMode === "repeating" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
+  windows: o.schedMode !== "fixed" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
   everyMinutes: o.schedMode === "repeating" ? o.every : null,
 });
-function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes"> {
+function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes" | "vrows" | "perkIds"> {
   const ptypes = defaultAges();
   for (const t of x.people?.types ?? []) if (ptypes[t.code]) ptypes[t.code] = { on: true, minAge: String(t.minAge), maxAge: String(t.maxAge) };
-  return { peopleMode: x.people?.mode ?? "travelers", ptypes };
+  const vrows = (x.people?.vehicles ?? []).map((v) => ({ key: newKey(), vehicleClassId: v.vehicleClassId, price: str(v.price) }));
+  return { peopleMode: x.people?.mode ?? "travelers", ptypes, vrows, perkIds: x.perkIds ?? [] };
 }
 export const peopleBody = (o: OptionRow): OptionPeople => ({
   mode: o.peopleMode,
   types: o.peopleMode === "byType" ? OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, minAge: num(o.ptypes[t.code].minAge), maxAge: num(o.ptypes[t.code].maxAge) })) : [],
+  ...(o.peopleMode === "byVehicle" ? { vehicles: o.vrows.map((v) => ({ vehicleClassId: v.vehicleClassId, price: num(v.price) })) } : {}),
 });
 /** Older options are "travelers" now: the traveler price is the Adult one, else the lowest (as the migration). */
 function travelerCell(x: ProductOptionItem): Record<string, PriceCell> {
@@ -258,6 +270,8 @@ export type Draft = {
   categoryId: string;
   /** Labels (design/labels): sorted by name. */
   labels: ProductLabel[];
+  /** Destinations (batch-5 §4): like labels, many per product. */
+  destinations: ProductLabel[];
   overview: string;
   description: string;
   images: ImageItem[];
@@ -319,7 +333,8 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
     needToKnow: { whatToBring: [], notAllowed: [], accessibility: [], additionalInfo: [] },
     trustSignals: [],
     peopleTypes: defs.map((t) => ({ code: t.code, enabled: !t.infant, minAge: t.minAge, maxAge: t.maxAge, minCount: 0, maxCount: null })),
-    options: [{ name: "", description: null, durationMinutes: null, startTimes: [], included: [], notIncluded: [], prices: [] }],
+    // Owner: a new option has no daily seat limit (Unlimited) until set.
+    options: [{ name: "", description: null, durationMinutes: null, startTimes: [], included: [], notIncluded: [], prices: [], capacity: { minPeople: 1, maxPeople: 15, seatsPerDay: null } }],
     freeCancellationHours: 24,
     pickup: { available: false, note: null },
     capacity: { minPeople: 1, maxPeople: 15, seatsPerDay: 30 },
@@ -335,7 +350,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vrows: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -356,6 +371,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
     slugTouched: Boolean(p.id),
     categoryId: p.categoryId,
     labels: (p.labels ?? []).map((l) => ({ id: l.id, name: l.name, colour: l.colour, active: l.active })),
+    destinations: (p.destinations ?? []).map((l) => ({ id: l.id, name: l.name, colour: l.colour, active: l.active })),
     overview: p.overview ?? "",
     description: p.description ?? "",
     images: imageItems(p.images),
@@ -463,6 +479,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     ...(d.slugTouched ? { slug: d.slug.trim() || null } : {}),
     categoryId: d.categoryId,
     labelIds: d.labels.map((l) => l.id),
+    destinationIds: d.destinations.map((l) => l.id),
     overview: d.overview.trim(),
     description: d.description.trim() || null,
     highlights: texts(d.highlights),
@@ -488,6 +505,8 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       startTimes: generatedTimes(o),
       schedule: scheduleBody(o),
       people: peopleBody(o),
+      // Only perks the product still has (a removed perk leaves every option).
+      perkIds: o.perkIds.filter((id) => d.extras.some((x) => x.id === id)),
       included: texts(o.included),
       notIncluded: texts(o.notIncluded),
       prices: optionTypes(o).map((t) => ({ peopleType: t.code, price: num(o.prices[t.code]?.price ?? ""), oldPrice: orNull(o.prices[t.code]?.old ?? "") })),
@@ -522,6 +541,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "slug", of: (d) => d.slug.trim() },
   { key: "category", of: (d) => d.categoryId },
   { key: "labels", of: (d) => d.labels.map((l) => l.id).sort() },
+  { key: "destinations", of: (d) => d.destinations.map((l) => l.id).sort() },
   { key: "overview", of: (d) => d.overview.trim() },
   { key: "description", of: (d) => d.description.trim() },
   { key: "images", of: (d) => d.images.filter((i) => i.state === "ok" || i.state === "staged").map((i) => i.id ?? `staged:${i.key}`) },
@@ -529,7 +549,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), [...o.perkIds].sort(), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -697,6 +717,7 @@ function scheduleProblems(o: OptionRow, p: Problems) {
     else if (o.startTimes.length > FIXED_TIMES_MAX) p[`${k}:times`] = `${FIXED_TIMES_MAX} times at most.`;
     return;
   }
+  const open = o.schedMode === "open";
   if (!o.windows.length) p[`${k}:times`] = "Add at least 1 window.";
   else if (o.windows.length > WINDOWS_MAX) p[`${k}:times`] = `${WINDOWS_MAX} windows at most.`;
   const ok: { key: string; a: number; b: number; i: number }[] = [];
@@ -708,12 +729,27 @@ function scheduleProblems(o: OptionRow, p: Problems) {
     else ok.push({ key: w.key, a, b, i });
   });
   for (const x of ok) for (const y of ok) if (x.i < y.i && x.a <= y.b && y.a <= x.b && !p[`${k}:win:${y.key}`]) p[`${k}:win:${y.key}`] = `It overlaps window ${x.i + 1}.`;
+  if (open) return;
   if (!(EVERY_MINUTES as readonly number[]).includes(o.every)) p[`${k}:times`] = "Choose every 15, 30, 45 or 60 min.";
   else if (generatedTimes(o).length > GENERATED_TIMES_MAX) p[`${k}:times`] = `${GENERATED_TIMES_MAX} start times a day at most. Use fewer or shorter windows.`;
 }
 function peopleProblems(o: OptionRow, p: Problems) {
-  if (o.peopleMode !== "byType") return;
   const k = `opt:${o.key}`;
+  if (o.peopleMode === "byVehicle") {
+    // 1..10 rows; a class once; a price per vehicle (the class capacity is the limit: owner, no max people here).
+    if (!o.vrows.length) p[`${k}:people`] = "Add at least 1 vehicle.";
+    else if (o.vrows.length > VEHICLE_ROWS_MAX) p[`${k}:people`] = `${VEHICLE_ROWS_MAX} vehicles at most.`;
+    const seen = new Set<string>();
+    for (const v of o.vrows) {
+      const vk = `${k}:veh:${v.key}`;
+      if (!v.vehicleClassId) p[vk] = "Choose a vehicle class.";
+      else if (seen.has(v.vehicleClassId)) p[vk] = "This class is in the list twice.";
+      else if (!(money(v.price) >= 0)) p[vk] = "Enter a price per vehicle (0 or more).";
+      seen.add(v.vehicleClassId);
+    }
+    return;
+  }
+  if (o.peopleMode !== "byType") return;
   const on = OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on);
   const ok: { code: string; label: string; a: number; b: number; i: number }[] = [];
   on.forEach((t, i) => {
@@ -831,7 +867,7 @@ export function sectionOf(key: string): SectionId {
   // People types lives inside Options and prices now.
   if (key === "section:people") return "options";
   if (key.startsWith("section:")) return key.slice(8) as SectionId;
-  if (["name", "slug", "category", "labels", "overview", "description"].includes(key)) return "info";
+  if (["name", "slug", "category", "labels", "destinations", "overview", "description"].includes(key)) return "info";
   if (key.startsWith("opt:")) return "options";
   if (key.startsWith("people:")) return "options";
   if (key.startsWith("extra:")) return "extras";
@@ -869,6 +905,7 @@ export function serverProblems(err: unknown, d: Draft): Problems {
       else if (/reserved/i.test(text)) out.slug = "This word is reserved. Pick another.";
     }
     else if (head === "labelIds") key = "labels";
+    else if (head === "destinationIds") key = "destinations";
     else if (head === "overview" || head === "description") key = head;
     else if (head === "highlights") key = "section:highlights";
     else if (head === "included" || head === "notIncluded") key = "section:included";

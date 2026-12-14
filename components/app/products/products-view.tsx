@@ -25,7 +25,7 @@ import {
 } from "@/components/app/config/kit";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconRefresh } from "@/components/app/data-table/dt-icons";
-import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
+import { CheckList, Chip, OptionList } from "@/components/app/data-table/filter-chip";
 import { Bone, TableMessage } from "@/components/app/data-table/parts";
 import { Pager } from "@/components/app/data-table/pager";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
@@ -38,7 +38,7 @@ import { Tip } from "@/components/app/tip";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import { actionLogUrl } from "@/lib/config";
-import { labelsApi } from "@/lib/labels";
+import { destinationsApi, labelsApi } from "@/lib/labels";
 import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductStatsLine } from "@/lib/products";
 import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
 import { useBookingLink } from "./booking-link";
@@ -143,6 +143,10 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const labelList = useLoad(() => (forceLoading ? new Promise<never>(() => {}) : labelsApi.list()));
   const [lab, setLab] = useState("");
   const [labOpen, setLabOpen] = useState(false);
+  // Destinations filter (batch-7 §B): several at once; a product matches if it has ANY of them.
+  const destList = useLoad(() => (forceLoading ? new Promise<never>(() => {}) : destinationsApi.list()));
+  const [dests, setDests] = useState<string[]>([]);
+  const [destOpen, setDestOpen] = useState(false);
   const [asking, setAsking] = useState<ProductRow | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
@@ -170,8 +174,8 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const roots = useMemo(() => opts.data?.categories ?? [], [opts.data]);
   const inCat = useMemo(() => (cat ? insideIds(roots, cat) : null), [roots, cat]);
   const rows = useMemo(
-    () => (products.data ? products.data.filter((p) => (!inCat || inCat.has(p.categoryId)) && (!lab || Boolean(p.labels?.some((l) => l.id === lab)))) : null),
-    [products.data, inCat, lab]
+    () => (products.data ? products.data.filter((p) => (!inCat || inCat.has(p.categoryId)) && (!lab || Boolean(p.labels?.some((l) => l.id === lab))) && (!dests.length || Boolean(p.destinations?.some((d) => dests.includes(d.id))))) : null),
+    [products.data, inCat, lab, dests]
   );
   const table = useClientTable({ rows, search, filters: FILTERS, sorts: SORTS, defaultSort: { key: "name", dir: "asc" } });
   const patch = (id: string, change: Partial<ProductRow>) => products.setData((list) => list?.map((p) => (p.id === id ? { ...p, ...change } : p)) ?? list);
@@ -267,6 +271,15 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
           {i % 2 === 0 && <Bone w={44} h={20} r={6} />}
         </span>
       ),
+    },
+    {
+      // Destinations (batch-7 §B): chips like Labels; hidden at first (the Columns menu shows it).
+      id: "destinations",
+      label: "Destinations",
+      width: "190px",
+      hiddenByDefault: true,
+      cell: (p) => <LabelChips labels={p.destinations} />,
+      skeleton: (i) => <Bone w={64 - ((i * 13) % 22)} h={20} r={6} />,
     },
     {
       id: "price",
@@ -407,6 +420,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
             table.clear();
             setCat("");
             setLab("");
+            setDests([]);
           }}
         >
           Clear filters
@@ -465,6 +479,32 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     <Bone w={84} h={30} r={6} />
   );
 
+  const destOptions = (destList.data ?? []).map((d) => ({ value: d.id, label: d.name, icon: <ColourDot colour={d.colour} /> }));
+  const firstDest = dests.length ? destList.data?.find((d) => d.id === dests[0]) : undefined;
+  const destChip = destList.data ? (
+    <Chip
+      label="Destination"
+      value={dests.length ? `${firstDest?.name ?? "1 destination"}${dests.length > 1 ? ` +${dests.length - 1}` : ""}` : undefined}
+      valueIcon={firstDest ? <ColourDot colour={firstDest.colour} /> : undefined}
+      onRemove={() => setDests([])}
+      open={destOpen}
+      onOpenChange={setDestOpen}
+      popover={
+        <CheckList
+          options={destOptions}
+          values={dests}
+          placeholder="Destinations"
+          onChange={(v) => {
+            setDests(v);
+            table.setPage(1);
+          }}
+        />
+      }
+    />
+  ) : destList.error ? null : (
+    <Bone w={100} h={30} r={6} />
+  );
+
   return (
     <>
       <PageHeader title={PRODUCTS_TITLE} description={PRODUCTS_DESCRIPTION} action={newButton} />
@@ -483,7 +523,7 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
         rowFaded={(p) => !p.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
-        filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search products" first={<>{catChip}{labelChip}</>} />}
+        filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search products" first={<>{catChip}{labelChip}{destChip}</>} />}
         footer={<Pager page={table.page} pageSize={PAGE_SIZE} total={products.error ? 0 : table.total} noun={noun} href={(n) => `?page=${n}`} onPage={table.setPage} loading={busy} />}
         onReload={products.refresh}
       />

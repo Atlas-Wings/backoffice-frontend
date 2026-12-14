@@ -178,6 +178,26 @@ export function useReorder<T>(list: T[], onChange: (next: T[]) => void) {
 
 
 /** A money box: the € in a grey cell on the left (as the design), the amount on the right. */
+/**
+ * A block's title inside an option card (owner): the title, then a dashed line on the SAME row to the
+ * right edge (the Settings section-header look); `aside` = a control at the end of the row (a choice, a count).
+ */
+export function BlockTitle({ icon, title, aside, sub }: { icon?: ReactNode; title: string; aside?: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h3 className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
+          {icon}
+          {title}
+        </h3>
+        <span aria-hidden className="h-0 min-w-6 flex-1 border-t border-dashed border-foreground/18" />
+        {aside}
+      </div>
+      {sub && <p className={NOTE}>{sub}</p>}
+    </div>
+  );
+}
+
 export function MoneyBox({ value, onChange, invalid, changed, label, placeholder, disabled, className }: { value: string; onChange: (v: string) => void; invalid?: boolean; changed?: boolean; label?: string; placeholder?: string; disabled?: boolean; className?: string }) {
   return (
     <span

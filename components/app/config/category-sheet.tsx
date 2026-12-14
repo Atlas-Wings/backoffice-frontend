@@ -4,8 +4,9 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Input } from "@/components/ui/input";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { ApiError, api, errorMessage } from "@/lib/api";
-import { BOOKING_FORMS, CONFIG_PATHS, categoryMovePath, categoryParentPath, formLabel, itemPath, type Category } from "@/lib/config";
-import { locate, subtreeIds, walk } from "./category-tree";
+import { CONFIG_PATHS, categoryMovePath, categoryParentPath, itemPath, type Category } from "@/lib/config";
+import { formName, useBookingForms } from "@/lib/booking-forms";
+import { effectiveForm, locate, subtreeIds, walk } from "./category-tree";
 import { ActiveRow, ConfigSheet, FIELD, Field, Note, RadioRows, Section, SheetAlert } from "./sheet-kit";
 import { sp } from "@/lib/px";
 
@@ -17,8 +18,8 @@ type ParentItem = { value: string; label: string; depth: number; disabled: boole
 /**
  * New / Edit category (Categories v2.2, owner): one sheet for every level. The
  * Parent picker shows the whole tree ("Top level" = a main category, the
- * default). Only main categories pick a booking form; everything inside uses
- * its main category's form. `parentId` (new): the parent already picked
+ * default). batch-9: a main category MUST pick a booking form; a sub-category picks its own or
+ * "Same as main category" (null = it follows its parent). `parentId` (new): the parent already picked
  * (⋯ › Add inside). Editing can also move it (it goes last in its new list).
  */
 export function CategorySheet({
@@ -41,7 +42,10 @@ export function CategorySheet({
 }) {
   const edit = Boolean(category);
   const [parent, setParent] = useState<string>(category?.parentId ?? parentId ?? TOP);
-  const [form, setForm] = useState<string>(category ? (category.bookingFormKey ?? "") : "transfer");
+  const forms = useBookingForms();
+  // "" = no own form (a sub-category: same as its main category).
+  const [form, setForm] = useState<string>(category ? (category.bookingFormKey ?? "") : (parentId ?? TOP) === TOP ? (forms[0]?.key ?? "booking") : "");
+  const [formError, setFormError] = useState<string | null>(null);
   const [active, setActive] = useState(category?.active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -64,6 +68,8 @@ export function CategorySheet({
   );
   const top = parent === TOP;
   const parentInfo = parent ? locate(roots, parent) : null;
+  // The form a "Same as main category" sub-category would use: the parent's effective form.
+  const parentEff = parent ? effectiveForm(roots, parent).key : null;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,10 +84,15 @@ export function CategorySheet({
       (el.elements.namedItem("name") as HTMLInputElement).focus();
       return;
     }
+    if (top && !form) {
+      setFormError("Choose the booking form of this main category.");
+      return;
+    }
+    setFormError(null);
     setPending(true);
     try {
       // No displayOrder: the server puts a new one last and keeps the order on edit.
-      const body = { name, description: description || null, bookingFormKey: top ? form || null : null, active };
+      const body = { name, description: description || null, bookingFormKey: form || null, active };
       if (category) {
         await api(itemPath("categories", category.id), { method: "PUT", body });
         // Moved: it goes last in its new list (backend).
@@ -130,7 +141,7 @@ export function CategorySheet({
         <Field
           id="cat-parent"
           label="Parent"
-          help={top ? "Top level: a main category, with its own booking form." : `It uses the booking form of ${parentInfo?.top.name ?? "its main category"}.`}
+          help={top ? "Top level: a main category, with its own booking form." : `Inside ${parentInfo?.c.name ?? "its parent"}. Its booking form is below.`}
           error={parentError}
         >
           {/* A long list (the whole tree): a searchable select. The └ marker shows the level (no icons). */}
@@ -198,17 +209,26 @@ export function CategorySheet({
           />
         </Field>
       </Section>
-      {top ? (
-        <Section
-          title="Booking form"
-          note={<span className="shrink-0 rounded-full bg-amber-500/12 px-2 py-0.5 text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] font-semibold text-amber-700 dark:text-amber-400">To confirm</span>}
-        >
-          <p className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">Which form on book.atlaswings.ma this category uses. Everything inside it uses it too.</p>
-          <RadioRows name="bookingForm" label="Booking form" value={form} options={[...BOOKING_FORMS]} onChange={setForm} disabled={pending} />
-        </Section>
-      ) : (
-        <Note>Booking form: {formLabel(parentInfo?.top.bookingFormKey)} (from {parentInfo?.top.name ?? "its main category"}).</Note>
-      )}
+      <Section title="Booking form">
+        <p className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
+          {top ? "Which booking form this main category uses. What is inside it uses it too, unless it picks its own." : "Its own booking form, or the same as its main category."}
+        </p>
+        <RadioRows
+          name="bookingForm"
+          label="Booking form"
+          value={form}
+          options={[
+            ...(top ? [] : [{ value: "", label: `Same as main category (${formName(parentEff, forms)})`, line: `Follows ${parentInfo?.c.name ?? "its parent"}, also when it changes.` }]),
+            ...forms.map((f) => ({ value: f.key, label: f.active ? f.name : `${f.name} (off)`, line: f.description })),
+          ]}
+          onChange={(v) => {
+            setForm(v);
+            setFormError(null);
+          }}
+          disabled={pending}
+        />
+        {formError && <p className="text-xs text-destructive">{formError}</p>}
+      </Section>
       <Section title="Status">
         <ActiveRow
           checked={active}

@@ -670,14 +670,14 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
             {title(120)}
             <div className="mt-5 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
               <div className="flex flex-col gap-4">
-                {/* Name, URL, Category | Labels (one row; stacked on phones), Overview, Description. */}
+                {/* Name, URL, Category | Labels | Destinations (one row; stacked on phones), Overview, Description. */}
                 {[0, 1, 2, 3, 4].map((r) =>
                   r === 2 ? (
-                    // Category spans 2 columns, Labels 1 (stacked on phones), like the page.
+                    // Category | Labels | Destinations in thirds (stacked on phones), like the page.
                     <span key={r} className="grid grid-cols-3 gap-4 max-md:grid-cols-1">
-                      {[0, 1].map((c) => (
-                        <span key={c} className={c ? "flex min-w-0 flex-col gap-2" : "col-span-2 flex min-w-0 flex-col gap-2 max-md:col-span-1"}>
-                          <Bone w={c ? 48 : 64} h={10} />
+                      {[64, 48, 84].map((w, c) => (
+                        <span key={c} className="flex min-w-0 flex-col gap-2">
+                          <Bone w={w} h={10} />
                           <Bone w="100%" h={32} r={8} />
                         </span>
                       ))}

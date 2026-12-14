@@ -1,16 +1,18 @@
 "use client";
 
-import type { ReactNode } from "react";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
+import { VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
-import { Err, MoneyBox, NOTE, NumberBox, TimeChips } from "./product-fields";
+import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, TimeChips } from "./product-fields";
 import { PriceTag } from "./parts";
 import { Segmented } from "./product-option-more";
-import { generatedTimes, newKey, num, type AgeRow, type OptionRow, type PriceCell } from "./product-model";
+import { generatedTimes, newKey, num, type AgeRow, type OptionRow, type VehicleRow, type PriceCell } from "./product-model";
 
 // design/option-schedule-people-info: each option's start times (weekdays + fixed times or repeating
 // windows) and how it prices people (Travelers, or By age type).
@@ -18,21 +20,15 @@ import { generatedTimes, newKey, num, type AgeRow, type OptionRow, type PriceCel
 const MODES: { value: ScheduleMode; label: string }[] = [
   { value: "fixed", label: "Fixed times" },
   { value: "repeating", label: "Repeating" },
+  // batch-6 §4: opening hours, no start time (the customer comes any time in the window).
+  { value: "open", label: "Open hours" },
 ];
 const EVERY = EVERY_MINUTES.map((m) => ({ value: String(m), label: `${m} min` }));
 /** How many generated times the preview shows before "+ N more". */
 const PREVIEW_N = 12;
 
-function Head({ icon, title, sub }: { icon: ReactNode; title: string; sub?: string }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="flex items-center gap-1.5 text-sm font-medium">
-        {icon}
-        {title}
-      </span>
-      {sub && <p className={NOTE}>{sub}</p>}
-    </div>
-  );
+function Head({ icon, title, sub, aside }: { icon: ReactNode; title: string; sub?: string; aside?: ReactNode }) {
+  return <BlockTitle icon={icon} title={title} sub={sub} aside={aside} />;
 }
 
 export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
@@ -89,7 +85,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
         {e("days") && <Err text={e("days")!} />}
       </div>
-      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...(schedMode === "repeating" && !o.windows.length ? { windows: [{ key: newKey(), from: "09:00", to: "12:00" }] } : {}) })} className="self-start max-md:self-stretch" />
+      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...(schedMode !== "fixed" && !o.windows.length ? { windows: [{ key: newKey(), from: "09:00", to: schedMode === "open" ? "17:00" : "12:00" }] } : {}) })} className="self-start max-md:self-stretch" />
       {o.schedMode === "fixed" ? (
         <div className="flex flex-col gap-1">
           <p className={NOTE}>The customer chooses one of these times.</p>
@@ -97,7 +93,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <p className={NOTE}>A start every few minutes inside each window, from “From” up to and including “To”.</p>
+          <p className={NOTE}>{o.schedMode === "open" ? "Open from “From” to “To”: no start time, the customer comes any time in a window. Bookings show “Open 09:00–17:00”." : "A start every few minutes inside each window, from “From” up to and including “To”."}</p>
           {o.windows.map((w, i) => {
             const we = e(`win:${w.key}`);
             return (
@@ -126,11 +122,19 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
             ) : (
               <small className={NOTE}>{WINDOWS_MAX} windows at most.</small>
             )}
+            {o.schedMode === "repeating" && (
             <span className="flex items-center gap-2 max-md:w-full">
               <span className="text-xs text-muted-foreground">Every</span>
               <Segmented label="Every" value={String(o.every)} options={EVERY} onChange={(v) => onChange({ every: Number(v) })} className="max-md:flex-1" />
             </span>
+            )}
           </div>
+          {o.schedMode === "open" ? (
+            <div className="rounded-lg bg-muted/40 px-3 py-2.5 text-xs">
+              <span className="font-medium">The form shows: </span>
+              <span className="tabular-nums">{o.windows.filter((w) => w.from && w.to).map((w) => `Open ${w.from}–${w.to}`).join(" · ") || "—"}</span>
+            </div>
+          ) : (
           <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">
             <span className="text-xs font-medium">
               {times.length} start {times.length === 1 ? "time" : "times"} a day
@@ -146,6 +150,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
               </div>
             )}
           </div>
+          )}
         </div>
       )}
       {e("times") && <Err text={e("times")!} />}
@@ -156,6 +161,8 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
 const PEOPLE_MODES: { value: PeopleMode; label: string }[] = [
   { value: "travelers", label: "Travelers" },
   { value: "byType", label: "By age type" },
+  // batch-6 §2: a price per vehicle (the customer picks a vehicle that fits the people).
+  { value: "byVehicle", label: "By vehicle" },
 ];
 
 /** "How do you price people?" Travelers (one price row, no ages) or By age type: one row per type with
@@ -192,10 +199,11 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
   };
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Head icon={<IconPeople className="size-4 text-muted-foreground" />} title="How do you price people?" />
-        <Segmented label="How do you price people?" value={o.peopleMode} options={PEOPLE_MODES} onChange={(peopleMode) => onChange({ peopleMode })} />
-      </div>
+      <Head icon={<IconPeople className="size-4 text-muted-foreground" />} title="How do you price people?" aside={<Segmented label="How do you price people?" value={o.peopleMode} options={PEOPLE_MODES} onChange={(peopleMode) => onChange({ peopleMode })} />} />
+      {o.peopleMode === "byVehicle" ? (
+        <VehicleRows option={o} issues={issues} onChange={onChange} />
+      ) : (
+      <>
       <p className={NOTE}>{byType ? "Turn on the types you sell (Adult is always on). Ages must not overlap. Old price = a crossed-out price; empty = no discount. 0 = Free." : "One price per traveler, whatever the age. Old price = a crossed-out price; empty = no discount. 0 = Free."}</p>
       <div className="flex flex-col">
         <div className={cn(GRID, "pb-1 text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
@@ -246,7 +254,109 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
           </div>
         )}
       </div>
+      </>
+      )}
       {e("people") && <Err text={e("people")!} />}
+    </div>
+  );
+}
+
+// ---------------- By vehicle (batch-6 §2) ----------------
+
+// The vehicle classes, asked once for the page.
+let classesAsk: Promise<VehicleClass[]> | null = null;
+function useVehicleClasses(): VehicleClass[] | null {
+  const [list, setList] = useState<VehicleClass[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    classesAsk ??= productsApi.classes().catch((e) => {
+      classesAsk = null;
+      throw e;
+    });
+    classesAsk.then(
+      (l) => live && setList(l),
+      () => live && setList([])
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return list;
+}
+
+/** Rows of vehicle class · max people (defaults to and capped at the class capacity) · price per vehicle. */
+function VehicleRows({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
+  const classes = useVehicleClasses();
+  const cap = (id: string) => classes?.find((c) => c.id === id)?.capacity ?? null;
+  const setRow = (key: string, change: Partial<VehicleRow>) => onChange({ vrows: o.vrows.map((r) => (r.key === key ? { ...r, ...change } : r)) });
+  // Owner: a row is a vehicle class + a price; the class's Max passengers is the limit (no field here).
+  const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*150)_calc(var(--aw-px)*36)] items-start gap-x-3 gap-y-1.5 max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*44)]";
+  const noCapacity = (classes ?? []).filter((c) => c.active && !c.capacity);
+  const setFirst = (
+    <Link href="/products/vehicle-classes" className="font-medium text-foreground underline underline-offset-2 hover:no-underline">
+      Vehicle classes
+    </Link>
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <p className={NOTE}>A price per vehicle. The customer gives the number of people and picks one of the vehicles that fit (cheapest first); too many people for every vehicle = “Contact us on WhatsApp”.</p>
+      {o.vrows.length > 0 && (
+        <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
+          <span>Vehicle class</span>
+          <span>Price per vehicle</span>
+          <span />
+        </div>
+      )}
+      {o.vrows.map((r) => {
+        const err = issues[`opt:${o.key}:veh:${r.key}`];
+        const chosenNoCap = Boolean(r.vehicleClassId) && classes !== null && !cap(r.vehicleClassId);
+        const used = new Set(o.vrows.filter((x) => x.key !== r.key).map((x) => x.vehicleClassId));
+        return (
+          <div key={r.key} className="flex flex-col gap-1 border-b border-dashed pb-2 last:border-b-0">
+            <div className={GRID}>
+              <span className="min-w-0">
+                <OptionSelect
+                  value={r.vehicleClassId}
+                  onChange={(id) => setRow(r.key, { vehicleClassId: id })}
+                  options={[
+                    { value: "", label: classes ? "Choose a vehicle class" : "Loading…" },
+                    ...(classes ?? [])
+                      .filter((c) => c.active || c.id === r.vehicleClassId)
+                      .map((c) => ({ value: c.id, label: c.capacity ? `${c.name} · ${c.capacity} ${c.capacity === 1 ? "seat" : "seats"}` : `${c.name} · set Max passengers first`, disabled: !c.capacity || used.has(c.id) })),
+                  ]}
+                  label="Vehicle class"
+                  className="w-full"
+                />
+              </span>
+              <span className="min-w-0 max-md:order-3 max-md:col-span-2">
+                <MoneyBox value={r.price} onChange={(price) => setRow(r.key, { price })} label="Price per vehicle" placeholder="0" invalid={Boolean(err)} />
+              </span>
+              <Tip label="Remove this vehicle">
+                <button type="button" aria-label="Remove this vehicle" onClick={() => onChange({ vrows: o.vrows.filter((x) => x.key !== r.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
+                  <IconTrash className="size-4" />
+                </button>
+              </Tip>
+            </div>
+            {chosenNoCap && <small className={NOTE}>This class has no Max passengers: set it first in {setFirst}.</small>}
+            {err && <Err text={err} />}
+          </div>
+        );
+      })}
+      {noCapacity.length > 0 && (
+        <small className={NOTE}>
+          {noCapacity.map((c) => c.name).join(", ")}: set Max passengers first in {setFirst}.
+        </small>
+      )}
+      {o.vrows.length < VEHICLE_ROWS_MAX && (
+        <button
+          type="button"
+          onClick={() => onChange({ vrows: [...o.vrows, { key: newKey(), vehicleClassId: "", price: "" }] })}
+          className="inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10"
+        >
+          <IconPlus className="size-3.5" />
+          Add a vehicle
+        </button>
+      )}
     </div>
   );
 }
