@@ -319,13 +319,31 @@ function cardText(b: Booking): string {
     b.flight && `Flight: ${b.flight}`,
     `Customer: ${b.customer.fullName} · ${b.customer.phone}`,
     b.customer.email && `Email: ${b.customer.email}`,
-    `Total ${eur(b.price.total)} · Paid ${eur(b.price.amountPaid)} · Left to pay ${eur(b.price.leftToPay)}`,
+    `Total ${eur(b.price.total)} · Paid ${eur(b.price.amountPaid)} · Left to pay ${eur(b.price.leftToPay ?? 0)}`,
     b.assignedTo && `Driver or car: ${b.assignedTo.name}`,
     b.internalNote && `Note: ${b.internalNote}`,
   ]
     .filter(Boolean)
     .join("\n");
 }
+/** batch-8: the status comes from the amount (0, the deposit, the total, anything else = partly paid). */
+function paidAmount(b: Booking, amount: number) {
+  const a = Math.max(0, Math.min(b.price.total, Math.round(amount * 100) / 100));
+  b.price.amountPaid = a;
+  b.price.leftToPay = Math.round((b.price.total - a) * 100) / 100;
+  b.paymentStatus = a <= 0 ? "UNPAID" : a >= b.price.total ? "FULLY_PAID" : a === b.price.depositDue ? "DEPOSIT_PAID" : "PARTIALLY_PAID";
+}
+export async function paymentAmount(id: string, amount: number): Promise<Booking> {
+  await wait(250);
+  const b = find(id);
+  writable(b);
+  if (b.status === "CANCELLED") throw fail(400, "booking_cancelled", "The payment of a cancelled booking can't be changed.");
+  const before = { paymentStatus: b.paymentStatus, amountPaid: b.price.amountPaid };
+  paidAmount(b, amount);
+  log(b, "BOOKING_PAYMENT_CHANGED", before, { paymentStatus: b.paymentStatus, amountPaid: b.price.amountPaid });
+  return out(b);
+}
+
 function paid(b: Booking, s: PaymentStatus) {
   b.paymentStatus = s;
   b.price.amountPaid = s === "FULLY_PAID" ? b.price.total : s === "DEPOSIT_PAID" ? b.price.depositDue || Math.min(20, b.price.total) : 0;
@@ -595,7 +613,7 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
     optionId: o.id,
     optionName: o.name,
     tripDate: input.tripDate,
-    startTime: input.startTime,
+    startTime: input.startTime ?? null,
     peopleCount: peopleNow.reduce((s, x) => s + x.count, 0),
     people: peopleNow,
     seats: q.seats,
@@ -705,6 +723,7 @@ export async function payment(id: string, s: PaymentStatus): Promise<Booking> {
   await wait(250);
   const b = find(id);
   writable(b);
+  if (b.status === "CANCELLED") throw fail(400, "booking_cancelled", "The payment of a cancelled booking can't be changed.");
   log(b, "BOOKING_PAYMENT_CHANGED", { paymentStatus: b.paymentStatus }, { paymentStatus: s });
   paid(b, s);
   return out(b);
@@ -716,7 +735,7 @@ export async function fleet(date: string): Promise<FleetMember[]> {
     ...f,
     trips: db()
       .filter((b) => b.assignedTo?.id === f.id && b.tripDate === date && b.status !== "CANCELLED")
-      .sort((a, b) => a.startTime.localeCompare(b.startTime))
+      .sort((a, b) => (a.startTime ?? "").localeCompare(b.startTime ?? ""))
       .map((b) => ({ bookingId: b.id, reference: b.reference, startTime: b.startTime, productName: b.product.name })),
   }));
 }

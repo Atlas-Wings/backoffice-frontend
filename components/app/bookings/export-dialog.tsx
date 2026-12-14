@@ -4,7 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconDownload } from "@/components/app/icons";
-import { eur, peopleText, type BookingRow } from "@/lib/bookings";
+import { eur, peopleText, timeText, type BookingRow } from "@/lib/bookings";
 import { cn } from "@/lib/utils";
 import { PAYMENT, STATUS, phoneText, tripDayLong } from "./parts";
 
@@ -34,7 +34,7 @@ export const EXPORT_FIELDS: Field[] = [
   { id: "product", group: "Trip", label: "Product", value: (r) => r.product.name },
   { id: "category", group: "Trip", label: "Category" },
   { id: "tripDate", group: "Trip", label: "Trip date", value: (r) => tripDayLong(r.tripDate) },
-  { id: "startTime", group: "Trip", label: "Start time", value: (r) => r.startTime },
+  { id: "startTime", group: "Trip", label: "Start time", value: (r) => timeText(r.startTime) },
   { id: "option", group: "Option & people", label: "Option", value: (r) => r.optionName },
   { id: "privacy", group: "Option & people", label: "Private / shared" },
   { id: "people", group: "Option & people", label: "People", value: (r) => String(r.peopleCount) },

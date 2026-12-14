@@ -218,7 +218,7 @@ export async function range(q: CalQuery): Promise<CalRange> {
   // Seats and the top border: active products in the category / product filters.
   const products = all.filter((p) => (!q.productId || p.id === q.productId) && (!q.categoryId || p.category === q.categoryId));
   const [avail, every, picked] = await Promise.all([availOf(products, q.from, q.to), allBookings(q.from, q.to, {}, products), allBookings(q.from, q.to, q, products)]);
-  const shown = picked.filter((b) => q.statuses.includes(b.status)).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  const shown = picked.filter((b) => q.statuses.includes(b.status)).sort((a, b) => (a.startTime ?? "").localeCompare(b.startTime ?? ""));
   const one = q.productId ? products[0] : null;
   // Stops and raises "for the filtered scope" (contract).
   const forScope = (r: CalRule) =>

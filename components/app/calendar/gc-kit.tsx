@@ -188,7 +188,7 @@ export function BookingPeek({ peek, onClose, onOpen, onAssign }: { peek: Peek; o
                 </span>
                 <Popover.Title className="text-[calc(var(--aw-px)*13.5)] leading-snug font-semibold">{b.productName}</Popover.Title>
                 <Popover.Description className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
-                  {shortDay(b.tripDate)} · {b.startTime}
+                  {shortDay(b.tripDate)} · {b.startTime ?? "Open hours"}
                 </Popover.Description>
                 <span className="flex items-center gap-1.5 text-[calc(var(--aw-px)*12)]">
                   <IconPeople className="size-3.5 text-muted-foreground" />

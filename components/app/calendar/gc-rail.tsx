@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { ProductCombobox } from "@/components/app/product-combobox";
 import { Bone } from "@/components/app/data-table/parts";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconChevronDown } from "@/components/app/icons";
@@ -64,7 +65,8 @@ export function FiltersForm({ f, set, lists, phone }: { f: Filters; set: (p: Par
         <OptionSelect id="gc-brand" value={f.brandId} onChange={(v) => set({ brandId: v })} options={[{ value: "", label: "All brands" }, ...lists.brands.map((b) => ({ value: b.id, label: b.name, icon: <BrandLogo brand={b} size={16} /> }))]} className={field} />
       </Row>
       <Row id="gc-product" label="Product">
-        <OptionSelect id="gc-product" value={f.productId} onChange={(v) => set({ productId: v })} options={[{ value: "", label: "All products" }, ...products.map((c) => ({ value: c.id, label: c.name }))]} className={field} />
+        {/* batch-6 §3: the shared searchable product list. */}
+        <ProductCombobox id="gc-product" value={f.productId} onChange={(v) => set({ productId: v })} allLabel="All products" products={products.map((p) => ({ id: p.id, name: p.name }))} className={field} />
       </Row>
       <Row id="gc-fleet" label="Driver or car">
         <OptionSelect

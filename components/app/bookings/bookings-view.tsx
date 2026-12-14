@@ -21,6 +21,7 @@ import { SearchBox } from "@/components/app/users/user-filters";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsCount, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tip } from "@/components/app/tip";
+import { ProductCombobox } from "@/components/app/product-combobox";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -32,6 +33,7 @@ import {
   eur,
   peopleShort,
   peopleText,
+  timeText,
   saveBookingNav,
   type Booking,
   type BookingLists,
@@ -295,12 +297,12 @@ function columns(): DataTableColumn<BookingRow>[] {
       width: "104px",
       csv: [
         { label: "Trip date", value: (r) => tripDayLong(r.tripDate) },
-        { label: "Start time", value: (r) => r.startTime },
+        { label: "Start time", value: (r) => timeText(r.startTime) },
       ],
       cell: (r) => (
         <span className={TWO}>
           <b className="font-medium whitespace-nowrap">{tripDay(r.tripDate)}</b>
-          <small className={cn(SUB, "tabular-nums")}>{r.startTime}</small>
+          <small className={cn(SUB, "tabular-nums")}>{timeText(r.startTime)}</small>
         </span>
       ),
       skeleton: () => (
@@ -443,7 +445,7 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
               <span className="flex items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground [&_svg]:size-3.5">
                 <IconCalendarB />
                 <span className="tabular-nums">
-                  {tripDay(r.tripDate)} · {r.startTime}
+                  {tripDay(r.tripDate)} · {timeText(r.startTime)}
                 </span>
                 <span>·</span>
                 <IconPeopleB />
@@ -483,7 +485,13 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
           <SheetDescription className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">Choose which bookings to show.</SheetDescription>
         </div>
         {field("pf-date", "Trip date", f.range, (v) => set({ range: v as RangeKey }), RANGES)}
-        {field("pf-product", "Product", f.productId, (v) => set({ productId: v }), [{ value: "", label: "All products" }, ...(options?.products ?? []).map((p) => ({ value: p.id, label: p.name }))])}
+        <div className="space-y-1.5">
+          <label htmlFor="pf-product" className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium">
+            Product
+          </label>
+          {/* batch-6 §3: the shared searchable product list. */}
+          <ProductCombobox id="pf-product" value={f.productId} onChange={(v) => set({ productId: v })} allLabel="All products" products={(options?.products ?? []).map((p) => ({ id: p.id, name: p.name }))} className="w-full" />
+        </div>
         {field("pf-pay", "Payment", f.paymentStatus, (v) => set({ paymentStatus: v as PaymentStatus | "" }), [{ value: "", label: "Any payment" }, ...Object.entries(PAYMENT).map(([value, p]) => ({ value, label: p.label }))])}
         {field("pf-asg", "Assigned to", f.assignedTo, (v) => set({ assignedTo: v }), [
           { value: "", label: "Anyone" },

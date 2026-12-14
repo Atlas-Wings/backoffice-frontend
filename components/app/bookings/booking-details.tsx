@@ -1,17 +1,18 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Bone } from "@/components/app/data-table/parts";
 import { TableTip } from "@/components/app/data-table/table-tip";
+import { ToolbarPopover } from "@/components/app/data-table/popover";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
 import { BrandLogo } from "@/components/app/config/brand-logo";
-import { bookingsApi, cancelReasonLabel, eur, inputFrom, PAYMENT_STATUSES, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine } from "@/lib/bookings";
+import { bookingsApi, cancelReasonLabel, eur, inputFrom, openHoursText, paidText, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine, type PaymentStatus } from "@/lib/bookings";
 import { actionLogUrl, todayKey } from "@/lib/config";
-import { dropoffText, guideText } from "@/lib/products";
+import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import type { BookingActions } from "./actions";
 import {
@@ -59,6 +60,25 @@ import {
 
 const ROW = "grid grid-cols-[calc(var(--aw-px)*120)_minmax(0,1fr)] items-start gap-x-3 py-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] max-md:grid-cols-[calc(var(--aw-px)*108)_minmax(0,1fr)]";
 const KEY = "flex items-center gap-2 text-muted-foreground [&_svg]:size-3.5";
+/** batch-6 §4: an open-hours booking has no start time: "Open 09:00–17:00" from its option's windows. */
+function OpenHours({ productId, optionId }: { productId: string; optionId: string }) {
+  const [text, setText] = useState("Open hours");
+  useEffect(() => {
+    let live = true;
+    productsApi.get(productId).then(
+      (p) => {
+        const o = p.options.find((x) => x.id === optionId);
+        if (live && o?.schedule?.mode === "open") setText(openHoursText(o.schedule.windows));
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  }, [productId, optionId]);
+  return text;
+}
+
 const SECTION = "border-b border-dashed py-4 last:border-b-0";
 const editUrl = (b: Booking) => `/bookings/${b.id}/edit`;
 
@@ -130,28 +150,108 @@ function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingAction
   );
 }
 
-/** Click the payment pill = set it by hand (design 07). */
+/**
+ * Click the payment pill = set it by hand (design 07; batch-8): Unpaid · Deposit paid (€X) when there is a
+ * deposit · Fully paid (€total) · Other amount… (a money box 0..total + Save). The server derives the status
+ * from the amount ("Partly paid" for anything between). Cancelled bookings: no menu.
+ */
 function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActions; locked: boolean }) {
-  if (locked) return <PayPill status={b.paymentStatus} bySystem={b.paidBySystem} />;
+  const [open, setOpen] = useState(false);
+  const [other, setOther] = useState<string | null>(null);
+  if (locked || b.status === "CANCELLED") return <PayPill status={b.paymentStatus} bySystem={b.paidBySystem} />;
+  const total = b.price.total;
+  const dep = b.price.depositDue;
+  const amount = other === null ? NaN : Number(other.replace(",", "."));
+  const otherBad = other !== null && (other.trim() === "" || !(amount >= 0 && amount <= total));
+  const close = () => {
+    setOpen(false);
+    setOther(null);
+  };
+  const pick = (s: PaymentStatus) => {
+    close();
+    void actions.payment(b, s);
+  };
+  const row = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:bg-muted";
+  const choices: { s: PaymentStatus; note: string | null }[] = [
+    { s: "UNPAID", note: null },
+    ...(dep > 0 && dep < total ? [{ s: "DEPOSIT_PAID" as const, note: eur(dep) }] : []),
+    { s: "FULLY_PAID", note: eur(total) },
+  ];
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <PayPill status={b.paymentStatus} caret boxed />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[calc(var(--aw-px)*260)]">
-        {PAYMENT_STATUSES.map((s) => (
-          <DropdownMenuItem key={s} onClick={() => void actions.payment(b, s)}>
-            <PayPill status={s} />
-            {s === b.paymentStatus && <IconTick className="ml-auto text-foreground" />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <p className="flex items-start gap-1.5 px-2 py-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug text-muted-foreground">
-          <IconInfo className="mt-px size-3" />
-          Set by hand when the driver gets the cash. Online payment links come later.
-        </p>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ToolbarPopover
+      label="Payment"
+      open={open}
+      onOpenChange={(o) => (o ? setOpen(true) : close())}
+      className="w-[calc(var(--aw-px)*264)]"
+      trigger={
+        <button type="button" aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <PayPill status={b.paymentStatus} caret boxed />
+        </button>
+      }
+    >
+      {other === null ? (
+        <div className="flex flex-col">
+          {choices.map(({ s, note }) => (
+            <button key={s} type="button" onClick={() => pick(s)} className={row}>
+              <PayPill status={s} />
+              {note && <span className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground tabular-nums">({note})</span>}
+              {s === b.paymentStatus && <IconTick className="ml-auto size-4 text-foreground" />}
+            </button>
+          ))}
+          <button type="button" onClick={() => setOther(String(b.price.amountPaid || ""))} className={row}>
+            <span className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium">Other amount…</span>
+            {b.paymentStatus === "PARTIALLY_PAID" && <IconTick className="ml-auto size-4 text-foreground" />}
+          </button>
+          <span aria-hidden className="my-1 h-px bg-border" />
+          <p className="flex items-start gap-1.5 px-2 py-1 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug text-muted-foreground">
+            <IconInfo className="mt-px size-3" />
+            Set by hand when the driver gets the cash. Online payment links come later.
+          </p>
+        </div>
+      ) : (
+        <form
+          className="flex flex-col gap-2 p-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (otherBad) return;
+            close();
+            void actions.paymentAmount(b, Math.round(amount * 100) / 100);
+          }}
+        >
+          <label htmlFor="pay-other" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
+            Amount paid
+          </label>
+          <MoneyInput id="pay-other" value={other} onChange={setOther} invalid={otherBad} />
+          <small className={cn("text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]", otherBad ? "text-destructive" : "text-muted-foreground")}>From {eur(0)} to {eur(total)}.</small>
+          <span className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setOther(null)}>
+              Back
+            </Button>
+            <Button type="submit" size="sm" disabled={otherBad}>
+              Save
+            </Button>
+          </span>
+        </form>
+      )}
+    </ToolbarPopover>
+  );
+}
+
+/** A € box for "Other amount…" (digits, one decimal separator). */
+function MoneyInput({ id, value, onChange, invalid }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean }) {
+  return (
+    <span className={cn("flex h-9 items-center rounded-(--radius-control) border bg-transparent focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30", invalid && "border-destructive")}>
+      <span className="px-2.5 text-sm text-muted-foreground">€</span>
+      <input
+        id={id}
+        autoFocus
+        inputMode="decimal"
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d.,]/g, "").slice(0, 9))}
+        aria-invalid={invalid || undefined}
+        className="h-full min-w-0 flex-1 bg-transparent pr-2.5 text-sm tabular-nums outline-none"
+      />
+    </span>
   );
 }
 
@@ -307,7 +407,7 @@ function HistoryItem({ h }: { h: HistoryLine }) {
 export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; page?: boolean }) {
   const locked = b.locked;
   const ended = b.status === "CANCELLED" || b.status === "DONE";
-  const left = b.price.leftToPay;
+  const left = b.price.leftToPay ?? 0;
   const source = b.source === "MANUAL" ? (
     <>
       Added by hand{b.createdBy && <> by <b className="font-medium text-foreground">{b.createdBy.name}</b></>} · {b.channel?.name ?? "Office"}
@@ -351,6 +451,10 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
         <div className="flex flex-wrap items-center gap-2">
           <StatusMenu b={b} actions={actions} locked={locked} />
           <PaymentMenu b={b} actions={actions} locked={locked} />
+          {/* batch-8: "Paid €60 of €150 · €90 left" (cancelled: no "left"). */}
+          {b.status !== "CANCELLED" && b.price.amountPaid > 0 && (b.price.leftToPay ?? 0) > 0 && (
+            <span className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground tabular-nums">{paidText(b.price)}</span>
+          )}
         </div>
         <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
           {source} · {received(b.createdAt)}
@@ -424,7 +528,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             </span>
           </div>
           <Row k="Date" icon={<IconCalendarB />}>
-            <b className="font-semibold">{tripDayLong(b.tripDate)}</b> · <span className="tabular-nums">{b.startTime}</span>
+            <b className="font-semibold">{tripDayLong(b.tripDate)}</b> · <span className="tabular-nums">{b.startTime ?? <OpenHours productId={b.product.id} optionId={b.optionId} />}</span>
           </Row>
           <Row k="People" icon={<IconPeopleB />}>
             {peopleText(b.people)}{" "}
@@ -564,11 +668,13 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             )}
             <PriceRow a={<b>Total</b>} c={eur(b.price.total)} strong />
             <PriceRow a={<span className="text-muted-foreground">Paid</span>} c={<span className="font-normal text-muted-foreground">{eur(b.price.amountPaid)}</span>} />
+            {b.status !== "CANCELLED" && (
             <PriceRow
               a="Left to pay"
               b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">to the driver, in cash</span>}
               c={<span className={left > 0 ? "text-amber-700 dark:text-amber-400" : undefined}>{eur(left)}</span>}
             />
+            )}
           </div>
         </section>
 

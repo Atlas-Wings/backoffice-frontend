@@ -23,7 +23,8 @@ export type ScopeType = "ALL" | "CATEGORY" | "BRAND" | "PRODUCT";
 export type CalBooking = {
   id: string;
   reference: string;
-  startTime: string;
+  /** null = an open-hours option (no start time). */
+  startTime: string | null;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
   productId: string;

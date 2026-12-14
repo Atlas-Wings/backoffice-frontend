@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { errorMessage } from "@/lib/api";
-import { bookingsApi, CANCEL_REASONS, type Booking, type CancelReason } from "@/lib/bookings";
+import { bookingsApi, CANCEL_REASONS, timeText, type Booking, type CancelReason } from "@/lib/bookings";
 import { IconInfo, IconWarn, tripDay } from "./parts";
 
 const NOTE_MAX = 500;
@@ -48,7 +48,7 @@ export function CancelDialog({ booking, onClose, onSaved }: { booking: Booking; 
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel booking {booking.reference}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {booking.customer.fullName} · {tripDay(booking.tripDate)} · {booking.startTime} · {seats} {seats === 1 ? "person" : "people"}. The {seats} {seats === 1 ? "seat goes" : "seats go"} back to the
+              {booking.customer.fullName} · {tripDay(booking.tripDate)} · {timeText(booking.startTime)} · {seats} {seats === 1 ? "person" : "people"}. The {seats} {seats === 1 ? "seat goes" : "seats go"} back to the
               calendar.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -2,11 +2,20 @@
 
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
-import { errorMessage } from "@/lib/api";
-import { bookingsApi, type Booking, type Named, type PaymentStatus } from "@/lib/bookings";
+import { ApiError, errorMessage } from "@/lib/api";
+import { bookingsApi, eur, type Booking, type Named, type PaymentStatus } from "@/lib/bookings";
 import { AssignDialog } from "./assign-dialog";
 import { CancelDialog } from "./cancel-dialog";
 import { PAYMENT } from "./parts";
+
+/** batch-8 payment errors as plain sentences. */
+function paymentError(err: unknown): string {
+  if (!(err instanceof ApiError)) return errorMessage(err);
+  if (err.code === "booking_cancelled") return "A cancelled booking's payment can't be changed.";
+  if (err.code === "payment_mismatch") return "The amount and the payment status don't match. Reload the booking and try again.";
+  if (err.code === "invalid_payment") return "This amount can't be saved. Use 0 up to the total, with 2 decimals at most.";
+  return errorMessage(err);
+}
 
 /**
  * Everything a booking can do, for the list (row ⋯), the details panel and the
@@ -20,13 +29,13 @@ export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasse
   const seq = useRef(0);
   const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
 
-  const run = async (p: Promise<Booking>, text: (b: Booking) => string) => {
+  const run = async (p: Promise<Booking>, text: (b: Booking) => string, fail: (err: unknown) => string = errorMessage) => {
     try {
       const b = await p;
       onChanged(b);
       say(text(b));
     } catch (err) {
-      say(errorMessage(err));
+      say(fail(err));
     }
   };
 
@@ -34,7 +43,9 @@ export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasse
     say,
     confirm: (b: Booking) => run(bookingsApi.confirm(b.id), (x) => `${x.reference} is confirmed.`),
     done: (b: Booking) => run(bookingsApi.done(b.id), (x) => `${x.reference} is done.`),
-    payment: (b: Booking, s: PaymentStatus) => (s === b.paymentStatus ? undefined : run(bookingsApi.payment(b.id, s), (x) => `${x.reference}: ${PAYMENT[s].label}.`)),
+    // batch-8: the menu sends {paymentStatus} (the server sets the amount); "Other amount" sends {amountPaid}.
+    payment: (b: Booking, s: PaymentStatus) => (s === b.paymentStatus ? undefined : run(bookingsApi.payment(b.id, s), (x) => `${x.reference}: ${PAYMENT[x.paymentStatus].label}.`, paymentError)),
+    paymentAmount: (b: Booking, amount: number) => run(bookingsApi.paymentAmount(b.id, amount), (x) => `${x.reference}: paid ${eur(x.price.amountPaid)} of ${eur(x.price.total)}.`, paymentError),
     assign: (b: Booking) => setAssign(b),
     cancel: (b: Booking) => setCancel(b),
     unassign: (b: Booking) => run(bookingsApi.unassign(b.id), (x) => `${x.reference}: the driver or car is removed. It is Confirmed again.`),

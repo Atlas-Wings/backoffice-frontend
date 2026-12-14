@@ -50,7 +50,7 @@ export function DayList({ date, day, list, imageOf, today, onPeek }: { date: str
               onClick={(e) => onPeek(b, e.currentTarget)}
               className={cn(ROW, "w-full text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
             >
-              <b className={cn("text-[calc(var(--aw-px)*17)] font-semibold tabular-nums", b.status === "CANCELLED" && "text-muted-foreground line-through")}>{b.startTime}</b>
+              <b className={cn("text-[calc(var(--aw-px)*17)] font-semibold tabular-nums", b.status === "CANCELLED" && "text-muted-foreground line-through")}>{b.startTime ?? "Open"}</b>
               <span className="flex min-w-0 items-center gap-3">
                 <Thumb url={b.imageUrl} size={34} className="rounded-lg" />
                 <span className="flex min-w-0 flex-col">
@@ -146,7 +146,7 @@ export function DayCards({ list, onOpen }: { list: DayBooking[] | null; onOpen: 
           onClick={() => onOpen(b)}
           className={cn("grid grid-cols-[calc(var(--aw-px)*64)_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-l-4 px-4 py-3.5 text-left outline-none last:border-b-0 focus-visible:bg-muted/60", LINE[b.status])}
         >
-          <b className={cn("row-span-3 pt-0.5 text-[calc(var(--aw-px)*18)] font-semibold tabular-nums", b.status === "CANCELLED" && "text-muted-foreground line-through")}>{b.startTime}</b>
+          <b className={cn("row-span-3 pt-0.5 text-[calc(var(--aw-px)*18)] font-semibold tabular-nums", b.status === "CANCELLED" && "text-muted-foreground line-through")}>{b.startTime ?? "Open"}</b>
           <span className="flex min-w-0 items-start justify-between gap-2">
             <span className="truncate text-[calc(var(--aw-px)*15)] font-semibold">{b.productName}</span>
             <StatusDot status={b.status} className="text-[calc(var(--aw-px)*13.5)]" />

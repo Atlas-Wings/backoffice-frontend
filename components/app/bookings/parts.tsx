@@ -75,6 +75,7 @@ export const STATUS: Record<BookingStatus, { label: string; icon: ComponentType<
 export const PAYMENT: Record<PaymentStatus, { label: string; icon: ComponentType<{ className?: string }>; text: string }> = {
   UNPAID: { label: "Unpaid", icon: IconUnpaid, text: "text-muted-foreground" },
   DEPOSIT_PAID: { label: "Deposit paid", icon: IconDeposit, text: "text-amber-700 dark:text-amber-400" },
+  PARTIALLY_PAID: { label: "Partly paid", icon: IconDeposit, text: "text-blue-700 dark:text-blue-300" },
   FULLY_PAID: { label: "Fully paid", icon: IconPaid, text: "text-emerald-700 dark:text-emerald-400" },
 };
 

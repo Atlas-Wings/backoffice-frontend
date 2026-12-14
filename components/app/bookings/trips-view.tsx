@@ -5,7 +5,7 @@ import { Bone } from "@/components/app/data-table/parts";
 import { EmptyState } from "@/components/app/page-ui";
 import { buttonVariants } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api";
-import { bookingsApi, eur, peopleText, type Trip } from "@/lib/bookings";
+import { bookingsApi, eur, peopleText, timeText, type Trip } from "@/lib/bookings";
 import { cn } from "@/lib/utils";
 import { IconCall, IconDriving, IconInfo, IconLock, IconMap, IconPeopleB, IconPin, IconWhatsapp, mapLink, phoneText, StatusPill, telLink, tripGroup, waLink } from "./parts";
 
@@ -15,7 +15,8 @@ const HINT = "text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] t
 function notes(b: Trip): string[] {
   const out: string[] = [];
   if (b.flight) out.push(`Flight ${b.flight}`);
-  if (b.leftToPay > 0) out.push(`Get ${eur(b.leftToPay)} in cash`);
+  // Cancelled: leftToPay is null (batch-8), nothing to collect.
+  if (b.status !== "CANCELLED" && b.leftToPay != null && b.leftToPay > 0) out.push(`Get ${eur(b.leftToPay)} in cash`);
   if (b.internalNote) out.push(b.internalNote);
   return out;
 }
@@ -24,7 +25,7 @@ function TripCard({ b }: { b: Trip }) {
   return (
     <article className="space-y-2.5 rounded-[calc(var(--radius)*1.2)] border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <b className="text-[length:calc(calc(var(--aw-px)*22)*var(--aw-text-scale))] leading-none font-semibold tabular-nums">{b.startTime}</b>
+        <b className="text-[length:calc(calc(var(--aw-px)*22)*var(--aw-text-scale))] leading-none font-semibold tabular-nums">{timeText(b.startTime)}</b>
         <StatusPill status={b.status} />
       </div>
       <h3 className="text-[length:calc(calc(var(--aw-px)*14)*var(--aw-text-scale))] font-semibold">{b.productName}</h3>

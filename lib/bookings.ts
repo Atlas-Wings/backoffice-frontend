@@ -18,9 +18,10 @@ export const BOOKINGS_MOCK = false;
 // ---------------- types (the contract's JSON) ----------------
 
 export type BookingStatus = "NEW" | "CONFIRMED" | "ASSIGNED" | "DONE" | "CANCELLED";
-export type PaymentStatus = "UNPAID" | "DEPOSIT_PAID" | "FULLY_PAID";
+/** batch-8: PARTIALLY_PAID = paid something that is neither 0, the deposit nor the total (derived from amountPaid). */
+export type PaymentStatus = "UNPAID" | "DEPOSIT_PAID" | "PARTIALLY_PAID" | "FULLY_PAID";
 export const BOOKING_STATUSES: BookingStatus[] = ["NEW", "CONFIRMED", "ASSIGNED", "DONE", "CANCELLED"];
-export const PAYMENT_STATUSES: PaymentStatus[] = ["UNPAID", "DEPOSIT_PAID", "FULLY_PAID"];
+export const PAYMENT_STATUSES: PaymentStatus[] = ["UNPAID", "DEPOSIT_PAID", "PARTIALLY_PAID", "FULLY_PAID"];
 
 export type Named = { id: string; name: string };
 export type FleetType = "DRIVER" | "CAR";
@@ -38,8 +39,8 @@ export type BookingRow = {
   optionName: string;
   /** "YYYY-MM-DD", Africa/Casablanca */
   tripDate: string;
-  /** "HH:mm" */
-  startTime: string;
+  /** "HH:mm"; null = an open-hours option (batch-6 §4: no start time). */
+  startTime: string | null;
   customerName: string;
   customerPhone: string;
   peopleCount: number;
@@ -65,7 +66,8 @@ export type BookingPrice = {
   total: number;
   depositDue: number;
   amountPaid: number;
-  leftToPay: number;
+  /** null on a cancelled booking (batch-8). */
+  leftToPay: number | null;
   paymentRule: { depositType: "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean } | null;
   /** V35: the paid guide's price, once per booking (null = no paid guide). */
   guidePrice?: number | null;
@@ -150,7 +152,10 @@ export type BookingInput = {
   productId: string;
   optionId: string;
   tripDate: string;
-  startTime: string;
+  /** null for an option with open hours (batch-6 §4: no start time). */
+  startTime: string | null;
+  /** batch-6 §2: the vehicle picked for a "By vehicle" option. */
+  vehicleClassId?: string | null;
   /** People per type code: {"adult": 2, "child": 1}. */
   people: Record<string, number>;
   extras: { id: string; quantity: number }[];
@@ -181,14 +186,24 @@ export type Quote = {
   warnings: string[];
 };
 
+/** batch-8: "Paid €60 of €150 · €90 left" ("Paid €150 of €150" when nothing is left). */
+export const paidText = (p: Pick<BookingPrice, "amountPaid" | "total" | "leftToPay">) => `Paid ${eur(p.amountPaid)} of ${eur(p.total)}${(p.leftToPay ?? 0) > 0 ? ` · ${eur(p.leftToPay ?? 0)} left` : ""}`;
+
+/** The time of a booking: "09:30", or "Open hours" for an open-hours option (no start time). */
+export const timeText = (startTime: string | null | undefined) => startTime || "Open hours";
+/** Open-hours windows as text: "Open 09:00–17:00" (several: "Open 09:00–12:00, 14:00–18:00"). */
+export const openHoursText = (windows: { from: string; to: string }[] | null | undefined) =>
+  windows?.length ? `Open ${windows.map((w) => `${w.from}–${w.to}`).join(", ")}` : "Open hours";
+
 /** Warning codes as plain sentences. */
 export const WARNING_TEXT: Record<string, string> = {
   brand_stopped: "This brand is stopped that day (Calendar). You can still save a booking by hand.",
+  vehicle_too_small: "The chosen vehicle takes fewer people than this booking. You can still save it by hand.",
 };
 export const warningText = (code: string) => WARNING_TEXT[code] ?? code.replace(/_/g, " ");
 
 /** GET /bookings/fleet?date= : the Assign dialog. Free = no trips that day; busy = 1+ (still allowed). */
-export type FleetTrip = { bookingId: string; reference: string; startTime: string; productName: string };
+export type FleetTrip = { bookingId: string; reference: string; startTime: string | null; productName: string };
 export type FleetMember = { id: string; name: string; fleetType: FleetType | null; phone: string | null; trips: FleetTrip[] };
 
 /** PUT /bookings/{id}/assignment. WhatsApp = links the user opens (no API). */
@@ -205,7 +220,8 @@ export type Trip = {
   id: string;
   reference: string;
   tripDate: string;
-  startTime: string;
+  /** null = an open-hours option. */
+  startTime: string | null;
   status: BookingStatus;
   productName: string;
   optionName: string;
@@ -216,7 +232,8 @@ export type Trip = {
   vehicleClass: string | Named | null;
   internalNote: string | null;
   customer: { fullName: string; phone: string };
-  leftToPay: number;
+  /** null on a cancelled booking (batch-8). */
+  leftToPay: number | null;
   currency: "EUR";
 };
 
@@ -267,6 +284,12 @@ export type FormOption = {
   /** People of this option: Travelers (one count) or its age types. Left out = the product's. */
   peopleTypes?: FormPeopleType[];
   privacy?: OptionPrivacy | null;
+  /** batch-6 §2: "By vehicle" rows (a price per vehicle). */
+  vehicles?: { vehicleClassId: string; name: string; maxPeople: number; price: number }[];
+  /** batch-6 §4: open hours (no start time). */
+  openHours?: { from: string; to: string }[];
+  /** batch-6 §1: the product perks this option offers (left out = every perk). */
+  perkIds?: string[];
 };
 /** The people counted for a booking of this option (its own; older data: the product's). */
 export const peopleOf = (p: FormProduct, optionId: string | null | undefined): FormPeopleType[] => p.options.find((o) => o.id === optionId)?.peopleTypes ?? p.peopleTypes;
@@ -343,7 +366,7 @@ export function inputFrom(b: Booking, patch: Partial<BookingInput> = {}): Bookin
 /** An option's own people (design/option-schedule-people-info); undefined = older data (the product's). */
 function optionPeople(x: ProductOptionItem, max: number): FormPeopleType[] | undefined {
   if (!x.people) return undefined;
-  if (x.people.mode === "travelers") return [{ code: TRAVELER, label: "Travelers", ages: "All ages", minCount: 0, maxCount: max, countsSeat: true }];
+  if (x.people.mode === "travelers" || x.people.mode === "byVehicle") return [{ code: TRAVELER, label: "Travelers", ages: "All ages", minCount: 0, maxCount: max, countsSeat: true }];
   return OPTION_PEOPLE_TYPES.filter((t) => x.people!.types.some((y) => y.code === t.code)).map((t) => {
     const y = x.people!.types.find((z) => z.code === t.code)!;
     // Infants count like the others here (the option's capacity is the rule).
@@ -352,7 +375,7 @@ function optionPeople(x: ProductOptionItem, max: number): FormPeopleType[] | und
 }
 const ages = (min: number, max: number) => (max >= 99 ? `${min}+` : `${min}–${max}`);
 async function realProduct(id: string): Promise<FormProduct> {
-  const [p, o] = await Promise.all([api<Product>(PRODUCT_PATHS.product(id)), api<ProductOptions>(PRODUCT_PATHS.options)]);
+  const [p, o, classes] = await Promise.all([api<Product>(PRODUCT_PATHS.product(id)), api<ProductOptions>(PRODUCT_PATHS.options), api<{ id: string; name: string; capacity?: number | null }[]>(PRODUCT_PATHS.classes).catch(() => [] as { id: string; name: string; capacity?: number | null }[])]);
   const def = (code: string) => o.peopleTypes.find((t) => t.code === code);
   const peopleTypes: FormPeopleType[] = p.peopleTypes
     .filter((t) => t.enabled)
@@ -386,6 +409,17 @@ async function realProduct(id: string): Promise<FormProduct> {
       weekdays: x.schedule?.weekdays,
       privacy: x.privacy ?? null,
       peopleTypes: optionPeople(x, x.capacity?.maxPeople ?? p.capacity.maxPeople),
+      vehicles:
+        x.people?.mode === "byVehicle"
+          ? (x.people.vehicles ?? [])
+              .map((v) => {
+                const c = classes.find((k) => k.id === v.vehicleClassId);
+                return { vehicleClassId: v.vehicleClassId, price: v.price, name: c?.name ?? "Vehicle", maxPeople: c?.capacity ?? 0 }; // owner: the class capacity is the limit
+              })
+              .sort((a, b) => a.price - b.price)
+          : undefined,
+      openHours: x.schedule?.mode === "open" ? x.schedule.windows : undefined,
+      perkIds: x.perkIds,
     })),
     // design/perks: the catalog name; Included = no price (shown as included, nothing to add).
     extras: p.extras.map((e) => ({
@@ -454,6 +488,9 @@ export const bookingsApi = {
   done: (id: string): Promise<Booking> => (BOOKINGS_MOCK ? mock.done(id) : api<Booking>(BOOKING_PATHS.action(id, "done"), { method: "POST" })),
   cancel: (id: string, reason: CancelReason, note: string | null): Promise<Booking> =>
     BOOKINGS_MOCK ? mock.cancel(id, reason, note) : api<Booking>(BOOKING_PATHS.action(id, "cancel"), { method: "POST", body: { reason, note } }),
+  /** batch-8 "Other amount…": the amount paid (0..total); the server derives the status. */
+  paymentAmount: (id: string, amountPaid: number): Promise<Booking> =>
+    BOOKINGS_MOCK ? mock.paymentAmount(id, amountPaid) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { amountPaid } }),
   payment: (id: string, paymentStatus: PaymentStatus): Promise<Booking> =>
     BOOKINGS_MOCK ? mock.payment(id, paymentStatus) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { paymentStatus } }),
   fleet: (date: string): Promise<FleetMember[]> => (BOOKINGS_MOCK ? mock.fleet(date) : api<FleetMember[]>(BOOKING_PATHS.fleet(date))),
@@ -474,10 +511,13 @@ export const bookingsApi = {
 export const eur = (n: number) => `€${n.toLocaleString("en", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 
 const plural = (label: string, n: number) => {
-  const l = label.toLowerCase();
-  if (n === 1) return `${n} ${l}`;
-  if (l === "child") return `${n} children`;
-  return `${n} ${l}s`;
+  // "Travelers (Comfort)" (a by-vehicle line, batch-6): the word changes, the vehicle in brackets stays as it is.
+  const m = /^(.*?)(\s*\(.*\))?$/.exec(label);
+  const word = (m?.[1] ?? label).toLowerCase();
+  const tail = m?.[2] ?? "";
+  if (n === 1) return `${n} ${word.endsWith("travelers") ? word.slice(0, -1) : word}${tail}`;
+  if (word === "child") return `${n} children${tail}`;
+  return `${n} ${word.endsWith("s") ? word : `${word}s`}${tail}`;
 };
 /** "2 adults, 1 child" (types with 0 are left out). */
 export const peopleText = (people: { label: string; count: number }[]) =>

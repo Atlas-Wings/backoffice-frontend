@@ -7,7 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { errorMessage } from "@/lib/api";
-import { bookingsApi, type Assignment, type Booking, type FleetMember, type Named } from "@/lib/bookings";
+import { bookingsApi, timeText, type Assignment, type Booking, type FleetMember, type Named } from "@/lib/bookings";
 import { cn } from "@/lib/utils";
 import { FleetAvatar, fleetKind, IconInfo, IconWhatsapp, tripDay } from "./parts";
 
@@ -22,7 +22,7 @@ function dayOf(f: FleetMember, bookingId: string): { day: Day; text: string; sho
   const first = trips[0];
   // "Private airport transfer — Marrakech…" → "Private airport transfer" (a hyphen inside a word, as in "3-day", stays).
   const what = first.productName.split(/\s[—–-]\s/)[0].trim();
-  if (trips.length === 1) return { day: "SOME", text: `1 trip · ${first.startTime} ${what}`, short: `1 trip · ${first.startTime}` };
+  if (trips.length === 1) return { day: "SOME", text: `1 trip · ${timeText(first.startTime)} ${what}`, short: `1 trip · ${timeText(first.startTime)}` };
   return { day: "BUSY", text: `Busy · ${trips.length} trips`, short: `Busy · ${trips.length} trips` };
 }
 const isCar = (f: FleetMember) => f.fleetType === "CAR";
@@ -58,7 +58,7 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
 
   const verb = now ? "Reassign" : "Assign";
   const title = `${verb} ${booking.reference}`;
-  const sub = `${tripDay(booking.tripDate)} · ${booking.startTime} · ${booking.product.name} · ${booking.peopleCount} ${booking.peopleCount === 1 ? "person" : "people"}`;
+  const sub = `${tripDay(booking.tripDate)} · ${timeText(booking.startTime)} · ${booking.product.name} · ${booking.peopleCount} ${booking.peopleCount === 1 ? "person" : "people"}`;
   const nameOf = (key: string | null) => fleet?.find((f) => f.id === key)?.name ?? null;
 
   async function go(key: string | null) {
@@ -136,7 +136,7 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
             <p className="flex items-start gap-2 rounded-(--radius) bg-amber-500/12 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
               <IconInfo className="mt-px size-3.5 shrink-0 text-amber-600" />
               <span>
-                {to.name} has {done.busyTrips.length} other {done.busyTrips.length === 1 ? "trip" : "trips"} that day: {done.busyTrips.map((t) => `${t.startTime} ${t.reference}`).join(", ")}.
+                {to.name} has {done.busyTrips.length} other {done.busyTrips.length === 1 ? "trip" : "trips"} that day: {done.busyTrips.map((t) => `${timeText(t.startTime)} ${t.reference}`).join(", ")}.
               </span>
             </p>
           )}

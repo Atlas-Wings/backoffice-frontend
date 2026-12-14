@@ -9,7 +9,7 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { Bone } from "@/components/app/data-table/parts";
 import { Button } from "@/components/ui/button";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
+import { ProductCombobox } from "@/components/app/product-combobox";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -53,6 +53,8 @@ type Draft = {
   brandId: string;
   status: "NEW" | "CONFIRMED";
   note: string;
+  /** batch-6 §2: the vehicle picked ("By vehicle" options). */
+  vehicleClassId: string;
 };
 
 const monthOf = (k: string) => k.slice(0, 7);
@@ -71,7 +73,7 @@ function fromBooking(b: Booking): Draft {
     optionId: b.optionId,
     month: monthOf(b.tripDate),
     date: b.tripDate,
-    time: b.startTime,
+    time: b.startTime ?? "",
     people: Object.fromEntries(b.people.map((p) => [p.code, p.count])),
     extras: Object.fromEntries(b.price.extras.map((e) => [e.id, e.quantity])),
     guide: b.price.guidePrice != null,
@@ -85,6 +87,7 @@ function fromBooking(b: Booking): Draft {
     brandId: b.brand?.id ?? "",
     status: "CONFIRMED",
     note: b.internalNote ?? "",
+    vehicleClassId: b.vehicleClass?.id ?? "",
   };
 }
 function blank(l: BookingLists): Draft {
@@ -108,12 +111,24 @@ function blank(l: BookingLists): Draft {
     // A booking added by hand is Confirmed by default (owner).
     status: "CONFIRMED",
     note: "",
+    vehicleClassId: "",
   };
+}
+/** "By vehicle": the picked class if it still fits the people, else the cheapest that fits (null = none fits). */
+export function vehicleFor(vehicles: { vehicleClassId: string; maxPeople: number; price: number }[], people: number, picked: string): string | null {
+  const fit = vehicles.filter((v) => v.maxPeople >= people).sort((a, b) => a.price - b.price);
+  return fit.find((v) => v.vehicleClassId === picked)?.vehicleClassId ?? fit[0]?.vehicleClassId ?? null;
 }
 /** The option's guide when it can be added for a price (provided, not included). */
 const paidGuide = (p: FormProduct | null, optionId: string) => {
   const g = p?.options.find((o) => o.id === optionId)?.guide;
   return g?.provided && !g.included ? g : null;
+};
+
+/** batch-6 §1: does this option offer this perk? (no list = every perk, as before) */
+const offers = (p: FormProduct | null, optionId: string, extraId: string) => {
+  const ids = p?.options.find((o) => o.id === optionId)?.perkIds;
+  return !ids || ids.includes(extraId);
 };
 
 /** The draft as the API's input (the quote takes an empty customer). */
@@ -122,10 +137,16 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     productId: d.productId,
     optionId: d.optionId,
     tripDate: d.date,
-    startTime: d.time,
+    // Open hours (batch-6 §4): no start time.
+    startTime: p?.options.find((o) => o.id === d.optionId)?.openHours ? null : d.time,
+    ...(() => {
+      const vs = p?.options.find((o) => o.id === d.optionId)?.vehicles;
+      return vs ? { vehicleClassId: vehicleFor(vs, Object.values(d.people).reduce((a, n) => a + n, 0), d.vehicleClassId) } : {};
+    })(),
     people: Object.fromEntries((p ? peopleOf(p, d.optionId) : []).map((t) => [t.code, d.people[t.code] ?? 0])),
+    // Only the perks this option offers (batch-6 §1): ticked ones of another option are left out.
     extras: Object.entries(d.extras)
-      .filter(([, q]) => q > 0)
+      .filter(([id, q]) => q > 0 && offers(p, d.optionId, id))
       .map(([id, quantity]) => ({ id, quantity })),
     // Only for an option whose guide is not included (else the server says "this option has no guide").
     ...(paidGuide(p, d.optionId) ? { guide: d.guide } : {}),
@@ -288,30 +309,47 @@ function MiniCal({ month, days, value, onPick, onMonth }: { month: string; days:
 }
 
 function ProductPicker({ products, value, onChange, invalid }: { products: FormProductRow[]; value: string; onChange: (id: string) => void; invalid?: boolean }) {
-  type Item = { value: string; label: string; path: string; image: string | null };
-  const items: Item[] = products.map((p) => ({ value: p.id, label: p.name, path: p.categoryPath.join(" › "), image: p.imageUrl }));
+  // The shared searchable product list (batch-6 §3).
   return (
-    <Combobox<Item>
-      items={items}
-      value={items.find((i) => i.value === value) ?? null}
-      onValueChange={(i) => i && onChange(i.value)}
-      itemToStringLabel={(i) => i.label}
-      isItemEqualToValue={(a, b) => a.value === b.value}
-    >
-      <ComboboxInput id="nb-product" placeholder="Search a product" invalid={invalid} className="h-9 max-md:h-11" />
-      <ComboboxContent>
-        <ComboboxEmpty>No product matches.</ComboboxEmpty>
-        <ComboboxList>
-          {(i: Item) => (
-            <ComboboxItem key={i.value} value={i} className="gap-2.5">
-              <Thumb url={i.image} size={24} />
-              <span className="min-w-0 flex-1 truncate">{i.label}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{i.path}</span>
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+    <ProductCombobox
+      id="nb-product"
+      products={products.map((p) => ({ id: p.id, name: p.name, path: p.categoryPath.join(" › "), imageUrl: p.imageUrl }))}
+      value={value}
+      onChange={(id) => id && onChange(id)}
+      invalid={invalid}
+      thumbs
+    />
+  );
+}
+
+/** "By vehicle" (batch-6 §2): the classes that take this many people, cheapest first. None fits = WhatsApp. */
+function VehiclePick({ vehicles, people, value, onChange, error }: { vehicles: NonNullable<FormProduct["options"][number]["vehicles"]>; people: number; value: string; onChange: (id: string) => void; error?: string | null }) {
+  const fit = vehicles.filter((v) => v.maxPeople >= people).sort((a, b) => a.price - b.price);
+  return (
+    <Field id="nb-vehicle" label="Vehicle" error={error ?? null}>
+      {fit.length === 0 ? (
+        <p className="rounded-(--radius) border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
+          No vehicle takes {people} people. The booking form says “Contact us on WhatsApp”.
+        </p>
+      ) : (
+        <div role="radiogroup" aria-label="Vehicle" className="flex flex-col gap-1.5">
+          {fit.map((v, i) => {
+            const on = v.vehicleClassId === (fit.some((x) => x.vehicleClassId === value) ? value : fit[0].vehicleClassId);
+            return (
+              <label key={v.vehicleClassId} className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2", on && "border-foreground bg-muted/60")}>
+                <input type="radio" name="vehicle" checked={on} onChange={() => onChange(v.vehicleClassId)} className="size-4 shrink-0 accent-primary" />
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <b className="truncate font-semibold">{v.name}</b>
+                  <small className={HINT}>Up to {v.maxPeople} people</small>
+                </span>
+                <span className="shrink-0 font-semibold tabular-nums">{eur(v.price)}</span>
+                {i === 0 && <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-px text-[calc(var(--aw-px)*10.5)] font-semibold text-emerald-800 dark:text-emerald-300">Cheapest</span>}
+              </label>
+            );
+          })}
+        </div>
+      )}
+    </Field>
   );
 }
 
@@ -503,7 +541,8 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     const errs: Record<string, string> = {};
     if (!d.productId) errs.productId = "Choose a product.";
     if (d.productId && !d.date) errs.date = "Choose a day.";
-    if (d.date && !d.time) errs.time = "Choose a start time.";
+    if (d.date && !d.time && !option?.openHours) errs.time = "Choose a start time.";
+    if (option?.vehicles && !vehicleFor(option.vehicles, seatsChosen, d.vehicleClassId)) errs.vehicle = "No vehicle takes this many people.";
     if (prod && seatsChosen < 1) errs.people = "Add at least one person.";
     if (d.name.trim().length < 2) errs.name = d.name.trim() ? "Use 2 characters or more." : "Enter the customer's name.";
     const e164 = toE164(d.country, d.phone);
@@ -712,7 +751,10 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     error={errors.time}
                     hint={d.date && seatsLeft !== null ? `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left on ${shortDay(d.date)}.` : undefined}
                   >
-                    {d.date ? (
+                    {option.openHours ? (
+                      // batch-6 §4: open hours, no start time to pick.
+                      <p className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium tabular-nums">{option.openHours.map((w) => `Open ${w.from}–${w.to}`).join(" · ")}</p>
+                    ) : d.date ? (
                       <div role="radiogroup" aria-label="Start time" className="flex flex-wrap gap-2">
                         {option.startTimes.map((t) => {
                           const on = t === d.time;
@@ -757,7 +799,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                             name={t.label.toLowerCase()}
                             label={t.label}
                             sub={t.ages}
-                            price={unit === 0 ? "Free" : eur(unit)}
+                            price={option.vehicles?.length ? undefined : unit === 0 ? "Free" : eur(unit)}
                             value={n}
                             max={Math.min(t.maxCount, t.countsSeat ? n + Math.max(0, maxPeople - seatsChosen) : t.maxCount)}
                             bad={(notEnough || tooMany) && t.countsSeat && n > 0}
@@ -767,6 +809,10 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                       })}
                     </div>
                   </Field>
+                  {option.vehicles && (
+                    // batch-6 §2: the vehicles that fit the people, cheapest first; staff may pick another.
+                    <VehiclePick vehicles={option.vehicles} people={seatsChosen} value={d.vehicleClassId} onChange={(vehicleClassId) => set({ vehicleClassId })} error={errors.vehicle} />
+                  )}
                 </div>
               </div>
             )}
@@ -809,10 +855,10 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     )}
                   </Field>
                 )}
-                {prod.extras.length > 0 ? (
+                {prod.extras.some((x) => offers(prod, d.optionId, x.id)) ? (
                   <Field label="Extras" changed={changed("extras")}>
                     <div className="space-y-2">
-                      {prod.extras.map((x) => {
+                      {prod.extras.filter((x) => offers(prod, d.optionId, x.id)).map((x) => {
                         const qn = d.extras[x.id] ?? 0;
                         return (
                           <div key={x.id} className={cn("flex items-center gap-3 rounded-(--radius) border px-3 py-2", qn > 0 && "border-foreground/40")}>
