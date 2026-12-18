@@ -318,7 +318,9 @@ export function ForcedSetup({ next }: { next: string }) {
           </ol>
           {loadError ? (
             <div className="space-y-3">
-              <Notice tone="danger">{loadError}</Notice>
+              <Notice tone="danger" inline>
+                {loadError}
+              </Notice>
               <Button variant="outline" size="lg" className="w-full" onClick={() => void start()}>
                 Try again
               </Button>

@@ -1,6 +1,7 @@
 import { redirect, unstable_rethrow } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { PublicFavicon } from "@/components/app/workspace-icon";
+import { AuthCard } from "@/components/auth/auth-card";
 
 // Public pages (login, forgot password, reset password): only for people
 // NOT logged in. The check blocks on the server (no <Suspense>), so a
@@ -18,12 +19,13 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
   });
   if (user) redirect("/");
 
-  // Phone first: full width with 16px sides, a narrow column on big screens.
+  // The sign-in look (owner, 2026-12-17): grey page, one white card, the page on the left and the art
+  // panel on the right (hidden on narrow screens, where the card fills the screen).
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-sm flex-col justify-center px-4 py-10">
+    <main>
       {/* The workspace favicon in the tab (public endpoint). */}
       <PublicFavicon />
-      {children}
+      <AuthCard>{children}</AuthCard>
     </main>
   );
 }

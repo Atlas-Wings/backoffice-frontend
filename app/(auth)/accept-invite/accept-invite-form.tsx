@@ -24,7 +24,9 @@ export function AcceptInviteForm({ token, check }: { token: string; check: Invit
     return (
       <div className="space-y-6">
         <AuthHeader title="Can't check this link right now" />
-        <Notice tone="danger">Please try again in a moment.</Notice>
+        <Notice tone="danger" inline>
+          Please try again in a moment.
+        </Notice>
       </div>
     );
   }

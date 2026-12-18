@@ -1,0 +1,399 @@
+/*
+ * The sign-in look (owner, 2026-12-17): grey page, one white card, an inset art panel on the LEFT (hidden on
+ * narrow screens), the form on the RIGHT. Accent #008768 (teal): the panel is soft tints of it, warped by a
+ * displacement map and slowly flowing. Sizes use the app scale (var(--aw-px)). Every rule starts with `.aw-auth`.
+ * The card always looks light: the theme colours are set here, so a dark preference never reaches it.
+ */
+.aw-auth {
+  --sa-page: #e4e7e6;
+  --sa-ink: #111111;
+  --sa-muted: #8f9593;
+  --sa-line: #e6e9e8;
+  --sa-accent: #008768;
+  --sa-btn: #0a0a12;
+  /* Light theme inside the card (shadcn variables). */
+  --background: #ffffff;
+  --foreground: var(--sa-ink);
+  --card: #ffffff;
+  --card-foreground: var(--sa-ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--sa-ink);
+  --muted: #f3f5f4;
+  --muted-foreground: var(--sa-muted);
+  --border: var(--sa-line);
+  --input: var(--sa-line);
+  --ring: #9fb9b1;
+  --primary: var(--sa-btn);
+  --primary-foreground: #ffffff;
+  --primary-soft: #e3f3ee;
+  color-scheme: light;
+  color: var(--sa-ink);
+  background: var(--sa-page);
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: calc(var(--aw-px) * 32);
+}
+
+/* The white card: the inset art panel on the left, the content on the right */
+.aw-auth .sa-card {
+  width: min(calc(var(--aw-px) * 1160), 100%);
+  min-height: min(calc(var(--aw-px) * 752), calc(100svh - calc(var(--aw-px) * 64)));
+  background: #ffffff;
+  border-radius: calc(var(--aw-px) * 18);
+  padding: calc(var(--aw-px) * 12);
+  display: grid;
+  grid-template-columns: 46.5% 1fr;
+}
+
+/* Left: the art panel */
+.aw-auth .sa-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--aw-px) * 14);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(var(--aw-px) * 28) calc(var(--aw-px) * 36) calc(var(--aw-px) * 40);
+  color: var(--sa-ink);
+  isolation: isolate;
+  background: #d6ece4;
+}
+/*
+ * Liquid light (owner: a clear displacement / distort effect): three layers of soft #008768 tints with faint
+ * bands, each warped by its own feTurbulence + feDisplacementMap (auth-card.tsx). The blur is small, so the
+ * warp stays visible. Only transform and opacity animate: the browser draws each warped layer once and then
+ * just moves it, which keeps a low-RAM PC smooth. The layers drift against each other, so the shapes flow.
+ */
+.aw-auth .sa-flow {
+  position: absolute;
+  inset: -22%;
+  z-index: -2;
+  pointer-events: none;
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+.aw-auth .sa-flow-a {
+  filter: blur(calc(var(--aw-px) * 2)) url(#sa-warp-a);
+  background:
+    radial-gradient(34% 30% at 52% 78%, #12936f 0%, rgba(18, 147, 111, 0.85) 38%, rgba(18, 147, 111, 0) 100%),
+    radial-gradient(46% 40% at 30% 58%, rgba(64, 178, 145, 0.9) 0%, rgba(64, 178, 145, 0) 100%),
+    radial-gradient(38% 34% at 70% 36%, rgba(132, 207, 184, 0.9) 0%, rgba(132, 207, 184, 0) 100%),
+    repeating-radial-gradient(circle at 46% 62%, rgba(255, 255, 255, 0) 0 calc(var(--aw-px) * 30), rgba(255, 255, 255, 0.55) calc(var(--aw-px) * 40), rgba(255, 255, 255, 0) calc(var(--aw-px) * 52), rgba(0, 110, 84, 0.16) calc(var(--aw-px) * 62), rgba(255, 255, 255, 0) calc(var(--aw-px) * 72)),
+    linear-gradient(160deg, #e3f3ed 0%, #c7e7db 45%, #9fd6c3 100%);
+  animation: aw-flow-a 38s ease-in-out infinite alternate;
+}
+.aw-auth .sa-flow-b {
+  filter: blur(calc(var(--aw-px) * 3)) url(#sa-warp-b);
+  background:
+    radial-gradient(30% 26% at 24% 88%, rgba(0, 135, 104, 0.75) 0%, rgba(0, 135, 104, 0) 100%),
+    radial-gradient(36% 30% at 82% 70%, rgba(46, 165, 133, 0.7) 0%, rgba(46, 165, 133, 0) 100%),
+    repeating-linear-gradient(115deg, rgba(0, 135, 104, 0) 0 calc(var(--aw-px) * 40), rgba(0, 135, 104, 0.24) calc(var(--aw-px) * 54), rgba(0, 135, 104, 0) calc(var(--aw-px) * 70));
+  mix-blend-mode: multiply;
+  opacity: 0.75;
+  animation: aw-flow-b 47s ease-in-out infinite alternate;
+}
+.aw-auth .sa-flow-c {
+  filter: blur(calc(var(--aw-px) * 10)) url(#sa-warp-c);
+  background:
+    radial-gradient(32% 28% at 74% 14%, rgba(236, 248, 243, 1) 0%, rgba(236, 248, 243, 0) 100%),
+    radial-gradient(40% 32% at 40% 30%, rgba(196, 232, 219, 0.95) 0%, rgba(196, 232, 219, 0) 100%),
+    radial-gradient(26% 22% at 60% 60%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0.85;
+  animation: aw-flow-c 31s ease-in-out infinite alternate;
+}
+@keyframes aw-flow-a {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(-6%, 4%, 0) rotate(-7deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(5%, -4%, 0) rotate(5deg) scale(1.04);
+  }
+}
+@keyframes aw-flow-b {
+  0% {
+    transform: translate3d(4%, 3%, 0) rotate(4deg) scale(1.05);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(-5%, -3%, 0) rotate(-6deg) scale(1.12);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(2%, -6%, 0) rotate(8deg) scale(1.02);
+    opacity: 0.6;
+  }
+}
+@keyframes aw-flow-c {
+  0% {
+    transform: translate3d(-4%, 2%, 0) scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: translate3d(6%, 5%, 0) scale(1.1) rotate(-6deg);
+    opacity: 0.95;
+  }
+}
+/* Reduced motion (the device, or Settings › Reduce motion): the panel is still. */
+@media (prefers-reduced-motion: reduce) {
+  .aw-auth .sa-flow {
+    animation: none;
+  }
+}
+[data-reduce-motion="true"] .aw-auth .sa-flow {
+  animation: none;
+}
+/* A soft, still deeper teal in the top-left corner, so the white logo shape reads clearly. */
+.aw-auth .sa-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(48% 30% at 0% 0%, rgba(0, 120, 92, 0.78) 0%, rgba(0, 120, 92, 0.42) 42%, rgba(0, 120, 92, 0) 100%);
+}
+/* Film grain: a small noise tile over the colours, under the text */
+.aw-auth .sa-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: overlay;
+  background-size: calc(var(--aw-px) * 176) calc(var(--aw-px) * 176);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='176'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='3' intercept='-1'/%3E%3CfeFuncG type='linear' slope='3' intercept='-1'/%3E%3CfeFuncB type='linear' slope='3' intercept='-1'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+.aw-auth .sa-filters {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+/* The logo shape (top left of the panel): white on the teal light; #008768 above the form on phones. */
+.aw-auth .sa-logo {
+  display: block;
+  width: calc(var(--aw-px) * 52);
+  height: calc(var(--aw-px) * 52);
+  color: #ffffff;
+  filter: drop-shadow(0 calc(var(--aw-px) * 2) calc(var(--aw-px) * 6) rgba(0, 70, 54, 0.28));
+}
+.aw-auth .sa-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.aw-auth .sa-pitch p {
+  margin: 0;
+}
+.aw-auth .sa-pitch p:first-child {
+  font-size: calc(var(--aw-px) * 15);
+  line-height: calc(var(--aw-px) * 22);
+  font-weight: 500;
+  color: #14352c;
+  margin-bottom: calc(var(--aw-px) * 16);
+}
+.aw-auth .sa-head {
+  font-size: calc(var(--aw-px) * 38);
+  line-height: calc(var(--aw-px) * 46);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  max-width: calc(var(--aw-px) * 448);
+  text-wrap: balance;
+}
+
+/* Right: the content column, centred both ways */
+.aw-auth .sa-side {
+  display: grid;
+  place-items: center;
+  padding: calc(var(--aw-px) * 48) calc(var(--aw-px) * 32);
+}
+.aw-auth .sa-col {
+  width: min(calc(var(--aw-px) * 364), 100%);
+}
+/* The logo above the form on narrow screens only (the panel is hidden there) */
+.aw-auth .sa-side-logo {
+  display: none;
+}
+
+/* Title and lead */
+.aw-auth h1 {
+  font-size: calc(var(--aw-px) * 37);
+  line-height: calc(var(--aw-px) * 44);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--sa-ink);
+  margin: 0;
+}
+.aw-auth .sa-lead {
+  font-size: calc(var(--aw-px) * 14);
+  line-height: calc(var(--aw-px) * 21);
+  color: var(--sa-muted);
+  margin: calc(var(--aw-px) * 10) 0 calc(var(--aw-px) * 4);
+}
+
+/* Fields: hairline inputs */
+.aw-auth [data-slot="label"] {
+  font-size: calc(var(--aw-px) * 14);
+  font-weight: 500;
+  color: var(--sa-ink);
+}
+.aw-auth [data-slot="input"] {
+  height: calc(var(--aw-px) * 42);
+  border: 1px solid var(--sa-line);
+  border-radius: calc(var(--aw-px) * 4);
+  background: #ffffff;
+  color: var(--sa-ink);
+  font-size: calc(var(--aw-px) * 14);
+  padding: 0 calc(var(--aw-px) * 14);
+}
+.aw-auth [data-slot="input"]::placeholder {
+  color: #b4b8b6;
+}
+.aw-auth [data-slot="input"]:focus-visible {
+  border-color: #c9d3cf;
+  box-shadow: 0 0 0 3px rgba(0, 135, 104, 0.12);
+}
+
+/* Main button: near-black with the soft shadow under it */
+.aw-auth [data-slot="button"][class*="bg-primary"] {
+  height: calc(var(--aw-px) * 44);
+  border-radius: calc(var(--aw-px) * 6);
+  background: var(--sa-btn);
+  border-color: var(--sa-btn);
+  color: #ffffff;
+  font-weight: 500;
+  box-shadow: 0 calc(var(--aw-px) * 18) calc(var(--aw-px) * 28) calc(var(--aw-px) * -6) rgba(10, 10, 18, 0.38);
+}
+.aw-auth [data-slot="button"][class*="bg-primary"]:hover {
+  background: #24242c;
+}
+.aw-auth [data-slot="button"][class*="bg-primary"]:disabled {
+  opacity: 1;
+  background: #3a3a42;
+  border-color: #3a3a42;
+  box-shadow: 0 calc(var(--aw-px) * 18) calc(var(--aw-px) * 28) calc(var(--aw-px) * -6) rgba(10, 10, 18, 0.22);
+}
+/* The bot check (Turnstile) under the main button, the form's width */
+.aw-auth .sa-check {
+  margin-top: calc(var(--aw-px) * 20);
+}
+/* The outline buttons and button-links (Back to log in, Try again) match the main button's size. */
+.aw-auth a[data-aw-control],
+.aw-auth [data-slot="button"][class*="border-border"] {
+  height: calc(var(--aw-px) * 44);
+  border-radius: calc(var(--aw-px) * 6);
+  border-color: var(--sa-line);
+  background: #ffffff;
+}
+.aw-auth form > [data-slot="button"][type="submit"] {
+  margin-top: calc(var(--aw-px) * 8);
+}
+.aw-auth a[class*="underline-offset"],
+.aw-auth .sa-foot a {
+  color: var(--sa-accent);
+}
+
+/* Footer line */
+.aw-auth .sa-foot {
+  margin: calc(var(--aw-px) * 40) 0 0;
+  font-size: calc(var(--aw-px) * 12);
+  line-height: calc(var(--aw-px) * 16);
+  color: var(--sa-muted);
+  text-align: center;
+}
+.aw-auth .sa-foot b {
+  font-weight: 400;
+  color: var(--sa-accent);
+}
+
+/* Error toast: bottom centre */
+.aw-auth-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(calc(var(--aw-px) * 24), env(safe-area-inset-bottom));
+  z-index: 60;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(calc(var(--aw-px) * 440), calc(100vw - calc(var(--aw-px) * 24)));
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--aw-px) * 10);
+  padding: calc(var(--aw-px) * 12) calc(var(--aw-px) * 12) calc(var(--aw-px) * 12) calc(var(--aw-px) * 14);
+  border-radius: calc(var(--aw-px) * 10);
+  background: #17171c;
+  color: #ffffff;
+  font-size: calc(var(--aw-px) * 13.5);
+  line-height: calc(var(--aw-px) * 19);
+  box-shadow: 0 calc(var(--aw-px) * 16) calc(var(--aw-px) * 36) calc(var(--aw-px) * -8) rgba(0, 0, 0, 0.45);
+  animation: aw-auth-toast-in 0.22s ease-out;
+}
+.aw-auth-toast > svg {
+  margin-top: calc(var(--aw-px) * 1);
+  width: calc(var(--aw-px) * 16);
+  height: calc(var(--aw-px) * 16);
+  flex: none;
+  color: #ff8a80;
+}
+.aw-auth-toast button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--aw-px) * 24);
+  height: calc(var(--aw-px) * 24);
+  margin: calc(var(--aw-px) * -3) calc(var(--aw-px) * -3) 0 0;
+  border-radius: calc(var(--aw-px) * 6);
+  color: #b9b9c0;
+}
+.aw-auth-toast button:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+@keyframes aw-auth-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(var(--aw-px) * 8));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aw-auth-toast {
+    animation: none;
+  }
+}
+
+/* Narrow screens: no art panel, the card fills the screen, the logo shows above the form */
+@media (max-width: 900px) {
+  .aw-auth {
+    padding: 0;
+    place-items: stretch;
+  }
+  .aw-auth .sa-card {
+    width: 100%;
+    min-height: 100svh;
+    border-radius: 0;
+    padding: 0;
+    grid-template-columns: 1fr;
+  }
+  .aw-auth .sa-art {
+    display: none;
+  }
+  .aw-auth .sa-side {
+    padding: calc(var(--aw-px) * 40) calc(var(--aw-px) * 20);
+    place-items: start center;
+  }
+  .aw-auth .sa-side-logo {
+    display: block;
+    margin-bottom: calc(var(--aw-px) * 32);
+    color: var(--sa-accent);
+    filter: none;
+  }
+}
+@media (max-width: 420px) {
+  .aw-auth h1 {
+    font-size: calc(var(--aw-px) * 28);
+    line-height: calc(var(--aw-px) * 34);
+  }
+}

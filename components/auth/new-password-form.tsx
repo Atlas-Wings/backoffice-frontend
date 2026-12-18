@@ -91,6 +91,7 @@ export function NewPasswordForm({
         <PasswordInput
           id="password"
           autoComplete="new-password"
+          placeholder="Enter a new password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           aria-invalid={touched && tooShort}
@@ -106,6 +107,7 @@ export function NewPasswordForm({
         <PasswordInput
           id="confirm"
           autoComplete="new-password"
+          placeholder="Enter it again"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           aria-invalid={touched && mismatch}
@@ -125,7 +127,9 @@ export function InvalidLink({ text, newLink }: { text: string; newLink?: { href:
   return (
     <div className="space-y-6">
       <AuthHeader title="This link does not work" />
-      <Notice tone="danger">{text}</Notice>
+      <Notice tone="danger" inline>
+        {text}
+      </Notice>
       <div className="space-y-3">
         {newLink && (
           <Link data-aw-control href={newLink.href} className={cn(buttonVariants(), LINK_BUTTON)}>

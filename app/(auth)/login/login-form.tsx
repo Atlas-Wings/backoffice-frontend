@@ -125,14 +125,18 @@ export function LoginForm({ next, passwordReset }: { next: string; passwordReset
             id="password"
             name="password"
             autoComplete="current-password"
+            placeholder="Enter your password"
             required
             readOnly={pending}
           />
         </Field>
-        <Turnstile ref={check} onToken={setToken} />
         <Button type="submit" size="lg" className="w-full" disabled={pending || !token}>
           {pending ? "Logging in…" : "Log in"}
         </Button>
+        {/* Owner: the bot check under the button, the form's width. */}
+        <div className="sa-check">
+          <Turnstile ref={check} onToken={setToken} />
+        </div>
       </form>
     </div>
   );

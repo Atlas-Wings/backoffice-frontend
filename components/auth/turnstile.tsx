@@ -98,7 +98,8 @@ export const Turnstile = forwardRef<TurnstileHandle, { onToken: (token: string |
         (ts) => {
           if (!alive || !box.current) return;
           api.current = ts;
-          const isDark = () => document.documentElement.classList.contains("dark");
+          // The sign-in card (auth-card.css) is always light: the widget is light there too.
+          const isDark = () => !box.current?.closest(".aw-auth") && document.documentElement.classList.contains("dark");
           const draw = () => {
             if (!box.current) return;
             widget.current = ts.render(box.current, {

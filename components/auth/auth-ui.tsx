@@ -2,23 +2,29 @@ import type { ReactNode } from "react";
 import { IconDanger, IconSuccess } from "@/components/app/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Label } from "@/components/ui/label";
+import { AuthErrorToast, useAuthToasts } from "./auth-toast";
 import { cn } from "@/lib/utils";
 
 // Small parts shared by the login / password pages.
 
-/** Page title and one line under it. */
+/** The page title and one line under it (the sign-in look, auth-card.css). */
 export function AuthHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <header className="space-y-1">
-      <p className="text-sm font-medium text-muted-foreground">Atlas Wings</p>
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+    <header>
+      <h1>{title}</h1>
+      {subtitle && <p className="sa-lead">{subtitle}</p>}
     </header>
   );
 }
 
-/** Message box above a form: red for errors, green for good news. */
-export function Notice({ tone, children }: { tone: "danger" | "success"; children: ReactNode }) {
+/**
+ * Message above a form: red for errors, green for good news. On the sign-in pages (AuthCard) errors show as
+ * a toast at the bottom (owner, 2026-12-17); `inline`: an error that IS the page's state (a dead
+ * link, a load error) stays in the page.
+ */
+export function Notice({ tone, inline, children }: { tone: "danger" | "success"; inline?: boolean; children: ReactNode }) {
+  const toasts = useAuthToasts();
+  if (tone === "danger" && !inline && toasts) return <AuthErrorToast key={typeof children === "string" ? children : undefined}>{children}</AuthErrorToast>;
   return (
     <Alert
       variant={tone === "danger" ? "destructive" : "default"}
