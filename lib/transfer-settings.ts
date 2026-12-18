@@ -3,6 +3,7 @@
 // "draft" (numbers as typed) and sends the full object back. EUR only (owner decision).
 
 import { ApiError } from "./api";
+import { ruleBody, ruleDraft, ruleKey, ruleOf, ruleProblem, type PaymentRule, type RuleDraft } from "./payment-rule";
 
 export const TRANSFER_PATH = "/config/transfer-settings";
 export const TRANSFER_VERSION = 1;
@@ -41,7 +42,8 @@ export type TransferSettings = {
   prices: PriceRow[];
   night: { enabled: boolean; from: string; to: string; type: "percent" | "fixed"; value: number };
   extras: Extra[];
-  rules: { flightRequiredForAirportPickup: boolean; freeCancellationHours: number | null };
+  /** Batch 11: `payment` = the deposit rule ("default" = Form settings › Online payment's default). */
+  rules: { flightRequiredForAirportPickup: boolean; freeCancellationHours: number | null; payment: PaymentRule };
   texts: { intro: string; infoBox: string; thankYou: string; termsLegalPageId: string | null; trustLine: string };
 };
 
@@ -69,7 +71,7 @@ export const TRANSFER_DEFAULTS: TransferSettings = {
   prices: [],
   night: { enabled: false, from: "22:00", to: "06:00", type: "percent", value: 20 },
   extras: [],
-  rules: { flightRequiredForAirportPickup: true, freeCancellationHours: 24 },
+  rules: { flightRequiredForAirportPickup: true, freeCancellationHours: 24, payment: { depositType: "default", depositValue: null, allowFullPayment: true } },
   texts: { intro: "", infoBox: "", thankYou: "", termsLegalPageId: null, trustLine: TRUST_LINE_DEFAULT },
 };
 
@@ -143,6 +145,7 @@ export function normalizeTransfer(raw: unknown): TransferSettings {
     rules: {
       flightRequiredForAirportPickup: r.rules?.flightRequiredForAirportPickup !== false,
       freeCancellationHours: r.rules && "freeCancellationHours" in r.rules ? (r.rules.freeCancellationHours ?? null) : 24,
+      payment: ruleOf(r.rules?.payment, "default"),
     },
     texts,
   };
@@ -187,6 +190,8 @@ export type TransferDraft = {
   flightRequired: boolean;
   /** "" = no free cancellation. */
   freeCancel: string;
+  /** Batch 11: the deposit rule. */
+  pay: RuleDraft;
   intro: string;
   infoBox: string;
   thankYou: string;
@@ -228,6 +233,7 @@ export function toTransferDraft(s: TransferSettings, bags: Record<string, number
     extras: s.extras.map((x, i) => ({ key: x.id ?? `extra-${i}`, id: x.id, name: x.name, price: money(x.price), maxQuantity: String(x.maxQuantity), active: x.active })),
     flightRequired: s.rules.flightRequiredForAirportPickup,
     freeCancel: s.rules.freeCancellationHours == null ? "" : String(s.rules.freeCancellationHours),
+    pay: ruleDraft(s.rules.payment),
     intro: s.texts.intro,
     infoBox: s.texts.infoBox,
     thankYou: s.texts.thankYou,
@@ -269,7 +275,7 @@ export function toTransferBody(d: TransferDraft) {
     prices: d.prices.map((p) => ({ vehicleClassId: p.vehicleClassId, baseFare: moneyOf(p.baseFare), perKm: moneyOf(p.perKm), minimumFare: moneyOf(p.minimumFare), active: p.active })),
     night: { enabled: d.nightOn, from: d.nightFrom, to: d.nightTo, type: d.nightType, value: moneyOf(d.nightValue) },
     extras: d.extras.map((x) => ({ ...(x.id ? { id: x.id } : {}), name: x.name.trim(), price: moneyOf(x.price), maxQuantity: Number(x.maxQuantity), active: x.active })),
-    rules: { flightRequiredForAirportPickup: d.flightRequired, freeCancellationHours: d.freeCancel.trim() ? Number(d.freeCancel) : null },
+    rules: { flightRequiredForAirportPickup: d.flightRequired, freeCancellationHours: d.freeCancel.trim() ? Number(d.freeCancel) : null, payment: ruleBody(d.pay) },
     texts,
   };
 }
@@ -291,6 +297,8 @@ export function transferChanges(d: TransferDraft, saved: TransferDraft): Set<str
         else for (const f of Object.keys(r)) if (JSON.stringify((r as Record<string, unknown>)[f]) !== JSON.stringify((o as Record<string, unknown>)[f])) out.add(`${k}.${r.key}.${f}`);
       }
       for (const o of old) if (!rows.some((r) => r.key === o.key)) out.add(`${k}.${o.key}`);
+    } else if (k === "pay") {
+      if (ruleKey(d.pay) !== ruleKey(saved.pay)) out.add(k);
     } else if (k === "bags" || k === "types") {
       const x = a as Record<string, unknown>;
       const y = b as Record<string, unknown>;
@@ -367,6 +375,8 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     cash(`${at}.price`, x.price);
     whole(`${at}.maxQuantity`, x.maxQuantity, TF_LIMITS.maxQuantity, "");
   }
+  const pay = ruleProblem(d.pay);
+  if (pay) p.pay = pay;
   if (d.freeCancel.trim()) whole("freeCancel", d.freeCancel, TF_LIMITS.freeCancellationHours, "hours, or leave it empty");
   for (const k of ["intro", "infoBox", "thankYou"] as const) if (d[k].trim().length > TF_LIMITS.text) p[k] = `Use ${TF_LIMITS.text} characters or fewer.`;
   if (d.trustLine.trim().length > TF_LIMITS.trustLine) p.trustLine = `Use ${TF_LIMITS.trustLine} characters or fewer.`;
@@ -391,6 +401,10 @@ const SECTION_PATHS: Record<string, string> = {
   "night.value": "nightValue",
   "night.to": "nightTo",
   "rules.freeCancellationHours": "freeCancel",
+  "rules.payment": "pay",
+  "rules.payment.depositType": "pay",
+  "rules.payment.depositValue": "pay",
+  "rules.payment.allowFullPayment": "pay",
   "texts.intro": "intro",
   "texts.infoBox": "infoBox",
   "texts.thankYou": "thankYou",

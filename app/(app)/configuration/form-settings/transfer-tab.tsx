@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import Link from "next/link";
 import * as Isx from "iconsax-react";
 import { RowMenu } from "@/components/app/config/kit";
+import { PaymentRuleField } from "@/components/app/payment-rule-field";
+import { ruleOf, ruleText } from "@/lib/payment-rule";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
@@ -59,18 +61,22 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 const AREA = "min-h-16 w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:opacity-50 max-md:text-base dark:bg-input/30";
 const px = (n: number) => `calc(var(--aw-px)*${n})`;
 
-type Loaded = { settings: TransferSettings; classes: VehicleClass[]; legal: LegalRow[]; brands: Brand[] };
+/** `payDefault`: Form settings' default deposit rule, as text (the "Use the default" note). */
+type Loaded = { settings: TransferSettings; classes: VehicleClass[]; legal: LegalRow[]; brands: Brand[]; payDefault: string | null };
 
 /** The last answer (this browser tab): the tab opens at once from it, then asks again. */
 let cache: Loaded | null = null;
 async function loadAll(): Promise<Loaded> {
-  const [settings, classes, legal, brands] = await Promise.all([
+  const [settings, classes, legal, brands, payDefault] = await Promise.all([
     api<unknown>(TRANSFER_PATH).then(normalizeTransfer),
     api<unknown>(PRODUCT_PATHS.classes).then((d) => toList<VehicleClass>(d)).catch(() => cache?.classes ?? []),
     legalApi.list().catch(() => cache?.legal ?? []),
     api<unknown>(CONFIG_PATHS.brands).then((d) => toList<Brand>(d)).catch(() => cache?.brands ?? []),
+    api<{ payment?: { defaultRule?: unknown } }>("/config/form-settings")
+      .then((f) => (f.payment?.defaultRule ? ruleText(ruleOf(f.payment.defaultRule, "none")) : null))
+      .catch(() => cache?.payDefault ?? null),
   ]);
-  cache = { settings, classes, legal, brands };
+  cache = { settings, classes, legal, brands, payDefault };
   return cache;
 }
 /** Asked when the Form settings page opens, so the tab is ready when it is picked. */
@@ -214,6 +220,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
           classes={classes}
           legal={loaded.legal}
           canBags={canBags}
+          payDefault={loaded.payDefault}
           tryBox={<TryPrice d={draft} saved={savedDraft} changed={n > 0} classes={classes} brand={loaded.brands.find((b) => b.active)?.publicId ?? loaded.brands[0]?.publicId ?? null} />}
         />
       </fieldset>
@@ -266,6 +273,8 @@ type BodyProps = {
   classes: VehicleClass[];
   legal?: LegalRow[];
   canBags?: boolean;
+  /** Form settings' default deposit rule, as text. */
+  payDefault?: string | null;
   /** "Try a price", at the end of Prices. */
   tryBox?: ReactNode;
   bones?: boolean;
@@ -276,7 +285,7 @@ const STEP_OPTIONS: SelectOption[] = ROUNDING_STEPS.map((s) => ({ value: String(
 const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
 const LAST_TIME_OPTIONS: SelectOption[] = [...TIME_OPTIONS, { value: "23:59", label: "23:59" }];
 
-function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], canBags, tryBox, bones }: BodyProps) {
+function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], canBags, payDefault, tryBox, bones }: BodyProps) {
   const ch = (k: string) => changes.has(k);
   const chAny = (k: string) => [...changes].some((c) => c === k || c.startsWith(`${k}.`));
   const err = (...keys: string[]) => {
@@ -486,11 +495,8 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
             <span>before</span>
           </span>
         </Row>
-        <Row label="Pay online" help="Deposit or full payment. For now the form ends with “Send request”; payment comes later.">
-          <span className="inline-flex h-[calc(var(--aw-px)*22)] items-center gap-1 rounded-full bg-muted px-2.5 text-[calc(var(--aw-px)*11.5)] font-medium text-muted-foreground">
-            <Isx.Clock size="12" color="currentColor" />
-            Later
-          </span>
+        <Row label="Deposit" help={`What the customer pays online with Stripe. Online payment must be on in Settings › Online payment.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
+          <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault defaultNote={payDefault ?? undefined} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
         </Row>
       </Section>
 

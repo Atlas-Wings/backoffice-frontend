@@ -21,6 +21,7 @@ import { sp } from "@/lib/px";
 /** The booking's left line (owner: amber = New needs action, blue = Confirmed, accent = Assigned, grey = Done). */
 export const LINE: Record<BookingStatus, string> = {
   NEW: "border-l-amber-500",
+  AWAITING_PAYMENT: "border-l-violet-500 border-dashed",
   CONFIRMED: "border-l-blue-500",
   ASSIGNED: "border-l-foreground",
   DONE: "border-l-muted-foreground/45 text-muted-foreground",

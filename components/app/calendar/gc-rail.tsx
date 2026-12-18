@@ -176,6 +176,7 @@ export function GcLegend() {
       <L icon={st("ks-full")}>A product is full</L>
       <b className="mt-0.5 text-[calc(var(--aw-px)*11)] font-semibold text-muted-foreground">Bookings (left line)</b>
       <L icon={ln("NEW")}>New: needs action</L>
+      <L icon={ln("AWAITING_PAYMENT")}>Awaiting payment</L>
       <L icon={ln("CONFIRMED")}>Confirmed</L>
       <L icon={ln("ASSIGNED")}>Assigned</L>
       <L icon={ln("DONE")}>Done</L>

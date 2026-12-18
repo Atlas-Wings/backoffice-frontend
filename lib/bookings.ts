@@ -17,10 +17,11 @@ export const BOOKINGS_MOCK = false;
 
 // ---------------- types (the contract's JSON) ----------------
 
-export type BookingStatus = "NEW" | "CONFIRMED" | "ASSIGNED" | "DONE" | "CANCELLED";
+/** Batch 11: AWAITING_PAYMENT = made on a form, the customer is paying online (seats held; cancelled if not paid in time). */
+export type BookingStatus = "NEW" | "AWAITING_PAYMENT" | "CONFIRMED" | "ASSIGNED" | "DONE" | "CANCELLED";
 /** batch-8: PARTIALLY_PAID = paid something that is neither 0, the deposit nor the total (derived from amountPaid). */
 export type PaymentStatus = "UNPAID" | "DEPOSIT_PAID" | "PARTIALLY_PAID" | "FULLY_PAID";
-export const BOOKING_STATUSES: BookingStatus[] = ["NEW", "CONFIRMED", "ASSIGNED", "DONE", "CANCELLED"];
+export const BOOKING_STATUSES: BookingStatus[] = ["NEW", "AWAITING_PAYMENT", "CONFIRMED", "ASSIGNED", "DONE", "CANCELLED"];
 export const PAYMENT_STATUSES: PaymentStatus[] = ["UNPAID", "DEPOSIT_PAID", "PARTIALLY_PAID", "FULLY_PAID"];
 
 export type Named = { id: string; name: string };
@@ -123,9 +124,27 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   history: HistoryLine[];
   /** Allowed, but worth a look, e.g. "brand_stopped" (Module 5 stopped this brand that day). */
   warnings: string[];
+  /** Batch 11: online payments and refunds (Stripe), newest first. Older servers: left out. */
+  payments?: BookingPayment[];
+  /** Batch 11 §7: the open payment link (one at a time), or null. */
+  paymentLink?: PaymentLink | null;
   /** A transfer request (transfer.atlaswings.ma): its trip can't be edited in v1 (409 transfer_booking_edit). */
   transfer?: Record<string, unknown> | null;
 };
+
+/** Batch 11 (api-contract §5): one online payment or refund. `dashboardUrl` = the payment in the Stripe dashboard. */
+export type BookingPayment = { id: string; provider: "stripe"; kind: "payment" | "refund"; amount: number; currency: "EUR"; createdAt: string; dashboardUrl: string | null };
+/**
+ * Batch 11 §7 (api-contract.md "Add-on: payment links", as built): a Stripe Checkout link made by staff for a
+ * booking (24 h; a new one cancels the open one). POST/DELETE /bookings/{id}/payment-link,
+ * POST /bookings/{id}/payment-link/send-email. `choice`: deposit (deposit due − paid), balance (total − paid), amount.
+ */
+export type PaymentLink = { url: string; amount: number; currency: "EUR"; choice: "deposit" | "balance" | "amount"; expiresAt: string };
+/** The POST body's amount: "deposit", "balance" or a number (0.01..left, 2 decimals). */
+export type PaymentLinkAmount = "deposit" | "balance" | number;
+
+/** Paid online, minus refunds (not below 0). */
+export const paidOnline = (list: BookingPayment[] | undefined) => Math.max(0, (list ?? []).reduce((n, p) => n + (p.kind === "refund" ? -p.amount : p.amount), 0));
 
 export type BookingCounts = { all: number; toCheck: number } & Record<BookingStatus, number>;
 export type BookingPage = { items: BookingRow[]; page: number; size: number; totalItems: number; totalPages: number; counts: BookingCounts };
@@ -337,6 +356,8 @@ export const BOOKING_PATHS = {
   action: (id: string, a: "confirm" | "cancel" | "done") => `/bookings/${enc(id)}/${a}`,
   assignment: (id: string) => `/bookings/${enc(id)}/assignment`,
   payment: (id: string) => `/bookings/${enc(id)}/payment`,
+  paymentLink: (id: string) => `/bookings/${enc(id)}/payment-link`,
+  paymentLinkEmail: (id: string) => `/bookings/${enc(id)}/payment-link/send-email`,
   fleet: (date: string) => `/bookings/fleet?date=${enc(date)}`,
   trips: (when: "next" | "past") => `/fleet/trips?when=${when}`,
   trip: (id: string) => `/fleet/trips/${enc(id)}`,
@@ -500,6 +521,15 @@ export const bookingsApi = {
     BOOKINGS_MOCK ? mock.paymentAmount(id, amountPaid) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { amountPaid } }),
   payment: (id: string, paymentStatus: PaymentStatus): Promise<Booking> =>
     BOOKINGS_MOCK ? mock.payment(id, paymentStatus) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { paymentStatus } }),
+  /** Batch 11 §7: a new payment link (the open one is cancelled). */
+  createPaymentLink: (id: string, amount: PaymentLinkAmount): Promise<PaymentLink> =>
+    BOOKINGS_MOCK ? mock.createPaymentLink(id, amount) : api<PaymentLink>(BOOKING_PATHS.paymentLink(id), { method: "POST", body: { amount } }),
+  cancelPaymentLink: async (id: string): Promise<void> => {
+    if (BOOKINGS_MOCK) return mock.cancelPaymentLink(id);
+    await api(BOOKING_PATHS.paymentLink(id), { method: "DELETE" });
+  },
+  /** Sends the open link to the client's email (Resend). The answer: the address it went to. */
+  emailPaymentLink: (id: string): Promise<{ sentTo: string }> => (BOOKINGS_MOCK ? mock.emailPaymentLink(id) : api<{ sentTo: string }>(BOOKING_PATHS.paymentLinkEmail(id), { method: "POST" })),
   fleet: (date: string): Promise<FleetMember[]> => (BOOKINGS_MOCK ? mock.fleet(date) : api<FleetMember[]>(BOOKING_PATHS.fleet(date))),
   assign: (id: string, userId: string, vehicleClassId: string | null): Promise<Assignment> =>
     BOOKINGS_MOCK ? mock.assign(id, userId, vehicleClassId) : api<Assignment>(BOOKING_PATHS.assignment(id), { method: "PUT", body: { userId, vehicleClassId } }),

@@ -13,6 +13,8 @@ import { Switch } from "@/components/ui/switch";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
+import { PaymentRuleField } from "@/components/app/payment-rule-field";
+import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
 import { PhoneField } from "./phone-field";
 import {
@@ -22,7 +24,6 @@ import {
   NUM_W,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
-  SELECT_W,
   STEPS,
   TIMES,
   changedKeys,
@@ -143,7 +144,7 @@ export function FormSettingsView({ initial, tabs }: { initial: unknown; /** batc
         </p>
       )}
       <fieldset disabled={!canEdit} className="min-w-0">
-        <Body draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} />
+        <Body draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} online={{ savedOn: saved.payment?.onlineEnabled ?? false, available: saved.onlinePaymentAvailable }} />
       </fieldset>
 
       {canEdit && n > 0 && (
@@ -190,6 +191,12 @@ const PATHS: Record<string, DraftKey> = {
   "contact.languages": "languages",
   "contact.allowPasteConfirmEmail": "allowPasteConfirmEmail",
   "help.whatsappNumber": "helpNumber",
+  "payment.onlineEnabled": "payOnline",
+  "payment.timeToPayMinutes": "timeToPay",
+  "payment.defaultRule": "payRule",
+  "payment.defaultRule.depositType": "payRule",
+  "payment.defaultRule.depositValue": "payRule",
+  "payment.defaultRule.allowFullPayment": "payRule",
 };
 
 /** 400 {reasons: ["dates.lastSlot: must be after …"]} → { lastSlot: "Must be after …" }. */
@@ -215,10 +222,12 @@ type BodyProps = {
   set?: <K extends DraftKey>(key: K, value: Draft[K]) => void;
   changed?: DraftKey[];
   issues?: Partial<Record<DraftKey, string>>;
+  /** Batch 11: the saved switch and whether Stripe is set up on the server. */
+  online?: { savedOn: boolean; available: boolean };
   bones?: boolean;
 };
 
-function Body({ draft, savedLanguages, set, changed = [], issues = {}, bones }: BodyProps) {
+function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, bones }: BodyProps) {
   const ch = (k: DraftKey) => changed.includes(k);
   const below = (...keys: DraftKey[]) => {
     const e = keys.map((k) => issues[k]).find(Boolean);
@@ -296,15 +305,31 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, bones }: 
         </Row>
       </Section>
 
-      <Section id="payment" title="Payment" aside={<ComingSoon />}>
-        <Row label="When to pay" help="For now the customer pays the driver on the day.">
-          <OptionSelect disabled value="day" label="When to pay" className={SELECT_W} onChange={() => {}} options={[{ value: "day", label: "Pay the driver on the day" }]} />
+      {/* Batch 11 (design/batch-11-payments): online payment with Stripe. */}
+      <Section id="payment" title="Online payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
+        {draft.payKnown && online?.savedOn && !online.available && (
+          <p className={cn(NOTE_LINE, "mt-2 rounded-[calc(var(--radius)*1.1)] border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-amber-800 dark:text-amber-300")}>
+            <IconInfo className="size-4 flex-none" />
+            <span className="min-w-0">Stripe is not connected yet. The forms end with “Send request” until it is.</span>
+          </p>
+        )}
+        <Row label="Online payment" help="On: the forms ask for the deposit with Stripe. Off: they end with “Send request”." keepInline changed={ch("payOnline")} below={below("payOnline")}>
+          {draft.payKnown ? (
+            <Toggle label="Online payment" checked={draft.payOnline} onChange={(v) => set?.("payOnline", v)} changed={ch("payOnline")} bones={bones} />
+          ) : (
+            <LockedNote />
+          )}
         </Row>
-        <Row label="Payment method" help="Online payment comes later.">
-          <span aria-disabled className="inline-flex gap-0.5 rounded-(--radius-control) border p-0.5 opacity-50 max-md:flex max-md:w-full">
-            <span className="h-[calc(var(--aw-px)*26)] rounded-[calc(var(--radius-control)-calc(var(--aw-px)*2))] px-2.5 text-[calc(var(--aw-px)*13)] leading-[calc(var(--aw-px)*26)] max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Card</span>
-            <span className="h-[calc(var(--aw-px)*26)] rounded-[calc(var(--radius-control)-calc(var(--aw-px)*2))] bg-muted px-2.5 text-[calc(var(--aw-px)*13)] leading-[calc(var(--aw-px)*26)] font-medium max-md:h-10 max-md:flex-1 max-md:text-center max-md:leading-10">Cash</span>
-          </span>
+        <Row
+          label="Default deposit"
+          help={`For products set to “Use the default”. Now: ${ruleText(ruleBody(draft.payRule))}.`}
+          changed={ch("payRule")}
+          below={below("payRule")}
+        >
+          {draft.payKnown && <PaymentRuleField id="pay-rule" value={draft.payRule} onChange={(v) => set?.("payRule", v)} changed={ch("payRule")} invalid={!!issues.payRule} bones={bones} />}
+        </Row>
+        <Row label="Time to pay" help="An unpaid booking is cancelled after this time, and its seats are freed. 30 to 1440 minutes." changed={ch("timeToPay")} below={below("timeToPay")}>
+          {draft.payKnown && <NumberField id="time-to-pay" label="Time to pay" unit="minutes" value={draft.timeToPay} onChange={(v) => set?.("timeToPay", v)} changed={ch("timeToPay")} invalid={!!issues.timeToPay} bones={bones} />}
         </Row>
       </Section>
     </>
@@ -320,6 +345,10 @@ function ErrorLine({ text }: { text: string }) {
       <span className="min-w-0">{text}</span>
     </p>
   );
+}
+
+function LockedNote() {
+  return <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Needs a server update.</span>;
 }
 
 function ComingSoon() {

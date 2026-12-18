@@ -10,11 +10,13 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
 import { BrandLogo } from "@/components/app/config/brand-logo";
-import { bookingsApi, cancelReasonLabel, eur, inputFrom, openHoursText, paidText, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine, type PaymentStatus } from "@/lib/bookings";
+import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, openHoursText, paidText, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine, type PaymentStatus } from "@/lib/bookings";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import type { BookingActions } from "./actions";
+import { canPayByLink, expiresAt, expiresIn, openLink } from "./payment-link-sheet";
+import { useCan } from "@/components/app/permissions";
 import {
   FleetAvatar,
   fleetKind,
@@ -24,6 +26,7 @@ import {
   IconCall,
   IconCancel,
   IconCar,
+  IconAwaiting,
   IconCard,
   IconChannel,
   IconCopy,
@@ -38,6 +41,7 @@ import {
   IconPerson,
   IconPin,
   IconPlane,
+  IconRefund,
   IconRobot,
   IconSeats,
   IconShare,
@@ -102,7 +106,7 @@ function Sub({ children }: { children: ReactNode }) {
 /** Click the status pill = change it (design 06). The flow line shows where it is. */
 function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingActions; locked: boolean }) {
   if (locked) return <StatusPill status={b.status} />;
-  const flow: BookingStatus[] = ["NEW", "CONFIRMED", "ASSIGNED", "DONE"];
+  const flow: BookingStatus[] = [b.status === "AWAITING_PAYMENT" ? "AWAITING_PAYMENT" : "NEW", "CONFIRMED", "ASSIGNED", "DONE"];
   const tripOver = b.tripDate <= todayKey();
   const ended = b.status === "CANCELLED" || b.status === "DONE";
   return (
@@ -115,7 +119,7 @@ function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingAction
           {flow.map((s, i) => (
             <span key={s} className="flex items-center gap-1">
               {i > 0 && <span className="opacity-60">›</span>}
-              <span className={cn("rounded-[calc(var(--aw-px)*5)] px-1.5 py-0.5", b.status === s && "bg-muted font-semibold text-foreground")}>{s[0] + s.slice(1).toLowerCase()}</span>
+              <span className={cn("rounded-[calc(var(--aw-px)*5)] px-1.5 py-0.5", b.status === s && "bg-muted font-semibold text-foreground")}>{STATUS_WORD[s]}</span>
             </span>
           ))}
         </div>
@@ -205,7 +209,7 @@ function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActio
           <span aria-hidden className="my-1 h-px bg-border" />
           <p className="flex items-start gap-1.5 px-2 py-1 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug text-muted-foreground">
             <IconInfo className="mt-px size-3" />
-            Set by hand when the driver gets the cash. Online payment links come later.
+            Set by hand for cash or a bank transfer. Card payments: use Payment link.
           </p>
         </div>
       ) : (
@@ -257,6 +261,7 @@ function MoneyInput({ id, value, onChange, invalid }: { id: string; value: strin
 
 function MoreMenu({ b, actions, locked, page }: { b: Booking; actions: BookingActions; locked: boolean; page?: boolean }) {
   const router = useRouter();
+  const canLink = useCan("bookings.edit") && !locked && canPayByLink(b);
   const ended = b.status === "CANCELLED" || b.status === "DONE";
   return (
     <DropdownMenu>
@@ -281,13 +286,15 @@ function MoreMenu({ b, actions, locked, page }: { b: Booking; actions: BookingAc
             <Sub>Later: choose fields + preview</Sub>
           </span>
         </DropdownMenuItem>
-        <DropdownMenuItem disabled className={MENU_ITEM}>
-          <IconCard className="mt-px" />
-          <span>
-            Send a payment link
-            <Sub>Later · Owner only</Sub>
-          </span>
-        </DropdownMenuItem>
+        {canLink && (
+          <DropdownMenuItem className={MENU_ITEM} onClick={() => actions.paymentLink(b)}>
+            <IconCard className="mt-px" />
+            <span>
+              Payment link…
+              <Sub>The client pays online with Stripe.</Sub>
+            </span>
+          </DropdownMenuItem>
+        )}
         {!locked && b.status === "ASSIGNED" && (
           <DropdownMenuItem onClick={() => void actions.unassign(b)}>
             <IconDriving />
@@ -358,7 +365,7 @@ const FIELD_WORD: Record<string, string> = {
   total: "Total",
   reason: "Reason",
 };
-const WORDS: Record<string, string> = { NEW: "New", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled", UNPAID: "Unpaid", DEPOSIT_PAID: "Deposit paid", FULLY_PAID: "Fully paid" };
+const WORDS: Record<string, string> = { NEW: "New", AWAITING_PAYMENT: "Awaiting payment", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled", UNPAID: "Unpaid", DEPOSIT_PAID: "Deposit paid", FULLY_PAID: "Fully paid" };
 const val = (k: string, v: unknown): string =>
   v === null || v === undefined || v === "" ? "—" : k === "total" && typeof v === "number" ? eur(v) : k === "reason" ? cancelReasonLabel(String(v)) : k === "tripDate" ? tripDay(String(v)) : (WORDS[String(v)] ?? String(v));
 /** "Status New → Confirmed · Payment Unpaid → Fully paid" from the action log's old / new values. */
@@ -470,6 +477,14 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                   The payment was set to <b>Fully paid by the system</b> on {tripDay(b.lockedAt.slice(0, 10))}.
                 </>
               )}
+            </span>
+          </p>
+        )}
+        {b.status === "AWAITING_PAYMENT" && (
+          <p className="flex items-start gap-2.5 rounded-(--radius) bg-violet-500/10 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
+            <IconAwaiting className="mt-px size-4 text-violet-600 dark:text-violet-400" />
+            <span>
+              <b>Awaiting payment.</b> The customer is paying online. Paid: it is confirmed by itself. Not paid in time: it is cancelled and its seats are freed.
             </span>
           </p>
         )}
@@ -675,6 +690,13 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             )}
             <PriceRow a={<b>Total</b>} c={eur(b.price.total)} strong />
             <PriceRow a={<span className="text-muted-foreground">Paid</span>} c={<span className="font-normal text-muted-foreground">{eur(b.price.amountPaid)}</span>} />
+            {(b.payments?.length ?? 0) > 0 && (
+              <PriceRow
+                a={<span className="text-muted-foreground">Paid online</span>}
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Stripe</span>}
+                c={<span className="font-normal text-emerald-700 dark:text-emerald-400">{eur(paidOnline(b.payments))}</span>}
+              />
+            )}
             {b.status !== "CANCELLED" && (
             <PriceRow
               a="Left to pay"
@@ -684,6 +706,9 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             )}
           </div>
         </section>
+
+        <LinkBlock b={b} actions={actions} locked={locked} />
+        {(b.payments?.length ?? 0) > 0 && <PaymentsList payments={b.payments!} />}
 
         <section className={SECTION}>
           <SectionTitle>Driver or car</SectionTitle>
@@ -789,6 +814,100 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Batch 11 §7: the open payment link (amount, expires in…, Copy, Cancel link), or a "Payment link…" button
+ * when something is left to pay. Staff with Bookings › Edit only.
+ */
+function LinkBlock({ b, actions, locked }: { b: Booking; actions: BookingActions; locked: boolean }) {
+  const may = useCan("bookings.edit");
+  if (!may || locked || !canPayByLink(b)) return null;
+  const link = openLink(b);
+  const small = "text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))]";
+  return (
+    <section className={SECTION}>
+      <SectionTitle>Payment link</SectionTitle>
+      {link ? (
+        <div className="mt-1 flex items-center gap-3 rounded-(--radius) border border-violet-500/30 bg-violet-500/5 px-3 py-2.5 max-md:flex-wrap">
+          <span aria-hidden className="inline-grid size-8 shrink-0 place-items-center rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300 [&_svg]:size-4">
+            <IconCard />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col leading-snug">
+            <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold tabular-nums">{eur(link.amount)} · open</b>
+            <small className={cn(small, "truncate text-muted-foreground")} title={expiresAt(link.expiresAt)}>
+              Expires {expiresIn(link.expiresAt)} · {expiresAt(link.expiresAt)}
+            </small>
+          </span>
+          <span className="flex shrink-0 gap-1.5 max-md:w-full max-md:[&>*]:flex-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void navigator.clipboard.writeText(link.url).then(
+                  () => actions.say("Payment link copied."),
+                  () => actions.say("Could not copy. Try again.")
+                )
+              }
+            >
+              <IconCopy />
+              Copy
+            </Button>
+            <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => void actions.cancelPaymentLink(b)}>
+              Cancel link
+            </Button>
+          </span>
+        </div>
+      ) : (
+        <div className="mt-1 flex items-center justify-between gap-3 rounded-(--radius) border border-dashed px-3 py-2.5 max-md:flex-col max-md:items-stretch">
+          <span className={cn(small, "text-muted-foreground")}>Booked by phone or WhatsApp? Send the client a link to pay online.</span>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => actions.paymentLink(b)}>
+            <IconCard />
+            Payment link…
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const STATUS_WORD: Record<BookingStatus, string> = { NEW: "New", AWAITING_PAYMENT: "Awaiting payment", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled" };
+
+/** Batch 11: the online payments and refunds (Stripe), newest first, each with a link to it in Stripe. */
+function PaymentsList({ payments }: { payments: NonNullable<Booking["payments"]> }) {
+  return (
+    <section className={SECTION}>
+      <SectionTitle>Payments</SectionTitle>
+      <ul className="mt-1 flex flex-col divide-y rounded-(--radius) border">
+        {payments.map((p) => {
+          const refund = p.kind === "refund";
+          return (
+            <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
+              <span aria-hidden className={cn("inline-grid size-8 shrink-0 place-items-center rounded-full [&_svg]:size-4", refund ? "bg-muted text-muted-foreground" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400")}>
+                {refund ? <IconRefund /> : <IconCard />}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col leading-snug">
+                <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{refund ? "Refund" : "Paid online"}</b>
+                <small className="truncate text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">Stripe · {stamp(p.createdAt)}</small>
+              </span>
+              <span className="flex shrink-0 flex-col items-end gap-0.5">
+                <b className={cn("text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold tabular-nums", refund && "text-muted-foreground")}>{refund ? `− ${eur(p.amount)}` : eur(p.amount)}</b>
+                {p.dashboardUrl && (
+                  <a href={p.dashboardUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline max-md:min-h-11">
+                    Open in Stripe
+                    <svg aria-hidden viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                    </svg>
+                  </a>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-2 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Refunds are made in Stripe. They show here when Stripe tells us.</p>
+    </section>
   );
 }
 

@@ -46,6 +46,8 @@ import {
 import { addDays, todayKey } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import { useBookingActions } from "./actions";
+import { canPayByLink } from "./payment-link-sheet";
+import { useCan } from "@/components/app/permissions";
 import { ExportDialog, exportColumns } from "./export-dialog";
 import { BookingDetails, DetailsSkeleton } from "./booking-details";
 import {
@@ -53,6 +55,7 @@ import {
   IconAdd,
   IconCalendarB,
   IconCancel,
+  IconCard,
   IconCopy,
   IconDriving,
   IconEdit,
@@ -100,7 +103,7 @@ function rangeDates(k: RangeKey): { from?: string; to?: string } {
 /** A status tab; TO_CHECK = still New after the trip date (shown when there are some). */
 type Tab = BookingStatus | "" | "TO_CHECK";
 const tabLabel = (t: Tab) => (t === "" ? "All" : t === "TO_CHECK" ? "To check" : STATUS[t].label);
-const tabCount = (c: BookingPage["counts"], t: Tab) => (t === "" ? c.all : t === "TO_CHECK" ? c.toCheck : c[t]);
+const tabCount = (c: BookingPage["counts"], t: Tab) => (t === "" ? c.all : t === "TO_CHECK" ? c.toCheck : (c[t] ?? 0));
 type Filters = {
   status: Tab;
   search: string;
@@ -160,10 +163,12 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
 }
 
 // ---------------- the row ⋯ menu ----------------
-function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; run: (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel") => void }) {
+function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; run: (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel" | "link") => void }) {
   const router = useRouter();
   const ended = row.status === "DONE" || row.status === "CANCELLED";
   const fixed = row.locked || ended;
+  // Batch 11 §7: Bookings › Edit, not cancelled or locked, something left to pay.
+  const canLink = useCan("bookings.edit") && !row.locked && row.status !== "CANCELLED" && row.paymentStatus !== "FULLY_PAID";
   return (
     <DropdownMenu>
       <TableTip label="Row actions" side="left">
@@ -195,6 +200,12 @@ function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; ru
           <DropdownMenuItem onClick={() => router.push(`/bookings/${row.id}/edit`)}>
             <IconEdit />
             Edit
+          </DropdownMenuItem>
+        )}
+        {canLink && (
+          <DropdownMenuItem onClick={() => run(row, "link")}>
+            <IconCard />
+            Payment link…
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => run(row, "copy")}>
@@ -367,7 +378,7 @@ function columns(): DataTableColumn<BookingRow>[] {
     {
       id: "status",
       label: "Status",
-      width: "128px",
+      width: "150px",
       csv: [
         { label: "Status", value: (r) => (r.toCheck ? `${STATUS[r.status].label} (to check)` : STATUS[r.status].label) },
         { label: "Payment", value: (r) => PAYMENT[r.paymentStatus].label },
@@ -625,13 +636,16 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
       }
     );
   };
-  const runRow = (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel") =>
+  const runRow = (row: BookingRow, what: "confirm" | "assign" | "copy" | "cancel" | "link") =>
     void bookingsApi.get(row.id).then(
       (b) => {
         if (what === "confirm") void actions.confirm(b);
         else if (what === "assign") actions.assign(b);
         else if (what === "cancel") actions.cancel(b);
-        else actions.copy(b);
+        else if (what === "link") {
+          if (canPayByLink(b)) actions.paymentLink(b);
+          else actions.say(`${b.reference}: nothing is left to pay.`);
+        } else actions.copy(b);
         setReload((r) => r + 1);
       },
       (err) => actions.say(errorMessage(err))

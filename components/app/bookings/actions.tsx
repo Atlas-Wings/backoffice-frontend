@@ -6,6 +6,7 @@ import { ApiError, errorMessage } from "@/lib/api";
 import { bookingsApi, eur, type Booking, type Named, type PaymentStatus } from "@/lib/bookings";
 import { AssignDialog } from "./assign-dialog";
 import { CancelDialog } from "./cancel-dialog";
+import { linkError, PaymentLinkSheet } from "./payment-link-sheet";
 import { PAYMENT } from "./parts";
 
 /** batch-8 payment errors as plain sentences. */
@@ -25,6 +26,8 @@ function paymentError(err: unknown): string {
 export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasses: Named[] = []) {
   const [assign, setAssign] = useState<Booking | null>(null);
   const [cancel, setCancel] = useState<Booking | null>(null);
+  /** Batch 11 §7: the Payment link sheet (a new key each time: it opens fresh). */
+  const [link, setLink] = useState<{ b: Booking; n: number } | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
@@ -48,6 +51,19 @@ export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasse
     paymentAmount: (b: Booking, amount: number) => run(bookingsApi.paymentAmount(b.id, amount), (x) => `${x.reference}: paid ${eur(x.price.amountPaid)} of ${eur(x.price.total)}.`, paymentError),
     assign: (b: Booking) => setAssign(b),
     cancel: (b: Booking) => setCancel(b),
+    paymentLink: (b: Booking) => setLink((l) => ({ b, n: (l?.n ?? 0) + 1 })),
+    cancelPaymentLink: (b: Booking) =>
+      bookingsApi.cancelPaymentLink(b.id).then(
+        () => {
+          onChanged({ ...b, paymentLink: null });
+          say(`${b.reference}: the payment link is cancelled.`);
+        },
+        (err) => {
+          // Already gone (paid, expired or cancelled elsewhere): drop it from the panel too.
+          if (err instanceof ApiError && err.code === "payment_link_not_found") onChanged({ ...b, paymentLink: null });
+          say(linkError(err));
+        }
+      ),
     unassign: (b: Booking) => run(bookingsApi.unassign(b.id), (x) => `${x.reference}: the driver or car is removed. It is Confirmed again.`),
     copy: (b: Booking) =>
       void navigator.clipboard.writeText(b.cardText).then(
@@ -67,6 +83,7 @@ export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasse
             }}
           />
         )}
+        {link && <PaymentLinkSheet key={link.n} booking={link.b} onClose={() => setLink(null)} onChanged={onChanged} say={say} />}
         <TableToast toast={toast} onClose={() => setToast(null)} />
       </>
     ),

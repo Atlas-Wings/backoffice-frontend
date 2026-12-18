@@ -8,14 +8,18 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconDanger } from "@/components/app/icons";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type Payment, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
+import { PaymentRuleField } from "@/components/app/payment-rule-field";
+import { api } from "@/lib/api";
+import { ruleOf, ruleText } from "@/lib/payment-rule";
+import { useLoad } from "./parts";
+import { DESCRIPTION_MAX, IMAGES_MAX, OVERVIEW_MAX, slugify, type CategoryOption, type PeopleTypeDef, type ProductOptions } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconCloseSquare, IconCross, IconInfoCircle, IconStar, IconTick, IconTickSquare } from "./icons";
 import { LabelChipRow, ProductLabelsField } from "./labels";
 import { ImageGallery, fileItems, type GalleryUpload } from "./image-gallery";
 import { SlugField } from "./product-slug";
 import { CategoryPicker } from "./parts";
-import { AREA, CHANGED, Card, Err, Field, ListEditor, MoneyBox, NOTE, NumberBox, type SectionProps } from "./product-fields";
+import { AREA, CHANGED, Card, Err, Field, ListEditor, NOTE, NumberBox, type SectionProps } from "./product-fields";
 import type { PeopleCell } from "./product-model";
 
 // The product page's sections (design/products/v2). Options and prices: product-options.tsx.
@@ -344,56 +348,31 @@ export function CancelSection({ draft, set, issues, changed, hours }: SectionPro
   );
 }
 
-// ---------------- Deposit (coming soon) ----------------
+// ---------------- Deposit (batch 11: online payment) ----------------
 
-function Segment({ options, on }: { options: string[]; on: number }) {
-  return (
-    <span className="inline-flex rounded-lg border bg-muted/50 p-0.5 opacity-60" aria-disabled>
-      {options.map((o, i) => (
-        <span key={o} className={cn("rounded-md px-3 py-1.5 text-[calc(var(--aw-px)*12.5)]", i === on ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}>
-          {o}
-        </span>
-      ))}
-    </span>
-  );
-}
+/** The default rule of Form settings › Online payment (for the "Use the default" note). Asked once per page. */
+let defaultRuleAsk: Promise<string | null> | null = null;
+const loadDefaultRule = () =>
+  (defaultRuleAsk ??= api<{ payment?: { defaultRule?: unknown } }>("/config/form-settings")
+    .then((s) => (s.payment?.defaultRule ? ruleText(ruleOf(s.payment.defaultRule, "none")) : null))
+    .catch(() => null));
 
-/** Owner: No / Amount / Percent (payment.depositType none / fixed / percent). Still Coming soon: shown, not editable. */
-const DEPOSIT_TYPES: { value: Payment["depositType"]; label: string }[] = [
-  { value: "none", label: "No" },
-  { value: "fixed", label: "Amount" },
-  { value: "percent", label: "Percent" },
-];
-export function DepositSection({ error, payment }: { error?: string; payment?: Payment | null }) {
-  // The stored choice (passed back unchanged on save); nothing stored yet: the sample (Amount, €20).
-  const p: Payment = payment ?? { depositType: "fixed", depositValue: 20, allowFullPayment: true };
-  const on = Math.max(0, DEPOSIT_TYPES.findIndex((t) => t.value === p.depositType));
-  const value = p.depositValue == null ? "" : String(p.depositValue);
+export function DepositSection({ draft, set, issues, changed }: SectionProps) {
+  const defaults = useLoad(loadDefaultRule);
   return (
-    <Card id="deposit" title="Deposit" soon sub="Online payment comes later. Today the customer pays the driver." error={error}>
-      <div className="flex flex-col gap-4" aria-disabled>
-        {/* Owner: the tabs sized to their content; the value on the next row, once Amount or Percent is chosen. */}
-        <Field label="Deposit">
-          <span className="flex">
-            <Segment options={DEPOSIT_TYPES.map((t) => t.label)} on={on} />
-          </span>
-        </Field>
-        {p.depositType === "fixed" && (
-          <Field label="Amount" className="w-[calc(var(--aw-px)*200)] max-md:w-full">
-            <MoneyBox value={value} onChange={() => {}} disabled label="Deposit amount" />
-          </Field>
-        )}
-        {p.depositType === "percent" && (
-          <Field label="Percent" help="1 to 100." className="w-[calc(var(--aw-px)*200)] max-md:w-full">
-            <NumberBox value={value} unit="%" onChange={() => {}} disabled label="Deposit percent" />
-          </Field>
-        )}
-        {p.depositType !== "none" && (
-          <label className="flex items-center gap-2 text-[calc(var(--aw-px)*13)] text-muted-foreground opacity-70">
-            <Switch checked={p.allowFullPayment} disabled aria-label="Allow full payment" />
-            Allow full payment (the customer can pay the full price now)
-          </label>
-        )}
+    <Card id="deposit" title="Deposit" sub="What the customer pays online when booking. The rest is paid on the day." error={issues["section:deposit"]}>
+      <div className="flex flex-col gap-2.5">
+        <PaymentRuleField
+          id="deposit-rule"
+          value={draft.pay}
+          onChange={(v) => set("pay", v)}
+          withDefault
+          defaultNote={defaults.data ?? undefined}
+          changed={changed.has("payment")}
+          invalid={!!issues["section:deposit"]}
+          className="items-start [&>span]:justify-start [&>span]:text-left"
+        />
+        <p className={NOTE}>Online payment works only when it is on in Form settings › Online payment. “No deposit”: the form ends with “Send request”.</p>
       </div>
     </Card>
   );

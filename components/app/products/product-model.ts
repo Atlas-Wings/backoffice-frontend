@@ -3,6 +3,7 @@
 // reasons mapped to the page's fields.
 
 import { ApiError } from "@/lib/api";
+import { ruleBody, ruleDraft, ruleKey, ruleOf, ruleProblem, type RuleDraft } from "@/lib/payment-rule";
 import type { ProductLabel } from "@/lib/labels";
 import {
   DESCRIPTION_MAX,
@@ -294,6 +295,8 @@ export type Draft = {
   /** Additional information (Tiptap JSON of the reduced editor); null = none. */
   additionalInfo: Record<string, unknown> | null;
   extras: ExtraRow[];
+  /** Batch 11: the deposit rule (Product › Deposit). New products: "Use the default". */
+  pay: RuleDraft;
 };
 
 // Owner's order (menu, phone chips and page). People types is a block inside Options and prices.
@@ -342,6 +345,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
     pickup: { available: false, note: null },
     capacity: { minPeople: 1, maxPeople: 15, seatsPerDay: 30 },
     extras: [],
+    payment: { depositType: "default", depositValue: null, allowFullPayment: true },
     images: [],
     optionCount: 0,
     priceFrom: null,
@@ -423,6 +427,8 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
         price: str(x.price ?? (x.peopleTypePrices?.find((v) => v.peopleType === "adult") ?? x.peopleTypePrices?.[0])?.price),
       };
     }),
+    // An older product without a rule keeps "No deposit" (the server keeps its rule too).
+    pay: ruleDraft(ruleOf(p.payment, p.id ? "none" : "default")),
   };
 }
 
@@ -525,8 +531,8 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     pickup: saved.pickup ?? { available: false, note: null },
     // Capacity is per option now; the product-level one goes back unchanged (no longer used or shown).
     capacity: saved.capacity ?? DEFAULT_CAPACITY,
-    // Coming soon: stored only, the page keeps what was there.
-    payment: saved.payment,
+    // Batch 11: the product's own rule, or "default".
+    payment: ruleBody(d.pay),
     extras: d.extras.map((x) => ({
       ...(x.id ? { id: x.id } : {}),
       type: x.type,
@@ -561,6 +567,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "trust", of: (d) => [...d.trust].sort() },
   { key: "cancel", of: (d) => (d.cancelOn ? d.cancelHours : null) },
   { key: "additional", of: (d) => infoBody(d.additionalInfo) },
+  { key: "payment", of: (d) => ruleKey(d.pay) },
   { key: "extras", of: (d) => d.extras.map((x) => [x.type, x.item, x.type === "other" ? x.name.trim() : null, x.pricing, x.pricing === "included" ? null : x.price]) },
 ];
 
@@ -768,6 +775,8 @@ const dupes = (l: TextItem[]) => new Set(l.map((i) => i.text.trim().toLowerCase(
 
 export function problems(d: Draft): Problems {
   const p: Problems = {};
+  const deposit = ruleProblem(d.pay);
+  if (deposit) p["section:deposit"] = deposit;
   // Accessibility: only the babies age is checked (the questions are optional, MVP).
   if (d.access.babies) {
     const age = whole(d.access.babiesAge);

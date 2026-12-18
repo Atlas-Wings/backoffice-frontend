@@ -162,8 +162,8 @@ export function calError(e: unknown): string {
 
 // ---------------- rules of the page ----------------
 
-/** The default status filter (owner): New + Confirmed + Assigned. Done and Cancelled show only when picked. */
-export const DEFAULT_STATUSES: BookingStatus[] = ["NEW", "CONFIRMED", "ASSIGNED"];
+/** The default status filter (owner): New + Confirmed + Assigned (+ Awaiting payment: its seats are held). Done and Cancelled show only when picked. */
+export const DEFAULT_STATUSES: BookingStatus[] = ["NEW", "AWAITING_PAYMENT", "CONFIRMED", "ASSIGNED"];
 export const RAISE_PERCENT_MAX = 1000;
 export const RAISE_AMOUNT_MAX = 1_000_000;
 /** Amber from 75% of the seats (as the product calendar). */

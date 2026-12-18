@@ -21,6 +21,8 @@ import {
   type FleetMember,
   type FormProduct,
   type HistoryLine,
+  type PaymentLink,
+  type PaymentLinkAmount,
   type PaymentStatus,
   type Quote,
   type Trip,
@@ -553,7 +555,7 @@ export async function list(q: BookingQuery): Promise<BookingPage> {
     if (q.channelId && b.channel?.id !== q.channelId) return false;
     return true;
   });
-  const counts: BookingCounts = { all: base.length, toCheck: 0, NEW: 0, CONFIRMED: 0, ASSIGNED: 0, DONE: 0, CANCELLED: 0 };
+  const counts: BookingCounts = { all: base.length, toCheck: 0, NEW: 0, AWAITING_PAYMENT: 0, CONFIRMED: 0, ASSIGNED: 0, DONE: 0, CANCELLED: 0 };
   for (const b of base) {
     counts[b.status] += 1;
     if (b.toCheck) counts.toCheck += 1;
@@ -727,6 +729,35 @@ export async function payment(id: string, s: PaymentStatus): Promise<Booking> {
   log(b, "BOOKING_PAYMENT_CHANGED", { paymentStatus: b.paymentStatus }, { paymentStatus: s });
   paid(b, s);
   return out(b);
+}
+
+// Batch 11 §7: the payment link (in memory; the url is a fake Stripe one).
+export async function createPaymentLink(id: string, asked: PaymentLinkAmount): Promise<PaymentLink> {
+  await wait();
+  const b = find(id);
+  if (b.status === "CANCELLED") throw fail(400, "booking_cancelled", "This booking is cancelled.");
+  const left = Math.round((b.price.total - b.price.amountPaid) * 100) / 100;
+  if (left <= 0) throw fail(400, "nothing_to_pay", "Nothing is left to pay.");
+  const amount = asked === "deposit" ? Math.round((b.price.depositDue - b.price.amountPaid) * 100) / 100 : asked === "balance" ? left : asked;
+  if (asked === "deposit" && amount <= 0) throw fail(400, "invalid_payment_link", "Check the amount.", ["amount: the deposit is already paid"]);
+  if (!(amount >= 0.01 && amount <= left)) throw fail(400, "invalid_payment_link", "Check the amount.", [`amount: 0.01 to ${left} EUR, 2 decimals at most`]);
+  const now = new Date();
+  const link: PaymentLink = { url: `https://checkout.stripe.com/c/pay/cs_test_${id.replace(/\W/g, "")}${now.getTime().toString(36)}`, amount, currency: "EUR", choice: typeof asked === "number" ? "amount" : asked, expiresAt: new Date(now.getTime() + (23 * 60 + 59) * 60e3).toISOString() };
+  b.paymentLink = link;
+  return structuredClone(link);
+}
+export async function cancelPaymentLink(id: string): Promise<void> {
+  await wait();
+  const b = find(id);
+  if (!b.paymentLink) throw fail(404, "payment_link_not_found", "There is no open payment link.");
+  b.paymentLink = null;
+}
+export async function emailPaymentLink(id: string): Promise<{ sentTo: string }> {
+  await wait();
+  const b = find(id);
+  if (!b.paymentLink) throw fail(404, "payment_link_not_found", "There is no open payment link.");
+  if (!b.customer.email) throw fail(400, "no_email", "This booking has no email.");
+  return { sentTo: b.customer.email };
 }
 
 export async function fleet(date: string): Promise<FleetMember[]> {

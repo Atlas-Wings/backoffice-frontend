@@ -340,7 +340,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
             productId={saved.id || null}
             bad={badBy.options ?? 0}
           />
-          <DepositSection error={shown["section:deposit"]} payment={saved.payment} />
+          <DepositSection {...props} />
         </div>
         <SectionNav bad={badBy} spy={spy} />
       </div>
@@ -577,8 +577,6 @@ function SectionNav({ bad, spy: { current, jump } }: { bad: Partial<Record<Secti
                       <IconDanger className="size-3.5" />
                       {bad[s.id]}
                     </span>
-                  ) : s.id === "deposit" ? (
-                    <span className="rounded-md border bg-muted/60 px-1.5 py-px font-mono text-[calc(var(--aw-px)*9.5)] tracking-wide text-muted-foreground uppercase">Coming soon</span>
                   ) : null}
                 </button>
               </li>

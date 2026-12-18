@@ -52,6 +52,8 @@ export const IconEdit = make(Isx.Edit2);
 export const IconLog = make(Isx.DocumentText);
 export const IconShare = make(Isx.Send2);
 export const IconCard = make(Isx.Card);
+export const IconAwaiting = make(Isx.Timer1);
+export const IconRefund = make(Isx.ReceiptMinus);
 export const IconInfo = make(Isx.InfoCircle);
 export const IconWarn = make(Isx.Danger);
 export const IconAdd = make(Isx.Add, "Linear");
@@ -67,6 +69,7 @@ export const IconClose = make(Isx.CloseCircle);
 // ---------------- status + payment ----------------
 export const STATUS: Record<BookingStatus, { label: string; icon: ComponentType<{ className?: string }>; pill: string; dot: string }> = {
   NEW: { label: "New", icon: IconNew, pill: "bg-amber-500/14 text-amber-800 dark:text-amber-300", dot: "bg-amber-500" },
+  AWAITING_PAYMENT: { label: "Awaiting payment", icon: IconAwaiting, pill: "bg-violet-500/12 text-violet-700 dark:text-violet-300", dot: "bg-violet-500" },
   CONFIRMED: { label: "Confirmed", icon: IconTick, pill: "bg-blue-500/12 text-blue-700 dark:text-blue-300", dot: "bg-blue-500" },
   ASSIGNED: { label: "Assigned", icon: IconDriving, pill: "bg-muted text-foreground", dot: "bg-foreground" },
   DONE: { label: "Done", icon: IconTick, pill: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300", dot: "bg-emerald-600" },
@@ -84,9 +87,10 @@ const PILL = "inline-flex h-[calc(var(--aw-px)*22)] items-center gap-1 rounded-[
 export function StatusPill({ status, caret, className }: { status: BookingStatus; caret?: boolean; className?: string }) {
   const s = STATUS[status];
   return (
-    <span className={cn(PILL, s.pill, className)}>
+    <span className={cn(PILL, "max-w-full min-w-0 [&>svg]:shrink-0", s.pill, className)}>
       <s.icon />
-      {s.label}
+      {/* "Awaiting payment" may not fit a narrow column: cut with … and shown whole in a tooltip. */}
+      <Truncate text={s.label} className="min-w-0" />
       {caret && <IconCaret className="size-2.5! opacity-70" />}
     </span>
   );

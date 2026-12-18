@@ -1,3 +1,4 @@
+import { ruleBody, ruleDraft, ruleKey, ruleOf, ruleProblem, type PaymentRule, type RuleDraft } from "@/lib/payment-rule";
 import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/min";
 
 // Shared by the page and its loader (design/configuration/SPEC.md §7, adapted to the
@@ -7,7 +8,9 @@ import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from
 export const PAGE_TITLE = "Form settings";
 export const PAGE_DESCRIPTION = "Settings for every booking form on book.atlaswings.ma.";
 export const API_PATH = "/config/form-settings";
-export const FORMAT_VERSION = 2;
+/** Batch 11: version 3 adds `payment`. Sent as 2 (without `payment`) while the server has no payment section. */
+export const FORMAT_VERSION = 3;
+export const OLD_FORMAT_VERSION = 2;
 
 /** GET /api/config/form-settings; PUT sends the full object (without updatedAt/updatedBy). */
 export type FormSettings = {
@@ -16,16 +19,21 @@ export type FormSettings = {
   tickets: { maxPerBooking: number; infantsCountTowardMax: boolean };
   contact: { languages: string[]; allowPasteConfirmEmail: boolean };
   help: { whatsappNumber: string | null };
+  /** Batch 11 (api-contract §1a). null = the server has no payment section yet (the rows are locked). */
+  payment: { onlineEnabled: boolean; defaultRule: PaymentRule; timeToPayMinutes: number } | null;
+  /** Read-only: onlineEnabled AND Stripe is set up on the server. */
+  onlinePaymentAvailable: boolean;
   updatedAt: string | null;
   updatedBy: { id: string; displayName: string | null } | null;
 };
 
-export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy"> = {
+export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePaymentAvailable"> = {
   version: FORMAT_VERSION,
   dates: { minNoticeHours: 24, maxMonthsAhead: 6, firstSlot: "08:00", lastSlot: "20:00", slotStepMinutes: 15 },
   tickets: { maxPerBooking: 15, infantsCountTowardMax: true },
   contact: { languages: ["en", "fr", "ar", "es"], allowPasteConfirmEmail: true },
   help: { whatsappNumber: null },
+  payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30 },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -34,6 +42,7 @@ export const LIMITS = {
   minNoticeHours: [0, 720],
   maxMonthsAhead: [1, 24],
   maxPerBooking: [1, 50],
+  timeToPayMinutes: [30, 1440],
 } as const;
 export const STEPS = [15, 30, 60] as const;
 /** The form's languages, in page order; the flag is the usual one for that language. */
@@ -66,6 +75,11 @@ export type Draft = {
   /** The help number as typed, and the country picked (or found from a typed "+212…"). */
   helpCountry: CountryCode;
   helpNumber: string;
+  /** Batch 11: false = the server has no payment section yet (the rows are locked, nothing is sent). */
+  payKnown: boolean;
+  payOnline: boolean;
+  payRule: RuleDraft;
+  timeToPay: string;
 };
 export type DraftKey = keyof Draft;
 
@@ -82,6 +96,15 @@ export function normalize(raw: unknown): FormSettings {
       allowPasteConfirmEmail: r.contact?.allowPasteConfirmEmail ?? d.contact.allowPasteConfirmEmail,
     },
     help: { whatsappNumber: r.help?.whatsappNumber || null },
+    payment:
+      r.payment && typeof r.payment === "object"
+        ? {
+            onlineEnabled: Boolean(r.payment.onlineEnabled),
+            defaultRule: ruleOf(r.payment.defaultRule, "none"),
+            timeToPayMinutes: typeof r.payment.timeToPayMinutes === "number" ? r.payment.timeToPayMinutes : 30,
+          }
+        : null,
+    onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
     updatedAt: r.updatedAt ?? null,
     updatedBy: r.updatedBy ?? null,
   };
@@ -101,6 +124,10 @@ export function toDraft(s: FormSettings): Draft {
     allowPasteConfirmEmail: s.contact.allowPasteConfirmEmail,
     helpCountry: p?.country ?? "MA",
     helpNumber: p ? p.formatNational() : s.help.whatsappNumber ?? "",
+    payKnown: s.payment !== null,
+    payOnline: s.payment?.onlineEnabled ?? false,
+    payRule: ruleDraft(s.payment?.defaultRule ?? DEFAULTS.payment!.defaultRule),
+    timeToPay: String(s.payment?.timeToPayMinutes ?? 30),
   };
 }
 
@@ -114,7 +141,7 @@ export function helpE164(d: Pick<Draft, "helpCountry" | "helpNumber">): string |
 
 export function toBody(d: Draft) {
   return {
-    version: FORMAT_VERSION,
+    version: d.payKnown ? FORMAT_VERSION : OLD_FORMAT_VERSION,
     dates: {
       minNoticeHours: Number(d.minNoticeHours),
       maxMonthsAhead: Number(d.maxMonthsAhead),
@@ -125,13 +152,15 @@ export function toBody(d: Draft) {
     tickets: { maxPerBooking: Number(d.maxPerBooking), infantsCountTowardMax: d.infantsCountTowardMax },
     contact: { languages: d.languages, allowPasteConfirmEmail: d.allowPasteConfirmEmail },
     help: { whatsappNumber: helpE164(d) ?? null },
+    ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay) } } : {}),
   };
 }
 
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
-  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => k !== "helpCountry" && k !== "helpNumber");
+  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "payRule"].includes(k));
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
+  if (ruleKey(d.payRule) !== ruleKey(saved.payRule)) out.push("payRule");
   const now = helpE164(d);
   if ((now === undefined ? d.helpNumber.trim() : now) !== helpE164(saved)) out.push("helpNumber");
   return out;
@@ -152,6 +181,13 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
   range("maxPerBooking", "tickets");
   if (d.firstSlot >= d.lastSlot) p.lastSlot = "The last time must be after the first time.";
   if (d.languages.length === 0) p.languages = "Turn on at least 1 language.";
+  if (d.payKnown) {
+    const n = whole(d.timeToPay);
+    const [lo, hi] = LIMITS.timeToPayMinutes;
+    if (!(n >= lo && n <= hi)) p.timeToPay = `Enter a whole number from ${lo} to ${hi} minutes.`;
+    const rule = ruleProblem(d.payRule);
+    if (rule) p.payRule = rule;
+  }
   if (helpE164(d) === undefined) p.helpNumber = "This is not a valid phone number for that country. Check it, or leave it empty.";
   return p;
 }
