@@ -670,7 +670,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 key={e.id}
                 a={
                   <>
-                    {e.name} <span className="text-muted-foreground">{e.pricing === "perGroup" && e.quantity > 1 ? `× ${e.quantity}` : "extra"}</span>
+                    {e.name} <span className="text-muted-foreground">{e.pricing === "perGroup" && e.quantity > 1 ? `× ${e.quantity}` : "add-on"}</span>
                   </>
                 }
                 b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "included" ? "included" : e.pricing === "perPerson" ? "per person" : "per group"}</span>}

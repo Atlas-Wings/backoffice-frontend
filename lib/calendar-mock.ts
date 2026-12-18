@@ -25,7 +25,7 @@ function dayList(a: string, b: string) {
 
 // ---------------- products (the Bookings mock + what it keeps to itself) ----------------
 
-type P = { id: string; name: string; category: string | null; brands: string[]; seats: number; basePrice: number | null };
+type P = { id: string; name: string; category: string | null; brands: string[]; seats: number; basePrice: number | null; options: { id: string; name: string; adult: number | null }[] };
 /** Seats a day and the brands that sell each product (the Bookings mock doesn't show them). */
 const FACTS: Record<string, { seats: number; brands: string[] }> = {
   "p-ourika": { seats: 30, brands: ["b-aw"] },
@@ -49,6 +49,7 @@ async function base() {
       brands: FACTS[p.id]?.brands ?? lists.brands.map((b) => b.id),
       seats: FACTS[p.id]?.seats ?? 20,
       basePrice: adult.length ? Math.min(...adult) : null,
+      options: fulls[i].options.map((o) => ({ id: o.id, name: o.name, adult: typeof o.prices.adult === "number" ? o.prices.adult : null })),
     });
   }
   CACHE = { lists, products };
@@ -91,7 +92,13 @@ async function check(body: RuleInput) {
   if (body.to < body.from) reasons.push("to: must be on or after from");
   if (span(body.from, body.to) > 366) reasons.push("to: 366 days at most");
   const list = body.scope === "CATEGORY" ? lists.categories : body.scope === "BRAND" ? lists.brands : body.scope === "PRODUCT" ? products : [];
-  const name = body.scope === "ALL" ? null : (list.find((x) => x.id === body.scopeId)?.name ?? null);
+  // Batch 12 §6: OPTION = scopeId the product + optionId; its name "<option> · <product>".
+  const prod = body.scope === "OPTION" ? products.find((x) => x.id === body.scopeId) : undefined;
+  const opt = prod?.options.find((o) => o.id === body.optionId);
+  if (body.scope === "OPTION" && !body.optionId) reasons.push("optionId: required for OPTION");
+  else if (body.scope === "OPTION" && prod && !opt) reasons.push("optionId: not an option of this product");
+  if (body.scope !== "OPTION" && body.optionId) reasons.push("optionId: only for OPTION");
+  const name = body.scope === "ALL" ? null : body.scope === "OPTION" ? (prod && opt ? `${opt.name} · ${prod.name}` : null) : (list.find((x) => x.id === body.scopeId)?.name ?? null);
   if (body.scope !== "ALL" && !name) reasons.push("scopeId: choose one");
   if (body.kind === "RAISE") {
     const r = body.priceChange;
@@ -106,7 +113,7 @@ async function check(body: RuleInput) {
   return name;
 }
 
-const hits = (r: Pick<CalRule, "scope" | "scopeId">, p: P) => r.scope === "ALL" || (r.scope === "PRODUCT" && r.scopeId === p.id) || (r.scope === "CATEGORY" && r.scopeId === p.category) || (r.scope === "BRAND" && p.brands.includes(r.scopeId ?? ""));
+const hits = (r: Pick<CalRule, "scope" | "scopeId">, p: P) => r.scope === "ALL" || ((r.scope === "PRODUCT" || r.scope === "OPTION") && r.scopeId === p.id) || (r.scope === "CATEGORY" && r.scopeId === p.category) || (r.scope === "BRAND" && p.brands.includes(r.scopeId ?? ""));
 
 export async function preview(body: RuleInput): Promise<RulePreview> {
   await wait(200);
@@ -116,14 +123,16 @@ export async function preview(body: RuleInput): Promise<RulePreview> {
   const all = await allBookings(body.from, body.to, {}, inScope);
   const kept = all.filter((b) => b.status !== "CANCELLED").length;
   const ex = body.kind === "RAISE" ? inScope.find((p) => p.basePrice != null) : null;
-  return { bookingsKept: kept, productsAffected: inScope.length, example: ex && ex.basePrice != null ? { productId: ex.id, productName: ex.name, price: ex.basePrice, raisedPrice: raisedBy(ex.basePrice, body.priceChange ?? null) } : null };
+  const opt = body.scope === "OPTION" ? ex?.options.find((o) => o.id === body.optionId) : undefined;
+  const price = opt ? opt.adult : (ex?.basePrice ?? null);
+  return { bookingsKept: kept, productsAffected: inScope.length, example: ex && price != null ? { productId: ex.id, productName: ex.name, price, raisedPrice: raisedBy(price, body.priceChange ?? null), optionName: opt?.name ?? null } : null };
 }
 
 export async function addRule(body: RuleInput): Promise<CalRule> {
   await wait(400);
   const name = await check(body);
   const t = todayKey();
-  const rule: CalRule = { id: `r-${++seq}`, kind: body.kind, scope: body.scope, scopeId: body.scope === "ALL" ? null : body.scopeId, scopeName: name, from: body.from, to: body.to, priceChange: body.kind === "RAISE" ? (body.priceChange ?? null) : null, reason: body.reason?.trim() || null, createdAt: new Date().toISOString(), createdBy: ME, past: body.to < t };
+  const rule: CalRule = { id: `r-${++seq}`, kind: body.kind, scope: body.scope, scopeId: body.scope === "ALL" ? null : body.scopeId, optionId: body.scope === "OPTION" ? (body.optionId ?? null) : null, scopeName: name, from: body.from, to: body.to, priceChange: body.kind === "RAISE" ? (body.priceChange ?? null) : null, reason: body.reason?.trim() || null, createdAt: new Date().toISOString(), createdBy: ME, past: body.to < t };
   db().push(rule);
   return clone(rule);
 }
@@ -231,7 +240,7 @@ export async function range(q: CalQuery): Promise<CalRange> {
     const own = shown.filter((b) => b.tripDate === date);
     const seats: ProductSeats[] = products.map((p) => {
       const taken = seatsOn(p, date, avail.get(`${p.id}|${date}`), sampleSeats(every, date, p.id));
-      return { productId: p.id, productName: p.name, seatsTaken: taken, seatsLimit: p.seats, full: taken >= p.seats, open: !onDay("STOP", date, (r) => hits(r, p)).length };
+      return { productId: p.id, productName: p.name, seatsTaken: taken, seatsLimit: p.seats, full: taken >= p.seats, open: !onDay("STOP", date, (r) => r.scope !== "OPTION" && hits(r, p)).length };
     });
     const open = seats.filter((s) => s.open);
     const ratio = (s: { seatsTaken: number; seatsLimit: number | null }) => (s.seatsLimit ? s.seatsTaken / s.seatsLimit : 0);
@@ -248,7 +257,7 @@ export async function range(q: CalQuery): Promise<CalRange> {
       raise: raise?.priceChange ? { ruleId: raise.id, ...raise.priceChange } : null,
       rules: db()
         .filter((r) => r.from <= date && date <= r.to)
-        .map((r) => ({ id: r.id, kind: r.kind, scope: r.scope, scopeName: r.scopeName })),
+        .map((r) => ({ id: r.id, kind: r.kind, scope: r.scope, optionId: r.optionId ?? null, scopeName: r.scopeName })),
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       bookings: own.map(({ tripDate, brandId, ...b }) => b),
       products: seats.filter((s) => q.productId || own.some((b) => b.productId === s.productId)),
@@ -265,7 +274,7 @@ export async function productCells(productId: string, from: string, to: string):
   if (!p) throw new ApiError(404, "product_not_found", "This product no longer exists.");
   const avail = await availOf([p], from, to);
   const every = await allBookings(from, to, {}, [p]);
-  const noBrand = (r: CalRule) => r.scope !== "BRAND" && hits(r, p);
+  const noBrand = (r: CalRule) => r.scope !== "BRAND" && r.scope !== "OPTION" && hits(r, p);
   return dayList(from, to).map((date) => {
     const a = avail.get(`${p.id}|${date}`);
     const taken = seatsOn(p, date, a, sampleSeats(every, date, p.id));

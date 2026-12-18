@@ -191,7 +191,8 @@ export type ItineraryRoute = { geometry: string; distanceKm: number; durationMin
 export type OptionItinerary = { stops: ItineraryStop[]; route?: ItineraryRoute | null };
 export const ITINERARY_STOPS_MAX = 25;
 export const STOP_NAME_MAX = 80;
-export const STOP_ACTIVITY_MAX = 300;
+/** Batch 12 §4: 300 → 1000. */
+export const STOP_ACTIVITY_MAX = 1000;
 export const STOP_MINUTES_MAX = 1440;
 
 // ---------------- guide and drop-off per option (design/option-capacity-guide-dropoff) ----------------
@@ -274,6 +275,8 @@ export type Extra = {
   pricing: ExtraPricing;
   /** null when included; ≥ 0 otherwise. */
   price?: number | null;
+  /** Batch 12 §3: always added on the form (Per person / Per group only; false for Included). */
+  required?: boolean;
   /** Older data only (no longer sent). */
   peopleTypePrices?: { peopleType: string; price: number }[] | null;
 };

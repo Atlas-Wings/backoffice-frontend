@@ -1,6 +1,8 @@
 "use client";
 
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { fold } from "@/components/app/product-combobox";
 import { ToolbarPopover } from "@/components/app/data-table/popover";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { Tip } from "@/components/app/tip";
@@ -104,8 +106,10 @@ function fromTicks(ids: string[], current: string | null, options: CalOption[]):
  * Owner: "Apply to" as checkboxes, one per option (one line, … + tooltip), with "All options" on top
  * (mixed when some are ticked). Used in the selection dock and in the day-change dialogs.
  */
-function ApplyChecks({ options, current, value, onChange }: { options: CalOption[]; current: string | null; value: ApplyTo; onChange: (a: ApplyTo) => void }) {
+function ApplyChecks({ options, current, value, onChange, search }: { options: CalOption[]; current: string | null; value: ApplyTo; onChange: (a: ApplyTo) => void; /** Batch 12 §5: type to filter the options (the dialogs). */ search?: boolean }) {
   const ids = tickedIds(value, current, options);
+  const [q, setQ] = useState("");
+  const shown = q.trim() ? options.filter((o) => fold(o.name).includes(fold(q.trim()))) : options;
   const all = ids.length === options.length;
   const some = ids.length > 0 && !all;
   const row = "flex min-h-8 min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-1.5 text-sm hover:bg-muted max-md:min-h-11";
@@ -124,8 +128,22 @@ function ApplyChecks({ options, current, value, onChange }: { options: CalOption
         />
         All options
       </label>
+      {search && (
+        <label className="relative mx-1.5 my-1 block">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search an option"
+            aria-label="Search an option"
+            className="h-8 w-full rounded-lg border border-input bg-background pr-2.5 pl-8 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-md:h-11 max-md:text-base"
+          />
+        </label>
+      )}
       <div className="ml-3 flex min-w-0 flex-col gap-0.5 border-l pl-2">
-        {options.map((o) => {
+        {shown.length === 0 && <span className="px-1.5 py-1.5 text-sm text-muted-foreground">No option matches.</span>}
+        {shown.map((o) => {
           const on = ids.includes(o.id);
           return (
             <label key={o.id} className={row}>
@@ -173,7 +191,7 @@ export function ApplyToControl({ options, current, value, onChange }: { options:
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-muted/30 p-2.5">
       <span className="px-1.5 text-sm font-medium">Apply to</span>
-      <ApplyChecks options={options} current={current} value={value} onChange={onChange} />
+      <ApplyChecks options={options} current={current} value={value} onChange={onChange} search />
     </div>
   );
 }

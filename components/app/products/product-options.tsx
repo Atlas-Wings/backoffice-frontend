@@ -242,12 +242,12 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
 function OptionPerks({ extras, value, onChange }: { extras: ExtraRow[]; value: string[]; onChange: (ids: string[]) => void }) {
   return (
     <div className="flex flex-col gap-2">
-      <BlockTitle icon={<IconAddSquare className="size-4 text-muted-foreground" />} title="Perks" />
+      <BlockTitle icon={<IconAddSquare className="size-4 text-muted-foreground" />} title="Experience add-ons" />
       {extras.length === 0 ? (
-        <p className={NOTE}>No perks yet. Add them in Perks (Optional); then switch on the ones this option includes.</p>
+        <p className={NOTE}>No add-ons yet. Add them in Experience add-ons; then switch on the ones this option includes.</p>
       ) : (
         <>
-          <p className={NOTE}>Only the perks switched on are offered with this option.</p>
+          <p className={NOTE}>Only the add-ons switched on are offered with this option.</p>
           <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5 max-md:grid-cols-1">
             {extras.map((x) => {
               const on = !!x.id && value.includes(x.id);

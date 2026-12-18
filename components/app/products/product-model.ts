@@ -173,7 +173,8 @@ export type OptionRow = {
   prices: Record<string, PriceCell>;
 };
 export type PeopleCell = { enabled: boolean; minAge: string; maxAge: string; minCount: string; maxCount: string };
-export type ExtraRow = { key: string; id: string | null; type: ExtraType; item: string | null; name: string; pricing: ExtraPricing; price: string };
+/** `required` (batch 12 §3): always added on the form; only for Per person / Per group. */
+export type ExtraRow = { key: string; id: string | null; type: ExtraType; item: string | null; name: string; pricing: ExtraPricing; price: string; required: boolean };
 /** Accessibility and fitness (design/product-accessibility). null = not answered. */
 export type AccessDraft = {
   wheelchair: boolean | null;
@@ -307,7 +308,8 @@ export const SECTIONS = [
   { id: "included", label: "Included / Not included" },
   { id: "faq", label: "FAQ" },
   // Owner: "Extras" is called "Perks (Optional)" (the data stays `extras`).
-  { id: "extras", label: "Perks (Optional)" },
+  // Batch 12 §2: "Experience add-ons" (the data stays `extras`).
+  { id: "extras", label: "Experience add-ons" },
   { id: "trust", label: "Trust signals" },
   { id: "cancel", label: "Cancellation" },
   { id: "additional", label: "Additional information" },
@@ -425,6 +427,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
         name: x.name ?? "",
         pricing: x.pricing,
         price: str(x.price ?? (x.peopleTypePrices?.find((v) => v.peopleType === "adult") ?? x.peopleTypePrices?.[0])?.price),
+        required: x.pricing !== "included" && x.required === true,
       };
     }),
     // An older product without a rule keeps "No deposit" (the server keeps its rule too).
@@ -540,6 +543,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       name: x.type === "other" ? x.name.trim() : null,
       pricing: x.pricing,
       price: x.pricing === "included" ? null : num(x.price),
+      required: x.pricing !== "included" && x.required,
     })),
   };
 }
@@ -568,7 +572,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "cancel", of: (d) => (d.cancelOn ? d.cancelHours : null) },
   { key: "additional", of: (d) => infoBody(d.additionalInfo) },
   { key: "payment", of: (d) => ruleKey(d.pay) },
-  { key: "extras", of: (d) => d.extras.map((x) => [x.type, x.item, x.type === "other" ? x.name.trim() : null, x.pricing, x.pricing === "included" ? null : x.price]) },
+  { key: "extras", of: (d) => d.extras.map((x) => [x.type, x.item, x.type === "other" ? x.name.trim() : null, x.pricing, x.pricing === "included" ? null : x.price, x.pricing !== "included" && x.required]) },
 ];
 
 export function changedParts(d: Draft, saved: Draft): string[] {
@@ -862,13 +866,13 @@ export function problems(d: Draft): Problems {
   // Additional information
   if (d.additionalInfo && JSON.stringify(d.additionalInfo).length > ADDITIONAL_INFO_MAX_BYTES) p["section:additional"] = "Too long: make it shorter (100 KB at most).";
   // Extras
-  if (d.extras.length > 20) p["section:extras"] = "20 perks at most.";
+  if (d.extras.length > 20) p["section:extras"] = "20 add-ons at most.";
   const seen = new Set<string>();
   d.extras.forEach((x) => {
     const id = x.type === "other" ? `other:${x.name.trim().toLowerCase()}` : `${x.type}:${x.item}`;
     if (x.type === "other" && !x.name.trim()) p[`extra:${x.key}:name`] = "Enter a name.";
     else if (x.type === "other" && x.name.trim().length > PERK_NAME_MAX) p[`extra:${x.key}:name`] = `Use ${PERK_NAME_MAX} characters or fewer.`;
-    else if (x.type !== "other" && !x.item) p[`extra:${x.key}:name`] = "Choose a perk.";
+    else if (x.type !== "other" && !x.item) p[`extra:${x.key}:name`] = "Choose an add-on.";
     else if (seen.has(id)) p[`extra:${x.key}:name`] = "Already in the list.";
     seen.add(id);
     if (x.pricing !== "included" && !(money(x.price) >= 0)) p[`extra:${x.key}:price`] = "Enter a price (0 or more).";

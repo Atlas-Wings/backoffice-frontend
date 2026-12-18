@@ -6,15 +6,17 @@ import { Tip } from "@/components/app/tip";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PERK_CATALOG, PERK_NAME_MAX, euro, perkName, perkPriceText, type ExtraPricing, type ExtraType, type PerkTypeDef } from "@/lib/products";
+import { PERK_CATALOG, PERK_NAME_MAX, perkName, type ExtraPricing, type ExtraType, type PerkTypeDef } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconPlus, IconTrash } from "./icons";
 import { Card, Err, MoneyBox, NOTE, type SectionProps } from "./product-fields";
 import { Segmented } from "./product-option-more";
 import { newKey, type ExtraRow } from "./product-model";
 
-// Perks (Optional), design/perks: Type → Perk (that type's list; Other = a name) → Pricing → Price.
-// The rows show: type icon · perk name · "Included" or "€12 per person".
+// Experience add-ons (batch 12 §2; was "Perks (Optional)", design/perks): Type → Add-on (that type's list;
+// Other = a name) → Pricing → Price → Required. Batch 12 §1: each row's Pricing, Price and Required are edited
+// in place (type and name stay; the row keeps its id, so the options' perkIds stay). §3: Required = always
+// added on the form, for Per person / Per group only (a small "Required" tag on the row).
 
 const TYPE_ICON: Record<ExtraType, typeof Isx.Coffee> = {
   food_drinks: Isx.Coffee,
@@ -39,8 +41,22 @@ function TypeIcon({ type, className }: { type: ExtraType; className?: string }) 
   );
 }
 
-type NewPerk = { type: ExtraType; item: string | null; name: string; pricing: ExtraPricing; price: string };
-const START: NewPerk = { type: "food_drinks", item: null, name: "", pricing: "perPerson", price: "" };
+type NewPerk = { type: ExtraType; item: string | null; name: string; pricing: ExtraPricing; price: string; required: boolean };
+const START: NewPerk = { type: "food_drinks", item: null, name: "", pricing: "perPerson", price: "", required: false };
+
+/** "Required": a checkbox, off and locked for Included (already part of the trip). */
+function RequiredBox({ checked, pricing, onChange, label }: { checked: boolean; pricing: ExtraPricing; onChange: (v: boolean) => void; label: string }) {
+  const off = pricing === "included";
+  return (
+    <label className={cn("inline-flex min-h-8 items-center gap-2 text-[calc(var(--aw-px)*12.5)] whitespace-nowrap max-md:min-h-11", off ? "cursor-default text-muted-foreground/60" : "cursor-pointer")} title={off ? "Included is already part of the trip." : "Always added on the form; the customer can't remove it."}>
+      <input type="checkbox" checked={!off && checked} disabled={off} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="size-4 shrink-0 accent-primary" />
+      Required
+    </label>
+  );
+}
+export function RequiredTag({ className }: { className?: string }) {
+  return <span className={cn("inline-flex h-[calc(var(--aw-px)*18)] shrink-0 items-center rounded-[calc(var(--aw-px)*5)] bg-amber-500/14 px-1.5 text-[calc(var(--aw-px)*10.5)] font-semibold text-amber-800 dark:text-amber-300", className)}>Required</span>;
+}
 
 export function PerksSection({ draft, set, issues, changed, bad, catalog: fromApi }: SectionProps & { bad: number; /** GET /products/options `perkTypes` (V45); the built-in list only as a fallback. */ catalog?: PerkTypeDef[] }) {
   const catalog = fromApi?.length ? fromApi : PERK_CATALOG;
@@ -60,7 +76,7 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
             ? "Already in the list."
             : null
       : !adding.item
-        ? "Choose a perk."
+        ? "Choose an add-on."
         : dupe
           ? "Already in the list."
           : null;
@@ -68,46 +84,70 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
   const add = () => {
     setTried(true);
     if (problem || priceBad) return;
-    const row: ExtraRow = { key: newKey(), id: null, type: adding.type, item: nameNeeded ? null : adding.item, name: nameNeeded ? adding.name.trim() : "", pricing: adding.pricing, price: adding.pricing === "included" ? "" : adding.price };
+    const row: ExtraRow = { key: newKey(), id: null, type: adding.type, item: nameNeeded ? null : adding.item, name: nameNeeded ? adding.name.trim() : "", pricing: adding.pricing, price: adding.pricing === "included" ? "" : adding.price, required: adding.pricing !== "included" && adding.required };
     set("extras", (l) => [...l, row]);
     setAdding({ ...START, type: adding.type });
     setTried(false);
   };
-  // Owner: Type · Perk · Pricing · Price · button on ONE row (desktop), the list rows in the same columns.
+  /** Edit one row in place (Pricing, Price, Required); Included clears the price and Required. */
+  const edit = (key: string, patch: Partial<Pick<ExtraRow, "pricing" | "price" | "required">>) =>
+    set("extras", (l) => l.map((y) => (y.key === key ? { ...y, ...patch, ...(patch.pricing === "included" ? { price: "", required: false } : {}) } : y)));
+  // Owner: Type · Add-on · Pricing · Price · Required · button on ONE row (desktop), the list rows in the same columns.
   // One grid for the header, the list and the add row (rows use `contents`), so the columns line up.
   const cell = "min-w-0 md:border-b md:border-dashed md:py-2";
   const head = "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden";
   return (
-    <Card id="extras" title="Perks (Optional)" sub="Things that come with the trip or that the customer can add on the form, like lunch or a camel ride." bad={bad} error={issues["section:extras"]}>
+    <Card id="extras" title="Experience add-ons" sub="Things that come with the trip or that the customer can add on the form, like lunch or a camel ride." bad={bad} error={issues["section:extras"]}>
       <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        <div className="flex flex-col gap-2 md:grid md:grid-cols-[calc(var(--aw-px)*160)_calc(var(--aw-px)*192)_max-content_calc(var(--aw-px)*112)_minmax(0,1fr)] md:items-center md:gap-x-3 md:gap-y-0">
+        <div className="flex flex-col gap-2 md:grid md:grid-cols-[calc(var(--aw-px)*150)_minmax(calc(var(--aw-px)*150),1fr)_max-content_calc(var(--aw-px)*112)_max-content_calc(var(--aw-px)*72)] md:items-center md:gap-x-3 md:gap-y-0">
           <span className={head}>Type</span>
-          <span className={head}>Perk</span>
+          <span className={head}>Add-on</span>
           <span className={head}>Pricing</span>
           <span className={head}>Price</span>
+          <span className={head} />
           <span className={head} />
           {draft.extras.map((x) => {
             const e = issues[`extra:${x.key}:name`] ?? issues[`extra:${x.key}:price`];
             const name = perkName({ type: x.type, item: x.item, name: x.name }, catalog);
             const typeLabel = catalog.find((t) => t.code === x.type)?.label ?? "";
             return (
-              <div key={x.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-dashed pb-2 md:contents">
-                <span className={cn(cell, "flex items-center gap-2")}>
+              <div key={x.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-dashed pb-3 md:contents">
+                <span className={cn(cell, "flex min-w-0 items-center gap-2")}>
                   <TypeIcon type={x.type} className="size-7" />
-                  <span className="truncate text-xs text-muted-foreground" title={typeLabel}>
+                  <span className="truncate text-xs text-muted-foreground md:hidden">{typeLabel} ·</span>
+                  <span className="truncate text-xs text-muted-foreground max-md:hidden" title={typeLabel}>
                     {typeLabel}
                   </span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium md:hidden">
+                    <span className="truncate" title={name}>
+                      {name || "—"}
+                    </span>
+                    {x.required && x.pricing !== "included" && <RequiredTag />}
+                  </span>
                 </span>
-                <span className={cn(cell, "truncate text-sm font-medium max-md:col-span-2 md:flex md:h-[calc(var(--aw-px)*44)] md:items-center")} title={name}>
-                  {name || "—"}
+                <span className={cn(cell, "flex min-w-0 items-center gap-1.5 text-sm font-medium max-md:hidden md:h-[calc(var(--aw-px)*49)]")}>
+                  <span className="truncate" title={name}>
+                    {name || "—"}
+                  </span>
+                  {x.required && x.pricing !== "included" && <RequiredTag />}
                 </span>
-                <span className={cn(cell, "text-xs md:flex md:h-[calc(var(--aw-px)*44)] md:items-center", x.pricing === "included" ? "font-medium text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>
-                  {PRICINGS.find((q) => q.value === x.pricing)?.label}
+                <span className={cn(cell, "max-md:col-span-2 md:flex md:h-[calc(var(--aw-px)*49)] md:items-center")}>
+                  <Segmented label={`${name || "Add-on"} pricing`} value={x.pricing} options={PRICINGS} onChange={(pricing) => edit(x.key, { pricing, ...(pricing !== "included" && !x.price.trim() ? { price: "0" } : {}) })} />
                 </span>
-                <span className={cn(cell, "text-sm tabular-nums md:flex md:h-[calc(var(--aw-px)*44)] md:items-center")}>{x.pricing === "included" ? "" : perkPriceText({ pricing: x.pricing, price: x.price.trim() ? Number(x.price.replace(",", ".")) : 0 }, euro).replace(/ per (person|group)$/, "")}</span>
-                <span className={cn(cell, "flex justify-end md:h-[calc(var(--aw-px)*44)] md:items-center")}>
-                  <Tip label={`Remove ${name || "this perk"}`}>
-                    <button type="button" aria-label={`Remove ${name || "this perk"}`} onClick={() => set("extras", (l) => l.filter((y) => y.key !== x.key))} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-10">
+                <span className={cn(cell, "md:flex md:h-[calc(var(--aw-px)*49)] md:items-center")}>
+                  {x.pricing !== "included" ? (
+                    <MoneyBox value={x.price} onChange={(price) => edit(x.key, { price })} placeholder="0" label={`${name || "Add-on"} price ${x.pricing === "perPerson" ? "per person" : "per group"}`} invalid={!!issues[`extra:${x.key}:price`]} className="w-full" />
+                  ) : (
+                    <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 md:hidden">Included in the trip</span>
+                  )}
+                </span>
+                <span className={cn(cell, "md:flex md:h-[calc(var(--aw-px)*49)] md:items-center")}>
+                  <RequiredBox checked={x.required} pricing={x.pricing} onChange={(required) => edit(x.key, { required })} label={`${name || "Add-on"} required`} />
+                </span>
+                {/* Phones: the bin on the first line, next to the name. */}
+                <span className={cn(cell, "flex justify-end max-md:col-start-2 max-md:row-start-1 md:h-[calc(var(--aw-px)*49)] md:items-center")}>
+                  <Tip label={`Remove ${name || "this add-on"}`}>
+                    <button type="button" aria-label={`Remove ${name || "this add-on"}`} onClick={() => set("extras", (l) => l.filter((y) => y.key !== x.key))} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-10">
                       <IconTrash className="size-4" />
                     </button>
                   </Tip>
@@ -124,26 +164,29 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
           {/* The add row: always there, same columns. Price is hidden for Included (its cell stays, the row keeps its layout). */}
           <div className="grid grid-cols-2 items-center gap-2 pt-1 md:contents">
             <span className="min-w-0 md:pt-2">
-              <OptionSelect value={adding.type} onChange={(v) => setAdding({ ...adding, type: v as ExtraType, item: null, name: "" })} options={TYPES} label="Perk type" className="w-full" />
+              <OptionSelect value={adding.type} onChange={(v) => setAdding({ ...adding, type: v as ExtraType, item: null, name: "" })} options={TYPES} label="Add-on type" className="w-full" />
             </span>
             <span className="min-w-0 md:pt-2">
               {nameNeeded ? (
-                <Input value={adding.name} maxLength={PERK_NAME_MAX + 10} placeholder="e.g. Henna tattoo" aria-label="Perk name" onChange={(ev) => setAdding({ ...adding, name: ev.target.value })} aria-invalid={tried && problem ? true : undefined} />
+                <Input value={adding.name} maxLength={PERK_NAME_MAX + 10} placeholder="e.g. Henna tattoo" aria-label="Add-on name" onChange={(ev) => setAdding({ ...adding, name: ev.target.value })} aria-invalid={tried && problem ? true : undefined} />
               ) : (
                 <OptionSelect
                   value={adding.item ?? ""}
                   onChange={(v) => setAdding({ ...adding, item: v || null })}
-                  options={[{ value: "", label: "Choose a perk" }, ...items.map((i) => ({ value: i.code, label: used.has(`${adding.type}:${i.code}`) ? `${i.label} (added)` : i.label }))]}
-                  label="Perk"
+                  options={[{ value: "", label: "Choose an add-on" }, ...items.map((i) => ({ value: i.code, label: used.has(`${adding.type}:${i.code}`) ? `${i.label} (added)` : i.label }))]}
+                  label="Add-on"
                   className="w-full"
                 />
               )}
             </span>
             <span className="col-span-2 min-w-0 md:col-span-1 md:pt-2">
-              <Segmented label="Pricing" value={adding.pricing} options={PRICINGS} onChange={(pricing) => setAdding({ ...adding, pricing })} />
+              <Segmented label="Pricing" value={adding.pricing} options={PRICINGS} onChange={(pricing) => setAdding({ ...adding, pricing, ...(pricing === "included" ? { required: false } : {}) })} />
             </span>
             <span className="min-w-0 md:pt-2">
-              {adding.pricing !== "included" && <MoneyBox value={adding.price} onChange={(price) => setAdding({ ...adding, price })} placeholder="0" label={`Perk price ${adding.pricing === "perPerson" ? "per person" : "per group"}`} invalid={tried && priceBad} className="w-full" />}
+              {adding.pricing !== "included" && <MoneyBox value={adding.price} onChange={(price) => setAdding({ ...adding, price })} placeholder="0" label={`Add-on price ${adding.pricing === "perPerson" ? "per person" : "per group"}`} invalid={tried && priceBad} className="w-full" />}
+            </span>
+            <span className="min-w-0 md:pt-2">
+              <RequiredBox checked={adding.required} pricing={adding.pricing} onChange={(required) => setAdding({ ...adding, required })} label="New add-on required" />
             </span>
             <span className="flex justify-end md:pt-2">
               <Button type="button" variant="outline" onClick={add} className="max-md:h-11 max-md:w-full">
@@ -154,7 +197,7 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
           </div>
         </div>
         {tried && (problem || priceBad) && <Err text={problem ?? "Enter a price (0 or more)."} />}
-        <p className={NOTE}>Included = part of the trip, shown as “Included” on the form. Per person or per group = the customer can add it; the total includes it.</p>
+        <p className={NOTE}>Included = part of the trip, shown as “Included” on the form. Per person or per group = the customer can add it; the total includes it. Required = always added; the customer can&apos;t remove it.</p>
       </div>
     </Card>
   );

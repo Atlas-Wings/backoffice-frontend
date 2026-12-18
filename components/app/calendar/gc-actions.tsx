@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { CommandPalette, type PaletteGroup } from "@/components/app/command-palette";
 import { BrandLogo } from "@/components/app/config/brand-logo";
-import { OptionSelect } from "@/components/app/data-table/option-select";
+import { ProductCombobox } from "@/components/app/product-combobox";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
-import type { BookingLists } from "@/lib/bookings";
+import { bookingsApi, type BookingLists } from "@/lib/bookings";
 import { addRules, calError, previewOf, raiseText, runs, RAISE_AMOUNT_MAX, RAISE_PERCENT_MAX, type Raise, type RuleInput, type RulePreview, type ScopeType } from "@/lib/calendar";
 import { euro } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -62,22 +62,57 @@ export function GcSelectionBar({ dates, today, stops, raises, onStop, onRaise, o
 
 // ---------------- the scope: All products / One category / One brand / One product ----------------
 
-export type Scope = { type: ScopeType; id: string };
-const NOUN: Record<ScopeType, string> = { ALL: "", CATEGORY: "category", BRAND: "brand", PRODUCT: "product" };
+/** `id`: the category, brand or product; OPTION: `id` = the product and `optionId` = its option (batch 12 §6). */
+export type Scope = { type: ScopeType; id: string; optionId?: string };
+const NOUN: Record<ScopeType, string> = { ALL: "", CATEGORY: "category", BRAND: "brand", PRODUCT: "product", OPTION: "option" };
+
+/** A product's options (for "One option"), asked once per product. */
+const optionsAsk = new Map<string, Promise<{ id: string; name: string }[]>>();
+function useProductOptions(productId: string) {
+  const [res, setRes] = useState<{ id: string; list: { id: string; name: string }[] | null }>({ id: "", list: null });
+  useEffect(() => {
+    if (!productId) return;
+    let live = true;
+    if (!optionsAsk.has(productId))
+      optionsAsk.set(
+        productId,
+        bookingsApi.product(productId).then(
+          (p) => p.options.map((o) => ({ id: o.id, name: o.name })),
+          (e) => {
+            optionsAsk.delete(productId);
+            throw e;
+          }
+        )
+      );
+    optionsAsk.get(productId)!.then(
+      (list) => live && setRes({ id: productId, list }),
+      () => live && setRes({ id: productId, list: [] })
+    );
+    return () => {
+      live = false;
+    };
+  }, [productId]);
+  return res.id === productId ? res.list : null;
+}
 
 function ScopePicker({ value, onChange, lists, invalid }: { value: Scope; onChange: (s: Scope) => void; lists: BookingLists | null; invalid: boolean }) {
   const n = lists?.products.length ?? 0;
-  const items: { type: ScopeType; title: string; list: { id: string; name: string }[] }[] = [
-    { type: "ALL", title: "All products", list: [] },
-    { type: "CATEGORY", title: "One category", list: lists?.categories ?? [] },
-    { type: "BRAND", title: "One brand", list: lists?.brands ?? [] },
-    { type: "PRODUCT", title: "One product", list: lists?.products ?? [] },
+  const products = (lists?.products ?? []).map((p) => ({ id: p.id, name: p.name }));
+  // Batch 12 §5: the same searchable list as the left rail; §6: "One option" = product, then option.
+  const items: { type: ScopeType; title: string; list: { id: string; name: string; icon?: ReactNode }[]; search: string; none: string }[] = [
+    { type: "ALL", title: "All products", list: [], search: "", none: "" },
+    { type: "CATEGORY", title: "One category", list: (lists?.categories ?? []).map((c) => ({ id: c.id, name: c.name })), search: "Search a category", none: "No category matches." },
+    { type: "BRAND", title: "One brand", list: (lists?.brands ?? []).map((b) => ({ id: b.id, name: b.name, icon: <BrandLogo brand={b} size={16} /> })), search: "Search a brand", none: "No brand matches." },
+    { type: "PRODUCT", title: "One product", list: products, search: "Search a product", none: "No product matches." },
+    { type: "OPTION", title: "One option", list: products, search: "Search a product", none: "No product matches." },
   ];
+  const options = useProductOptions(value.type === "OPTION" ? value.id : "");
   return (
     <div role="radiogroup" aria-label="For" className="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
       {items.map((it) => {
         const on = value.type === it.type;
         const pickIt = () => !on && onChange({ type: it.type, id: "" });
+        const bad = on && invalid && it.type !== "ALL" && (!value.id || (it.type === "OPTION" && !value.optionId));
         return (
           <div
             key={it.type}
@@ -93,8 +128,9 @@ function ScopePicker({ value, onChange, lists, invalid }: { value: Scope; onChan
             }}
             className={cn(
               "flex min-h-[calc(var(--aw-px)*64)] cursor-pointer gap-2.5 rounded-[var(--radius)] border px-3 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              it.type === "OPTION" && "col-span-2 max-sm:col-span-1",
               on ? "border-foreground/60 bg-muted/60" : "hover:bg-muted/40",
-              on && invalid && it.type !== "ALL" && !value.id && "border-destructive"
+              bad && "border-destructive"
             )}
           >
             <span className={cn("mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border-2", on ? "border-foreground" : "border-muted-foreground/50")}>{on && <i className="size-2 rounded-full bg-foreground" />}</span>
@@ -105,11 +141,32 @@ function ScopePicker({ value, onChange, lists, invalid }: { value: Scope; onChan
                   {n} {n === 1 ? "product" : "products"}, every brand
                 </small>
               ) : on ? (
-                <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                  <OptionSelect value={value.id} onChange={(id) => onChange({ type: it.type, id })} options={[{ value: "", label: "Choose…" }, ...it.list.map((x) => ({ value: x.id, label: x.name }))]} label={it.title} className="h-8 w-full bg-background max-md:h-10" />
+                <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className={cn("grid gap-2", it.type === "OPTION" && "grid-cols-2 max-sm:grid-cols-1")}>
+                  <ProductCombobox
+                    id={`gc-scope-${it.type.toLowerCase()}`}
+                    value={value.id}
+                    onChange={(id) => onChange({ type: it.type, id, optionId: "" })}
+                    placeholder={it.search}
+                    noMatch={it.none}
+                    invalid={bad && !value.id}
+                    products={it.list}
+                    className="w-full bg-background"
+                  />
+                  {it.type === "OPTION" && (
+                    <ProductCombobox
+                      id="gc-scope-option-pick"
+                      value={value.optionId ?? ""}
+                      onChange={(optionId) => onChange({ ...value, optionId })}
+                      placeholder={!value.id ? "Choose the product first" : options === null ? "Loading the options…" : "Search an option"}
+                      noMatch={options?.length === 0 ? "This product has no options." : "No option matches."}
+                      invalid={bad && !!value.id && !value.optionId}
+                      products={options ?? []}
+                      className={cn("w-full bg-background", !value.id && "pointer-events-none opacity-50")}
+                    />
+                  )}
                 </span>
               ) : (
-                <small className="text-[calc(var(--aw-px)*12)] text-muted-foreground">Choose…</small>
+                <small className="text-[calc(var(--aw-px)*12)] text-muted-foreground">{it.type === "OPTION" ? "Choose a product, then one of its options" : "Choose…"}</small>
               )}
             </span>
           </div>
@@ -141,7 +198,8 @@ function usePreview(base: Omit<RuleInput, "from" | "to"> | null, dates: string[]
   return base && res.key === key ? { data: res.data, loading: false } : { data: null, loading: !!base };
 }
 
-const scopeBody = (s: Scope) => ({ scope: s.type, scopeId: s.type === "ALL" ? null : s.id });
+/** OPTION (batch 12 §6): scopeId = the product, optionId = the option; other scopes leave optionId out. */
+const scopeBody = (s: Scope) => (s.type === "OPTION" ? { scope: s.type, scopeId: s.id || null, optionId: s.optionId || null } : { scope: s.type, scopeId: s.type === "ALL" ? null : s.id });
 
 // ---------------- stop reservations (the shared palette) ----------------
 
@@ -156,6 +214,14 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Batch 12 §6 (owner): "One option" = pick the product, then one of its options (scope OPTION).
+  const [opt, setOpt] = useState<{ id: string; optionId: string }>({ id: "", optionId: "" });
+  const options = useProductOptions(opt.id);
+  const optName = (() => {
+    const p = lists?.products.find((x) => x.id === opt.id);
+    const o = options?.find((x) => x.id === opt.optionId);
+    return p && o ? `${o.name} · ${p.name}` : "One option";
+  })();
 
   const n = lists?.products.length ?? 0;
   const rows = useMemo<StopRow[]>(
@@ -164,8 +230,9 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
       ...(lists?.categories ?? []).map((c): StopRow => ({ key: `CATEGORY:${c.id}`, scope: { type: "CATEGORY", id: c.id }, name: c.name })),
       ...(lists?.brands ?? []).map((b): StopRow => ({ key: `BRAND:${b.id}`, scope: { type: "BRAND", id: b.id }, name: b.name })),
       ...(lists?.products ?? []).map((p): StopRow => ({ key: `PRODUCT:${p.id}`, scope: { type: "PRODUCT", id: p.id }, name: p.name })),
+      { key: "OPTION:", scope: { type: "OPTION", id: opt.id, optionId: opt.optionId }, name: optName },
     ],
-    [lists]
+    [lists, opt, optName]
   );
   const rowOf = (key: string | null) => rows.find((r) => r.key === key) ?? rows[0];
 
@@ -173,7 +240,15 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
     if (!lists) return null;
     const hit = (name: string) => !query || name.toLowerCase().includes(query);
     return [
-      { key: "quick", label: "Quick", hideOnSearch: false, items: hit("All products") ? [{ key: "ALL:", label: "All products", sub: `${n} ${n === 1 ? "product" : "products"}, every brand`, strong: true }] : [] },
+      {
+        key: "quick",
+        label: "Quick",
+        hideOnSearch: false,
+        items: [
+          ...(hit("All products") ? [{ key: "ALL:", label: "All products", sub: `${n} ${n === 1 ? "product" : "products"}, every brand`, strong: true }] : []),
+          ...(hit("one option") ? [{ key: "OPTION:", label: "One option", sub: "Choose a product, then one of its options" }] : []),
+        ],
+      },
       { key: "categories", label: "Categories", items: lists.categories.filter((c) => hit(c.name)).map((c) => ({ key: `CATEGORY:${c.id}`, label: c.name })) },
       { key: "brands", label: "Brands", items: lists.brands.filter((b) => hit(b.name)).map((b) => ({ key: `BRAND:${b.id}`, label: b.name, leading: <BrandLogo brand={b} size={16} /> })) },
       { key: "products", label: "Products", items: lists.products.filter((p) => hit(p.name)).map((p) => ({ key: `PRODUCT:${p.id}`, label: p.name, sub: p.categoryPath.join(" › ") || undefined })) },
@@ -183,6 +258,10 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
   /** The red button: stop for the picked row (the palette's state). */
   async function apply(key: string | null) {
     if (pending) return;
+    if (rowOf(key).scope.type === "OPTION" && (!opt.id || !opt.optionId)) {
+      setError(opt.id ? "Choose the option." : "Choose the product, then the option.");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -199,9 +278,9 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
     <CommandPalette
       onClose={onClose}
       title="Stop reservations"
-      description={`${selectionLong(dates, today)} · ${daysText(dates.length)}${runsN > 1 ? ` · ${runsN} rules (the days are not in a row)` : ""} · applies to every option`}
+      description={`${selectionLong(dates, today)} · ${daysText(dates.length)}${runsN > 1 ? ` · ${runsN} rules (the days are not in a row)` : ""} · applies to every option, or to one with “One option”`}
       showTitle
-      placeholder="Stop for… type a category, brand or product"
+      placeholder="Stop for… type a category, brand, product or “one option”"
       phonePlaceholder="Type a category, brand or product"
       searchLabel="Stop for"
       listLabel="What to stop"
@@ -213,7 +292,29 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
       pending={pending}
       error={error}
       onErrorClear={() => setError(null)}
-      below={(st) => <StopBelow row={rowOf(st.picked)} dates={dates} reason={reason} setReason={setReason} pending={pending} />}
+      below={(st) => (
+        <StopBelow
+          row={rowOf(st.picked)}
+          dates={dates}
+          reason={reason}
+          setReason={setReason}
+          pending={pending}
+          optionPick={
+            rowOf(st.picked).scope.type === "OPTION" ? (
+              <OptionPick
+                products={(lists?.products ?? []).map((p) => ({ id: p.id, name: p.name }))}
+                options={options}
+                value={opt}
+                invalid={!!error}
+                onChange={(v) => {
+                  setOpt(v);
+                  setError(null);
+                }}
+              />
+            ) : null
+          }
+        />
+      )}
       enterHint="pick"
       actions={(st) => (
         <>
@@ -231,18 +332,38 @@ export function StopDialog({ dates, today, lists, onClose, onDone }: { dates: st
 }
 
 /** Under the list: what is picked, the reason, and what happens (bookings kept). */
-function StopBelow({ row, dates, reason, setReason, pending }: { row: StopRow; dates: string[]; reason: string; setReason: (v: string) => void; pending: boolean }) {
-  const pv = usePreview({ kind: "STOP", ...scopeBody(row.scope) }, dates);
+/** "One option": the product, then one of its options (both searchable). */
+function OptionPick({ products, options, value, invalid, onChange }: { products: { id: string; name: string }[]; options: { id: string; name: string }[] | null; value: { id: string; optionId: string }; invalid?: boolean; onChange: (v: { id: string; optionId: string }) => void }) {
+  return (
+    <span className="grid min-w-0 grid-cols-2 gap-2 max-md:grid-cols-1">
+      <ProductCombobox id="gc-stop-product" value={value.id} onChange={(id) => onChange({ id, optionId: "" })} placeholder="Search a product" invalid={invalid && !value.id} products={products} className="w-full bg-background" />
+      <ProductCombobox
+        id="gc-stop-option"
+        value={value.optionId}
+        onChange={(optionId) => onChange({ ...value, optionId })}
+        placeholder={!value.id ? "Choose the product first" : options === null ? "Loading the options…" : "Search an option"}
+        noMatch={options?.length === 0 ? "This product has no options." : "No option matches."}
+        invalid={invalid && !!value.id && !value.optionId}
+        products={options ?? []}
+        className={cn("w-full bg-background", !value.id && "pointer-events-none opacity-50")}
+      />
+    </span>
+  );
+}
+
+function StopBelow({ row, dates, reason, setReason, pending, optionPick }: { row: StopRow; dates: string[]; reason: string; setReason: (v: string) => void; pending: boolean; /** "One option": the two pickers in place of the name. */ optionPick?: ReactNode }) {
+  const ready = row.scope.type !== "OPTION" || (!!row.scope.id && !!row.scope.optionId);
+  const pv = usePreview(ready ? { kind: "STOP", ...scopeBody(row.scope) } : null, dates);
   const kept = pv.data?.bookingsKept ?? 0;
   const type = row.scope.type;
   return (
     <div className="flex flex-col gap-2.5 px-4 py-3">
       {/* Desktop: "Stop for" and the reason on one row, to keep the palette short. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-end gap-3 max-md:grid-cols-1">
-        <p className="flex min-w-0 flex-col gap-1 text-[calc(var(--aw-px)*12.5)]">
+      <div className={cn("grid items-end gap-3", optionPick ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] max-md:grid-cols-1")}>
+        <div className="flex min-w-0 flex-col gap-1 text-[calc(var(--aw-px)*12.5)]">
           <span className="text-[calc(var(--aw-px)*10.5)] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Stop for</span>
-          <b className="truncate leading-9 font-semibold max-md:leading-normal">{row.name}</b>
-        </p>
+          {optionPick ?? <b className="truncate leading-9 font-semibold max-md:leading-normal">{row.name}</b>}
+        </div>
         <label className="flex min-w-0 flex-col gap-1 text-[calc(var(--aw-px)*12.5)]">
           <span>
             <b className="font-semibold">Reason</b> <span className="text-muted-foreground">Optional · only the team sees it</span>
@@ -259,12 +380,18 @@ function StopBelow({ row, dates, reason, setReason, pending }: { row: StopRow; d
       </div>
       <div className="rounded-[var(--radius)] bg-muted/60 px-3 py-2">
         <Note>
-          {type === "BRAND" ? (
+          {type === "OPTION" ? (
+            ready ? (
+              <>The booking forms and the manual booking form can&apos;t pick these dates for {row.name}. The other options stay open. </>
+            ) : (
+              <>Choose the product, then the option to stop. </>
+            )
+          ) : type === "BRAND" ? (
             <>The {row.name}&apos;s booking form stops showing these dates. The office can still add a booking by hand (with a warning). </>
           ) : (
             <>The booking forms and the manual booking form can&apos;t pick these dates{type === "ALL" ? "" : ` for ${row.name}`}. </>
           )}
-          {pv.loading ? (
+          {!ready ? null : pv.loading ? (
             <Bone w={120} h={10} className="inline-block align-middle" />
           ) : kept > 0 ? (
             <>
@@ -300,9 +427,9 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
   const lower = mode === "lower";
   const v = Number(text.replace(",", "."));
   const ok = text.trim() !== "" && Number.isFinite(v) && v > 0;
-  const missing = scope.type !== "ALL" && !scope.id;
+  const missing = scope.type !== "ALL" && (!scope.id || (scope.type === "OPTION" && !scope.optionId));
   let problem: string | null = null;
-  if (missing) problem = `Choose the ${NOUN[scope.type]}.`;
+  if (missing) problem = scope.type === "OPTION" && scope.id ? "Choose the option." : `Choose the ${scope.type === "OPTION" ? "product" : NOUN[scope.type]}.`;
   else if (!ok) problem = "Type an amount above 0.";
   else if (unit === "percent" && lower && v > 100) problem = "Lower by 100% at most (100% = free).";
   else if (unit === "percent" && v > RAISE_PERCENT_MAX) problem = `Raise by ${RAISE_PERCENT_MAX}% at most.`;
@@ -333,7 +460,7 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
       onOpenChange={(o) => !o && onClose()}
       pending={pending}
       title="Change the price"
-      sub={`${selectionLong(dates, today)} · ${daysText(dates.length)} · applies to every option of the products`}
+      sub={`${selectionLong(dates, today)} · ${daysText(dates.length)} · ${scope.type === "OPTION" ? "applies to one option only" : "applies to every option of the products"}`}
       foot={
         <>
           <Button variant="outline" onClick={onClose} disabled={pending}>
@@ -389,10 +516,16 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
         />
       </div>
       <small className="-mt-1 text-[calc(var(--aw-px)*12)] text-muted-foreground">
-        {lower ? "Off the product price (all options, all people types). A price never goes below €0." : "On top of the product price (all options, all people types)."}
+        {scope.type === "OPTION"
+          ? lower
+            ? "Off this option's price (all people types). A price never goes below €0."
+            : "On top of this option's price (all people types)."
+          : lower
+            ? "Off the product price (all options, all people types). A price never goes below €0."
+            : "On top of the product price (all options, all people types)."}
       </small>
       {tried && problem && <Err id={errId}>{problem}</Err>}
-      <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*12.5)]">
+      <div className="shrink-0 overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*12.5)]">
         <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] gap-2 border-b bg-muted/40 px-3 py-2 font-medium text-muted-foreground">
           <span>The form shows (adult, cheapest option)</span>
           <span className="text-right">Normal</span>
@@ -407,8 +540,8 @@ export function PriceChangeDialog({ dates, today, lists, onClose, onDone }: { da
         ) : ex && change ? (
           <>
             <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*70)_calc(var(--aw-px)*110)] items-center gap-2 border-b px-3 py-2">
-              <span className="truncate" title={ex.productName}>
-                {ex.productName}
+              <span className="truncate" title={ex.optionName ? `${ex.optionName} · ${ex.productName}` : ex.productName}>
+                {ex.optionName ? `${ex.optionName} · ${ex.productName}` : ex.productName}
               </span>
               <s className="text-right text-muted-foreground tabular-nums">{euro(ex.price)}</s>
               <b className="flex items-center justify-end gap-1.5 font-semibold tabular-nums">

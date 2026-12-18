@@ -503,7 +503,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     const now = types.map((t) => ({ label: t.label, count: d.people[t.code] ?? 0 }));
     if (prod && peopleText(orig.people) !== peopleText(now)) out.push({ key: "people", text: `People ${peopleText(orig.people)} → ${peopleText(now)}` });
     const ex = (x: Record<string, number>) => JSON.stringify(Object.entries(x).filter(([, n]) => n > 0).sort());
-    if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Extras" });
+    if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Experience add-ons" });
     if (o.guide !== d.guide) out.push({ key: "guide", text: d.guide ? "Guide added" : "Guide removed" });
     if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
     if (o.name !== d.name || o.phone !== d.phone || o.country !== d.country || o.email !== d.email) out.push({ key: "customer", text: "Customer" });
@@ -865,7 +865,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                   </Field>
                 )}
                 {prod.extras.some((x) => offers(prod, d.optionId, x.id)) ? (
-                  <Field label="Extras" changed={changed("extras")}>
+                  <Field label="Experience add-ons" changed={changed("extras")}>
                     <div className="space-y-2">
                       {prod.extras.filter((x) => offers(prod, d.optionId, x.id)).map((x) => {
                         const qn = d.extras[x.id] ?? 0;
@@ -890,7 +890,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     </div>
                   </Field>
                 ) : (
-                  !prod.pickup && !prod.transfer && <p className={HINT}>No pickup or extras for this product.</p>
+                  !prod.pickup && !prod.transfer && <p className={HINT}>No pickup or add-ons for this product.</p>
                 )}
               </>
             )}

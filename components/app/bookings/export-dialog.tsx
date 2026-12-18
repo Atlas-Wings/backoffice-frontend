@@ -47,7 +47,7 @@ export const EXPORT_FIELDS: Field[] = [
   { id: "guidePrice", group: "Guide", label: "Guide price" },
   { id: "total", group: "Price", label: "Total", value: (r) => eur(r.total) },
   { id: "payment", group: "Price", label: "Payment status", value: (r) => PAYMENT[r.paymentStatus].label },
-  { id: "extras", group: "Price", label: "Perks" },
+  { id: "extras", group: "Price", label: "Experience add-ons" },
   { id: "depositDue", group: "Price", label: "Deposit due" },
   { id: "amountPaid", group: "Price", label: "Amount paid" },
   { id: "leftToPay", group: "Price", label: "Left to pay" },

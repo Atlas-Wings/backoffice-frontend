@@ -17,7 +17,8 @@ export const GLOBAL_CAL_MOCK = BOOKINGS_MOCK;
 /** % or € on top of the product price. Only raises in v1 (lower comes later). */
 export type Raise = { type: "percent" | "amount"; value: number };
 export type RuleKind = "STOP" | "RAISE";
-export type ScopeType = "ALL" | "CATEGORY" | "BRAND" | "PRODUCT";
+/** Batch 12 §6 (api-contract): OPTION = one option of one product: `scopeId` = the product, `optionId` = the option. RAISE and STOP. */
+export type ScopeType = "ALL" | "CATEGORY" | "BRAND" | "PRODUCT" | "OPTION";
 
 /** A booking in a day (click → GET /bookings/{id}). */
 export type CalBooking = {
@@ -39,7 +40,7 @@ export type CalBooking = {
 /** Added by the page: the booking's day and the product picture. */
 export type DayBooking = CalBooking & { tripDate: string; imageUrl: string | null };
 
-export type DayRule = { id: string; kind: RuleKind; scope: ScopeType; scopeName: string | null };
+export type DayRule = { id: string; kind: RuleKind; scope: ScopeType; optionId?: string | null; scopeName: string | null };
 /** One line per option (V34): seats are per option. `optionId`/`optionName`: older answers have none. */
 export type ProductSeats = { productId: string; productName: string; optionId?: string | null; optionName?: string | null; seatsTaken: number; seatsLimit: number | null; full: boolean; open: boolean };
 /** "Ourika day trip · Shared tour" (the option's name when there is one). */
@@ -75,6 +76,8 @@ export type CalRule = {
   kind: RuleKind;
   scope: ScopeType;
   scopeId: string | null;
+  /** OPTION only (else null); then scopeName = "<option name> · <product name>". */
+  optionId?: string | null;
   scopeName: string | null;
   from: string;
   to: string;
@@ -86,8 +89,10 @@ export type CalRule = {
 };
 
 /** POST /calendar/rules and /calendar/rules/preview. */
-export type RuleInput = { kind: RuleKind; scope: ScopeType; scopeId: string | null; from: string; to: string; priceChange?: Raise; reason?: string | null };
-export type RulePreview = { bookingsKept: number; productsAffected: number; example: { productId: string; productName: string; price: number; raisedPrice: number } | null };
+/** OPTION: `scopeId` = the product, `optionId` = its option (both required); other scopes leave `optionId` out. */
+export type RuleInput = { kind: RuleKind; scope: ScopeType; scopeId: string | null; optionId?: string | null; from: string; to: string; priceChange?: Raise; reason?: string | null };
+/** `example.optionName`: the option for OPTION, else null. */
+export type RulePreview = { bookingsKept: number; productsAffected: number; example: { productId: string; productName: string; price: number; raisedPrice: number; optionName?: string | null } | null };
 
 export type CalQuery = { from: string; to: string; categoryId?: string; brandId?: string; productId?: string; assignedTo?: string; statuses: BookingStatus[] };
 
@@ -151,6 +156,18 @@ export function calError(e: unknown): string {
     const reasons = e.data?.reasons;
     if (Array.isArray(reasons) && reasons.length)
       return reasons
+        // Batch 12 §6: the OPTION reasons in plain words.
+        .map((r) =>
+          /^optionId: required/.test(String(r))
+            ? "x: choose the option."
+            : /^optionId: not an option/.test(String(r))
+              ? "x: this option is not part of the product. Choose it again."
+              : /^optionId: only for/.test(String(r))
+                ? "x: an option can be chosen only with “One option”."
+                : /^scopeId: unknown product/.test(String(r))
+                  ? "x: this product no longer exists."
+                  : r
+        )
         .map((r) => String(r).replace(/^[\w.[\]]+:\s*/, ""))
         .map((r) => r.charAt(0).toUpperCase() + r.slice(1))
         .join(" ");
@@ -211,4 +228,6 @@ export function rangeText(from: string, to: string) {
   if (from === to) return short(from);
   return from.slice(0, 7) === to.slice(0, 7) ? `${short(from).replace(/ \w+$/, "")} – ${short(to)}` : `${short(from)} – ${short(to)}`;
 }
-export const scopeLabel = (scope: ScopeType, name: string | null) => (scope === "ALL" ? "All products" : `${scope === "CATEGORY" ? "Category" : scope === "BRAND" ? "Brand" : "Product"} ${name ?? ""}`.trim());
+/** "Category Desert", "Option Sunset camel ride · Desert trip" (OPTION: scopeName = "<option> · <product>"). */
+export const scopeLabel = (scope: ScopeType, name: string | null) =>
+  scope === "ALL" ? "All products" : `${scope === "CATEGORY" ? "Category" : scope === "BRAND" ? "Brand" : scope === "OPTION" ? "Option" : "Product"} ${name ?? ""}`.trim();
