@@ -16,6 +16,7 @@ import {
   normalizePrefs,
   PREFS_CHANNEL,
   knowsCustomAccents,
+  knowsProductTabs,
   knowsSubMenuHover,
   knowsNavCountModules,
   toRequest,
@@ -27,7 +28,7 @@ import {
 /** The page sections, for the "Saved" / error line next to the right title. */
 export type PrefSection = "colour" | "layout" | "text" | "comfort";
 
-type AnyKey = PrefKey | "accent" | "customAccents" | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "stickyHeaders" | "showTooltips" | "showNavCounts" | "navCountModules";
+type AnyKey = PrefKey | "accent" | "customAccents" | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "productTabs" | "stickyHeaders" | "showTooltips" | "showNavCounts" | "navCountModules";
 
 const SECTION_OF: Record<AnyKey, PrefSection> = {
   theme: "colour",
@@ -43,6 +44,7 @@ const SECTION_OF: Record<AnyKey, PrefSection> = {
   activeMarker: "comfort",
   menuOpenOnHover: "comfort",
   subMenuOpenOnHover: "comfort",
+  productTabs: "comfort",
   stickyHeaders: "comfort",
   showTooltips: "comfort",
   showNavCounts: "comfort",
@@ -76,6 +78,8 @@ type PrefsContext = {
   subMenuHoverKnown: boolean;
   /** The backend stores the per-item counters (it sends navCountModules back); else the boxes are locked. */
   navCountsKnown: boolean;
+  /** The backend stores "Product page in tabs" (it sends productTabs back); else the switch is off and locked. */
+  productTabsKnown: boolean;
 };
 
 /** One shape for comparing: normalized, saved colours as a set (order and doubles don't count). */
@@ -98,6 +102,7 @@ const Context = createContext<PrefsContext>({
   status: null,
   subMenuHoverKnown: false,
   navCountsKnown: false,
+  productTabsKnown: false,
 });
 
 export const usePrefs = () => useContext(Context);
@@ -114,6 +119,7 @@ export function PreferencesProvider({
   customAccentsKnown = true,
   subMenuHoverKnown = false,
   navCountsKnown = false,
+  productTabsKnown = false,
   children,
 }: {
   initial: Preferences;
@@ -123,6 +129,8 @@ export function PreferencesProvider({
   subMenuHoverKnown?: boolean;
   /** The backend sends navCountModules; an older one refuses the field, so it is not sent. */
   navCountsKnown?: boolean;
+  /** The backend sends productTabs; an older one refuses the field, so it is not sent. */
+  productTabsKnown?: boolean;
   children: ReactNode;
 }) {
   const [saved, setSaved] = useState(initial);
@@ -132,6 +140,8 @@ export function PreferencesProvider({
   const withSubHoverRef = useRef(subMenuHoverKnown);
   const [withNavCounts, setWithNavCounts] = useState(navCountsKnown);
   const withNavCountsRef = useRef(navCountsKnown);
+  const [withProductTabs, setWithProductTabs] = useState(productTabsKnown);
+  const withProductTabsRef = useRef(productTabsKnown);
   const latest = useRef(initial);
   const savedRef = useRef(initial);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -181,12 +191,14 @@ export function PreferencesProvider({
 
   const commit = useCallback(async () => {
     const body = latest.current;
-    const raw = await api<Record<string, unknown>>(APPEARANCE_PATH, { method: "PUT", body: toRequest(body, withCustom.current, withSubHoverRef.current, withNavCountsRef.current) });
+    const raw = await api<Record<string, unknown>>(APPEARANCE_PATH, { method: "PUT", body: toRequest(body, withCustom.current, withSubHoverRef.current, withNavCountsRef.current, withProductTabsRef.current) });
     withCustom.current = knowsCustomAccents(raw);
     withSubHoverRef.current = knowsSubMenuHover(raw);
     setWithSubHover(withSubHoverRef.current);
     withNavCountsRef.current = knowsNavCountModules(raw);
     setWithNavCounts(withNavCountsRef.current);
+    withProductTabsRef.current = knowsProductTabs(raw);
+    setWithProductTabs(withProductTabsRef.current);
     const next = normalizePrefs(raw);
     savedRef.current = next;
     setSaved(next);
@@ -211,8 +223,8 @@ export function PreferencesProvider({
   }, [draft, saved]);
 
   const value = useMemo(
-    () => ({ prefs: saved, draft, changed, setPref, setPrefs, reset, discard, commit, status: null, subMenuHoverKnown: withSubHover, navCountsKnown: withNavCounts }),
-    [saved, draft, changed, setPref, setPrefs, reset, discard, commit, withSubHover, withNavCounts]
+    () => ({ prefs: saved, draft, changed, setPref, setPrefs, reset, discard, commit, status: null, subMenuHoverKnown: withSubHover, navCountsKnown: withNavCounts, productTabsKnown: withProductTabs }),
+    [saved, draft, changed, setPref, setPrefs, reset, discard, commit, withSubHover, withNavCounts, withProductTabs]
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

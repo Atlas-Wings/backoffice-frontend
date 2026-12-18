@@ -13,6 +13,18 @@ import { Tip } from "@/components/app/tip";
 import { MAP_HOME, type PickupMode } from "@/lib/products";
 import { cn } from "@/lib/utils";
 
+/** The map's box changed size (e.g. a hidden product tab is shown again): Leaflet measures again. */
+function SizeWatch() {
+  const map = useMap();
+  useEffect(() => {
+    const el = map.getContainer();
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
+}
+
 export type MapPin = { key: string; n: number; lat: number; lng: number; name: string };
 export type MapRing = { km: number; label: string; colour: string };
 /** A search result picked: where, and a short name for it. */
@@ -282,6 +294,7 @@ export default function PickupMap({
     <MapContainer center={[MAP_HOME.lat, MAP_HOME.lng]} zoom={MAP_HOME.zoom} zoomControl={false} scrollWheelZoom={false} className="h-full w-full" style={{ cursor: "crosshair" }} aria-label={label}>
       <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <FirstView bounds={fit} />
+      <SizeWatch />
       <Clicks onPick={onPick} />
       <SearchBox placeholder={searchLabel ?? (mode === "places" ? "Search a hotel, an airport, a district…" : "Search the center: a hotel, a district…")} onFound={onFound} />
       <Controls fit={fit} fitLabel={fitLabel ?? (mode === "places" ? "Fit to places" : "Fit to rings")} />

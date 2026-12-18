@@ -95,7 +95,7 @@ const FIELD_NAMES: Record<PrefField, string> = {
 
 export function GeneralSettings() {
   // The page shows the SELECTIONS (draft); the app keeps the saved look until Save.
-  const { prefs: saved, draft: prefs, setPref, setPrefs, status, changed, commit, discard, subMenuHoverKnown, navCountsKnown } = usePrefs();
+  const { prefs: saved, draft: prefs, setPref, setPrefs, status, changed, commit, discard, subMenuHoverKnown, navCountsKnown, productTabsKnown } = usePrefs();
   const fav = useFaviconDraft();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -231,7 +231,8 @@ export function GeneralSettings() {
         </Row>
         {SWITCHES.map((s) => {
           // "Open sub-menus on hover" needs the backend field: an older backend refuses it, so the switch stays off and locked.
-          const locked = s.key === "subMenuOpenOnHover" && !subMenuHoverKnown;
+          // "Product page in tabs" too (batch: productTabs).
+          const locked = (s.key === "subMenuOpenOnHover" && !subMenuHoverKnown) || (s.key === "productTabs" && !productTabsKnown);
           // "Show counters" is an "all" switch over the items below (on / mixed "–" / off); a click from mixed turns all on.
           const counts = s.key === "showNavCounts" && navCountsKnown ? navCountsState(prefs) : null;
           const toggle = counts ? (

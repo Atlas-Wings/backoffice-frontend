@@ -17,6 +17,7 @@ import { Tip } from "@/components/app/tip";
 import { useBookingLink } from "./booking-link";
 import { IconArrowLeft, IconCalendarB, IconLink, IconSections } from "./icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
+import { usePrefs } from "@/components/app/preferences-provider";
 import { useLoad } from "./parts";
 import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
@@ -192,7 +193,8 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
     setServer({});
     if (Object.keys(all).length) {
       const first = SECTIONS.find((s) => Object.keys(all).some((k) => sectionOf(k) === s.id));
-      if (first) document.getElementById(`sec-${first.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Tabs: open the first section with a problem; long page: scroll to it.
+      if (first) nav.jump(first.id);
       return;
     }
     if (uploading) return;
@@ -256,7 +258,13 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const link = useBookingLink((text: ReactNode) => setToast({ id: ++seq.current, text }));
-  const spy = useSectionSpy(top.offset);
+  // Settings › General › "Product page in tabs": one section at a time; the menu and the chips switch them.
+  const tabs = usePrefs().prefs.productTabs;
+  const spy = useSectionSpy(top.offset, !tabs);
+  const tab = useSectionTab();
+  const nav = tabs ? tab : spy;
+  /** In tab mode only the current section is shown (the others stay mounted, so nothing typed is lost). */
+  const only = (id: SectionId) => (tabs && tab.current !== id ? "hidden" : "contents");
 
   return (
     <div className="pb-24 max-md:pb-40" style={{ "--sec-offset": `${top.offset}px` } as CSSProperties}>
@@ -321,28 +329,46 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         </p>
       )}
 
-      <SectionChips bad={badBy} spy={spy} top={top.header} chipsRef={top.chipsRef} />
+      <SectionChips bad={badBy} spy={nav} top={top.header} chipsRef={top.chipsRef} />
       <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
           {/* Owner's order: Info and images, Accessibility and fitness, Highlights, Included, FAQ, Perks, Trust signals,
               Cancellation, Options and prices (People types inside), Deposit. */}
-          <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
-          <AccessSection {...props} />
-          <HighlightsSection {...props} />
-          <IncludedSections {...props} />
-          <FaqSection {...props} bad={badBy.faq ?? 0} />
-          <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
-          <TrustSection {...props} defs={options.trustSignals} />
-          <CancelSection {...props} hours={options.freeCancellationHours} />
-          <AdditionalInfoSection {...props} />
-          <OptionsSection
-            {...props}
-            productId={saved.id || null}
-            bad={badBy.options ?? 0}
-          />
-          <DepositSection {...props} />
+          <div className={only("info")}>
+            <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
+          </div>
+          <div className={only("access")}>
+            <AccessSection {...props} />
+          </div>
+          <div className={only("highlights")}>
+            <HighlightsSection {...props} />
+          </div>
+          <div className={only("included")}>
+            <IncludedSections {...props} />
+          </div>
+          <div className={only("faq")}>
+            <FaqSection {...props} bad={badBy.faq ?? 0} />
+          </div>
+          <div className={only("extras")}>
+            <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
+          </div>
+          <div className={only("trust")}>
+            <TrustSection {...props} defs={options.trustSignals} />
+          </div>
+          <div className={only("cancel")}>
+            <CancelSection {...props} hours={options.freeCancellationHours} />
+          </div>
+          <div className={only("additional")}>
+            <AdditionalInfoSection {...props} />
+          </div>
+          <div className={only("options")}>
+            <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+          </div>
+          <div className={only("deposit")}>
+            <DepositSection {...props} />
+          </div>
         </div>
-        <SectionNav bad={badBy} spy={spy} />
+        <SectionNav bad={badBy} spy={nav} />
       </div>
 
       {(n > 0 || blocked || error) && (
@@ -483,7 +509,7 @@ type Spy = { current: SectionId; jump: (id: SectionId) => void };
  * bottom of the page, the last section. A click in the menu wins until the user scrolls
  * by hand (wheel, touch, keys).
  */
-function useSectionSpy(offset: number): Spy {
+function useSectionSpy(offset: number, enabled = true): Spy {
   const [current, setCurrent] = useState<SectionId>(SECTIONS[0].id);
   const pinned = useRef<SectionId | null>(null);
   const off = useRef(offset);
@@ -491,6 +517,7 @@ function useSectionSpy(offset: number): Spy {
     off.current = offset;
   }, [offset]);
   useEffect(() => {
+    if (!enabled) return;
     let frame = 0;
     const measure = () => {
       frame = 0;
@@ -529,11 +556,33 @@ function useSectionSpy(offset: number): Spy {
       window.removeEventListener("touchstart", release);
       window.removeEventListener("keydown", keys);
     };
-  }, []);
+  }, [enabled]);
   const jump = useCallback((id: SectionId) => {
     pinned.current = id;
     setCurrent(id);
     document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+  return { current, jump };
+}
+
+const isSection = (v: string | null): v is SectionId => SECTIONS.some((s) => s.id === v);
+/**
+ * Tab mode ("Product page in tabs"): the current section, kept in ?section= (a reload opens it again).
+ * A switch puts the page back at its top.
+ */
+function useSectionTab(): Spy {
+  const [current, setCurrent] = useState<SectionId>(() => {
+    const v = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("section");
+    return isSection(v) ? v : SECTIONS[0].id;
+  });
+  const jump = useCallback((id: SectionId) => {
+    setCurrent(id);
+    const url = new URL(window.location.href);
+    if (id === SECTIONS[0].id) url.searchParams.delete("section");
+    else url.searchParams.set("section", id);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    const el = document.getElementById(`sec-${id}`);
+    if (el) scrollBox(el).scrollTo({ top: 0 });
   }, []);
   return { current, jump };
 }
@@ -620,6 +669,8 @@ function SectionChips({ bad, spy: { current, jump }, top, chipsRef }: { bad: Par
 
 /** The loader: the same header, section menu and cards, as bones. */
 export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
+  // Tab mode: one section (Info and images, the first tab) under the same header and menu.
+  const tabs = usePrefs().prefs.productTabs;
   // No cards (owner): the title row ends in a line, like the sections.
   const title = (w: number) => (
     <span className="flex items-center gap-3">
@@ -696,9 +747,13 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
               </div>
             </div>
           </div>
-          <AccessSkeleton />
-          {[1, 2].map((rows, i) => card(rows, i + 1))}
-          <FaqSkeleton />
+          {!tabs && (
+            <>
+              <AccessSkeleton />
+              {[1, 2].map((rows, i) => card(rows, i + 1))}
+              <FaqSkeleton />
+            </>
+          )}
         </div>
         <div className="flex flex-col max-md:hidden">
           <span className="flex h-9 items-center gap-2.5 px-1">
