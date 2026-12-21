@@ -5,7 +5,7 @@ import { AtlasWingsLogo } from "./atlaswings-logo";
 import { AuthToastScope } from "./auth-toast";
 
 // The sign-in look (owner, 2026-12-17), for every app/(auth) page: a grey page, one white card, an inset art
-// panel on the LEFT (teal #008768 light, warped by a turbulence displacement map, slowly flowing; hidden on narrow
+// panel on the LEFT (teal #008768 light, warped by a turbulence displacement map, still; hidden on narrow
 // screens) and the page's own content on the RIGHT. Only the look: every page keeps its own logic (API calls,
 // 2FA, Turnstile, redirects).
 
@@ -15,7 +15,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
       <div className="sa-card">
         <div className="sa-art" aria-hidden="true">
           <ArtFilters />
-          {/* Three pre-warped layers: only their transform and opacity move, so the filter is not redrawn each frame. */}
+          {/* Three warped layers, still (owner): the panel is drawn once. */}
           <div className="sa-flow sa-flow-a" />
           <div className="sa-flow sa-flow-b" />
           <div className="sa-flow sa-flow-c" />

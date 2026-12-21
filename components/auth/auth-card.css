@@ -1,7 +1,7 @@
 /*
  * The sign-in look (owner, 2026-12-17): grey page, one white card, an inset art panel on the LEFT (hidden on
  * narrow screens), the form on the RIGHT. Accent #008768 (teal): the panel is soft tints of it, warped by a
- * displacement map and slowly flowing. Sizes use the app scale (var(--aw-px)). Every rule starts with `.aw-auth`.
+ * displacement map, still. Sizes use the app scale (var(--aw-px)). Every rule starts with `.aw-auth`.
  * The card always looks light: the theme colours are set here, so a dark preference never reaches it.
  */
 .aw-auth {
@@ -60,18 +60,15 @@
   background: #d6ece4;
 }
 /*
- * Liquid light (owner: a clear displacement / distort effect): three layers of soft #008768 tints with faint
- * bands, each warped by its own feTurbulence + feDisplacementMap (auth-card.tsx). The blur is small, so the
- * warp stays visible. Only transform and opacity animate: the browser draws each warped layer once and then
- * just moves it, which keeps a low-RAM PC smooth. The layers drift against each other, so the shapes flow.
+ * Liquid light (owner: a clear displacement / distort effect, and still: no animation): three layers of soft
+ * #008768 tints with faint bands, each warped by its own feTurbulence + feDisplacementMap (auth-card.tsx). The
+ * blur is small, so the warp stays visible. Nothing moves, so the browser draws the panel once.
  */
 .aw-auth .sa-flow {
   position: absolute;
   inset: -22%;
   z-index: -2;
   pointer-events: none;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
 }
 .aw-auth .sa-flow-a {
   filter: blur(calc(var(--aw-px) * 2)) url(#sa-warp-a);
@@ -81,7 +78,6 @@
     radial-gradient(38% 34% at 70% 36%, rgba(132, 207, 184, 0.9) 0%, rgba(132, 207, 184, 0) 100%),
     repeating-radial-gradient(circle at 46% 62%, rgba(255, 255, 255, 0) 0 calc(var(--aw-px) * 30), rgba(255, 255, 255, 0.55) calc(var(--aw-px) * 40), rgba(255, 255, 255, 0) calc(var(--aw-px) * 52), rgba(0, 110, 84, 0.16) calc(var(--aw-px) * 62), rgba(255, 255, 255, 0) calc(var(--aw-px) * 72)),
     linear-gradient(160deg, #e3f3ed 0%, #c7e7db 45%, #9fd6c3 100%);
-  animation: aw-flow-a 38s ease-in-out infinite alternate;
 }
 .aw-auth .sa-flow-b {
   filter: blur(calc(var(--aw-px) * 3)) url(#sa-warp-b);
@@ -91,7 +87,6 @@
     repeating-linear-gradient(115deg, rgba(0, 135, 104, 0) 0 calc(var(--aw-px) * 40), rgba(0, 135, 104, 0.24) calc(var(--aw-px) * 54), rgba(0, 135, 104, 0) calc(var(--aw-px) * 70));
   mix-blend-mode: multiply;
   opacity: 0.75;
-  animation: aw-flow-b 47s ease-in-out infinite alternate;
 }
 .aw-auth .sa-flow-c {
   filter: blur(calc(var(--aw-px) * 10)) url(#sa-warp-c);
@@ -100,51 +95,6 @@
     radial-gradient(40% 32% at 40% 30%, rgba(196, 232, 219, 0.95) 0%, rgba(196, 232, 219, 0) 100%),
     radial-gradient(26% 22% at 60% 60%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 100%);
   opacity: 0.85;
-  animation: aw-flow-c 31s ease-in-out infinite alternate;
-}
-@keyframes aw-flow-a {
-  0% {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-  }
-  50% {
-    transform: translate3d(-6%, 4%, 0) rotate(-7deg) scale(1.08);
-  }
-  100% {
-    transform: translate3d(5%, -4%, 0) rotate(5deg) scale(1.04);
-  }
-}
-@keyframes aw-flow-b {
-  0% {
-    transform: translate3d(4%, 3%, 0) rotate(4deg) scale(1.05);
-    opacity: 0.55;
-  }
-  50% {
-    transform: translate3d(-5%, -3%, 0) rotate(-6deg) scale(1.12);
-    opacity: 0.85;
-  }
-  100% {
-    transform: translate3d(2%, -6%, 0) rotate(8deg) scale(1.02);
-    opacity: 0.6;
-  }
-}
-@keyframes aw-flow-c {
-  0% {
-    transform: translate3d(-4%, 2%, 0) scale(1);
-    opacity: 0.6;
-  }
-  100% {
-    transform: translate3d(6%, 5%, 0) scale(1.1) rotate(-6deg);
-    opacity: 0.95;
-  }
-}
-/* Reduced motion (the device, or Settings › Reduce motion): the panel is still. */
-@media (prefers-reduced-motion: reduce) {
-  .aw-auth .sa-flow {
-    animation: none;
-  }
-}
-[data-reduce-motion="true"] .aw-auth .sa-flow {
-  animation: none;
 }
 /* A soft, still deeper teal in the top-left corner, so the white logo shape reads clearly. */
 .aw-auth .sa-art::before {
@@ -280,6 +230,26 @@
 /* The bot check (Turnstile) under the main button, the form's width */
 .aw-auth .sa-check {
   margin-top: calc(var(--aw-px) * 20);
+}
+/* "Forgot password?" next to the Password label: smaller than the label (link colour), on the label's baseline.
+   The tap area stays 44px tall on phones (padding, not height). */
+.aw-auth div:has(> a[href="/forgot-password"]) {
+  align-items: baseline;
+}
+.aw-auth a[href="/forgot-password"] {
+  display: inline-block;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  font-size: calc(var(--aw-px) * 12.5);
+  line-height: calc(var(--aw-px) * 17);
+  font-weight: 400;
+}
+@media (max-width: 767px) {
+  .aw-auth a[href="/forgot-password"] {
+    padding: calc(var(--aw-px) * 13) 0;
+    margin: calc(var(--aw-px) * -13) 0;
+  }
 }
 /* The outline buttons and button-links (Back to log in, Try again) match the main button's size. */
 .aw-auth a[data-aw-control],
