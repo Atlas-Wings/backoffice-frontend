@@ -78,15 +78,14 @@ export const TAG_KINDS: Record<TagKind, { one: string; many: string; One: string
 function tagsApi(kind: TagKind) {
   const base = TAG_KINDS[kind].path;
   const item = (id: string) => `${base}/${enc(id)}`;
-  // Labels: PATCH (only what changes) and PATCH …/active. Destinations (contract): PUT …/{id}.
-  const update = (id: string, body: { name?: string; colour?: TagColour; active?: boolean }): Promise<LabelItem> =>
-    api<LabelItem>(item(id), { method: kind === "labels" ? "PATCH" : "PUT", body });
+  // Both kinds: edit = PATCH …/{id} with only what changes; Active = PATCH …/{id}/active.
+  const update = (id: string, body: { name?: string; colour?: TagColour }): Promise<LabelItem> => api<LabelItem>(item(id), { method: "PATCH", body });
   return {
     /** Sorted by name. `active` left out = all. */
     list: (active?: boolean): Promise<LabelItem[]> => api<LabelItem[]>(active === undefined ? base : `${base}?active=${active}`),
     create: (body: { name: string; colour?: TagColour }): Promise<LabelItem> => api<LabelItem>(base, { method: "POST", body }),
     update,
-    setActive: (id: string, active: boolean): Promise<LabelItem> => (kind === "labels" ? api<LabelItem>(`${item(id)}/active`, { method: "PATCH", body: { active } }) : update(id, { active })),
+    setActive: (id: string, active: boolean): Promise<LabelItem> => api<LabelItem>(`${item(id)}/active`, { method: "PATCH", body: { active } }),
     /** Allowed when used: the server removes it from those products first. */
     remove: (id: string): Promise<{ removedFromProducts: number }> => api<{ removedFromProducts: number }>(item(id), { method: "DELETE" }),
   };

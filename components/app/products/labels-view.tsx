@@ -92,8 +92,7 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
     />
   );
   const menu = (l: LabelItem): MenuItem[] => [
-    // batch-10 §2 (owner): a destination's name and colour are fixed after create, so no Edit (Active + Delete stay).
-    ...(can.edit && kind !== "destinations" ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(l) }] : []),
+    ...(can.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(l) }] : []),
     ...(can.edit && can.remove ? ["separator" as const] : []),
     ...(can.remove ? [{ label: "Delete", icon: <IconTrash />, destructive: true, onClick: () => setAsking(l) }] : []),
   ];
@@ -285,7 +284,7 @@ function LabelSheet({ kind, open, onOpenChange, item, onSaved }: { kind: TagKind
     setPending(true);
     try {
       const saved = item
-        ? await api.update(item.id, kind === "labels" ? { ...(clean !== item.name ? { name: clean } : {}), ...(colour !== item.colour ? { colour } : {}) } : { name: clean, colour, active: item.active })
+        ? await api.update(item.id, { ...(clean !== item.name ? { name: clean } : {}), ...(colour !== item.colour ? { colour } : {}) })
         : await api.create({ name: clean, colour });
       onSaved(saved, item ? `${clean} is saved.` : `${clean} is created.`);
       onOpenChange(false);
@@ -323,7 +322,7 @@ function LabelSheet({ kind, open, onOpenChange, item, onSaved }: { kind: TagKind
             className={FIELD}
           />
         </Field>
-        <Field id="lb-colour" label="Colour" help={kind === "destinations" && !item ? "How the chip looks. You can't change the name or colour later." : "How the chip looks on the products."}>
+        <Field id="lb-colour" label="Colour" help="How the chip looks on the products.">
           <ColourPicker id="lb-colour" value={colour} onChange={setColour} disabled={pending} />
         </Field>
       </Section>
