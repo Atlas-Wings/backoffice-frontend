@@ -20,20 +20,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ApiError, errorMessage } from "@/lib/api";
-import { brandKey, byName, EMPTY_DOC, LEGAL_SLUG_MIN, LEGAL_TITLE_MAX, legalApi, type LegalPage } from "@/lib/legal";
+import { brandKey, byName, EMPTY_DOC, kindLabel, LEGAL_KINDS, LEGAL_SLUG_MIN, LEGAL_TITLE_MAX, legalApi, type LegalKind, type LegalPage } from "@/lib/legal";
 import { productsApi, SLUG_MAX, SLUG_RULE, slugify, type LinkBrand } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAllBrands } from "./icons";
 import { EditorToolbarSkeleton, RichEditor, useFillHeight, useStickyTop } from "./rich-editor";
 
 const LIST = "/configuration/legal-pages";
-type Draft = { title: string; slug: string; slugTouched: boolean; brandId: string; active: boolean; content: JSONContent };
+/** `kind` "": not chosen yet (a new page, or an older page saved before types existed). */
+type Draft = { kind: LegalKind | ""; title: string; slug: string; slugTouched: boolean; brandId: string; active: boolean; content: JSONContent };
 const ALL = "";
 /** Editor left, settings panel right (290px; 260px on medium screens); one column on phones. */
 const SIDE_GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*290)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*260)] max-md:grid-cols-1 max-md:gap-4";
 const dayTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Casablanca", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const toDraft = (p: LegalPage | null): Draft =>
-  p ? { title: p.title, slug: p.slug, slugTouched: true, brandId: brandKey(p.brand), active: p.active, content: editable(p.content) } : { title: "", slug: "", slugTouched: false, brandId: ALL, active: true, content: EMPTY_DOC };
+  p
+    ? { kind: p.kind ?? "", title: p.title, slug: p.slug, slugTouched: true, brandId: brandKey(p.brand), active: p.active, content: editable(p.content) }
+    : { kind: "", title: "", slug: "", slugTouched: false, brandId: ALL, active: true, content: EMPTY_DOC };
+const KIND_OPTIONS: SelectOption[] = LEGAL_KINDS.map((k) => ({ value: k.value, label: k.label }));
 
 /**
  * The document the editor can type in. The backend stores an empty page as
@@ -48,7 +52,7 @@ function editable(doc: JSONContent | null | undefined): JSONContent {
 
 /**
  * Configuration › Legal pages › a page (design/legal-pages): Title, URL (the product URL box),
- * Applies to (All brands or one active brand), Active, then the Word-like editor, full width.
+ * Type + Active on one row, Applies to (All brands or one active brand), then the Word-like editor, full width.
  * Save = live (no draft). The floating bar: N changes not saved · Discard · Save changes.
  */
 export function LegalEditor({ id, loading: forceLoading }: { id: string | null; loading?: boolean }) {
@@ -101,6 +105,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
 
   const changes = useMemo(() => {
     const n: string[] = [];
+    if (draft.kind !== savedDraft.kind) n.push("kind");
     if (draft.title.trim() !== savedDraft.title) n.push("title");
     if (draft.slug.trim() !== savedDraft.slug) n.push("slug");
     if (draft.brandId !== savedDraft.brandId) n.push("brand");
@@ -115,6 +120,8 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
   const title = draft.title.trim();
   const slug = draft.slug.trim();
   const problems: Record<string, string> = {};
+  // Owner: the type is required when creating (an older page without one can still be saved as it is).
+  if (!draft.kind && !saved) problems.kind = "Choose a type.";
   if (!title) problems.title = "Enter a title.";
   else if (title.length > LEGAL_TITLE_MAX) problems.title = `Use ${LEGAL_TITLE_MAX} characters or fewer.`;
   if (!slug) problems.slug = "Enter a URL.";
@@ -135,7 +142,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
     setPending(true);
     setError(null);
     try {
-      const next = await legalApi.save(saved?.id ?? null, { title, slug, brandId: draft.brandId || null, active: draft.active, content: draft.content });
+      const next = await legalApi.save(saved?.id ?? null, { ...(draft.kind ? { kind: draft.kind } : {}), title, slug, brandId: draft.brandId || null, active: draft.active, content: draft.content });
       const first = !saved;
       setSaved(next);
       setDraft(toDraft(next));
@@ -149,8 +156,10 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
       for (const r of reasons) {
         const [path, ...rest] = String(r).split(": ");
         const text = rest.join(": ") || path;
-        const key = path.startsWith("title") ? "title" : path.startsWith("slug") ? "slug" : path.startsWith("brandId") ? "brand" : "content";
-        out[key] ??= text.replace(/^./, (c) => c.toUpperCase());
+        const key = path.startsWith("kind") ? "kind" : path.startsWith("title") ? "title" : path.startsWith("slug") ? "slug" : path.startsWith("brandId") ? "brand" : "content";
+        // 400 invalid_legal_page "kind: required" / "kind: unknown" → under Type, in plain words.
+        const plain = key === "kind" ? (/required/.test(text) ? "Choose a type." : "Choose a type from the list.") : text.replace(/^./, (c) => c.toUpperCase());
+        out[key] ??= plain;
       }
       if (err instanceof ApiError && /slug/.test(err.code) && !out.slug) out.slug = "Already used for this brand. Pick another URL.";
       setServer(out);
@@ -197,6 +206,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
                   <span className={cn("size-2 rounded-full", saved.active ? "bg-emerald-500" : "bg-muted-foreground/50")} />
                   {saved.active ? "Live" : "Off"}
                 </span>
+                {saved.kind && <span>· {kindLabel(saved.kind)}</span>}
                 <span>· {saved.brand ? saved.brand.name : "All brands"}</span>
                 {saved.updatedAt && (
                   <span>
@@ -266,6 +276,40 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
           serverError={shown.slug}
           placeholder="e.g. privacy-policy"
         />
+        {/* Owner: after Title and URL, Type (takes the space) and Active on one row; they stack only if the row is too narrow. */}
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-4">
+            <div className="flex min-w-[calc(var(--aw-px)*150)] flex-1 flex-col gap-1.5">
+              <label htmlFor="lp-kind" className="text-[calc(var(--aw-px)*13)] font-medium">
+                Type
+              </label>
+              <OptionSelect
+                id="lp-kind"
+                value={draft.kind}
+                placeholder="Choose a type"
+                onChange={(v) => {
+                  const kind = v as LegalKind;
+                  set("kind", kind);
+                  // A new page with no title yet: the type's name as the title (and its URL), easy to change.
+                  if (!saved && !draft.title.trim() && kind !== "OTHER") setDraft((d) => ({ ...d, kind, title: kindLabel(kind), slug: d.slugTouched ? d.slug : slugify(kindLabel(kind)) }));
+                }}
+                options={KIND_OPTIONS}
+                label="Type"
+                className="w-full"
+                invalid={Boolean(shown.kind)}
+              />
+              {shown.kind && <Err text={shown.kind} />}
+            </div>
+            <div className="flex shrink-0 flex-col gap-1.5">
+              <span className="text-[calc(var(--aw-px)*13)] font-medium">Active</span>
+              <label className="flex h-8 items-center gap-2 text-[calc(var(--aw-px)*13)] max-md:h-11">
+                <Switch checked={draft.active} onCheckedChange={(on) => set("active", on)} aria-label="Active" />
+                {draft.active ? "On" : "Off"}
+              </label>
+            </div>
+          </div>
+          <p className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">Active off hides the page on the websites.</p>
+        </div>
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor="lp-brand" className="text-[calc(var(--aw-px)*13)] font-medium">
             Applies to
@@ -276,14 +320,6 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
           ) : (
             <p className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">One brand&apos;s own page wins over the All brands page.</p>
           )}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[calc(var(--aw-px)*13)] font-medium">Active</span>
-          <label className="flex h-8 items-center gap-2 text-[calc(var(--aw-px)*13)] max-md:h-11">
-            <Switch checked={draft.active} onCheckedChange={(on) => set("active", on)} aria-label="Active" />
-            {draft.active ? "On" : "Off"}
-          </label>
-          <p className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">Off hides it on the websites.</p>
         </div>
       </section>
 
@@ -330,12 +366,22 @@ export function LegalEditorSkeleton({ isNew }: { isNew?: boolean }) {
       <div className={SIDE_GRID}>
         <div className="flex flex-col gap-4 rounded-[calc(var(--radius)*1.2)] border bg-card p-4 md:order-2">
           <Bone w={96} h={12} />
-          {[44, 32, 70].map(field)}
+          {/* Title, URL, then Type and Active on one row, then Applies to. */}
+          {[44, 32].map(field)}
           <span className="flex flex-col gap-2">
-            <Bone w={44} h={10} />
-            <Bone w={36} h={20} r={10} className="my-1.5" />
-            <Bone w={150} h={8} />
+            <span className="flex items-end gap-3">
+              <span className="flex flex-1 flex-col gap-2">
+                <Bone w={36} h={10} />
+                <Bone w="100%" h={32} r={8} />
+              </span>
+              <span className="flex flex-col gap-2">
+                <Bone w={44} h={10} />
+                <Bone w={64} h={20} r={10} className="my-1.5" />
+              </span>
+            </span>
+            <Bone w={170} h={8} />
           </span>
+          {[70].map(field)}
         </div>
         <div ref={fillNode} style={{ minHeight: fillMinH }} className="overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card md:order-1">
           <EditorToolbarSkeleton />

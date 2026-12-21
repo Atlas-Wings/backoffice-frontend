@@ -13,6 +13,20 @@ type By = { id?: string; name?: string | null; displayName?: string | null } | n
 /** The brand a page is for (backend V32): its id, the publicId the websites use, its name. */
 export type LegalBrand = { id: string; publicId?: string | null; name: string };
 
+/** The page's type (owner, 2026-12-21): a fixed list. `kind` in the API; required when creating. */
+export const LEGAL_KINDS = [
+  { value: "TERMS", label: "Terms and conditions" },
+  { value: "PRIVACY", label: "Privacy policy" },
+  { value: "CANCELLATION", label: "Cancellation policy" },
+  { value: "REFUND", label: "Refund policy" },
+  { value: "COOKIES", label: "Cookie policy" },
+  { value: "LEGAL_NOTICE", label: "Legal notice" },
+  { value: "OTHER", label: "Other" },
+] as const;
+export type LegalKind = (typeof LEGAL_KINDS)[number]["value"];
+/** "Privacy policy"; "—" for an older page without a type. */
+export const kindLabel = (k: LegalKind | null | undefined) => LEGAL_KINDS.find((x) => x.value === k)?.label ?? "—";
+
 /** A row of GET /legal-pages. */
 export type LegalRow = {
   id: string;
@@ -20,6 +34,8 @@ export type LegalRow = {
   slug: string;
   /** null = All brands. */
   brand: LegalBrand | null;
+  /** null: an older page saved before types existed. */
+  kind?: LegalKind | null;
   active: boolean;
   updatedAt?: string | null;
   updatedBy?: By;
@@ -31,13 +47,15 @@ export type LegalPage = {
   slug: string;
   /** null = All brands. */
   brand: LegalBrand | null;
+  kind?: LegalKind | null;
   active: boolean;
   content: JSONContent | null;
   html?: string;
   updatedAt?: string | null;
   updatedBy?: By;
 };
-export type LegalBody = { title: string; slug: string; brandId: string | null; active: boolean; content: JSONContent };
+/** `kind`: required on create; left out on update = kept (backend 463251f). */
+export type LegalBody = { kind?: LegalKind; title: string; slug: string; brandId: string | null; active: boolean; content: JSONContent };
 
 const enc = encodeURIComponent;
 export const LEGAL_PATHS = {

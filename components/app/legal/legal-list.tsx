@@ -31,34 +31,50 @@ import { PopoverSwitch } from "@/components/app/popover-switch";
 import { useLoad } from "@/components/app/products/parts";
 import { IconTrash } from "@/components/app/products/icons";
 import { Button } from "@/components/ui/button";
-import { byName, legalApi, type LegalRow } from "@/lib/legal";
+import { byName, kindLabel, LEGAL_KINDS, legalApi, type LegalRow } from "@/lib/legal";
 import { IconLegal } from "./icons";
 
 const TITLE = "Legal pages";
 const DESCRIPTION = "Privacy policy, terms and other pages your websites show. Saving makes the change live.";
 const FILTERS: FilterSpec<LegalRow>[] = [
+  { id: "kind", label: "Type", options: LEGAL_KINDS.map((k) => ({ value: k.value, label: k.label })), value: (l) => l.kind ?? "" },
   { id: "status", label: "Active", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: (l) => (l.active ? "on" : "off") },
 ];
 const SORTS = {
   title: (l: LegalRow) => l.title,
+  // By the label; pages without a type last.
+  kind: (l: LegalRow) => (l.kind ? kindLabel(l.kind) : "\uffff"),
   slug: (l: LegalRow) => l.slug,
   brand: (l: LegalRow) => l.brand?.name ?? "",
   status: (l: LegalRow) => (l.active ? 0 : 1),
   // Newest first on the first click.
   updated: (l: LegalRow) => -(l.updatedAt ? Date.parse(l.updatedAt) : 0),
 };
-const search = (l: LegalRow) => `${l.title} ${l.slug} ${l.brand?.name ?? "All brands"}`;
+const search = (l: LegalRow) => `${l.title} ${kindLabel(l.kind)} ${l.slug} ${l.brand?.name ?? "All brands"}`;
 const noun: [string, string] = ["legal page", "legal pages"];
+
+/** The muted tag of the list ("All brands", the page's type). */
+const TAG = "inline-flex h-5 max-w-full min-w-0 shrink-0 items-center rounded-md bg-muted px-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium whitespace-nowrap";
 
 /** "All brands" (muted tag) or the brand's name, one line. */
 function AppliesTo({ row }: { row: LegalRow }) {
-  if (!row.brand) return <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-muted px-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium whitespace-nowrap">All brands</span>;
+  if (!row.brand) return <span className={TAG}>All brands</span>;
   return <Truncate text={row.brand.name} />;
+}
+
+/** The page's type as the same muted tag; a long name is cut with … (full name in a tooltip). */
+function KindTag({ row }: { row: LegalRow }) {
+  if (!row.kind) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className={TAG}>
+      <Truncate text={kindLabel(row.kind)} />
+    </span>
+  );
 }
 
 /**
  * Configuration › Legal pages (design/legal-pages): the shared table, like Brands (search,
- * Active filter, pager, Reload, phone cards). Title · URL · Applies to · Active · Updated.
+ * Type and Active filters, pager, Reload, phone cards). Title · Type · URL · Applies to · Active · Updated.
  * A row opens the editor; ⋯ Edit, Delete. Buttons follow legal.create / edit / delete.
  */
 export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
@@ -113,6 +129,15 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
       sort: table.sortOf("title"),
       cell: (l) => <Truncate text={l.title} className="font-medium" />,
       skeleton: (i) => <Bone w={170 - ((i * 23) % 60)} h={10} />,
+    },
+    {
+      id: "kind",
+      label: "Type",
+      width: "180px",
+      sortable: true,
+      sort: table.sortOf("kind"),
+      cell: (l) => <KindTag row={l} />,
+      skeleton: (i) => <Bone w={104 - ((i * 19) % 36)} h={20} r={6} />,
     },
     {
       id: "slug",
@@ -215,6 +240,7 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
             line: l.slug,
             meta: (
               <span className="flex min-w-0 flex-1 items-center gap-2 py-2 text-muted-foreground">
+                {l.kind && <KindTag row={l} />}
                 <AppliesTo row={l} />
                 {l.updatedAt && <span className="shrink-0 tabular-nums">· {day(l.updatedAt)}</span>}
               </span>
