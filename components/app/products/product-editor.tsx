@@ -15,7 +15,7 @@ import { IMAGES_MAX, euro, imageError, optionPath, pathText, productsApi, type P
 import { cn } from "@/lib/utils";
 import { Tip } from "@/components/app/tip";
 import { useBookingLink } from "./booking-link";
-import { IconArrowLeft, IconCalendarB, IconLink, IconSections } from "./icons";
+import { IconArrowLeft, IconArrowRight, IconCalendarB, IconLink, IconSections } from "./icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { usePrefs } from "@/components/app/preferences-provider";
 import { useLoad } from "./parts";
@@ -370,6 +370,9 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
           <div className={only("deposit")}>
             <DepositSection {...props} />
           </div>
+          {/* Tab mode (owner): Previous / Next under the tab's content, at the right, so every tab is seen in order.
+              First tab: no Previous; last tab: no Next (Save is in the header and the save bar). */}
+          {tabs && <TabSteps current={tab.current} jump={tab.jump} />}
         </div>
         <SectionNav bad={badBy} spy={nav} />
       </div>
@@ -589,6 +592,30 @@ function useSectionTab(): Spy {
     if (el) scrollBox(el).scrollTo({ top: 0 });
   }, []);
   return { current, jump };
+}
+
+/** Tab mode: "← Previous" and "Next: <section> →" at the end of the tab's content. */
+function TabSteps({ current, jump }: Spy) {
+  const at = SECTIONS.findIndex((x) => x.id === current);
+  const prev = at > 0 ? SECTIONS[at - 1] : null;
+  const next = at >= 0 && at < SECTIONS.length - 1 ? SECTIONS[at + 1] : null;
+  if (!prev && !next) return null;
+  return (
+    <nav aria-label="Sections, one by one" className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
+      {prev && (
+        <Button variant="outline" onClick={() => jump(prev.id)} aria-label={`Previous: ${prev.label}`}>
+          <IconArrowLeft />
+          Previous
+        </Button>
+      )}
+      {next && (
+        <Button variant="outline" onClick={() => jump(next.id)} className="max-w-full">
+          <span className="truncate">Next: {next.label}</span>
+          <IconArrowRight />
+        </Button>
+      )}
+    </nav>
+  );
 }
 
 /** The section menu (v2, owner reference): no card, "Sections" + fold, items on a thin guide line, ⚠ N on errors. */
