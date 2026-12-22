@@ -1,13 +1,13 @@
 // Settings › Integrations (design/batch-14/integrations/v3): the keys of the outside services.
 // Owner only (403 for others). Backend contract: design/batch-15/integrations-contract.md
-// (backend branch "integrations"). Until that backend is running, INTEGRATIONS_MOCK sends every
-// call to lib/integrations-mock.ts (same shapes, in memory, resets on a full reload). When it
-// is live: set INTEGRATIONS_MOCK = false and delete the mock file.
+// (live on main). INTEGRATIONS_MOCK = true sends every call to the mock, for local work without
+// the backend: lib/integrations-mock.ts (same shapes, in memory, resets on a full reload). Keep it
+// false in every commit: production uses the real API.
 
 import { api } from "./api";
 import * as mock from "./integrations-mock";
 
-export const INTEGRATIONS_MOCK = true;
+export const INTEGRATIONS_MOCK = false;
 
 /** The tabs, in page order. */
 export const SERVICES = ["stripe", "resend", "maps", "turnstile", "whatsapp"] as const;
