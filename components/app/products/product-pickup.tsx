@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { IconLocation, IconPlus, IconTrash } from "./icons";
 import type { MapFound } from "./pickup-map";
 import { BlockTitle, Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
-import { newKey, type OptionRow, type PickupDraft } from "./product-model";
+import { newKey, type OptionRow, type PickupDraft, type RingRow } from "./product-model";
 
 // Pickup per option (design/pickup-zones): None / Places / Radius, on an OpenStreetMap map.
 // v2 (owner): a bigger map with our own zoom and an address search; Places: the map left and the
@@ -62,37 +62,24 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
     // The new row's name box gets the focus (after it is on the page).
     setTimeout(() => document.getElementById(`pk-place-${key}`)?.focus(), 50);
   };
-  const pick = (lat: number, lng: number) => (p.mode === "radius" ? set({ center: { lat, lng, label: p.center?.label ?? null } }) : addPlace(lat, lng));
-  const found = (f: MapFound) => (p.mode === "radius" ? set({ center: { lat: f.lat, lng: f.lng, label: f.name } }) : addPlace(f.lat, f.lng, f.name));
-  const addRing = () => {
-    const last = p.rings.length ? km(p.rings[p.rings.length - 1].km) : 0;
-    set({ rings: [...p.rings, { key: newKey(), id: null, km: last > 0 ? String(Math.min(300, Math.round(last + 5))) : "5", price: "" }] });
-  };
-  // The rings that can be drawn, with their legend ("0–5 km · Free", "5–8 km · €100").
-  const drawn = p.rings
-    .map((r, i) => ({ r, i, v: km(r.km) }))
-    .filter((x) => x.v > 0)
-    .map((x, j, all) => ({ ...x, from: j > 0 ? all[j - 1].v : 0, colour: RING_COLOURS[x.i % RING_COLOURS.length] }));
-  const legend = (x: (typeof drawn)[number]) => `${x.from}–${x.v} km · ${priceText(x.r.price)}`;
-
-  const map = p.mode !== "none" && (
+  const map = p.mode === "places" && (
     <div className={cn(MAP_H, "relative z-0 min-w-0 overflow-hidden rounded-[calc(var(--radius)*1.1)] border", e("pickup") && "border-destructive")}>
       <PickupMap
-        mode={p.mode}
+        mode="places"
         pins={p.places.map((x, i) => ({ key: x.key, n: i + 1, lat: x.lat, lng: x.lng, name: x.name }))}
         active={active}
-        center={p.center}
-        rings={drawn.map((x) => ({ km: x.v, label: legend(x), colour: x.colour }))}
-        onPick={pick}
-        onFound={found}
+        center={null}
+        rings={[]}
+        onPick={(lat, lng) => addPlace(lat, lng)}
+        onFound={(f: MapFound) => addPlace(f.lat, f.lng, f.name)}
         onPinClick={(key) => {
           setActive(key);
           const el = document.getElementById(`pk-place-${key}`);
           el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
           el?.focus({ preventScroll: true });
         }}
-        onCenterMove={(lat, lng) => set({ center: { lat, lng, label: p.center?.label ?? null } })}
-        label={p.mode === "places" ? "Map: click to add a pickup place" : "Map: click to set the center"}
+        onCenterMove={() => undefined}
+        label="Map: click to add a pickup place"
       />
     </div>
   );
@@ -214,74 +201,13 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
           )}
 
           {p.mode === "radius" && (
-            <div className={cn(MAP_ROW, "flex flex-col gap-3")}>
-              {map}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
-                <span className="text-muted-foreground">Center:</span>
-                {p.center ? (
-                  <span className="min-w-0 truncate font-medium tabular-nums" title={`${p.center.lat}, ${p.center.lng}`}>
-                    {p.center.label ? `${p.center.label} · ` : ""}
-                    {p.center.lat.toFixed(4)}, {p.center.lng.toFixed(4)}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">none yet. Click the map or search.</span>
-                )}
-              </div>
-              {/* The legend: one chip per ring, the same colour as its circle. */}
-              {drawn.length > 0 && (
-                <div className="flex flex-wrap gap-1.5" aria-label="Rings">
-                  {drawn.map((x) => (
-                    <span key={x.r.key} className="inline-flex h-7 items-center gap-1.5 rounded-full border bg-background px-2.5 text-xs font-medium tabular-nums">
-                      <span aria-hidden className="size-2.5 rounded-full border-2" style={{ borderColor: x.colour }} />
-                      {legend(x)}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {p.rings.length === 0 ? (
-                <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-5 text-center">
-                  <p className="text-sm font-medium">No rings yet</p>
-                  <p className={NOTE}>Add a ring, e.g. 5 km free, then 8 km for €100.</p>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="grid grid-cols-[1.75rem_8rem_9rem_2rem] gap-2 text-xs text-muted-foreground max-md:hidden">
-                    <span />
-                    <span>Up to</span>
-                    <span>Price per booking</span>
-                    <span />
-                  </div>
-                  {p.rings.map((r, i) => {
-                    const ek = e(`ring:${r.key}:km`);
-                    const ep = e(`ring:${r.key}:price`);
-                    return (
-                      <div key={r.key} className="grid grid-cols-[1.75rem_8rem_9rem_2rem] items-start gap-2 max-md:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
-                        <span className="grid h-8 place-items-center max-md:h-11">
-                          <span aria-hidden className="size-3.5 rounded-full border-2" style={{ borderColor: RING_COLOURS[i % RING_COLOURS.length] }} />
-                        </span>
-                        <span className="flex flex-col gap-1">
-                          <NumberBox value={r.km} unit="km" label={`Ring ${i + 1} distance`} onChange={(v) => set({ rings: p.rings.map((y) => (y.key === r.key ? { ...y, km: v.replace(/[^\d.,]/g, "").slice(0, 5) } : y)) })} invalid={Boolean(ek)} />
-                          {ek && <Err text={ek} />}
-                        </span>
-                        <span className="flex flex-col gap-1">
-                          <MoneyBox value={r.price} onChange={(v) => set({ rings: p.rings.map((y) => (y.key === r.key ? { ...y, price: v } : y)) })} placeholder="Free" label={`Ring ${i + 1} price`} invalid={Boolean(ep)} />
-                          {ep && <Err text={ep} />}
-                        </span>
-                        <Tip label="Delete this ring">
-                          <button type="button" aria-label={`Delete ring ${i + 1}`} onClick={() => set({ rings: p.rings.filter((y) => y.key !== r.key) })} className={ICON_BTN}>
-                            <IconTrash className="size-4" />
-                          </button>
-                        </Tip>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              <Button type="button" variant="outline" size="sm" className="self-start" disabled={p.rings.length >= PICKUP_RINGS_MAX} onClick={addRing}>
-                <IconPlus />
-                Add ring
-              </Button>
-            </div>
+            <RadiusZones
+              value={{ center: p.center, rings: p.rings }}
+              onChange={set}
+              err={(f) => e(f)}
+              invalid={Boolean(e("pickup"))}
+              mapLabel="Map: click to set the center"
+            />
           )}
           {e("pickup") && <Err text={e("pickup")!} />}
 
@@ -297,6 +223,112 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
           </Field>
         </>
       )}
+    </div>
+  );
+}
+
+// ---------------- Radius zones (pickup and drop-off) ----------------
+
+export type RadiusValue = { center: PickupDraft["center"]; rings: RingRow[] };
+
+/**
+ * Rings around one center, on the map (pickup "Radius" and drop-off "Radius": the same rules and look).
+ * Click the map (or search) → the center (drag it to move), then rings (Up to km, Price per booking;
+ * empty = free; + Add ring). `err(field)`: "ring:<row>:km" / "ring:<row>:price" → the text to show.
+ */
+export function RadiusZones({ value, onChange, err, invalid, mapLabel }: { value: RadiusValue; onChange: (c: Partial<RadiusValue>) => void; err: (field: string) => string | undefined; invalid?: boolean; mapLabel: string }) {
+  const { center, rings } = value;
+  const addRing = () => {
+    const last = rings.length ? km(rings[rings.length - 1].km) : 0;
+    onChange({ rings: [...rings, { key: newKey(), id: null, km: last > 0 ? String(Math.min(300, Math.round(last + 5))) : "5", price: "" }] });
+  };
+  // The rings that can be drawn, with their legend ("0–5 km · Free", "5–8 km · €100").
+  const drawn = rings
+    .map((r, i) => ({ r, i, v: km(r.km) }))
+    .filter((x) => x.v > 0)
+    .map((x, j, all) => ({ ...x, from: j > 0 ? all[j - 1].v : 0, colour: RING_COLOURS[x.i % RING_COLOURS.length] }));
+  const legend = (x: (typeof drawn)[number]) => `${x.from}–${x.v} km · ${priceText(x.r.price)}`;
+  return (
+    <div className={cn(MAP_ROW, "flex flex-col gap-3")}>
+      <div className={cn(MAP_H, "relative z-0 min-w-0 overflow-hidden rounded-[calc(var(--radius)*1.1)] border", invalid && "border-destructive")}>
+        <PickupMap
+          mode="radius"
+          pins={[]}
+          active={null}
+          center={center}
+          rings={drawn.map((x) => ({ km: x.v, label: legend(x), colour: x.colour }))}
+          onPick={(lat, lng) => onChange({ center: { lat, lng, label: center?.label ?? null } })}
+          onFound={(f: MapFound) => onChange({ center: { lat: f.lat, lng: f.lng, label: f.name } })}
+          onPinClick={() => undefined}
+          onCenterMove={(lat, lng) => onChange({ center: { lat, lng, label: center?.label ?? null } })}
+          label={mapLabel}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+        <span className="text-muted-foreground">Center:</span>
+        {center ? (
+          <span className="min-w-0 truncate font-medium tabular-nums" title={`${center.lat}, ${center.lng}`}>
+            {center.label ? `${center.label} · ` : ""}
+            {center.lat.toFixed(4)}, {center.lng.toFixed(4)}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">none yet. Click the map or search.</span>
+        )}
+      </div>
+      {/* The legend: one chip per ring, the same colour as its circle. */}
+      {drawn.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" aria-label="Rings">
+          {drawn.map((x) => (
+            <span key={x.r.key} className="inline-flex h-7 items-center gap-1.5 rounded-full border bg-background px-2.5 text-xs font-medium tabular-nums">
+              <span aria-hidden className="size-2.5 rounded-full border-2" style={{ borderColor: x.colour }} />
+              {legend(x)}
+            </span>
+          ))}
+        </div>
+      )}
+      {rings.length === 0 ? (
+        <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-5 text-center">
+          <p className="text-sm font-medium">No rings yet</p>
+          <p className={NOTE}>Add a ring, e.g. 5 km free, then 8 km for €100.</p>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-[1.75rem_8rem_9rem_2rem] gap-2 text-xs text-muted-foreground max-md:hidden">
+            <span />
+            <span>Up to</span>
+            <span>Price per booking</span>
+            <span />
+          </div>
+          {rings.map((r, i) => {
+            const ek = err(`ring:${r.key}:km`);
+            const ep = err(`ring:${r.key}:price`);
+            return (
+              <div key={r.key} className="grid grid-cols-[1.75rem_8rem_9rem_2rem] items-start gap-2 max-md:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
+                <span className="grid h-8 place-items-center max-md:h-11">
+                  <span aria-hidden className="size-3.5 rounded-full border-2" style={{ borderColor: RING_COLOURS[i % RING_COLOURS.length] }} />
+                </span>
+                <span className="flex flex-col gap-1">
+                  <NumberBox value={r.km} unit="km" label={`Ring ${i + 1} distance`} onChange={(v) => onChange({ rings: rings.map((y) => (y.key === r.key ? { ...y, km: v.replace(/[^\d.,]/g, "").slice(0, 5) } : y)) })} invalid={Boolean(ek)} />
+                  {ek && <Err text={ek} />}
+                </span>
+                <span className="flex flex-col gap-1">
+                  <MoneyBox value={r.price} onChange={(v) => onChange({ rings: rings.map((y) => (y.key === r.key ? { ...y, price: v } : y)) })} placeholder="Free" label={`Ring ${i + 1} price`} invalid={Boolean(ep)} />
+                  {ep && <Err text={ep} />}
+                </span>
+                <Tip label="Delete this ring">
+                  <button type="button" aria-label={`Delete ring ${i + 1}`} onClick={() => onChange({ rings: rings.filter((y) => y.key !== r.key) })} className={ICON_BTN}>
+                    <IconTrash className="size-4" />
+                  </button>
+                </Tip>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <Button type="button" variant="outline" size="sm" className="self-start" disabled={rings.length >= PICKUP_RINGS_MAX} onClick={addRing}>
+        <IconPlus />
+        Add ring
+      </Button>
     </div>
   );
 }

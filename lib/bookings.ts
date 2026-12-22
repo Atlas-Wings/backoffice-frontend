@@ -72,7 +72,15 @@ export type BookingPrice = {
   paymentRule: { depositType: "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean } | null;
   /** V35: the paid guide's price, once per booking (null = no paid guide). */
   guidePrice?: number | null;
+  /** The pickup zone's price (part of the total); null without a pickup zone. */
+  pickupPrice?: number | null;
+  /** Batch 13 (dropoff-radius-contract §4): the drop-off ring's price (part of the total); null without one. */
+  dropoffPrice?: number | null;
 };
+/** A booking's pickup or drop-off zone (a copy): the point, its address or place (`zone`), the ring and its price. */
+export type BookingZone = { mode: "radius" | "places"; lat: number | null; lng: number | null; placeId: string | null; zone: string | null; ringKm: number | null; price: number | null };
+/** "up to 10 km" (a ring) or the place's name. */
+export const zoneText = (z: BookingZone) => (z.ringKm != null ? `up to ${Number.isInteger(z.ringKm) ? z.ringKm : z.ringKm.toFixed(1)} km` : (z.zone ?? "zone"));
 /** The booking's copy of its option's guide and drop-off (V35; older bookings: null). */
 export type BookingGuide = { type: GuideType | null; languages: GuideLanguage[]; otherLanguage: string | null; included: boolean; price: number | null };
 export type BookingDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null };
@@ -109,6 +117,9 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   vehicleClass: Named | null;
   guide?: BookingGuide | null;
   dropoff?: BookingDropoff | null;
+  /** The zones when booked (null = none); batch 13 adds the drop-off one (dropoff-radius-contract §4). */
+  pickupZone?: BookingZone | null;
+  dropoffZone?: BookingZone | null;
   customer: { fullName: string; phone: string; email: string | null };
   price: BookingPrice;
   paidBySystem: boolean;
@@ -185,6 +196,8 @@ export type BookingInput = {
   people: Record<string, number>;
   extras: { id: string; quantity: number }[];
   pickupAddress: string | null;
+  /** Batch 13: the drop-off point, required when the option's drop-off is by radius; left out on an edit = it stays. */
+  dropoff?: { lat: number; lng: number; address?: string | null };
   flight: string | null;
   customer: { fullName: string; phone: string; email: string | null };
   brandId: string | null;
@@ -316,6 +329,8 @@ export type FormOption = {
   vehicleCharge?: "VEHICLE" | "SEAT";
   /** batch-6 §4: open hours (no start time). */
   openHours?: { from: string; to: string }[];
+  /** Batch 13: the option's drop-off zone by radius (the booking asks for a drop-off point inside a ring). */
+  dropoffRadius?: { center: { lat: number; lng: number; label?: string | null }; rings: { radiusKm: number; price: number | null }[] };
   /** batch-6 §1: the product perks this option offers (left out = every perk). */
   perkIds?: string[];
 };
@@ -454,6 +469,7 @@ async function realProduct(id: string): Promise<FormProduct> {
           : undefined,
       vehicleCharge: x.people?.mode === "bySeat" ? "SEAT" : x.people?.mode === "byVehicle" ? "VEHICLE" : undefined,
       openHours: x.schedule?.mode === "open" ? x.schedule.windows : undefined,
+      dropoffRadius: x.dropoff?.mode === "radius" && x.dropoff.center ? { center: x.dropoff.center, rings: x.dropoff.rings ?? [] } : undefined,
       perkIds: x.perkIds,
     })),
     // design/perks: the catalog name; Included = no price (shown as included, nothing to add).

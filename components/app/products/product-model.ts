@@ -116,10 +116,10 @@ export function pickupDraft(p: OptionPickup | null | undefined): PickupDraft {
 
 /** Guide of one option (design/option-capacity-guide-dropoff). Price as typed. */
 export type GuideDraft = { provided: boolean; type: GuideType | null; languages: GuideLanguage[]; other: string; included: boolean; price: string };
-/** Drop-off of one option: "other" is a named map pin OR a typed address (`how`). */
-export type DropoffDraft = { mode: DropoffMode; how: "pin" | "address"; place: { name: string; lat: number; lng: number } | null; address: string };
+/** Drop-off of one option: "other" is a named map pin OR a typed address (`how`); "radius" = center + rings (batch 13). */
+export type DropoffDraft = { mode: DropoffMode; how: "pin" | "address"; place: { name: string; lat: number; lng: number } | null; address: string; center: PickupDraft["center"]; rings: RingRow[] };
 export const emptyGuide = (): GuideDraft => ({ provided: false, type: null, languages: [], other: "", included: true, price: "" });
-export const emptyDropoff = (): DropoffDraft => ({ mode: "none", how: "pin", place: null, address: "" });
+export const emptyDropoff = (): DropoffDraft => ({ mode: "none", how: "pin", place: null, address: "", center: null, rings: [] });
 const DEFAULT_CAPACITY: Capacity = { minPeople: 1, maxPeople: 15, seatsPerDay: 30 };
 function guideDraft(g: OptionGuide | null | undefined): GuideDraft {
   if (!g || !g.provided) return emptyGuide();
@@ -127,7 +127,14 @@ function guideDraft(g: OptionGuide | null | undefined): GuideDraft {
 }
 function dropoffDraft(d: OptionDropoff | null | undefined): DropoffDraft {
   if (!d) return emptyDropoff();
-  return { mode: d.mode ?? "none", how: d.address && !d.place ? "address" : "pin", place: d.place ? { ...d.place } : null, address: d.address ?? "" };
+  return {
+    mode: d.mode ?? "none",
+    how: d.address && !d.place ? "address" : "pin",
+    place: d.place ? { ...d.place } : null,
+    address: d.mode === "radius" ? "" : (d.address ?? ""),
+    center: d.center ? { lat: d.center.lat, lng: d.center.lng, label: d.center.label ?? null } : null,
+    rings: (d.rings ?? []).map((x) => ({ key: newKey(), id: x.id ?? null, km: str(x.radiusKm), price: str(x.price) })),
+  };
 }
 
 export type OptionRow = {
@@ -660,18 +667,22 @@ function pickupProblems(o: OptionRow, p: Problems) {
       seen.add(n);
       if (badPrice(x.price)) p[`${k}:place:${x.key}:price`] = "Enter a price, or leave it empty (free).";
     }
-  } else if (pk.mode === "radius") {
-    if (!pk.center) p[`${k}:pickup`] = "Click the map to set the center.";
-    else if (!pk.rings.length) p[`${k}:pickup`] = "Add at least 1 ring.";
-    if (pk.rings.length > PICKUP_RINGS_MAX) p[`${k}:pickup`] = `${PICKUP_RINGS_MAX} rings at most.`;
-    let last = 0;
-    for (const r of pk.rings) {
-      const v = km(r.km);
-      if (!(v > 0 && v <= PICKUP_RADIUS_MAX_KM)) p[`${k}:ring:${r.key}:km`] = `0.1 to ${PICKUP_RADIUS_MAX_KM} km (one decimal).`;
-      else if (!(v > last)) p[`${k}:ring:${r.key}:km`] = "Each ring must be bigger than the one before.";
-      if (v > 0) last = Math.max(last, v);
-      if (badPrice(r.price)) p[`${k}:ring:${r.key}:price`] = "Enter a price, or leave it empty (free).";
-    }
+  } else if (pk.mode === "radius") radiusProblems(pk, `${k}:pickup`, `${k}:ring`, p);
+}
+
+/** Radius rules (pickup and drop-off, the same contract): a center, 1..10 rings, km growing, prices ≥ 0 or empty. */
+function radiusProblems(z: { center: PickupDraft["center"]; rings: RingRow[] }, baseKey: string, ringKey: string, p: Problems) {
+  const badPrice = (v: string) => v.trim() !== "" && !(money(v) >= 0 && money(v) <= 1_000_000);
+  if (!z.center) p[baseKey] = "Click the map to set the center.";
+  else if (!z.rings.length) p[baseKey] = "Add at least 1 ring.";
+  if (z.rings.length > PICKUP_RINGS_MAX) p[baseKey] = `${PICKUP_RINGS_MAX} rings at most.`;
+  let last = 0;
+  for (const r of z.rings) {
+    const v = km(r.km);
+    if (!(v > 0 && v <= PICKUP_RADIUS_MAX_KM)) p[`${ringKey}:${r.key}:km`] = `0.1 to ${PICKUP_RADIUS_MAX_KM} km (one decimal).`;
+    else if (!(v > last)) p[`${ringKey}:${r.key}:km`] = "Each ring must be bigger than the one before.";
+    if (v > 0) last = Math.max(last, v);
+    if (badPrice(r.price)) p[`${ringKey}:${r.key}:price`] = "Enter a price, or leave it empty (free).";
   }
 }
 
@@ -685,6 +696,18 @@ function pickupKey(o: OptionRow, rest: string[]): string {
   if (head.startsWith("rings") && j !== undefined && o.pickup.rings[Number(j)]) return `${k}:ring:${o.pickup.rings[Number(j)].key}:${field === "price" ? "price" : "km"}`;
   if (head === "note") return `${k}:pickupNote`;
   return `${k}:pickup`;
+}
+
+/** A server reason under `options[i].dropoff…` → the field: rings[j].radiusKm|price (radius), place, address, center… */
+function dropoffKey(o: OptionRow, rest: string[]): string {
+  const k = `opt:${o.key}`;
+  const head = rest[0] ?? "";
+  const j = /\[(\d+)\]/.exec(head)?.[1];
+  const ring = j !== undefined ? o.dropoff.rings[Number(j)] : undefined;
+  if (head.startsWith("rings") && ring) return `${k}:dring:${ring.key}:${rest[1] === "price" ? "price" : "km"}`;
+  if (head === "address") return `${k}:dropoff:address`;
+  if (head === "place") return `${k}:dropoff:name`;
+  return `${k}:dropoff`;
 }
 
 // ---------------- capacity, guide and drop-off per option (design/option-capacity-guide-dropoff) ----------------
@@ -706,6 +729,8 @@ export function guideBody(g: GuideDraft): OptionGuide {
 /** "Same as pickup" is only possible with a pickup; "other" sends the pin OR the address. */
 export function dropoffBody(d: DropoffDraft, pickup: PickupDraft["mode"]): OptionDropoff {
   if (d.mode === "samePickup" && pickup !== "none") return { mode: "samePickup", place: null, address: null };
+  // Batch 13: the same body as pickup radius (center + rings; price per booking, "" = free).
+  if (d.mode === "radius") return { mode: "radius", place: null, address: null, center: d.center, rings: d.rings.map((x) => ({ ...(x.id ? { id: x.id } : {}), radiusKm: km(x.km), price: pickupPrice(x.price) })) };
   if (d.mode === "other")
     return d.how === "pin"
       ? { mode: "other", place: d.place ? { ...d.place, name: d.place.name.trim() } : null, address: null }
@@ -742,6 +767,7 @@ function optionMoreProblems(o: OptionRow, p: Problems) {
   // Drop-off
   const d = o.dropoff;
   // "Same as pickup" with the pickup off is sent as None (the block shows None), so no error here.
+  if (d.mode === "radius") radiusProblems(d, `${k}:dropoff`, `${k}:dring`, p);
   if (d.mode === "other") {
     if (d.how === "pin") {
       if (!d.place) p[`${k}:dropoff`] = "Click the map or search to set the drop-off point.";
@@ -1033,7 +1059,7 @@ export function serverProblems(err: unknown, d: Draft): Problems {
       }
       else if (sub === "capacity") key = `opt:${o.key}:${({ minPeople: "minPeople", maxPeople: "maxPeople", seatsPerDay: "seats" } as Record<string, string>)[parts[2]] ?? "seats"}`;
       else if (sub === "guide") key = `opt:${o.key}:guide:${({ type: "type", languages: "languages", otherLanguage: "other", price: "price" } as Record<string, string>)[(parts[2] ?? "").replace(/\[.*\]$/, "")] ?? "type"}`;
-      else if (sub === "dropoff") key = `opt:${o.key}:dropoff${parts[2] === "address" ? ":address" : parts[2] === "place" ? ":name" : ""}`;
+      else if (sub === "dropoff") key = dropoffKey(o, parts.slice(2));
       else key = `opt:${o.key}:name`;
     } else if (head === "freeCancellationHours") key = "section:cancel";
     // The old product-level pickup is passed through unchanged: a reason on it goes to Cancellation.

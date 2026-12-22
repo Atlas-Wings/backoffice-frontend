@@ -9,6 +9,7 @@ import { DROPOFF_ADDRESS_MAX, DROPOFF_NAME_MAX, GUIDE_LANGUAGES, GUIDE_TYPES, OT
 import { cn } from "@/lib/utils";
 import { IconClock, IconLocation, IconLock, IconPeople, IconTick } from "./icons";
 import type { MapFound } from "./pickup-map";
+import { RadiusZones } from "./product-pickup";
 import { BlockTitle, Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
 import type { DropoffDraft, GuideDraft, OptionRow } from "./product-model";
 
@@ -234,7 +235,10 @@ export function GuideBlock({ option: o, issues, onChange }: { option: OptionRow;
 
 // ---------------- Drop-off ----------------
 
-/** After Pickup: None / Same as pickup (only with a pickup) / Other (a named map pin or an address). Free. */
+/**
+ * After Pickup: None / Same as pickup (only with a pickup) / Other place (a named map pin or an address; free) /
+ * Radius (batch 13: rings around a center with a price per booking, the pickup radius editor itself).
+ */
 export function DropoffBlock({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (d: DropoffDraft) => void }) {
   const d = o.dropoff;
   const e = (f: string) => issues[`opt:${o.key}:dropoff${f}`];
@@ -252,7 +256,8 @@ export function DropoffBlock({ option: o, issues, onChange }: { option: OptionRo
           options={[
             { value: "none", label: "None" },
             { value: "samePickup", label: "Same as pickup", hidden: noPickup },
-            { value: "other", label: "Other" },
+            { value: "other", label: "Other place" },
+            { value: "radius", label: "Radius" },
           ]}
           onChange={(m) => set({ mode: m })}
         />
@@ -260,6 +265,18 @@ export function DropoffBlock({ option: o, issues, onChange }: { option: OptionRo
       {noPickup && <p className={NOTE}>“Same as pickup” is hidden: this option has no pickup. Choose Places or Radius in Pickup to offer it.</p>}
       {mode === "none" && <p className={NOTE}>No drop-off: the trip ends at the meeting point.</p>}
       {mode === "samePickup" && <p className={NOTE}>The customer is dropped off where they were picked up. Free.</p>}
+      {mode === "radius" && (
+        <>
+          <p className={NOTE}>Click the map or search to set the center (drag it to move). Each ring has its own price per booking (empty = free). The customer sets the drop-off point on the form; outside every ring it is not accepted.</p>
+          <RadiusZones
+            value={{ center: d.center, rings: d.rings }}
+            onChange={set}
+            err={(f) => issues[`opt:${o.key}:d${f}`]}
+            invalid={Boolean(e(""))}
+            mapLabel="Map: click to set the drop-off center"
+          />
+        </>
+      )}
       {mode === "other" && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">

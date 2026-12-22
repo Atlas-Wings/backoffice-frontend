@@ -265,6 +265,7 @@ export default function PickupMap({
   onPinMove,
   line,
   lineDashed,
+  centerFixed,
 }: {
   mode: Exclude<PickupMode, "none">;
   pins: MapPin[];
@@ -286,6 +287,8 @@ export default function PickupMap({
   line?: [number, number][];
   /** Straight segments (the road service failed): dashed. */
   lineDashed?: boolean;
+  /** A booking's drop-off pin (batch 13): the zone's center is shown, not moved. */
+  centerFixed?: boolean;
 }) {
   const maxKm = rings.length ? Math.max(...rings.map((r) => r.km)) : 0;
   const icons = useMemo(() => new Map(pins.map((p) => [p.key, pinIcon(p.n, p.key === active)])), [pins, active]);
@@ -304,7 +307,8 @@ export default function PickupMap({
           <Polyline positions={line} pathOptions={{ color: "#2563eb", weight: 4, opacity: 0.95, dashArray: lineDashed ? "8 8" : undefined }} interactive={false} />
         </>
       )}
-      {mode === "places" &&
+      {/* Places, or a pin on the rings (a booking's drop-off point). */}
+      {(mode === "places" || pins.length > 0) &&
         pins.map((p) => (
           <Marker
             key={p.key}
@@ -337,8 +341,8 @@ export default function PickupMap({
           <Marker
             position={[center.lat, center.lng]}
             icon={centerIcon}
-            draggable
-            title="Center (drag to move)"
+            draggable={!centerFixed}
+            title={centerFixed ? "Center of the zone" : "Center (drag to move)"}
             eventHandlers={{
               dragend: (e) => {
                 const ll = (e.target as L.Marker).getLatLng();

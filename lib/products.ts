@@ -234,9 +234,10 @@ export const PRIVACY_CHOICES: { value: OptionPrivacy; label: string }[] = [
 ];
 /** Update 2: the duration as one whole number of days OR hours, at most 7 days (168 h). */
 export const DURATION_HOURS_MAX = 168;
-export type DropoffMode = "none" | "samePickup" | "other";
-/** other: exactly one point, a named map pin OR a typed address. Free. */
-export type OptionDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null };
+/** batch 13 (design/batch-13/dropoff-radius-contract.md): "radius" = rings around a center, like pickup radius. */
+export type DropoffMode = "none" | "samePickup" | "other" | "radius";
+/** other: exactly one point, a named map pin OR a typed address. Free. radius: center + rings (price per booking); only then. */
+export type OptionDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null; center?: PickupCenter | null; rings?: PickupRing[] };
 export const DROPOFF_ADDRESS_MAX = 200;
 export const DROPOFF_NAME_MAX = 80;
 export const OPTION_MAX_PEOPLE = 999;
@@ -251,6 +252,8 @@ export function guideText(g: { type: GuideType | null; languages: GuideLanguage[
 export function dropoffText(d: { mode: DropoffMode; place: { name: string } | null; address: string | null } | null | undefined): string | null {
   if (!d || d.mode === "none") return null;
   if (d.mode === "samePickup") return "Same as pickup";
+  // A radius booking's copy: the address the customer gave, if any.
+  if (d.mode === "radius") return d.address || "In the drop-off zone";
   return d.place?.name || d.address || null;
 }
 

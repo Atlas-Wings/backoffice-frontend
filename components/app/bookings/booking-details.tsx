@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
 import { BrandLogo } from "@/components/app/config/brand-logo";
-import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, openHoursText, paidText, peopleText, PRIVACY_LABEL, type Booking, type BookingStatus, type HistoryLine, type PaymentStatus } from "@/lib/bookings";
+import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, openHoursText, paidText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PaymentStatus } from "@/lib/bookings";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -573,15 +573,18 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
               </span>
             </Row>
           )}
-          {b.pickupAddress && (
+          {(b.pickupAddress || b.pickupZone) && (
             <Row k="Pickup" icon={<IconPin />}>
-              {b.pickupAddress}
+              {b.pickupAddress ?? b.pickupZone?.zone ?? "Map point"}
+              {b.pickupZone && <span className="text-muted-foreground"> · zone {zoneText(b.pickupZone)}</span>}
             </Row>
           )}
-          {dropoffText(b.dropoff) && (
+          {(dropoffText(b.dropoff) || b.dropoffZone) && (
             <Row k="Drop-off" icon={<IconPin />}>
-              {dropoffText(b.dropoff)}
-              {b.dropoff?.mode === "other" && b.dropoff.place && b.dropoff.address == null && <span className="text-muted-foreground"> · map point</span>}
+              {/* Batch 13: a radius drop-off = the address given (or the map point) and its ring. */}
+              {b.dropoffZone ? (b.dropoffZone.zone ?? b.dropoff?.address ?? "Map point") : dropoffText(b.dropoff)}
+              {b.dropoffZone && <span className="text-muted-foreground"> · zone {zoneText(b.dropoffZone)}</span>}
+              {!b.dropoffZone && b.dropoff?.mode === "other" && b.dropoff.place && b.dropoff.address == null && <span className="text-muted-foreground"> · map point</span>}
             </Row>
           )}
           {b.flight && (
@@ -677,6 +680,29 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 c={e.pricing === "included" ? "Included" : eur(e.amount)}
               />
             ))}
+            {/* The zone prices (per booking), as the booking card: "Pickup (up to 5 km)", "Drop-off (up to 10 km)". */}
+            {b.price.pickupPrice != null && (
+              <PriceRow
+                a={
+                  <>
+                    Pickup <span className="text-muted-foreground">{b.pickupZone ? `(${zoneText(b.pickupZone)})` : ""}</span>
+                  </>
+                }
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">per booking</span>}
+                c={b.price.pickupPrice === 0 ? "Free" : eur(b.price.pickupPrice)}
+              />
+            )}
+            {b.price.dropoffPrice != null && (
+              <PriceRow
+                a={
+                  <>
+                    Drop-off <span className="text-muted-foreground">{b.dropoffZone ? `(${zoneText(b.dropoffZone)})` : ""}</span>
+                  </>
+                }
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">per booking</span>}
+                c={b.price.dropoffPrice === 0 ? "Free" : eur(b.price.dropoffPrice)}
+              />
+            )}
             {b.price.guidePrice != null && (
               <PriceRow
                 a={

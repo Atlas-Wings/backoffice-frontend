@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { CountryCode } from "libphonenumber-js/min";
@@ -13,12 +14,27 @@ import { ProductCombobox } from "@/components/app/product-combobox";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
-import { bookingsApi, eur, peopleOf, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormProductRow, type Quote } from "@/lib/bookings";
+import { bookingsApi, eur, peopleOf, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
 import { todayKey } from "@/lib/config";
 import { guideText, weekdayOf } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
+
+/** The products map (client-only, Leaflet), for a drop-off point inside the option's rings (batch 13). */
+const ZoneMap = dynamic(() => import("@/components/app/products/pickup-map"), { ssr: false, loading: () => <span aria-hidden className="block h-full w-full animate-pulse bg-muted motion-reduce:animate-none" /> });
+const RING_COLOURS = ["#16a34a", "#2563eb", "#9333ea", "#ea580c", "#db2777"];
+/** Km between two points (haversine), as the server measures from the zone's center. */
+function kmBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+/** The smallest ring holding the point (the server's pick), or null = outside every ring. */
+function ringFor(z: NonNullable<FormOption["dropoffRadius"]>, p: { lat: number; lng: number }) {
+  const d = kmBetween(z.center, p);
+  return [...z.rings].sort((a, b) => a.radiusKm - b.radiusKm).find((r) => d <= r.radiusKm) ?? null;
+}
 
 // Contract limits (api-contract.md, BookingInput).
 const NAME_MAX = 100;
@@ -44,6 +60,8 @@ type Draft = {
   /** The option's guide when it is not included: added (its price once per booking). */
   guide: boolean;
   pickup: string;
+  /** Batch 13: the drop-off point when the option's drop-off is by radius (null = not set). */
+  dropoff: { lat: number; lng: number; address: string } | null;
   flight: string;
   name: string;
   country: CountryCode;
@@ -78,6 +96,7 @@ function fromBooking(b: Booking): Draft {
     extras: Object.fromEntries(b.price.extras.map((e) => [e.id, e.quantity])),
     guide: b.price.guidePrice != null,
     pickup: b.pickupAddress ?? "",
+    dropoff: b.dropoffZone?.lat != null && b.dropoffZone.lng != null ? { lat: b.dropoffZone.lat, lng: b.dropoffZone.lng, address: b.dropoff?.address ?? b.dropoffZone.zone ?? "" } : null,
     flight: b.flight ?? "",
     name: b.customer.fullName,
     country,
@@ -101,6 +120,7 @@ function blank(l: BookingLists): Draft {
     extras: {},
     guide: false,
     pickup: "",
+    dropoff: null,
     flight: "",
     name: "",
     country: "MA",
@@ -151,6 +171,8 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     // Only for an option whose guide is not included (else the server says "this option has no guide").
     ...(paidGuide(p, d.optionId) ? { guide: d.guide } : {}),
     pickupAddress: p?.pickup ? d.pickup.trim() || null : null,
+    // Batch 13: only for an option whose drop-off is by radius; left out on an edit = the stored point stays.
+    ...(p?.options.find((o) => o.id === d.optionId)?.dropoffRadius && d.dropoff ? { dropoff: { lat: d.dropoff.lat, lng: d.dropoff.lng, address: d.dropoff.address.trim() || null } } : {}),
     flight: p?.transfer ? d.flight.trim() || null : null,
     customer: { fullName: d.name.trim(), phone: toE164(d.country, d.phone) ?? d.phone.trim(), email: d.email.trim() || null },
     brandId: d.brandId || null,
@@ -506,6 +528,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Experience add-ons" });
     if (o.guide !== d.guide) out.push({ key: "guide", text: d.guide ? "Guide added" : "Guide removed" });
     if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
+    if (JSON.stringify(o.dropoff) !== JSON.stringify(d.dropoff)) out.push({ key: "dropoff", text: "Drop-off" });
     if (o.name !== d.name || o.phone !== d.phone || o.country !== d.country || o.email !== d.email) out.push({ key: "customer", text: "Customer" });
     if (o.channelId !== d.channelId || o.brandId !== d.brandId) out.push({ key: "source", text: "Channel or brand" });
     if (o.note !== d.note) out.push({ key: "note", text: "Internal note" });
@@ -552,6 +575,11 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (d.productId && !d.date) errs.date = "Choose a day.";
     if (d.date && !d.time && !option?.openHours) errs.time = "Choose a start time.";
     if (option?.vehicles && !vehicleFor(option.vehicles, seatsChosen, d.vehicleClassId)) errs.vehicle = "No vehicle takes this many people.";
+    if (option?.dropoffRadius) {
+      if (!d.dropoff) errs.dropoff = "Set the drop-off point on the map.";
+      else if (!ringFor(option.dropoffRadius, d.dropoff)) errs.dropoff = "This point is outside the drop-off zones.";
+      else if (d.dropoff.address.trim().length > 200) errs.dropoff = "Use 200 characters or fewer.";
+    }
     if (prod && seatsChosen < 1) errs.people = "Add at least one person.";
     if (d.name.trim().length < 2) errs.name = d.name.trim() ? "Use 2 characters or more." : "Enter the customer's name.";
     const e164 = toE164(d.country, d.phone);
@@ -575,6 +603,8 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       const reasons = err instanceof ApiError && Array.isArray(err.data?.reasons) ? (err.data.reasons as string[]) : [];
       const onDate = reasons.find((r) => r.startsWith("tripDate:"));
       if (onDate) setErrors((x) => ({ ...x, date: onDate.replace(/^tripDate:\s*/, "") }));
+      const onDrop = reasons.find((r) => r.startsWith("dropoff"));
+      if (onDrop) setErrors((x) => ({ ...x, dropoff: onDrop.replace(/^dropoff[\w.]*:\s*/, "").replace(/^./, (c) => c.toUpperCase()) }));
       setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? `${errorMessage(err)} (${reasons.join(", ")})` : errorMessage(err));
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -840,6 +870,44 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     </span>
                   </Field>
                 )}
+                {/* Batch 13: the option's drop-off is by radius → a point inside its rings (its ring price is added). */}
+                {option?.dropoffRadius && (() => {
+                  const z = option.dropoffRadius;
+                  const ring = d.dropoff ? ringFor(z, d.dropoff) : null;
+                  const pin = (lat: number, lng: number, name?: string) => set({ dropoff: { lat, lng, address: name ?? d.dropoff?.address ?? "" } });
+                  const sorted = [...z.rings].sort((a, b) => a.radiusKm - b.radiusKm);
+                  return (
+                    <Field id="nb-dropoff" label="Drop-off point" error={errors.dropoff} changed={changed("dropoff")} hint="Click the map or search. The ring's price is added to the total.">
+                      <div className="flex flex-col gap-2">
+                        <div className={cn("relative z-0 h-[calc(var(--aw-px)*260)] overflow-hidden rounded-[calc(var(--radius)*1.1)] border", errors.dropoff && "border-destructive")}>
+                          <ZoneMap
+                            mode="radius"
+                            pins={d.dropoff ? [{ key: "dropoff", n: 1, lat: d.dropoff.lat, lng: d.dropoff.lng, name: d.dropoff.address || "Drop-off" }] : []}
+                            active={null}
+                            center={z.center}
+                            rings={sorted.map((r, i) => ({ km: r.radiusKm, label: `${i ? sorted[i - 1].radiusKm : 0}–${r.radiusKm} km · ${r.price ? eur(r.price) : "Free"}`, colour: RING_COLOURS[i % RING_COLOURS.length] }))}
+                            onPick={(lat, lng) => pin(lat, lng)}
+                            onFound={(f) => pin(f.lat, f.lng, f.name)}
+                            onPinClick={() => document.getElementById("nb-dropoff-address")?.focus()}
+                            onCenterMove={() => undefined}
+                            centerFixed
+                            label="Map: click to set the drop-off point"
+                            searchLabel="Search the drop-off: a hotel, an address…"
+                            fitLabel="Fit to the drop-off zones"
+                          />
+                        </div>
+                        {d.dropoff && (
+                          <>
+                            <span className={cn("text-xs tabular-nums", ring ? "text-muted-foreground" : "font-medium text-destructive")}>
+                              {ring ? `In the ${ring.radiusKm} km ring · ${ring.price ? eur(ring.price) : "Free"}` : "Outside every drop-off ring"} · {d.dropoff.lat.toFixed(4)}, {d.dropoff.lng.toFixed(4)}
+                            </span>
+                            <Input id="nb-dropoff-address" value={d.dropoff.address} onChange={(e) => d.dropoff && set({ dropoff: { ...d.dropoff, address: e.target.value } })} maxLength={220} placeholder="Hotel or address (optional)" aria-label="Drop-off address (optional)" className={FIELD} />
+                          </>
+                        )}
+                      </div>
+                    </Field>
+                  );
+                })()}
                 {prod.transfer && (
                   <Field id="nb-flight" label="Flight" optional hint="Number and landing time, e.g. AT 811 · lands 14:05.">
                     <Input id="nb-flight" value={d.flight} onChange={(e) => set({ flight: e.target.value })} maxLength={FLIGHT_MAX} placeholder="Flight number (optional)" className={FIELD} />
