@@ -385,7 +385,10 @@ export function useFitRows(ref: RefObject<HTMLElement | null>, rows: number, min
         if (parent === box) break;
       }
       // The grid's own head row and borders.
-      const head = el.offsetHeight - (el.lastElementChild as HTMLElement | null)!.offsetHeight;
+      // From the grid's position, not from its height: when the rows are too tall, the box clips
+      // them and its height minus the grid's would leave out the head (the rows stayed too tall).
+      const last = el.lastElementChild as HTMLElement;
+      const head = last.getBoundingClientRect().top - r.top + px(getComputedStyle(el).borderBottomWidth);
       const next = Math.max(min, Math.floor((view - top - below - head - 2) / rows));
       setH((p) => (p === next ? p : next));
     };
