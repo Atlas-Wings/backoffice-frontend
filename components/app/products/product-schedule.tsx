@@ -174,8 +174,9 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
   const setCell = (code: string, change: Partial<PriceCell>) => onChange({ prices: { ...o.prices, [code]: { ...cell(code), ...change } } });
   const digits = (v: string) => v.replace(/\D/g, "").slice(0, 2);
   const byType = o.peopleMode === "byType";
-  // Toggle · name · ages · price · old price · what the form shows. Phones: stacked in 2 columns.
-  const GRID = "grid grid-cols-[calc(var(--aw-px)*36)_calc(var(--aw-px)*72)_calc(var(--aw-px)*168)_calc(var(--aw-px)*116)_calc(var(--aw-px)*116)_minmax(0,1fr)] items-center gap-x-3 max-lg:grid-cols-[calc(var(--aw-px)*36)_calc(var(--aw-px)*64)_calc(var(--aw-px)*156)_calc(var(--aw-px)*108)_calc(var(--aw-px)*108)] max-md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] max-md:gap-y-2";
+  // Toggle · name · ages · price · old price · what the form shows. It follows the list's own width (container
+  // queries), not the screen's: all 6 columns, then without "The form shows", then stacked, so it never sticks out.
+  const GRID = "grid grid-cols-[calc(var(--aw-px)*36)_calc(var(--aw-px)*72)_calc(var(--aw-px)*168)_calc(var(--aw-px)*116)_calc(var(--aw-px)*116)_minmax(0,1fr)] items-center gap-x-3 @max-[44rem]:grid-cols-[calc(var(--aw-px)*36)_calc(var(--aw-px)*64)_calc(var(--aw-px)*156)_calc(var(--aw-px)*108)_calc(var(--aw-px)*108)] @max-[33rem]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] @max-[33rem]:gap-y-2";
   const priceCells = (code: string, label: string) => {
     const c = cell(code);
     const ep = e(`price:${code}`);
@@ -183,7 +184,7 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
     const price = num(c.price);
     return (
       <>
-        <span className="flex min-w-0 flex-col gap-1 max-md:col-start-2">
+        <span className="flex min-w-0 flex-col gap-1 @max-[33rem]:col-start-2">
           <MoneyBox value={c.price} onChange={(v) => setCell(code, { price: v })} label={`${label} price`} placeholder="0" invalid={Boolean(ep)} />
           {ep && <Err text={ep} />}
         </span>
@@ -191,7 +192,7 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
           <MoneyBox value={c.old} onChange={(v) => setCell(code, { old: v })} label={`${label} old price (optional)`} placeholder="Old —" invalid={Boolean(eo)} />
           {eo && <Err text={eo} />}
         </span>
-        <span className="flex h-8 min-w-0 items-center max-lg:hidden">
+        <span className="flex h-8 min-w-0 items-center @max-[44rem]:hidden">
           <PriceTag price={price >= 0 ? price : null} old={c.old.trim() ? num(c.old) : null} />
         </span>
       </>
@@ -205,8 +206,8 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
       ) : (
       <>
       <p className={NOTE}>{byType ? "Turn on the types you sell (Adult is always on). Ages must not overlap. Old price = a crossed-out price; empty = no discount. 0 = Free." : "One price per traveler, whatever the age. Old price = a crossed-out price; empty = no discount. 0 = Free."}</p>
-      <div className="flex flex-col">
-        <div className={cn(GRID, "pb-1 text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
+      <div className="@container flex flex-col">
+        <div className={cn(GRID, "pb-1 text-[calc(var(--aw-px)*12)] text-muted-foreground @max-[33rem]:hidden")}>
           <span />
           <span>{byType ? "Type" : "Who"}</span>
           <span>{byType ? "Ages" : ""}</span>
@@ -214,7 +215,7 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
           <span>
             Old price <span className="text-muted-foreground/70">Optional</span>
           </span>
-          <span className="max-lg:hidden">The form shows</span>
+          <span className="@max-[44rem]:hidden">The form shows</span>
         </div>
         {byType ? (
           OPTION_PEOPLE_TYPES.map((t) => {
@@ -228,14 +229,14 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
                   <Switch checked={on} disabled={adult} aria-label={adult ? "Adult (always on)" : `Sell ${t.label}`} onCheckedChange={(c) => setAge(t.code, { on: c })} />
                   <span className={cn("text-sm font-semibold", !on && "text-muted-foreground")}>{t.label}</span>
                   {on ? (
-                    <span className="flex items-center gap-1.5 max-md:col-span-1">
+                    <span className="flex items-center gap-1.5 @max-[33rem]:col-span-1">
                       <NumberBox value={v.minAge} label={`${t.label} from age`} onChange={(x) => setAge(t.code, { minAge: digits(x) })} invalid={Boolean(err)} className="w-[calc(var(--aw-px)*56)]" />
                       <span className="text-xs text-muted-foreground">–</span>
                       <NumberBox value={v.maxAge} label={`${t.label} to age`} onChange={(x) => setAge(t.code, { maxAge: digits(x) })} invalid={Boolean(err)} className="w-[calc(var(--aw-px)*56)]" />
                       <span className="text-xs text-muted-foreground">yrs</span>
                     </span>
                   ) : (
-                    <span className="text-xs text-muted-foreground max-md:col-span-1">
+                    <span className="text-xs text-muted-foreground @max-[33rem]:col-span-1">
                       Off · {t.minAge}–{t.maxAge} yrs
                     </span>
                   )}
@@ -249,7 +250,7 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
           <div className={cn(GRID, "py-2")}>
             <span />
             <span className="text-sm font-semibold">Traveler</span>
-            <span className="text-xs text-muted-foreground max-md:hidden">All ages</span>
+            <span className="text-xs text-muted-foreground @max-[33rem]:hidden">All ages</span>
             {priceCells(TRAVELER, "Traveler")}
           </div>
         )}

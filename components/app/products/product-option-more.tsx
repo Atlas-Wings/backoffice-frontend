@@ -55,7 +55,10 @@ const SEAT_MODES: { value: "limited" | "unlimited"; label: string }[] = [
 ];
 const LABEL = "flex h-5 items-center gap-1.5 text-[calc(var(--aw-px)*12.5)] font-medium whitespace-nowrap";
 
-/** Private? · Offered by (coming soon) · Max · Min · Seats per day, in one grid (it wraps on phones). */
+/**
+ * Private? · Offered by (coming soon) · Max · Min · Seats per day, in one grid. It follows the card's own
+ * width (container queries), not the screen's: 5 columns, then 3, then 2, so nothing sticks out of the column.
+ */
 export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
   const e = (f: string) => issues[`opt:${o.key}:${f}`];
   const box = (key: "minPeople" | "maxPeople" | "seats", label: string, title: string) => (
@@ -69,9 +72,9 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
   );
   const pErr = e("privacy");
   return (
-    <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-[max-content_max-content_repeat(3,minmax(0,1fr))] items-start gap-x-4 gap-y-3 max-xl:grid-cols-[max-content_max-content_minmax(0,1fr)] max-md:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-1.5 max-md:col-span-2">
+    <div className="@container flex flex-col gap-2">
+      <div className="grid grid-cols-[max-content_max-content_repeat(3,minmax(0,1fr))] items-start gap-x-4 gap-y-3 @max-[57rem]:grid-cols-[max-content_max-content_minmax(0,1fr)] @max-[33rem]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5 @max-[33rem]:col-span-2">
           <span className={LABEL}>
             <IconLock className="size-3.5 text-muted-foreground" />
             Is this option private?
@@ -79,7 +82,7 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
           <Segmented label="Is this option private?" value={o.privacy} options={PRIVACY_CHOICES} onChange={(privacy) => onChange({ privacy })} invalid={Boolean(pErr)} className="max-md:w-full" />
           {pErr ? <Err text={pErr} /> : o.id && !o.privacy && <small className="text-xs text-amber-700 dark:text-amber-400">Choose one before you save.</small>}
         </div>
-        <div aria-disabled="true" className="pointer-events-none flex min-w-0 flex-col gap-1.5 opacity-60 select-none max-md:col-span-2">
+        <div aria-disabled="true" className="pointer-events-none flex min-w-0 flex-col gap-1.5 opacity-60 select-none @max-[33rem]:col-span-2">
           <span className={LABEL}>
             Offered by
             <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-medium text-blue-700 dark:text-blue-300">
@@ -98,7 +101,7 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
         {box("maxPeople", "Max participants", "Per booking, all people together.")}
         {box("minPeople", "Min participants", "Per booking, all people together.")}
         {/* Update 3: Limited / Unlimited; Unlimited hides the number (sends null). */}
-        <div className="flex min-w-0 flex-col gap-1.5 max-md:col-span-2">
+        <div className="flex min-w-0 flex-col gap-1.5 @max-[33rem]:col-span-2">
           <span className={cn(LABEL, "justify-between")}>
             <label htmlFor={`o-seats-${o.key}`} title="All bookings of this option together. The calendars count it.">
               Seats per day

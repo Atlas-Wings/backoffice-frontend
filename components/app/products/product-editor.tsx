@@ -267,7 +267,8 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   const only = (id: SectionId) => (tabs && tab.current !== id ? "hidden" : "contents");
 
   return (
-    <div className="pb-24 max-md:pb-40" style={{ "--sec-offset": `${top.offset}px` } as CSSProperties}>
+    // data-aw-product-tabs: the scroll box keeps the scrollbar's room (shell.css), so short and long tabs have the same width.
+    <div className="pb-24 max-md:pb-40" style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
       <EditorHeader
         title={title}
         meta={
@@ -695,7 +696,7 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
     </div>
   );
   return (
-    <div className="pb-24" aria-busy="true" aria-label="Loading the product">
+    <div className="pb-24" aria-busy="true" aria-label="Loading the product" data-aw-product-tabs={tabs || undefined}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Bone w={70} h={10} />

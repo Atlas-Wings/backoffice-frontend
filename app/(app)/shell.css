@@ -22,6 +22,24 @@
   }
 }
 
+/*
+ * Product page in tabs (Settings › General): a short tab has no scrollbar and a long one
+ * has one, so the content got wider or narrower from tab to tab. Keep the scrollbar's
+ * room on the box that scrolls, only on that page in tab mode (one-page mode is as before).
+ * Inset (desktop): .aw-main-scroll scrolls. Other styles and phones: the window scrolls.
+ */
+:root:has([data-aw-product-tabs]) {
+  scrollbar-gutter: stable;
+}
+@media (min-width: 48rem) {
+  :root:has([data-aw-style="inset"]):has([data-aw-product-tabs]) {
+    scrollbar-gutter: auto;
+  }
+  [data-aw-style="inset"] ~ [data-slot="sidebar-inset"] > .aw-main-scroll:has([data-aw-product-tabs]) {
+    scrollbar-gutter: stable;
+  }
+}
+
 /* Logo tile: the accent (or the template's own primary). */
 [data-slot="sidebar"] {
   --aw-logo-tile-bg: var(--primary);
