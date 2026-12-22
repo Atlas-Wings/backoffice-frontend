@@ -22,6 +22,7 @@ import {
 } from "@/components/app/icons";
 import { IconBookings, IconCalendar, IconLabels, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
 import { IconLegal } from "@/components/app/legal/icons";
+import { IconIntegrations } from "@/components/app/integrations/icons";
 import type { Role } from "./auth-types";
 import { canAny, type PagePerm } from "./permissions";
 
@@ -163,6 +164,8 @@ const NAV: NavCategory[] = [
           { id: "settings-general", label: "General", href: "/settings/general", icon: IconGeneral, roles: OWNER },
           { id: "settings-account", label: "Account", href: "/settings/account", icon: IconAccount },
           { id: "settings-security", label: "Security", href: "/settings/security", icon: IconSecurity },
+          // Integrations (batch 14): the outside services' keys. The owner only.
+          { id: "settings-integrations", label: "Integrations", href: "/settings/integrations", icon: IconIntegrations, roles: OWNER },
         ],
       },
       { id: "logout", label: "Log out", icon: IconLogout, action: "logout" },
