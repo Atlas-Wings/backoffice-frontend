@@ -130,7 +130,7 @@ export const PREVIEW_SIZES = [
 
 /** The Comfort switches, in page order. The marker row also shows a sample. */
 export const SWITCHES: {
-  key: "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "productTabs" | "stickyHeaders" | "showTooltips" | "showNavCounts";
+  key: "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "productTabs" | "optionsAccordion" | "stickyHeaders" | "showTooltips" | "showNavCounts";
   label: string;
   help: string;
 }[] = [
@@ -139,6 +139,7 @@ export const SWITCHES: {
   { key: "menuOpenOnHover", label: "Open folded menu on hover", help: "When the menu is folded to icons, it opens while your mouse is on it." },
   { key: "subMenuOpenOnHover", label: "Open sub-menus on hover", help: "Groups like Products open while your mouse is on them. A click keeps one open." },
   { key: "productTabs", label: "Product page in tabs", help: "Show one product section at a time; the menu on the right switches between them." },
+  { key: "optionsAccordion", label: "One option open at a time", help: "In a product's options, opening one closes the others, and closing one opens the next." },
   { key: "stickyHeaders", label: "Sticky table headers", help: "Column titles stay on top while you scroll a table." },
   { key: "showTooltips", label: "Show tooltips", help: "Small hints when you point at icons and buttons." },
   { key: "showNavCounts", label: "Show counters in the sidebar", help: "Numbers next to menu items, such as new bookings. Pick the items below." },

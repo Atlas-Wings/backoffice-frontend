@@ -17,6 +17,7 @@ import {
   PREFS_CHANNEL,
   knowsCustomAccents,
   knowsProductTabs,
+  knowsOptionsAccordion,
   knowsSubMenuHover,
   knowsNavCountModules,
   toRequest,
@@ -28,7 +29,7 @@ import {
 /** The page sections, for the "Saved" / error line next to the right title. */
 export type PrefSection = "colour" | "layout" | "text" | "comfort";
 
-type AnyKey = PrefKey | "accent" | "customAccents" | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "productTabs" | "stickyHeaders" | "showTooltips" | "showNavCounts" | "navCountModules";
+type AnyKey = PrefKey | "accent" | "customAccents" | "reduceMotion" | "activeMarker" | "menuOpenOnHover" | "subMenuOpenOnHover" | "productTabs" | "optionsAccordion" | "stickyHeaders" | "showTooltips" | "showNavCounts" | "navCountModules";
 
 const SECTION_OF: Record<AnyKey, PrefSection> = {
   theme: "colour",
@@ -45,6 +46,7 @@ const SECTION_OF: Record<AnyKey, PrefSection> = {
   menuOpenOnHover: "comfort",
   subMenuOpenOnHover: "comfort",
   productTabs: "comfort",
+  optionsAccordion: "comfort",
   stickyHeaders: "comfort",
   showTooltips: "comfort",
   showNavCounts: "comfort",
@@ -80,6 +82,8 @@ type PrefsContext = {
   navCountsKnown: boolean;
   /** The backend stores "Product page in tabs" (it sends productTabs back); else the switch is off and locked. */
   productTabsKnown: boolean;
+  /** The backend stores "One option open at a time" (it sends optionsAccordion back); else the switch shows the default and is locked. */
+  optionsAccordionKnown: boolean;
 };
 
 /** One shape for comparing: normalized, saved colours as a set (order and doubles don't count). */
@@ -103,6 +107,7 @@ const Context = createContext<PrefsContext>({
   subMenuHoverKnown: false,
   navCountsKnown: false,
   productTabsKnown: false,
+  optionsAccordionKnown: false,
 });
 
 export const usePrefs = () => useContext(Context);
@@ -120,6 +125,7 @@ export function PreferencesProvider({
   subMenuHoverKnown = false,
   navCountsKnown = false,
   productTabsKnown = false,
+  optionsAccordionKnown = false,
   children,
 }: {
   initial: Preferences;
@@ -131,6 +137,8 @@ export function PreferencesProvider({
   navCountsKnown?: boolean;
   /** The backend sends productTabs; an older one refuses the field, so it is not sent. */
   productTabsKnown?: boolean;
+  /** The backend sends optionsAccordion; an older one refuses the field, so it is not sent. */
+  optionsAccordionKnown?: boolean;
   children: ReactNode;
 }) {
   const [saved, setSaved] = useState(initial);
@@ -142,6 +150,8 @@ export function PreferencesProvider({
   const withNavCountsRef = useRef(navCountsKnown);
   const [withProductTabs, setWithProductTabs] = useState(productTabsKnown);
   const withProductTabsRef = useRef(productTabsKnown);
+  const [withOptionsAccordion, setWithOptionsAccordion] = useState(optionsAccordionKnown);
+  const withOptionsAccordionRef = useRef(optionsAccordionKnown);
   const latest = useRef(initial);
   const savedRef = useRef(initial);
   const channel = useRef<BroadcastChannel | null>(null);
@@ -191,7 +201,7 @@ export function PreferencesProvider({
 
   const commit = useCallback(async () => {
     const body = latest.current;
-    const raw = await api<Record<string, unknown>>(APPEARANCE_PATH, { method: "PUT", body: toRequest(body, withCustom.current, withSubHoverRef.current, withNavCountsRef.current, withProductTabsRef.current) });
+    const raw = await api<Record<string, unknown>>(APPEARANCE_PATH, { method: "PUT", body: toRequest(body, withCustom.current, withSubHoverRef.current, withNavCountsRef.current, withProductTabsRef.current, withOptionsAccordionRef.current) });
     withCustom.current = knowsCustomAccents(raw);
     withSubHoverRef.current = knowsSubMenuHover(raw);
     setWithSubHover(withSubHoverRef.current);
@@ -199,6 +209,8 @@ export function PreferencesProvider({
     setWithNavCounts(withNavCountsRef.current);
     withProductTabsRef.current = knowsProductTabs(raw);
     setWithProductTabs(withProductTabsRef.current);
+    withOptionsAccordionRef.current = knowsOptionsAccordion(raw);
+    setWithOptionsAccordion(withOptionsAccordionRef.current);
     const next = normalizePrefs(raw);
     savedRef.current = next;
     setSaved(next);
@@ -223,8 +235,8 @@ export function PreferencesProvider({
   }, [draft, saved]);
 
   const value = useMemo(
-    () => ({ prefs: saved, draft, changed, setPref, setPrefs, reset, discard, commit, status: null, subMenuHoverKnown: withSubHover, navCountsKnown: withNavCounts, productTabsKnown: withProductTabs }),
-    [saved, draft, changed, setPref, setPrefs, reset, discard, commit, withSubHover, withNavCounts, withProductTabs]
+    () => ({ prefs: saved, draft, changed, setPref, setPrefs, reset, discard, commit, status: null, subMenuHoverKnown: withSubHover, navCountsKnown: withNavCounts, productTabsKnown: withProductTabs, optionsAccordionKnown: withOptionsAccordion }),
+    [saved, draft, changed, setPref, setPrefs, reset, discard, commit, withSubHover, withNavCounts, withProductTabs, withOptionsAccordion]
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
