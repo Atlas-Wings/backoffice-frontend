@@ -268,7 +268,9 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
 
   return (
     // data-aw-product-tabs: the scroll box keeps the scrollbar's room (shell.css), so short and long tabs have the same width.
-    <div className="pb-24 max-md:pb-40" style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
+    // Tab mode: the page fills the screen (shell.css) and a spacer pushes the save bar to the bottom, so a short tab
+    // keeps it where one-page mode has it (owner); bottom room 16px = the bar's own sticky gap.
+    <div className={cn(tabs ? "flex flex-1 flex-col pb-4" : "pb-24", "max-md:pb-40")} style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
       <EditorHeader
         title={title}
         meta={
@@ -372,11 +374,12 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         <SectionNav bad={badBy} spy={nav} />
       </div>
 
+      {tabs && <div aria-hidden className="min-h-6 flex-1" />}
       {(n > 0 || blocked || error) && (
         <div
           role="region"
           aria-label="Unsaved changes"
-          className="sticky bottom-4 z-20 mt-6 mr-[calc(var(--aw-px)*264)] flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-lg:mr-[calc(var(--aw-px)*224)] max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:mr-0 max-md:flex-col max-md:items-stretch"
+          className={cn("sticky bottom-4 z-20 mr-[calc(var(--aw-px)*264)] flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-lg:mr-[calc(var(--aw-px)*224)] max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:mr-0 max-md:flex-col max-md:items-stretch", tabs ? "mt-0" : "mt-6")}
         >
           <span className="inline-flex items-center gap-2">
             {error || blocked ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}

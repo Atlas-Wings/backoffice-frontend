@@ -28,6 +28,11 @@
  * room on the box that scrolls, only on that page in tab mode (one-page mode is as before).
  * Inset (desktop): .aw-main-scroll scrolls. Other styles and phones: the window scrolls.
  */
+/* …and the page fills the screen there, so the save bar sits at the bottom on a short tab too (product-editor). */
+.aw-main-scroll > div:has(> [data-aw-product-tabs]) {
+  display: flex;
+  flex-direction: column;
+}
 :root:has([data-aw-product-tabs]) {
   scrollbar-gutter: stable;
 }
