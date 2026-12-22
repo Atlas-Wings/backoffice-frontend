@@ -153,7 +153,15 @@ export type SeatRange = { from: number; to: number; price: number; oldPrice: num
 export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price?: number; seatRanges?: SeatRange[] };
 /** batch-10 §3, removed in batch 13 (never sent; an older answer's "SEAT" is read as bySeat). */
 export type VehicleCharge = "VEHICLE" | "SEAT";
-export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[]; seatRule?: SeatRule; vehicleCharge?: VehicleCharge };
+/**
+ * Batch 15 (owner; contract pending: design/batch-15/pricing-ranges-contract.md): Travelers priced by group size.
+ * The range holding the number of tickets sets the price of every ticket (2 tickets €100 each; from 3, €90 each).
+ * Left out / empty = the single Traveler price. The field name follows the by-seat ranges until the contract says.
+ */
+export type TicketRange = { from: number; to: number; price: number; oldPrice: number | null };
+export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[]; seatRule?: SeatRule; vehicleCharge?: VehicleCharge; ticketRanges?: TicketRange[] };
+/** Travelers: price ranges by group size. */
+export const TICKET_RANGES_MAX = 10;
 export const VEHICLE_ROWS_MAX = 10;
 /** bySeat: ranges per vehicle card. */
 export const SEAT_RANGES_MAX = 10;

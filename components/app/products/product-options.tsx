@@ -24,9 +24,10 @@ const copyItems = (l: TextItem[]) => l.map((i) => ({ key: newKey(), text: i.text
 /** "8 h · 08:00, 09:30 · from €20" (the closed card's line). */
 function optionLine(o: OptionRow) {
   const rows = optionTypes(o);
-  // By seat: every range's price per seat (the "from" = the cheapest seat).
-  const prices = (rows.length ? rows.map((t) => num(o.prices[t.code]?.price ?? "")) : o.peopleMode === "bySeat" ? o.scards.flatMap((c) => c.ranges.map((x) => num(x.price))) : o.vrows.map((v) => num(v.price))).filter((n) => n >= 0);
-  const first = rows.length ? num(o.prices[rows[0].code]?.price ?? "") : -1;
+  // By seat: every range's price per seat; Travelers by group size: every range's ticket price ("from" = the cheapest).
+  const ranged = o.peopleMode === "travelers" && o.tranges.length > 0;
+  const prices = (ranged ? o.tranges.map((x) => num(x.price)) : rows.length ? rows.map((t) => num(o.prices[t.code]?.price ?? "")) : o.peopleMode === "bySeat" ? o.scards.flatMap((c) => c.ranges.map((x) => num(x.price))) : o.vrows.map((v) => num(v.price))).filter((n) => n >= 0);
+  const first = rows.length && !ranged ? num(o.prices[rows[0].code]?.price ?? "") : -1;
   const from = first >= 0 ? first : prices.length ? Math.min(...prices) : null;
   const times = generatedTimes(o);
   return [durationText(optionMinutes(o)), times.length > 4 ? `${times.length} start times` : times.join(", ") || null, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guide), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";

@@ -6,7 +6,7 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { SEAT_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
+import { SEAT_RANGES_MAX, TICKET_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
 import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, TimeChips } from "./product-fields";
@@ -207,6 +207,8 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
         <VehicleRows option={o} issues={issues} onChange={onChange} />
       ) : o.peopleMode === "bySeat" ? (
         <SeatCards option={o} issues={issues} onChange={onChange} />
+      ) : !byType && o.tranges.length ? (
+        <TicketRanges option={o} issues={issues} onChange={onChange} />
       ) : (
       <>
       <p className={NOTE}>{byType ? "Turn on the types you sell (Adult is always on). Ages must not overlap. Old price = a crossed-out price; empty = no discount. 0 = Free." : "One price per traveler, whatever the age. Old price = a crossed-out price; empty = no discount. 0 = Free."}</p>
@@ -259,6 +261,20 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
           </div>
         )}
       </div>
+      {/* Batch 15 (owner): a price by group size instead of one price. */}
+      {!byType && (
+        <button
+          type="button"
+          onClick={() => {
+            const one = o.prices[TRAVELER] ?? { price: "", old: "" };
+            onChange({ tranges: [{ ...newSeatRange("2"), price: one.price, old: one.old }, newSeatRange(o.maxPeople.trim() && Number(o.maxPeople) > 2 ? o.maxPeople.trim() : "")] });
+          }}
+          className="inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          <IconPlus className="size-3.5" />
+          Price by group size
+        </button>
+      )}
       </>
       )}
       {e("people") && <Err text={e("people")!} />}
@@ -510,6 +526,103 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
           Add a vehicle
         </button>
       )}
+    </div>
+  );
+}
+
+// ---------------- Travelers by group size (batch 15) ----------------
+
+const ticketWord = (n: number) => `${n} ${n === 1 ? "ticket" : "tickets"}`;
+
+/** "Example, 3 tickets: 3 × €90 = €270" (two tickets into the second range), from the ranges when filled in. */
+function ticketExample(ranges: SeatRangeRow[]): string | null {
+  const froms = seatFroms(ranges);
+  const r = ranges.map((x, i) => ({ from: froms[i], to: Number(x.to), price: num(x.price) }));
+  if (r.length < 2 || !r.every((x) => x.from >= 1 && x.to >= x.from && x.price >= 0)) return null;
+  const n = Math.min(r[1].to, r[1].from);
+  return `Example, ${ticketWord(n)}: ${n} × ${euro(r[1].price)} = ${euro(n * r[1].price)}; ${ticketWord(r[0].to)}: ${r[0].to} × ${euro(r[0].price)} = ${euro(r[0].to * r[0].price)}.`;
+}
+
+/**
+ * Travelers priced by group size (owner, batch 15): the range that holds the number of tickets sets the price of
+ * every ticket. From (1, then the previous To + 1, read-only) · To · Price per ticket · Old price. The last range
+ * ends at the option's max people. "Use one price" goes back to the single Traveler price (the first range's).
+ */
+function TicketRanges({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
+  const k = `opt:${o.key}`;
+  const froms = seatFroms(o.tranges);
+  const setRange = (key: string, change: Partial<SeatRangeRow>) => onChange({ tranges: o.tranges.map((x) => (x.key === key ? { ...x, ...change } : x)) });
+  const GRID =
+    "grid grid-cols-[calc(var(--aw-px)*56)_calc(var(--aw-px)*76)_minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)] items-start gap-x-3 gap-y-1.5 @max-[30rem]:grid-cols-[calc(var(--aw-px)*48)_calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*32)]";
+  const example = ticketExample(o.tranges);
+  const max = Number(o.maxPeople);
+  return (
+    <div className="@container flex flex-col gap-2.5">
+      <p className={NOTE}>
+        Price by group size: the range that holds the number of tickets sets the price of every ticket. Old price = a crossed-out price; empty = no discount. {example}
+      </p>
+      <div className="flex flex-col gap-1.5 rounded-[calc(var(--radius)*1.1)] border bg-muted/15 p-3">
+        <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground")}>
+          <span>From</span>
+          <span>To</span>
+          <span>Price per ticket</span>
+          <span className="@max-[30rem]:hidden">
+            Old price <span className="text-muted-foreground/70">Optional</span>
+          </span>
+          <span />
+        </div>
+        {o.tranges.map((x, i) => {
+          const rk = `${k}:tr:${x.key}`;
+          const err = issues[`${rk}:to`] ?? issues[`${rk}:price`] ?? issues[`${rk}:old`];
+          return (
+            <div key={x.key} className="flex flex-col gap-1">
+              <div className={GRID}>
+                <span aria-label={`Range ${i + 1} from ticket`} className="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground tabular-nums">
+                  {froms[i] >= 1 ? froms[i] : "—"}
+                </span>
+                <NumberBox value={x.to} onChange={(to) => setRange(x.key, { to: to.replace(/\D/g, "").slice(0, 3) })} label={`Range ${i + 1} to ticket`} placeholder={max > 0 ? String(max) : ""} invalid={Boolean(issues[`${rk}:to`]) || (i === o.tranges.length - 1 && Boolean(issues[`${k}:tranges`]))} />
+                <MoneyBox value={x.price} onChange={(price) => setRange(x.key, { price })} label={`Range ${i + 1} price per ticket`} placeholder="0" invalid={Boolean(issues[`${rk}:price`])} />
+                <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3">
+                  <MoneyBox value={x.old} onChange={(old) => setRange(x.key, { old })} label={`Range ${i + 1} old price (optional)`} placeholder="Old —" invalid={Boolean(issues[`${rk}:old`])} />
+                </span>
+                {o.tranges.length > 1 ? (
+                  <Tip label="Remove this range">
+                    <button type="button" aria-label={`Remove range ${i + 1}`} onClick={() => onChange({ tranges: o.tranges.filter((y) => y.key !== x.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+                      <IconTrash className="size-4" />
+                    </button>
+                  </Tip>
+                ) : (
+                  <span />
+                )}
+              </div>
+              {err && <Err text={err} />}
+            </div>
+          );
+        })}
+        {issues[`${k}:tranges`] && <Err text={issues[`${k}:tranges`]} />}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {o.tranges.length < TICKET_RANGES_MAX && (
+            <button
+              type="button"
+              onClick={() => onChange({ tranges: [...o.tranges, newSeatRange()] })}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <IconPlus className="size-3.5" />
+              Add range
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const first = o.tranges[0];
+              onChange({ tranges: [], prices: { ...o.prices, [TRAVELER]: { price: first?.price ?? "", old: first?.old ?? "" } } });
+            }}
+            className="h-8 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            Use one price
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
