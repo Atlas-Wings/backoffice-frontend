@@ -312,7 +312,7 @@ export type FormOption = {
   privacy?: OptionPrivacy | null;
   /** batch-6 §2: "By vehicle" rows (a price per vehicle). */
   vehicles?: { vehicleClassId: string; name: string; maxPeople: number; price: number }[];
-  /** batch-10 §3: the vehicle price is for the whole vehicle (default) or per seat (× people). */
+  /** By vehicle = a whole-vehicle price; By seat (batch 13) = "SEAT": the price shown is the cheapest seat (the quote prices the ranges). */
   vehicleCharge?: "VEHICLE" | "SEAT";
   /** batch-6 §4: open hours (no start time). */
   openHours?: { from: string; to: string }[];
@@ -396,7 +396,7 @@ export function inputFrom(b: Booking, patch: Partial<BookingInput> = {}): Bookin
 /** An option's own people (design/option-schedule-people-info); undefined = older data (the product's). */
 function optionPeople(x: ProductOptionItem, max: number): FormPeopleType[] | undefined {
   if (!x.people) return undefined;
-  if (x.people.mode === "travelers" || x.people.mode === "byVehicle") return [{ code: TRAVELER, label: "Travelers", ages: "All ages", minCount: 0, maxCount: max, countsSeat: true }];
+  if (x.people.mode === "travelers" || x.people.mode === "byVehicle" || x.people.mode === "bySeat") return [{ code: TRAVELER, label: "Travelers", ages: "All ages", minCount: 0, maxCount: max, countsSeat: true }];
   return OPTION_PEOPLE_TYPES.filter((t) => x.people!.types.some((y) => y.code === t.code)).map((t) => {
     const y = x.people!.types.find((z) => z.code === t.code)!;
     // Infants count like the others here (the option's capacity is the rule).
@@ -439,16 +439,20 @@ async function realProduct(id: string): Promise<FormProduct> {
       weekdays: x.schedule?.weekdays,
       privacy: x.privacy ?? null,
       peopleTypes: optionPeople(x, x.capacity?.maxPeople ?? p.capacity.maxPeople),
+      // By vehicle: a whole-vehicle price. By seat (batch 13): the card's cheapest seat price (the server's
+      // options[].prices row of that class), shown as a price per seat; the quote prices the ranges.
       vehicles:
-        x.people?.mode === "byVehicle"
+        x.people?.mode === "byVehicle" || x.people?.mode === "bySeat"
           ? (x.people.vehicles ?? [])
               .map((v) => {
                 const c = classes.find((k) => k.id === v.vehicleClassId);
-                return { vehicleClassId: v.vehicleClassId, price: v.price, name: c?.name ?? "Vehicle", maxPeople: c?.capacity ?? 0 }; // owner: the class capacity is the limit
+                const seat = x.people?.mode === "bySeat";
+                const cheapest = seat ? (x.prices.find((pr) => pr.peopleType === v.vehicleClassId)?.price ?? Math.min(...(v.seatRanges ?? []).map((sr) => sr.price))) : (v.price ?? 0);
+                return { vehicleClassId: v.vehicleClassId, price: Number.isFinite(cheapest) ? cheapest : 0, name: c?.name ?? "Vehicle", maxPeople: c?.capacity ?? v.maxPeople ?? 0 }; // owner: the class capacity is the limit
               })
               .sort((a, b) => a.price - b.price)
           : undefined,
-      vehicleCharge: x.people?.mode === "byVehicle" ? (x.people.vehicleCharge ?? "VEHICLE") : undefined,
+      vehicleCharge: x.people?.mode === "bySeat" ? "SEAT" : x.people?.mode === "byVehicle" ? "VEHICLE" : undefined,
       openHours: x.schedule?.mode === "open" ? x.schedule.windows : undefined,
       perkIds: x.perkIds,
     })),

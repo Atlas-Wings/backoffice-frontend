@@ -140,14 +140,24 @@ export const FIXED_TIMES_MAX = 48;
 export const WINDOWS_MAX = 6;
 export const GENERATED_TIMES_MAX = 96;
 export type PeopleCode = "adult" | "senior" | "youth" | "child" | "infant";
-/** batch-6 §2: byVehicle = a price per vehicle (rows of vehicle class + max people). */
-export type PeopleMode = "travelers" | "byType" | "byVehicle";
-/** maxPeople left out = the vehicle class capacity (Backend as built, batch-6 §2). */
-export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price: number };
-/** batch-10 §3: by vehicle, the price is for the whole vehicle (default) or for one seat (× people). */
+/**
+ * batch-6 §2: byVehicle = a price per whole vehicle (batch 13: whole vehicle only).
+ * batch 13 (design/batch-13/by-seat-contract.md): bySeat = vehicle cards, each with seat ranges and a price per seat.
+ */
+export type PeopleMode = "travelers" | "byType" | "byVehicle" | "bySeat";
+/** bySeat: ALL_SEATS = the range holding the seat count prices every seat; STEPPED = seat by seat through the ranges. */
+export type SeatRule = "ALL_SEATS" | "STEPPED";
+/** One seat range of a bySeat card: whole numbers, the first `from` is 1, each next `from` = the previous `to` + 1. */
+export type SeatRange = { from: number; to: number; price: number; oldPrice: number | null };
+/** maxPeople in answers = the vehicle class capacity (read-only). `price` is ignored for bySeat cards; `seatRanges` only for bySeat. */
+export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price?: number; seatRanges?: SeatRange[] };
+/** batch-10 §3, removed in batch 13 (never sent; an older answer's "SEAT" is read as bySeat). */
 export type VehicleCharge = "VEHICLE" | "SEAT";
-export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[]; vehicleCharge?: VehicleCharge };
+export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge: number; maxAge: number }[]; vehicles?: VehiclePrice[]; seatRule?: SeatRule; vehicleCharge?: VehicleCharge };
 export const VEHICLE_ROWS_MAX = 10;
+/** bySeat: ranges per vehicle card. */
+export const SEAT_RANGES_MAX = 10;
+export const SEAT_PRICE_MAX = 1_000_000;
 export const VEHICLE_CAPACITY_MAX = 60;
 /** The 5 types, in order, with the owner's default ages. Adult is always on in "By age type". */
 export const OPTION_PEOPLE_TYPES: { code: PeopleCode; label: string; minAge: number; maxAge: number }[] = [
