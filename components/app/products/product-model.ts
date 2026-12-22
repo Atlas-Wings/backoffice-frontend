@@ -284,7 +284,8 @@ export const peopleBody = (o: OptionRow): OptionPeople => ({
   ...(o.peopleMode === "byVehicle" ? { vehicles: o.vrows.map((v) => ({ vehicleClassId: v.vehicleClassId, price: num(v.price) })) } : {}),
   ...(o.peopleMode === "bySeat"
     ? {
-        seatRule: o.seatRule,
+        // Batch 15: one rule left (Step by step is gone); an older STEPPED option is saved as All seats.
+        seatRule: "ALL_SEATS" as const,
         vehicles: o.scards.map((c) => {
           const froms = seatFroms(c.ranges);
           return { vehicleClassId: c.vehicleClassId, seatRanges: c.ranges.map((x, i) => ({ from: froms[i], to: num(x.to), price: num(x.price), oldPrice: orNull(x.old) })) };

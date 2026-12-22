@@ -6,7 +6,7 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { SEAT_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type SeatRule, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
+import { SEAT_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
 import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, TimeChips } from "./product-fields";
@@ -370,29 +370,21 @@ function VehicleRows({ option: o, issues, onChange }: { option: OptionRow; issue
 
 // ---------------- By seat (batch 13) ----------------
 
-const SEAT_RULES: { value: SeatRule; label: string }[] = [
-  { value: "ALL_SEATS", label: "All seats at one price" },
-  { value: "STEPPED", label: "Step by step" },
-];
 const euro = (n: number) => `€${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const seatWord = (n: number) => `${n} ${n === 1 ? "seat" : "seats"}`;
 
 /**
- * The rule's one-line example, from the first card's ranges when they are filled in (2 ranges or more),
+ * The one-line example, from the first card's ranges when they are filled in (2 ranges or more),
  * else 1–4 at €15 and 5–8 at €12: a seat count two seats into the second range.
  */
-function seatExample(rule: SeatRule, card: SeatCard | undefined): string {
+function seatExample(card: SeatCard | undefined): string {
   const froms = card ? seatFroms(card.ranges) : [];
   const mine = (card?.ranges ?? []).map((x, i) => ({ from: froms[i], to: Number(x.to), price: num(x.price) }));
   const ok = mine.length >= 2 && mine.every((x) => x.from >= 1 && x.to >= x.from && x.price >= 0);
   const ranges = ok ? mine : [{ from: 1, to: 4, price: 15 }, { from: 5, to: 8, price: 12 }];
   const n = Math.min(ranges[1].to, ranges[1].from + 1);
-  if (rule === "ALL_SEATS") {
-    const r = ranges.find((x) => n >= x.from && n <= x.to) ?? ranges[1];
-    return `Example, ${seatWord(n)}: ${n} × ${euro(r.price)} = ${euro(n * r.price)}`;
-  }
-  const parts = ranges.map((x) => ({ count: Math.max(0, Math.min(x.to, n) - x.from + 1), price: x.price })).filter((x) => x.count > 0);
-  return `Example, ${seatWord(n)}: ${parts.map((x) => `${x.count} × ${euro(x.price)}`).join(" + ")} = ${euro(parts.reduce((t, x) => t + x.count * x.price, 0))}`;
+  const r = ranges.find((x) => n >= x.from && n <= x.to) ?? ranges[1];
+  return `Example, ${seatWord(n)}: ${n} × ${euro(r.price)} = ${euro(n * r.price)}`;
 }
 
 /**
@@ -422,12 +414,8 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
   };
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1.5">
-        <Segmented label="Seat price rule" value={o.seatRule} options={SEAT_RULES} onChange={(seatRule) => onChange({ seatRule })} className="self-start max-md:self-stretch" />
-        <p className={NOTE}>
-          {o.seatRule === "ALL_SEATS" ? "The range that holds the number of seats gives one price for every seat." : "Seat by seat: each seat costs the price of its range."} {seatExample(o.seatRule, o.scards[0])}
-        </p>
-      </div>
+      {/* Owner (batch 15): one rule only, "All seats at one price" (Step by step is gone, so no picker). */}
+      <p className={NOTE}>All seats at one price: the range that holds the number of seats gives the price for every seat. {seatExample(o.scards[0])}</p>
       {o.scards.map((c, ci) => {
         const ck = `${k}:seat:${c.key}`;
         const cap = capOf(c);

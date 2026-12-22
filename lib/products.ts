@@ -145,7 +145,7 @@ export type PeopleCode = "adult" | "senior" | "youth" | "child" | "infant";
  * batch 13 (design/batch-13/by-seat-contract.md): bySeat = vehicle cards, each with seat ranges and a price per seat.
  */
 export type PeopleMode = "travelers" | "byType" | "byVehicle" | "bySeat";
-/** bySeat: ALL_SEATS = the range holding the seat count prices every seat; STEPPED = seat by seat through the ranges. */
+/** bySeat: ALL_SEATS = the range holding the seat count prices every seat. STEPPED (seat by seat) is gone in batch 15; only read. */
 export type SeatRule = "ALL_SEATS" | "STEPPED";
 /** One seat range of a bySeat card: whole numbers, the first `from` is 1, each next `from` = the previous `to` + 1. */
 export type SeatRange = { from: number; to: number; price: number; oldPrice: number | null };
