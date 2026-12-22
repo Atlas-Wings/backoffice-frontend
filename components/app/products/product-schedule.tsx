@@ -546,7 +546,7 @@ function ticketExample(ranges: SeatRangeRow[]): string | null {
 /**
  * Travelers priced by group size (owner, batch 15): the range that holds the number of tickets sets the price of
  * every ticket. From (1, then the previous To + 1, read-only) · To · Price per ticket · Old price. The last range
- * ends at the option's max people. "Use one price" goes back to the single Traveler price (the first range's).
+ * ends at the option's max people at most. "Use one price" goes back to the single Traveler price (the first range's).
  */
 function TicketRanges({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
   const k = `opt:${o.key}`;

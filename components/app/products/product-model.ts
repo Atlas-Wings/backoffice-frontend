@@ -279,7 +279,7 @@ function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptyp
             : [{ key: newKey(), to: str(v.maxPeople ?? null), price: str(v.price), old: "" }],
         }))
       : [];
-  const tranges = mode === "travelers" ? (x.people?.ticketRanges ?? []).map((t) => ({ key: newKey(), to: str(t.to), price: str(t.price), old: str(t.oldPrice) })) : [];
+  const tranges = mode === "travelers" ? (x.people?.priceRanges ?? []).map((t) => ({ key: newKey(), to: str(t.to), price: str(t.price), old: str(t.oldPrice) })) : [];
   return { peopleMode: mode, ptypes, vrows, seatRule: x.people?.seatRule ?? "ALL_SEATS", scards, tranges, perkIds: x.perkIds ?? [] };
 }
 export const peopleBody = (o: OptionRow): OptionPeople => ({
@@ -289,7 +289,7 @@ export const peopleBody = (o: OptionRow): OptionPeople => ({
   ...(o.peopleMode === "travelers" && o.tranges.length
     ? (() => {
         const froms = seatFroms(o.tranges);
-        return { ticketRanges: o.tranges.map((x, i) => ({ from: froms[i], to: num(x.to), price: num(x.price), oldPrice: orNull(x.old) })) };
+        return { priceRanges: o.tranges.map((x, i) => ({ from: froms[i], to: num(x.to), price: num(x.price), oldPrice: orNull(x.old) })) };
       })()
     : {}),
   ...(o.peopleMode === "bySeat"
@@ -580,7 +580,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       included: texts(o.included),
       notIncluded: texts(o.notIncluded),
       prices: optionTypes(o).map((t) => {
-        // Batch 15: with group-size ranges, the Traveler row is the first range (older readers, "from" prices).
+        // Batch 15: with group-size ranges the server sets this row itself (the cheapest range) and ignores it.
         const c = t.code === TRAVELER && o.tranges.length ? o.tranges[0] : o.prices[t.code];
         return { peopleType: t.code, price: num(c?.price ?? ""), oldPrice: orNull(c?.old ?? "") };
       }),
@@ -878,8 +878,8 @@ function peopleProblems(o: OptionRow, p: Problems) {
     return;
   }
   if (o.peopleMode === "travelers" && o.tranges.length) {
-    // Batch 15: 1..10 ranges from 1 (from is computed, so no gaps), to ≥ from, the last to = the option's max
-    // people (every group size has a price); a price per ticket 0..1 000 000; old price higher.
+    // Batch 15 contract: 1..10 ranges from 1 (from is computed, so no gaps), to ≥ from, the last to ≤ the option's
+    // max people; a price per ticket 0..1 000 000; old price higher.
     if (o.tranges.length > TICKET_RANGES_MAX) p[`${k}:tranges`] = `${TICKET_RANGES_MAX} ranges at most.`;
     const froms = seatFroms(o.tranges);
     o.tranges.forEach((x, i) => {
@@ -897,7 +897,7 @@ function peopleProblems(o: OptionRow, p: Problems) {
     });
     const last = whole(o.tranges[o.tranges.length - 1].to);
     const max = whole(o.maxPeople);
-    if (max >= 1 && last >= 1 && last !== max && !p[`${k}:tranges`]) p[`${k}:tranges`] = last > max ? `The last range ends after the option's max people (${max}).` : `The last range must end at the option's max people (${max}), so every group size has a price.`;
+    if (max >= 1 && last > max && !p[`${k}:tranges`]) p[`${k}:tranges`] = `The last range ends after the option's max people (${max}).`;
     return;
   }
   if (o.peopleMode !== "byType") return;
@@ -1122,8 +1122,8 @@ function peopleKey(o: OptionRow, rest: string[]): string {
   const k = `opt:${o.key}`;
   const at = (s: string | undefined) => /\[(\d+)\]/.exec(s ?? "")?.[1];
   const vi = at(rest[0]);
-  // Batch 15: people.ticketRanges[j].to|price|oldPrice (a wrong "from" = the previous range's To).
-  if (rest[0]?.startsWith("ticketRanges")) {
+  // Batch 15: people.priceRanges[j].to|price|oldPrice (a wrong "from" = the previous range's To).
+  if (rest[0]?.startsWith("priceRanges")) {
     const x = vi !== undefined ? o.tranges[Number(vi)] : undefined;
     if (!x) return `${k}:tranges`;
     if (rest[1] === "from") {
