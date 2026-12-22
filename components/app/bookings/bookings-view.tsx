@@ -15,6 +15,7 @@ import { TableTip } from "@/components/app/data-table/table-tip";
 import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
 import { IconDownload, IconFilter } from "@/components/app/icons";
+import { IconArrowLeft } from "@/components/app/products/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { ReloadButton } from "@/components/app/reload-button";
 import { SearchBox } from "@/components/app/users/user-filters";
@@ -53,6 +54,7 @@ import { BookingDetails, DetailsSkeleton } from "./booking-details";
 import {
   Assigned,
   IconAdd,
+  IconArchive,
   IconCalendarB,
   IconCancel,
   IconCard,
@@ -115,8 +117,8 @@ type Filters = {
   brandId: string;
   channelId: string;
 };
-/** Default: the trips of the next 30 days (design §1). */
-const START: Filters = { status: "", search: "", range: "next30", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "" };
+/** Default (owner): no filter at all, every booking (any trip date). */
+const START: Filters = { status: "", search: "", range: "any", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "" };
 const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentStatus, f.assignedTo, f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
 const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
 
@@ -126,11 +128,13 @@ const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(
  * The status tabs (owner): the same look and size as the Users page tabs (components/ui/tabs, the
  * users toolbar pattern): as tall as the toolbar's controls (30px desktop, 44px phones). Counts inside.
  */
-function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; phone?: boolean }) {
-  const tabs: Tab[] = ["", "NEW", ...((counts?.toCheck ?? 0) > 0 || value === "TO_CHECK" ? (["TO_CHECK"] as Tab[]) : []), ...BOOKING_STATUSES.slice(1)];
+function StatusTabs({ value, counts, onPick, onArchive, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; /** The Archive button after the tabs. */ onArchive: () => void; phone?: boolean }) {
+  // Owner: DONE bookings are in the archive, not in All, so there is no Done tab.
+  const tabs: Tab[] = ["", "NEW", ...((counts?.toCheck ?? 0) > 0 || value === "TO_CHECK" ? (["TO_CHECK"] as Tab[]) : []), ...BOOKING_STATUSES.slice(1).filter((s) => s !== "DONE")];
   const id = (s: Tab) => s || "all";
   return (
-    <Tabs value={id(value)} onValueChange={(v) => v !== id(value) && onPick((v === "all" ? "" : v) as Tab)} className={cn("shrink-0", phone ? "w-full" : "mb-3")}>
+    <div className={cn("flex min-w-0 items-center gap-[calc(var(--aw-px)*6)]", phone ? "w-full" : "mb-3")}>
+    <Tabs value={id(value)} onValueChange={(v) => v !== id(value) && onPick((v === "all" ? "" : v) as Tab)} className={cn("shrink-0", phone && "min-w-0 flex-1")}>
       <TabsList
         data-aw-control
         aria-label="Status"
@@ -159,6 +163,19 @@ function StatusTabs({ value, counts, onPick, phone }: { value: Tab; counts: Book
         })}
       </TabsList>
     </Tabs>
+    {/* Owner: icon only, as tall as the tabs; opens the archive (?view=archive). */}
+    <Tip label="Archive">
+      <Button
+        type="button"
+        variant="outline"
+        aria-label="Archive"
+        onClick={onArchive}
+        className={cn("shrink-0 rounded-(--radius-control) bg-muted/50 p-0 text-muted-foreground hover:text-foreground", phone ? "size-11" : "size-[calc(var(--aw-px)*30)]")}
+      >
+        <IconArchive className={phone ? "size-[calc(var(--aw-px)*18)]" : "size-[calc(var(--aw-px)*15)]"} />
+      </Button>
+    </Tip>
+    </div>
   );
 }
 
@@ -513,7 +530,7 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
         {field("pf-brand", "Brand", f.brandId, (v) => set({ brandId: v }), [{ value: "", label: "All brands" }, ...(options?.brands ?? []).map((x) => ({ value: x.id, label: x.name, icon: <BrandLogo brand={x} size={16} /> }))])}
         {field("pf-ch", "Channel", f.channelId, (v) => set({ channelId: v }), [{ value: "", label: "All channels" }, ...(options?.channels ?? []).map((x) => ({ value: x.id, label: x.name }))])}
         <div className="flex gap-2 pt-1">
-          <Button variant="outline" size="lg" className="h-11 flex-1" onClick={() => set({ ...START, status: f.status, search: f.search, range: "any" })}>
+          <Button variant="outline" size="lg" className="h-11 flex-1" onClick={() => set({ ...START, status: f.status, search: f.search })}>
             Clear all
           </Button>
           <Button size="lg" className="h-11 flex-1" onClick={() => onOpenChange(false)}>
@@ -531,9 +548,11 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
  * search + filters, newest first. A row opens the details side panel (desktop)
  * or the booking page (phone). New rows: amber dot + tint until opened.
  */
-export function BookingsView({ loading, openId, userId = "" }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string }) {
+export function BookingsView({ loading, openId, userId = "", archive: archiveAtLoad = false }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string; /** ?view=archive: only DONE bookings, no tabs. */ archive?: boolean }) {
   const router = useRouter();
   const phone = useIsMobile();
+  // The archive (owner): its own URL (?view=archive), so Back returns to the list; switched here, no reload.
+  const [archive, setArchive] = useState(archiveAtLoad);
   const [f, setF] = useState<Filters>(START);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<BookingPage | null>(null);
@@ -553,11 +572,30 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
     setPage(1);
     setPicked(new Map());
   }, []);
+  const showView = useCallback((on: boolean) => {
+    setArchive(on);
+    setF(START);
+    setPage(1);
+    setPicked(new Map());
+    setData(null);
+    setOpen(null);
+  }, []);
+  const goArchive = (on: boolean) => {
+    window.history.pushState(null, "", on ? "/bookings?view=archive" : "/bookings");
+    showView(on);
+  };
+  // Back / forward between the list and the archive.
+  useEffect(() => {
+    const onPop = () => showView(new URL(window.location.href).searchParams.get("view") === "archive");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [showView]);
 
   const query = useMemo<BookingQuery>(() => {
     const { from, to } = rangeDates(f.range);
+    if (archive) return { archived: true, search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, page: page - 1, size: PAGE_SIZE };
     return { status: f.status === "TO_CHECK" ? "" : f.status, toCheck: f.status === "TO_CHECK", search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, page: page - 1, size: PAGE_SIZE };
-  }, [f, page]);
+  }, [f, page, archive]);
 
   // The list (mock or API). A newer query wins over an older answer.
   const seq = useRef(0);
@@ -729,7 +767,7 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
         list = [...first.items];
         for (let p = 1; p < first.totalPages; p++) list.push(...(await bookingsApi.list({ ...query, page: p, size: EXPORT_PAGE })).items);
       }
-      downloadCsv(`bookings-${todayKey()}.csv`, tableCsv([], list, exportColumns(fields)));
+      downloadCsv(`bookings-${archive ? "archive-" : ""}${todayKey()}.csv`, tableCsv([], list, exportColumns(fields)));
       setExportOpen(false);
       actions.say(`Downloaded ${list.length} ${list.length === 1 ? "booking" : "bookings"}.`);
     } catch (err) {
@@ -757,7 +795,8 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
       onDownload={(fields) => void download(fields)}
     />
   );
-  const filtered = filterCount(f) > (f.range === "next30" ? 1 : 0) || Boolean(f.search) || f.status !== "";
+  // No filter by default (owner): "any" trip date is the clean state.
+  const filtered = filterCount(f) > 0 || Boolean(f.search) || f.status !== "";
   const newButton = (
     <Link href="/bookings/new" className={buttonVariants()}>
       <IconAdd />
@@ -781,20 +820,24 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
         />
       ) : undefined
     ) : data.items.length === 0 ? (
-      data.counts.all === 0 && !filtered && f.range === "any" ? (
-        <TableMessage
-          icon={<IconTicket />}
-          title="No bookings yet"
-          text="Requests from the booking forms show here. You can also add a booking by hand (phone, email, in person)."
-          action={newButton}
-        />
+      data.counts.all === 0 && !filtered ? (
+        archive ? (
+          <TableMessage icon={<IconArchive />} title="No archived bookings" text="Done bookings move here. They are not in All." />
+        ) : (
+          <TableMessage
+            icon={<IconTicket />}
+            title="No bookings yet"
+            text="Requests from the booking forms show here. You can also add a booking by hand (phone, email, in person)."
+            action={newButton}
+          />
+        )
       ) : (
         <TableMessage
           icon={<IconNoMatch />}
           title="No booking matches"
           text={f.range !== "any" ? `Trip date: ${RANGES.find((r) => r.value === f.range)?.label}. Try another search, filter or date.` : "Try another search or filter."}
           action={
-            <Button variant="outline" size="sm" onClick={() => set({ ...START, range: "any" })}>
+            <Button variant="outline" size="sm" onClick={() => set(START)}>
               Clear filters
             </Button>
           }
@@ -889,7 +932,7 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
       {filtered && (
         <button
           type="button"
-          onClick={() => set({ ...START, range: "any" })}
+          onClick={() => set(START)}
           className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           Clear all
@@ -912,7 +955,26 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
 
   return (
     <>
-      <PageHeader title="Bookings" description="Every request from the booking forms, and the ones you add by hand." action={newButton} />
+      {archive ? (
+        // The archive: a sub-page of Bookings (the back link like the other sub-pages), no tabs.
+        <div className="mb-6 min-w-0 space-y-1">
+          <Link
+            href="/bookings"
+            onClick={(e) => {
+              e.preventDefault();
+              goArchive(false);
+            }}
+            className="mb-1.5 inline-flex items-center gap-1 rounded-sm text-[calc(var(--aw-px)*12.5)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9 max-md:text-[calc(var(--aw-px)*14)]"
+          >
+            <IconArrowLeft className="size-3.5" />
+            Bookings
+          </Link>
+          <h1 className="text-2xl font-semibold tracking-tight">Archive</h1>
+          <p className="text-sm text-muted-foreground">Done bookings. They are not in All.</p>
+        </div>
+      ) : (
+        <PageHeader title="Bookings" description="Every request from the booking forms, and the ones you add by hand." action={newButton} />
+      )}
       {/* Phone and desktop are both in the HTML (CSS picks one), so the first paint is right. */}
       <div className="space-y-3 md:hidden">
           <div className="flex gap-2">
@@ -927,13 +989,13 @@ export function BookingsView({ loading, openId, userId = "" }: { loading?: boole
             </Button>
             <ReloadButton phone action={reloadList} disabled={loading || !data} />
           </div>
-          <StatusTabs phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} />
+          {!archive && <StatusTabs phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
           {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
           {data && data.totalItems > PAGE_SIZE && pager}
           <PhoneFilters f={f} set={set} options={options} open={phoneFilters} onOpenChange={setPhoneFilters} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
-          <StatusTabs value={f.status} counts={loading ? null : (data?.counts ?? null)} onPick={(status) => set({ status })} />
+          {!archive && <StatusTabs value={f.status} counts={loading ? null : (data?.counts ?? null)} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
           <DataTable<BookingRow>
             tableId={TABLE_ID}
             label="Bookings"

@@ -24,6 +24,7 @@ function make(Icon: unknown, variant: "Bulk" | "Linear" | "Bold" = "Bulk") {
   return BookingIcon;
 }
 export const IconTicket = make(Isx.Ticket);
+export const IconArchive = make(Isx.ArchiveBox);
 export const IconNew = make(Isx.Flash);
 export const IconTick = make(Isx.TickCircle);
 export const IconDriving = make(Isx.Driving);

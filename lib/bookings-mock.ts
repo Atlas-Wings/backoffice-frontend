@@ -453,7 +453,8 @@ function seed(): Booking[] {
   ];
   // Older trips (done and locked), and a few more ahead, so the pages and tabs are real.
   const ALPH = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const refOf = (i: number) => `AW-${[0, 1, 2, 3, 4].map((k) => ALPH[(i * 7 + k * 13 + k * k * 5) % ALPH.length]).join("")}`;
+  // i * 7 repeats every 32, so the next round shifts the letters (no two bookings with the same reference / id).
+  const refOf = (i: number) => `AW-${[0, 1, 2, 3, 4].map((k) => ALPH[(i * 7 + k * 13 + k * k * 5 + Math.floor(i / ALPH.length) * (k + 1)) % ALPH.length]).join("")}`;
   const kinds: [string, string, Record<string, number>][] = [
     ["p-ourika", "o-ourika-group", { adult: 2 }],
     ["p-rak", "o-rak-comfort", { adult: 2 }],
@@ -555,14 +556,18 @@ export async function list(q: BookingQuery): Promise<BookingPage> {
     if (q.channelId && b.channel?.id !== q.channelId) return false;
     return true;
   });
-  const counts: BookingCounts = { all: base.length, toCheck: 0, NEW: 0, AWAITING_PAYMENT: 0, CONFIRMED: 0, ASSIGNED: 0, DONE: 0, CANCELLED: 0 };
-  for (const b of base) {
+  // The contract: the normal list never has DONE (counts.DONE = 0, counts.archived = the DONE ones);
+  // archived=true has only DONE (no status filter then; all = DONE = archived).
+  const done = base.filter((b) => b.status === "DONE");
+  const live = q.archived ? done : base.filter((b) => b.status !== "DONE");
+  const counts: BookingCounts = { all: live.length, toCheck: 0, archived: done.length, NEW: 0, AWAITING_PAYMENT: 0, CONFIRMED: 0, ASSIGNED: 0, DONE: 0, CANCELLED: 0 };
+  for (const b of live) {
     counts[b.status] += 1;
-    if (b.toCheck) counts.toCheck += 1;
+    if (b.toCheck && !q.archived) counts.toCheck += 1;
   }
   const dir = q.sort === "createdAt" || q.sort === "tripDate" ? 1 : -1;
   const key = q.sort === "tripDate" || q.sort === "-tripDate" ? (b: Booking) => `${b.tripDate} ${b.startTime}` : (b: Booking) => b.createdAt;
-  const shown = base.filter((b) => (!q.status || b.status === q.status) && (!q.toCheck || b.toCheck)).sort((a, b) => dir * key(a).localeCompare(key(b)));
+  const shown = (q.archived ? live : live.filter((b) => (!q.status || b.status === q.status) && (!q.toCheck || b.toCheck))).sort((a, b) => dir * key(a).localeCompare(key(b)));
   const size = Math.min(100, Math.max(1, q.size ?? 25));
   const page = Math.max(0, q.page ?? 0);
   return { items: shown.slice(page * size, (page + 1) * size).map((b) => clone(toRow(b))), page, size, totalItems: shown.length, totalPages: Math.max(1, Math.ceil(shown.length / size)), counts };

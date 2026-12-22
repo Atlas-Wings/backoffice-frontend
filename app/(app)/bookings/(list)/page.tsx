@@ -6,13 +6,13 @@ import { BookingsView } from "@/components/app/bookings/bookings-view";
 export const metadata: Metadata = { title: "Bookings" };
 
 // Workspace › Bookings (Owner, Manager). Fleet users have only My trips (the backend refuses them too).
-// ?open=<id> opens that booking's side panel.
+// ?open=<id> opens that booking's side panel. ?view=archive: the archive (DONE bookings only).
 export default async function BookingsPage({ searchParams }: PageProps<"/bookings">) {
   const user = await requireRole(["OWNER", "MANAGER"]);
-  const { open } = await searchParams;
+  const { open, view } = await searchParams;
   return (
     <FillPage>
-      <BookingsView openId={typeof open === "string" ? open : null} userId={user.id} />
+      <BookingsView openId={typeof open === "string" ? open : null} userId={user.id} archive={view === "archive"} />
     </FillPage>
   );
 }

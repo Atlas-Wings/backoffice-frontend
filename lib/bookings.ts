@@ -146,13 +146,16 @@ export type PaymentLinkAmount = "deposit" | "balance" | number;
 /** Paid online, minus refunds (not below 0). */
 export const paidOnline = (list: BookingPayment[] | undefined) => Math.max(0, (list ?? []).reduce((n, p) => n + (p.kind === "refund" ? -p.amount : p.amount), 0));
 
-export type BookingCounts = { all: number; toCheck: number } & Record<BookingStatus, number>;
+/** The normal list never has DONE (DONE = 0); `archived` = the DONE bookings with the same other filters (an older server may not send it). */
+export type BookingCounts = { all: number; toCheck: number; archived?: number } & Record<BookingStatus, number>;
 export type BookingPage = { items: BookingRow[]; page: number; size: number; totalItems: number; totalPages: number; counts: BookingCounts };
 export type BookingSort = "-createdAt" | "createdAt" | "tripDate" | "-tripDate";
 
 export type BookingQuery = {
   status?: BookingStatus | "";
   toCheck?: boolean;
+  /** The archive: only DONE bookings, same filters (no status then). The normal list never has DONE. */
+  archived?: boolean;
   search?: string;
   from?: string;
   to?: string;
