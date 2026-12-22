@@ -3,7 +3,7 @@ import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from
 
 // Shared by the page and its loader (design/configuration/SPEC.md §7, adapted to the
 // one-page booking form, design/booking-form/v2/SPEC.md). The owner's final MVP list:
-// Date and time · Tickets · Languages · Contact · Help · Payment (coming soon).
+// Date and time · Tickets · Languages · Help · Payment (batch 16: the Contact section is gone).
 
 export const PAGE_TITLE = "Form settings";
 export const PAGE_DESCRIPTION = "Settings for every booking form on book.atlaswings.ma.";
@@ -17,7 +17,8 @@ export type FormSettings = {
   version: number;
   dates: { minNoticeHours: number; maxMonthsAhead: number; firstSlot: string; lastSlot: string; slotStepMinutes: number };
   tickets: { maxPerBooking: number; infantsCountTowardMax: boolean };
-  contact: { languages: string[]; allowPasteConfirmEmail: boolean };
+  /** Batch 16: no paste switch any more (the form always blocks paste in Confirm email); the key is not sent. */
+  contact: { languages: string[] };
   help: { whatsappNumber: string | null };
   /** Batch 11 (api-contract §1a). null = the server has no payment section yet (the rows are locked). */
   payment: {
@@ -38,7 +39,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   version: FORMAT_VERSION,
   dates: { minNoticeHours: 24, maxMonthsAhead: 6, firstSlot: "08:00", lastSlot: "20:00", slotStepMinutes: 15 },
   tickets: { maxPerBooking: 15, infantsCountTowardMax: true },
-  contact: { languages: ["en", "fr", "ar", "es"], allowPasteConfirmEmail: true },
+  contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
 };
@@ -79,7 +80,6 @@ export type Draft = {
   maxPerBooking: string;
   infantsCountTowardMax: boolean;
   languages: string[];
-  allowPasteConfirmEmail: boolean;
   /** The help number as typed, and the country picked (or found from a typed "+212…"). */
   helpCountry: CountryCode;
   helpNumber: string;
@@ -104,7 +104,6 @@ export function normalize(raw: unknown): FormSettings {
     tickets: { ...d.tickets, ...(r.tickets ?? {}) },
     contact: {
       languages: Array.isArray(r.contact?.languages) && r.contact.languages.length ? r.contact.languages : d.contact.languages,
-      allowPasteConfirmEmail: r.contact?.allowPasteConfirmEmail ?? d.contact.allowPasteConfirmEmail,
     },
     help: { whatsappNumber: r.help?.whatsappNumber || null },
     payment:
@@ -133,7 +132,6 @@ export function toDraft(s: FormSettings): Draft {
     maxPerBooking: String(s.tickets.maxPerBooking),
     infantsCountTowardMax: s.tickets.infantsCountTowardMax,
     languages: LANGUAGES.map((l) => l.id).filter((id) => s.contact.languages.includes(id)),
-    allowPasteConfirmEmail: s.contact.allowPasteConfirmEmail,
     helpCountry: p?.country ?? "MA",
     helpNumber: p ? p.formatNational() : s.help.whatsappNumber ?? "",
     payKnown: s.payment !== null,
@@ -164,7 +162,7 @@ export function toBody(d: Draft) {
       slotStepMinutes: d.slotStepMinutes,
     },
     tickets: { maxPerBooking: Number(d.maxPerBooking), infantsCountTowardMax: d.infantsCountTowardMax },
-    contact: { languages: d.languages, allowPasteConfirmEmail: d.allowPasteConfirmEmail },
+    contact: { languages: d.languages },
     help: { whatsappNumber: helpE164(d) ?? null },
     ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } } : {}),
   };

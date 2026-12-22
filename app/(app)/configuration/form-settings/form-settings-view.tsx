@@ -189,7 +189,6 @@ const PATHS: Record<string, DraftKey> = {
   "tickets.maxPerBooking": "maxPerBooking",
   "tickets.infantsCountTowardMax": "infantsCountTowardMax",
   "contact.languages": "languages",
-  "contact.allowPasteConfirmEmail": "allowPasteConfirmEmail",
   "help.whatsappNumber": "helpNumber",
   "payment.onlineEnabled": "payOnline",
   "payment.timeToPayMinutes": "timeToPay",
@@ -280,12 +279,6 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </LanguageRow>
           );
         })}
-      </Section>
-
-      <Section id="contact" title="Contact">
-        <Row label="Allow paste in “Confirm email”" help="Off: the customer must type the email a second time." keepInline>
-          <Toggle label="Allow paste in Confirm email" checked={draft.allowPasteConfirmEmail} onChange={(v) => set?.("allowPasteConfirmEmail", v)} changed={ch("allowPasteConfirmEmail")} bones={bones} />
-        </Row>
       </Section>
 
       <Section id="help" title="Help">
