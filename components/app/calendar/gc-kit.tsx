@@ -1,10 +1,10 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Assigned, RefText, STATUS } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
-import { calApi, calError, isLower, raiseText, type CalDay, type CalQuery, type CalRange, type DayBooking, type Raise } from "@/lib/calendar";
+import { calApi, calError, isLower, raiseText, type CalDay, type CalQuery, type CalRange, type CalRule, type DayBooking, type Raise } from "@/lib/calendar";
 import { addDays, type CalendarDay } from "@/lib/product-calendar";
 import { cn } from "@/lib/utils";
 import { IconCross, IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
@@ -70,23 +70,35 @@ export function Counts({ d, className, row }: { d: Pick<CalDay, "bookingCount" |
   );
 }
 
-const TAG = "inline-flex h-[calc(var(--aw-px)*19)] shrink-0 items-center gap-1 rounded-[calc(var(--aw-px)*5)] px-1.5 text-[calc(var(--aw-px)*10.5)] font-semibold whitespace-nowrap";
+const TAG = "inline-flex h-[calc(var(--aw-px)*19)] min-w-0 max-w-full shrink-0 items-center gap-1 rounded-[calc(var(--aw-px)*5)] px-1.5 text-[calc(var(--aw-px)*10.5)] font-semibold whitespace-nowrap";
+/** The tag text: cut with … when the tag (or its span over several days) is too short. */
+const Txt = ({ children }: { children: ReactNode }) => <span className="min-w-0 truncate">{children}</span>;
 export function StopTag({ scope, className }: { scope?: string | null; className?: string }) {
   return (
     <span className={cn(TAG, "border bg-card text-muted-foreground", className)}>
-      <IconLock className="size-[calc(var(--aw-px)*11)]" />
-      Stopped{scope ? ` · ${scope}` : ""}
+      <IconLock className="size-[calc(var(--aw-px)*11)] shrink-0" />
+      <Txt>Stopped{scope ? ` · ${scope}` : ""}</Txt>
     </span>
   );
 }
-export function RaiseTag({ raise, className }: { raise: Raise; className?: string }) {
+/** "↑ +20%" (+ the scope when the rule is not for all products: "↑ +20% · Ourika"). */
+export function RaiseTag({ raise, scope, className }: { raise: Raise; scope?: string | null; className?: string }) {
+  const text = `${isLower(raise) ? "↓" : "↑"} ${raiseText(raise)}${scope ? ` · ${scope}` : ""}`;
   // A lower (promo) is green with ↓, as the product calendar's price preview.
-  if (isLower(raise)) return <span className={cn(TAG, "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950", className)}>↓ {raiseText(raise)}</span>;
-  return <span className={cn(TAG, "awc-acc-bg", className)}>↑ {raiseText(raise)}</span>;
+  if (isLower(raise)) return <span className={cn(TAG, "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950", className)}><Txt>{text}</Txt></span>;
+  return <span className={cn(TAG, "awc-acc-bg", className)}><Txt>{text}</Txt></span>;
 }
 export function FullTag({ n, className }: { n: number; className?: string }) {
-  return <span className={cn(TAG, "bg-destructive text-white", className)}>{n} full</span>;
+  return <span className={cn(TAG, "bg-destructive text-white", className)}><Txt>{n} full</Txt></span>;
 }
+
+/**
+ * The value of each price rule (id → % or €), from the rules list of the page. A day's
+ * `raise` is only the rule for the filtered scope (no filter = ALL rules only), so a raise
+ * on a product, a category or an option comes in `day.rules` without its value.
+ */
+export const RulePrices = createContext<ReadonlyMap<string, Raise> | null>(null);
+export const pricesOf = (rules: CalRule[] | null): ReadonlyMap<string, Raise> => new Map((rules ?? []).flatMap((r) => (r.kind === "RAISE" && r.priceChange ? [[r.id, r.priceChange] as const] : [])));
 
 // ---------------- data ----------------
 

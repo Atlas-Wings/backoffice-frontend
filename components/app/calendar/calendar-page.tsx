@@ -24,7 +24,7 @@ import { LegendButton, MiniMonth, PrevNext, WD, YearLegend, dayNum, longDay, mon
 import { weekTitle } from "@/components/app/products/calendar/cal-agenda";
 import { GcSelectionBar, PriceChangeDialog, StopDialog } from "./gc-actions";
 import { DayCards, DayList, SeatsPanel, dayTitle } from "./gc-day";
-import { BookingPeek, bookingsBy, daysBy, miniDays, useCal, type Peek } from "./gc-kit";
+import { BookingPeek, RulePrices, bookingsBy, daysBy, miniDays, pricesOf, useCal, type Peek } from "./gc-kit";
 import { MonthGrid, PhoneMonthGrid, monthRange } from "./gc-month";
 import { FiltersForm, GcLegend, RulesList, START, filterCount, type Filters } from "./gc-rail";
 import { WeekGrid } from "./gc-week";
@@ -142,6 +142,8 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
       live = false;
     };
   }, [ver, skeleton]);
+  // The value of each price rule: the day tags of a product / category / option raise (see RulePrices).
+  const prices = useMemo(() => pricesOf(rules), [rules]);
 
   // ---- the range of the view (Day loads its week: the phone strip shows it) ----
   // Year (owner): 12 months from the cursor's month, like the product calendar's year.
@@ -511,6 +513,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
 
   return (
     <BookAheadContext.Provider value={bookAhead}>
+    <RulePrices.Provider value={prices}>
     {/* Owner: the page never scrolls (FillPage); only the calendar / list area (and the rail) scroll. */}
     <div className={cn("awc flex min-h-0 flex-1 flex-col [&>*]:shrink-0", phone && selDates.length > 0 && "pb-40")}>
       {head}
@@ -646,6 +649,7 @@ export function GlobalCalendarView({ userId, skeleton }: { userId: string; skele
         )}
       </div>
     </div>
+    </RulePrices.Provider>
     </BookAheadContext.Provider>
   );
 }
