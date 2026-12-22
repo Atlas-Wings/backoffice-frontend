@@ -66,6 +66,8 @@ function whenShort(iso: string) {
 }
 const updatedText = (k: IntegrationKey) => (k.updatedBy ? `${when(k.updatedAt)} · ${k.updatedBy.name}` : when(k.updatedAt));
 const quote = (s: string) => `“${s}”`;
+/** The server's message as the end of a sentence (one final dot). */
+const sentenceEnd = (m: string) => (/[.!?…]$/.test(m.trim()) ? m.trim() : `${m.trim()}.`);
 const and = (list: string[]) => (list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
 
 const STATUS: Record<ServiceStatus, { label: string; icon: ReactNode; className: string; dot: string }> = {
@@ -263,7 +265,7 @@ export function IntegrationsView({ initialTab, skeleton }: { initialTab: Service
     },
     [loadKeys, say]
   );
-  const failText = (k: IntegrationKey) => `the test failed (${k.lastTest?.message ?? "refused"}).`;
+  const failText = (k: IntegrationKey) => `the test failed: ${sentenceEnd(k.lastTest?.message ?? "the service refused it")}`;
 
   const onSwitch = (k: IntegrationKey, on: boolean) => {
     const from = on ? ((Array.isArray(byService[k.service]) ? (byService[k.service] as IntegrationKey[]) : []).find((x) => x.active && x.kind === k.kind && x.id !== k.id) ?? null) : null;
@@ -321,7 +323,7 @@ export function IntegrationsView({ initialTab, skeleton }: { initialTab: Service
               const out = await testKeys(tab, toTest);
               if (!out) return;
               const bad = out.filter((k) => k.lastTest && !k.lastTest.ok);
-              say(bad.length ? `Test failed: ${quote(bad[0].name)} was refused (${bad[0].lastTest?.message ?? "refused"}).` : `Test worked: ${and(out.map((k) => quote(k.name)))} ${out.length > 1 ? "work" : "works"}.`);
+              say(bad.length ? `Test failed for ${quote(bad[0].name)}: ${sentenceEnd(bad[0].lastTest?.message ?? "the service refused it")}` : `Test worked: ${and(out.map((k) => quote(k.name)))} ${out.length > 1 ? "work" : "works"}.`);
             }}
           >
             <IconTest />
@@ -350,7 +352,7 @@ export function IntegrationsView({ initialTab, skeleton }: { initialTab: Service
             <IconDanger />
             <span className="flex min-w-0 flex-1 flex-col">
               <b className={cn("font-semibold", T(12.5))}>
-                Test failed: {quote(failingKey.name)} was refused ({failingKey.lastTest.message ?? "refused"}).
+                Test failed for {quote(failingKey.name)}: {sentenceEnd(failingKey.lastTest.message ?? "the service refused it")}
               </b>
               <small className={cn("text-foreground/80", T(11.5))}>Turn on another {inSentence(failingKey.kindLabel)}, or replace this one.</small>
             </span>
