@@ -88,6 +88,7 @@ const ICONS = {
   Offline: { icon: Isx.WifiSquare },
   Maintenance: { icon: Isx.LampOn },
   Timer: { icon: Isx.Timer },
+  Blocked: { icon: Isx.Forbidden2 },
   ComingSoon: { icon: Isx.BoxTime },
   Refresh: { icon: Isx.Refresh },
   Home: { icon: Isx.Home2 },
@@ -184,6 +185,7 @@ export const IconNotFound = make("NotFound");
 export const IconNoAccess = make("NoAccess");
 export const IconOffline = make("Offline");
 export const IconMaintenance = make("Maintenance");
+export const IconBlocked = make("Blocked");
 export const IconTimer = make("Timer");
 export const IconComingSoon = make("ComingSoon");
 export const IconRefresh = make("Refresh");

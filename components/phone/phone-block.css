@@ -1,0 +1,14 @@
+/*
+ * Closed on phones (owner). The browser-side fallback (html[data-aw-phone], set before paint):
+ * every other part of the page is hidden, only the fallback's "Not available" screen shows
+ * (on the /phone page itself, .aw-phone-page, its own screen stays and the fallback stays empty).
+ */
+.aw-phone-fallback {
+  display: none !important;
+}
+html[data-aw-phone] body > :not(.aw-phone-fallback, .aw-phone-page) {
+  display: none !important;
+}
+html[data-aw-phone] .aw-phone-fallback {
+  display: flex !important;
+}

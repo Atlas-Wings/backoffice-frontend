@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { InlineScript, ThemeSync } from "@/components/app/theme-sync";
 import { FONT_VARIABLES } from "@/lib/fonts";
+import { PhoneFallback } from "@/components/phone/phone-block";
+import { PHONE_SCRIPT } from "@/lib/phone";
 import { PREFS_SCRIPT } from "@/lib/preferences";
 import "./globals.css";
 
@@ -24,10 +26,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         <InlineScript html={PREFS_SCRIPT} />
+        {/* Closed on phones (owner): the browser-side check for a phone that hides it (lib/phone.ts). */}
+        <InlineScript html={PHONE_SCRIPT} />
       </head>
       <body className="min-h-full flex flex-col">
         {children}
         <ThemeSync />
+        <PhoneFallback />
       </body>
     </html>
   );

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
+  IconBlocked,
   IconChevronLeft,
   IconCopy,
   IconHome,
@@ -344,6 +345,21 @@ export function MaintenanceScreen({ backAt }: { backAt?: string }) {
       </Actions>
       {/* Only when the server sends a time (SPEC §5). */}
       {backAt && <Status>Back at about {backTime(backAt)} (Casablanca time)</Status>}
+    </Frame>
+  );
+}
+
+// ---- Phones ----------------------------------------------------------------
+
+/**
+ * Closed on phones (owner): the same screen as the errors, with no button (nothing leads into
+ * the app) and vague words on purpose (no "phone", "computer" or "back office").
+ * proxy.ts shows it (the /phone page) to every phone; the root layout's fallback too.
+ */
+export function PhoneScreen() {
+  return (
+    <Frame title="Not available">
+      <Message icon={IconBlocked} code="Not available" title="This page can't be opened here" text="Please try again from another device." />
     </Frame>
   );
 }

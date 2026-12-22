@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isPublicPath, SESSION_COOKIE_NAME } from "@/lib/auth-types";
+import { isPhone } from "@/lib/phone";
 
 const BACKEND_URL = process.env.BACKEND_URL?.trim().replace(/\/+$/, "");
 
@@ -43,6 +44,16 @@ async function session(request: NextRequest): Promise<Session> {
 //   final guard.
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  // Owner: closed on phones (tablets and computers keep working). Every route a phone opens shows
+  // only the /phone page (a rewrite: the address stays), before any session check or backend call.
+  if (isPhone(request.headers.get("user-agent"), request.headers.get("sec-ch-ua-mobile"))) {
+    const response = NextResponse.rewrite(new URL("/phone", request.url));
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
+  // Not a phone: the block page itself leads back to the app.
+  if (pathname === "/phone") return NextResponse.redirect(new URL("/", request.url));
   const hasCookie = request.cookies.has(SESSION_COOKIE_NAME);
   const onSetup = pathname === SETUP_PATH || pathname.startsWith(`${SETUP_PATH}/`);
 
