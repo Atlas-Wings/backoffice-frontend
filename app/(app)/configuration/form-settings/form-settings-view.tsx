@@ -193,6 +193,7 @@ const PATHS: Record<string, DraftKey> = {
   "help.whatsappNumber": "helpNumber",
   "payment.onlineEnabled": "payOnline",
   "payment.timeToPayMinutes": "timeToPay",
+  "payment.holdMinutes": "holdMinutes",
   "payment.defaultRule": "payRule",
   "payment.defaultRule.depositType": "payRule",
   "payment.defaultRule.depositValue": "payRule",
@@ -328,7 +329,16 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         >
           {draft.payKnown && <PaymentRuleField id="pay-rule" value={draft.payRule} onChange={(v) => set?.("payRule", v)} changed={ch("payRule")} invalid={!!issues.payRule} bones={bones} />}
         </Row>
-        <Row label="Time to pay" help="An unpaid booking is cancelled after this time, and its seats are freed. 30 to 1440 minutes." changed={ch("timeToPay")} below={below("timeToPay")}>
+        {/* Batch 16 (spot-hold-contract): on the booking form the hold IS the time to pay. */}
+        <Row
+          label="Hold time"
+          help="How long we keep the spots while the customer pays. A new hold starts when they change the date, time or option. Booking form only, 5 to 60 minutes."
+          changed={ch("holdMinutes")}
+          below={below("holdMinutes")}
+        >
+          {draft.payKnown && (draft.holdKnown || bones ? <NumberField id="hold-time" label="Hold time" unit="minutes" value={draft.holdMinutes} onChange={(v) => set?.("holdMinutes", v)} changed={ch("holdMinutes")} invalid={!!issues.holdMinutes} bones={bones} /> : <LockedNote />)}
+        </Row>
+        <Row label="Time to pay (transfer form)" help="An unpaid transfer booking is cancelled after this time, and its seats are freed. 30 to 1440 minutes." changed={ch("timeToPay")} below={below("timeToPay")}>
           {draft.payKnown && <NumberField id="time-to-pay" label="Time to pay" unit="minutes" value={draft.timeToPay} onChange={(v) => set?.("timeToPay", v)} changed={ch("timeToPay")} invalid={!!issues.timeToPay} bones={bones} />}
         </Row>
       </Section>

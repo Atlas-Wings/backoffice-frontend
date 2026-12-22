@@ -20,7 +20,14 @@ export type FormSettings = {
   contact: { languages: string[]; allowPasteConfirmEmail: boolean };
   help: { whatsappNumber: string | null };
   /** Batch 11 (api-contract §1a). null = the server has no payment section yet (the rows are locked). */
-  payment: { onlineEnabled: boolean; defaultRule: PaymentRule; timeToPayMinutes: number } | null;
+  payment: {
+    onlineEnabled: boolean;
+    defaultRule: PaymentRule;
+    /** Batch 16: the transfer form only (the booking form uses holdMinutes). */
+    timeToPayMinutes: number;
+    /** Batch 16 (spot-hold-contract): booking form hold = its time to pay. null = the server has no key yet. */
+    holdMinutes: number | null;
+  } | null;
   /** Read-only: onlineEnabled AND Stripe is set up on the server. */
   onlinePaymentAvailable: boolean;
   updatedAt: string | null;
@@ -33,7 +40,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   tickets: { maxPerBooking: 15, infantsCountTowardMax: true },
   contact: { languages: ["en", "fr", "ar", "es"], allowPasteConfirmEmail: true },
   help: { whatsappNumber: null },
-  payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30 },
+  payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -43,6 +50,7 @@ export const LIMITS = {
   maxMonthsAhead: [1, 24],
   maxPerBooking: [1, 50],
   timeToPayMinutes: [30, 1440],
+  holdMinutes: [5, 60],
 } as const;
 export const STEPS = [15, 30, 60] as const;
 /** The form's languages, in page order; the flag is the usual one for that language. */
@@ -80,6 +88,9 @@ export type Draft = {
   payOnline: boolean;
   payRule: RuleDraft;
   timeToPay: string;
+  /** Batch 16: false = the server has no holdMinutes yet (the row is locked, nothing is sent). */
+  holdKnown: boolean;
+  holdMinutes: string;
 };
 export type DraftKey = keyof Draft;
 
@@ -102,6 +113,7 @@ export function normalize(raw: unknown): FormSettings {
             onlineEnabled: Boolean(r.payment.onlineEnabled),
             defaultRule: ruleOf(r.payment.defaultRule, "none"),
             timeToPayMinutes: typeof r.payment.timeToPayMinutes === "number" ? r.payment.timeToPayMinutes : 30,
+            holdMinutes: typeof r.payment.holdMinutes === "number" ? r.payment.holdMinutes : null,
           }
         : null,
     onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
@@ -128,6 +140,8 @@ export function toDraft(s: FormSettings): Draft {
     payOnline: s.payment?.onlineEnabled ?? false,
     payRule: ruleDraft(s.payment?.defaultRule ?? DEFAULTS.payment!.defaultRule),
     timeToPay: String(s.payment?.timeToPayMinutes ?? 30),
+    holdKnown: typeof s.payment?.holdMinutes === "number",
+    holdMinutes: String(s.payment?.holdMinutes ?? 15),
   };
 }
 
@@ -152,13 +166,13 @@ export function toBody(d: Draft) {
     tickets: { maxPerBooking: Number(d.maxPerBooking), infantsCountTowardMax: d.infantsCountTowardMax },
     contact: { languages: d.languages, allowPasteConfirmEmail: d.allowPasteConfirmEmail },
     help: { whatsappNumber: helpE164(d) ?? null },
-    ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay) } } : {}),
+    ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } } : {}),
   };
 }
 
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
-  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "payRule"].includes(k));
+  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "payRule"].includes(k));
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
   if (ruleKey(d.payRule) !== ruleKey(saved.payRule)) out.push("payRule");
   const now = helpE164(d);
@@ -185,6 +199,11 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
     const n = whole(d.timeToPay);
     const [lo, hi] = LIMITS.timeToPayMinutes;
     if (!(n >= lo && n <= hi)) p.timeToPay = `Enter a whole number from ${lo} to ${hi} minutes.`;
+    if (d.holdKnown) {
+      const h = whole(d.holdMinutes);
+      const [hlo, hhi] = LIMITS.holdMinutes;
+      if (!(h >= hlo && h <= hhi)) p.holdMinutes = `Enter a whole number from ${hlo} to ${hhi} minutes.`;
+    }
     const rule = ruleProblem(d.payRule);
     if (rule) p.payRule = rule;
   }
