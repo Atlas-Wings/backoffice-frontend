@@ -421,7 +421,7 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
   );
   // Wide: From · To · Price per seat · Old price · bin. Narrow (container): the old price goes under the price.
   const GRID =
-    "grid grid-cols-[calc(var(--aw-px)*56)_calc(var(--aw-px)*76)_minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)] items-start gap-x-3 gap-y-1.5 @max-[30rem]:grid-cols-[calc(var(--aw-px)*48)_calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*32)]";
+    "grid grid-cols-[calc(var(--aw-px)*56)_calc(var(--aw-px)*76)_minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)] items-start gap-x-3 gap-y-1.5 @max-[30rem]:grid-cols-[calc(var(--aw-px)*48)_calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*32)] @max-[22rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)]";
   const pickClass = (c: SeatCard, id: string) => {
     const cap = classes?.find((x) => x.id === id)?.capacity ?? null;
     // A new card's single empty range runs to the class capacity.
@@ -467,7 +467,7 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
               <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground")}>
                 <span>From</span>
                 <span>To</span>
-                <span>Price per seat</span>
+                <span className="@max-[22rem]:hidden">Price per seat</span>
                 <span className="@max-[30rem]:hidden">
                   Old price <span className="text-muted-foreground/70">Optional</span>
                 </span>
@@ -483,8 +483,8 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
                         {froms[i] >= 1 ? froms[i] : "—"}
                       </span>
                       <NumberBox value={x.to} onChange={(to) => setRange(c, x.key, { to: to.replace(/\D/g, "").slice(0, 3) })} label={`Range ${i + 1} to seat`} placeholder={cap ? String(cap) : ""} invalid={Boolean(issues[`${rk}:to`]) || (i === c.ranges.length - 1 && Boolean(issues[`${ck}:ranges`]))} />
-                      <MoneyBox value={x.price} onChange={(price) => setRange(c, x.key, { price })} label={`Range ${i + 1} price per seat`} placeholder="0" invalid={Boolean(issues[`${rk}:price`])} />
-                      <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3">
+                      <MoneyBox value={x.price} onChange={(price) => setRange(c, x.key, { price })} label={`Range ${i + 1} price per seat`} placeholder="0" className="@max-[22rem]:col-start-1 @max-[22rem]:row-start-2" invalid={Boolean(issues[`${rk}:price`])} />
+                      <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3 @max-[22rem]:col-start-2 @max-[22rem]:row-start-2">
                         <MoneyBox value={x.old} onChange={(old) => setRange(c, x.key, { old })} label={`Range ${i + 1} old price (optional)`} placeholder="Old —" invalid={Boolean(issues[`${rk}:old`])} />
                       </span>
                       {c.ranges.length > 1 ? (
@@ -553,7 +553,7 @@ function TicketRanges({ option: o, issues, onChange }: { option: OptionRow; issu
   const froms = seatFroms(o.tranges);
   const setRange = (key: string, change: Partial<SeatRangeRow>) => onChange({ tranges: o.tranges.map((x) => (x.key === key ? { ...x, ...change } : x)) });
   const GRID =
-    "grid grid-cols-[calc(var(--aw-px)*56)_calc(var(--aw-px)*76)_minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)] items-start gap-x-3 gap-y-1.5 @max-[30rem]:grid-cols-[calc(var(--aw-px)*48)_calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*32)]";
+    "grid grid-cols-[calc(var(--aw-px)*56)_calc(var(--aw-px)*76)_minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)] items-start gap-x-3 gap-y-1.5 @max-[30rem]:grid-cols-[calc(var(--aw-px)*48)_calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*32)] @max-[22rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)]";
   const example = ticketExample(o.tranges);
   const max = Number(o.maxPeople);
   return (
@@ -565,7 +565,7 @@ function TicketRanges({ option: o, issues, onChange }: { option: OptionRow; issu
         <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground")}>
           <span>From</span>
           <span>To</span>
-          <span>Price per ticket</span>
+          <span className="@max-[22rem]:hidden">Price per ticket</span>
           <span className="@max-[30rem]:hidden">
             Old price <span className="text-muted-foreground/70">Optional</span>
           </span>
@@ -581,8 +581,8 @@ function TicketRanges({ option: o, issues, onChange }: { option: OptionRow; issu
                   {froms[i] >= 1 ? froms[i] : "—"}
                 </span>
                 <NumberBox value={x.to} onChange={(to) => setRange(x.key, { to: to.replace(/\D/g, "").slice(0, 3) })} label={`Range ${i + 1} to ticket`} placeholder={max > 0 ? String(max) : ""} invalid={Boolean(issues[`${rk}:to`]) || (i === o.tranges.length - 1 && Boolean(issues[`${k}:tranges`]))} />
-                <MoneyBox value={x.price} onChange={(price) => setRange(x.key, { price })} label={`Range ${i + 1} price per ticket`} placeholder="0" invalid={Boolean(issues[`${rk}:price`])} />
-                <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3">
+                <MoneyBox value={x.price} onChange={(price) => setRange(x.key, { price })} label={`Range ${i + 1} price per ticket`} placeholder="0" className="@max-[22rem]:col-start-1 @max-[22rem]:row-start-2" invalid={Boolean(issues[`${rk}:price`])} />
+                <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3 @max-[22rem]:col-start-2 @max-[22rem]:row-start-2">
                   <MoneyBox value={x.old} onChange={(old) => setRange(x.key, { old })} label={`Range ${i + 1} old price (optional)`} placeholder="Old —" invalid={Boolean(issues[`${rk}:old`])} />
                 </span>
                 {o.tranges.length > 1 ? (
