@@ -17,7 +17,7 @@ export type FormSettings = {
   version: number;
   dates: { minNoticeHours: number; maxMonthsAhead: number; firstSlot: string; lastSlot: string; slotStepMinutes: number };
   tickets: { maxPerBooking: number; infantsCountTowardMax: boolean };
-  /** Batch 16: no paste switch any more (the form always blocks paste in Confirm email); the key is not sent. */
+  /** Batch 16: no paste switch any more (the form always blocks paste in Confirm email). Save still sends allowPasteConfirmEmail: false, the server needs it. */
   contact: { languages: string[] };
   help: { whatsappNumber: string | null };
   /** Batch 11 (api-contract §1a). null = the server has no payment section yet (the rows are locked). */
@@ -162,7 +162,8 @@ export function toBody(d: Draft) {
       slotStepMinutes: d.slotStepMinutes,
     },
     tickets: { maxPerBooking: Number(d.maxPerBooking), infantsCountTowardMax: d.infantsCountTowardMax },
-    contact: { languages: d.languages },
+    // The server still needs this key (400 without it); the form always blocks paste now.
+    contact: { languages: d.languages, allowPasteConfirmEmail: false },
     help: { whatsappNumber: helpE164(d) ?? null },
     ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } } : {}),
   };
