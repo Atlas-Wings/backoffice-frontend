@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import * as Isx from "iconsax-react";
 import { Tip } from "@/components/app/tip";
 import { OptionSelect } from "@/components/app/data-table/option-select";
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PERK_CATALOG, PERK_NAME_MAX, perkName, type ExtraPricing, type ExtraType, type PerkTypeDef } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconPlus, IconTrash } from "./icons";
+import { IconMenu, IconPlus, IconTrash } from "./icons";
 import { Card, Err, MoneyBox, NOTE, type SectionProps } from "./product-fields";
 import { Segmented } from "./product-option-more";
 import { newKey, type ExtraRow } from "./product-model";
@@ -17,6 +18,8 @@ import { newKey, type ExtraRow } from "./product-model";
 // Other = a name) → Pricing → Price → Required. Batch 12 §1: each row's Pricing, Price and Required are edited
 // in place (type and name stay; the row keeps its id, so the options' perkIds stay). §3: Required = always
 // added on the form, for Per person / Per group only (a small "Required" tag on the row).
+// Owner: drag the ⠿ handle to set the order (mouse and touch; ↑ ↓ on the handle; Esc cancels). The saved order is
+// the order on the booking form (the extras array is sent in this order).
 
 const TYPE_ICON: Record<ExtraType, typeof Isx.Coffee> = {
   food_drinks: Isx.Coffee,
@@ -40,6 +43,10 @@ function TypeIcon({ type, className }: { type: ExtraType; className?: string }) 
     </span>
   );
 }
+
+/** A drag in progress: the row, the pointer, and where each row is (measured at the start). */
+type Drag = { key: string; pointerId: number; startX: number; startY: number; active: boolean; geos: { key: string; top: number; bottom: number }[]; left: number; width: number };
+type DragView = { key: string; x: number; y: number; lineY: number; to: number; left: number; width: number };
 
 type NewPerk = { type: ExtraType; item: string | null; name: string; pricing: ExtraPricing; price: string; required: boolean };
 const START: NewPerk = { type: "food_drinks", item: null, name: "", pricing: "perPerson", price: "", required: false };
@@ -89,6 +96,80 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
     setAdding({ ...START, type: adding.type });
     setTried(false);
   };
+  // ---------- the order: drag the handle (mouse, touch) or ↑ ↓ on it ----------
+  const listRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const [view, setView] = useState<DragView | null>(null);
+  const stopDrag = useCallback(() => {
+    drag.current = null;
+    setView(null);
+  }, []);
+  useEffect(() => {
+    if (!view) return;
+    const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && stopDrag();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, stopDrag]);
+  const moveTo = (key: string, to: number) =>
+    set("extras", (l) => {
+      const from = l.findIndex((y) => y.key === key);
+      const at = Math.max(0, Math.min(l.length - 1, to));
+      if (from < 0 || from === at) return l;
+      const next = [...l];
+      const [moved] = next.splice(from, 1);
+      next.splice(at, 0, moved);
+      return next;
+    });
+  // A row is `display: contents` on desktop (its cells sit in the shared grid): measure its first cell then.
+  const boxOf = (key: string) => {
+    const el = document.getElementById(`ex-${key}`);
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    return b.height > 0 ? b : (el.firstElementChild?.getBoundingClientRect() ?? null);
+  };
+  const onDown = (key: string) => (e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 || !listRef.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const g = listRef.current.getBoundingClientRect();
+    drag.current = {
+      key,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+      left: g.left,
+      width: g.width,
+      geos: draft.extras.flatMap((y) => {
+        const b = boxOf(y.key);
+        return b ? [{ key: y.key, top: b.top, bottom: b.bottom }] : [];
+      }),
+    };
+  };
+  const onMove = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId || !d.geos.length) return;
+    if (!d.active && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
+    d.active = true;
+    // The gap the pointer is nearest to (0 = before the first row).
+    const k = d.geos.filter((g) => (g.top + g.bottom) / 2 < e.clientY).length;
+    const lineY = k === 0 ? d.geos[0].top : d.geos[k - 1].bottom;
+    const from = d.geos.findIndex((g) => g.key === d.key);
+    setView({ key: d.key, x: e.clientX, y: e.clientY, lineY, to: k > from ? k - 1 : k, left: d.left, width: d.width });
+  };
+  const onUp = (key: string) => (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    const v = view;
+    stopDrag();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (d?.active && v) moveTo(key, v.to);
+  };
+  const onKey = (key: string, i: number) => (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    moveTo(key, i + (e.key === "ArrowUp" ? -1 : 1));
+  };
+  const dragged = view ? draft.extras.find((y) => y.key === view.key) : undefined;
+
   /** Edit one row in place (Pricing, Price, Required); Included clears the price and Required. */
   const edit = (key: string, patch: Partial<Pick<ExtraRow, "pricing" | "price" | "required">>) =>
     set("extras", (l) => l.map((y) => (y.key === key ? { ...y, ...patch, ...(patch.pricing === "included" ? { price: "", required: false } : {}) } : y)));
@@ -99,20 +180,35 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
   return (
     <Card id="extras" title="Experience add-ons" sub="Things that come with the trip or that the customer can add on the form, like lunch or a camel ride." bad={bad} error={issues["section:extras"]}>
       <div className={cn("flex flex-col gap-2", changed.has("extras") && "rounded-lg ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
-        <div className="flex flex-col gap-2 md:grid md:grid-cols-[calc(var(--aw-px)*150)_minmax(calc(var(--aw-px)*150),1fr)_max-content_calc(var(--aw-px)*112)_max-content_calc(var(--aw-px)*72)] md:items-center md:gap-x-3 md:gap-y-0">
+        <div ref={listRef} className="flex flex-col gap-2 md:grid md:grid-cols-[calc(var(--aw-px)*150)_minmax(calc(var(--aw-px)*150),1fr)_max-content_calc(var(--aw-px)*112)_max-content_calc(var(--aw-px)*72)] md:items-center md:gap-x-3 md:gap-y-0">
           <span className={head}>Type</span>
           <span className={head}>Add-on</span>
           <span className={head}>Pricing</span>
           <span className={head}>Price</span>
           <span className={head} />
           <span className={head} />
-          {draft.extras.map((x) => {
+          {draft.extras.map((x, i) => {
             const e = issues[`extra:${x.key}:name`] ?? issues[`extra:${x.key}:price`];
             const name = perkName({ type: x.type, item: x.item, name: x.name }, catalog);
             const typeLabel = catalog.find((t) => t.code === x.type)?.label ?? "";
             return (
-              <div key={x.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-dashed pb-3 md:contents">
+              <div key={x.key} id={`ex-${x.key}`} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-dashed pb-3 md:contents", view?.key === x.key && "*:opacity-50")}>
                 <span className={cn(cell, "flex min-w-0 items-center gap-2")}>
+                  {/* The ⠿ handle (as on the option cards): drag it (mouse, touch), or ↑ ↓ when it has focus. */}
+                  <Tip label="Drag to change the order. Keys: ↑ ↓">
+                    <button
+                      type="button"
+                      aria-label={`Move ${name || "this add-on"}, place ${i + 1} of ${draft.extras.length}. Up and down arrows move it in the list.`}
+                      onPointerDown={onDown(x.key)}
+                      onPointerMove={onMove}
+                      onPointerUp={onUp(x.key)}
+                      onPointerCancel={stopDrag}
+                      onKeyDown={onKey(x.key, i)}
+                      className="-ml-1 grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center rounded-sm text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing max-md:h-10 max-md:w-7"
+                    >
+                      <IconMenu aria-hidden className="size-3.5" />
+                    </button>
+                  </Tip>
                   <TypeIcon type={x.type} className="size-7" />
                   <span className="truncate text-xs text-muted-foreground md:hidden">{typeLabel} ·</span>
                   <span className="truncate text-xs text-muted-foreground max-md:hidden" title={typeLabel}>
@@ -197,8 +293,25 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
           </div>
         </div>
         {tried && (problem || priceBad) && <Err text={problem ?? "Enter a price (0 or more)."} />}
-        <p className={NOTE}>Included = part of the trip, shown as “Included” on the form. Per person or per group = the customer can add it; the total includes it. Required = always added; the customer can&apos;t remove it.</p>
+        <p className={NOTE}>Drag ⠿ to set the order the booking form shows. Included = part of the trip, shown as “Included” on the form. Per person or per group = the customer can add it; the total includes it. Required = always added; the customer can&apos;t remove it.</p>
       </div>
+      {view &&
+        dragged &&
+        createPortal(
+          <>
+            <span aria-hidden className="pointer-events-none fixed z-50 h-[calc(var(--aw-px)*3)] rounded-full bg-primary" style={{ top: view.lineY - 1.5, left: view.left, width: view.width }} />
+            <span
+              aria-hidden
+              className="pointer-events-none fixed z-50 flex -translate-y-1/2 items-center gap-2 rounded-[calc(var(--radius)*0.9)] border bg-card px-3 py-1.5 text-[calc(var(--aw-px)*12.5)] font-semibold shadow-[0_calc(var(--aw-px)*14)_calc(var(--aw-px)*28)_calc(var(--aw-px)*-10)_rgb(0_0_0/0.45)] ring-4 ring-ring/40"
+              style={{ top: view.y, left: Math.min(view.x + 14, window.innerWidth - 220) }}
+            >
+              <IconMenu aria-hidden className="size-3.5" />
+              {perkName({ type: dragged.type, item: dragged.item, name: dragged.name }, catalog) || "Add-on"}
+              <span className="rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 py-px text-[calc(var(--aw-px)*10.5)] font-medium text-muted-foreground">Place {view.to + 1}</span>
+            </span>
+          </>,
+          document.body
+        )}
     </Card>
   );
 }
