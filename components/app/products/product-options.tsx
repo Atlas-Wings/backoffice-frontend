@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { IconDanger } from "@/components/app/icons";
+import { usePrefs } from "@/components/app/preferences-provider";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -62,12 +63,23 @@ function switchUnit(o: OptionRow, unit: OptionRow["durUnit"]): Partial<OptionRow
 
 export function OptionsSection({ draft, set, issues, changed, bad, productId }: SectionProps & { bad: number; /** The saved product (the itinerary's route Retry). */ productId?: string | null }) {
   const [open, setOpen] = useState<Set<string>>(() => new Set(draft.options.slice(0, 1).map((o) => o.key)));
-  const toggle = (key: string, to?: boolean) => setOpen((s) => {
-    const n = new Set(s);
-    if (to ?? !n.has(key)) n.add(key);
-    else n.delete(key);
-    return n;
-  });
+  // Owner (batch 15): one option open at a time; closing one opens the next (none after the last). Settings ›
+  // General › Comfort can turn it off: pref "optionsAccordion" (left out = on, until that switch exists).
+  const accordion = (usePrefs().prefs as { optionsAccordion?: boolean }).optionsAccordion !== false;
+  const toggle = (key: string, to?: boolean) =>
+    setOpen((s) => {
+      const opening = to ?? !s.has(key);
+      if (accordion) {
+        if (opening) return new Set([key]);
+        const at = draft.options.findIndex((o) => o.key === key);
+        const next = at >= 0 ? draft.options[at + 1] : undefined;
+        return new Set(next ? [next.key] : []);
+      }
+      const n = new Set(s);
+      if (opening) n.add(key);
+      else n.delete(key);
+      return n;
+    });
   const order = useReorder(draft.options, (next) => set("options", next));
   const edit = (key: string, change: Partial<OptionRow>) => set("options", (l) => l.map((o) => (o.key === key ? { ...o, ...change } : o)));
   const add = () => {
