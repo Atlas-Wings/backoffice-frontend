@@ -311,6 +311,8 @@ type Seed = {
   option: string;
   people: Record<string, number>;
   extras?: { id: string; quantity: number }[];
+  /** Batch 20: a price agreed by hand. */
+  custom?: { total: number; deposit: number | null; by: { id: string; name: string } };
   /** Batch 19: safety items chosen. */
   safety?: { kind: SafetyKind; quantity: number }[];
   name: string;
@@ -488,6 +490,16 @@ function build(s: Seed): Booking {
     b.price.promo = { ...s.promo, discount, promoCodeId: "promo-1" };
     b.price.totalBeforePromo = before;
   }
+  b.price.computedTotal = b.price.total;
+  if (s.custom) {
+    b.price.customTotal = s.custom.total;
+    b.price.customDeposit = s.custom.deposit;
+    b.price.customPriceSetBy = s.custom.by;
+    b.price.customPriceSetAt = plusMin(s.created, 5);
+    b.price.total = s.custom.total;
+    b.price.depositDue = s.custom.deposit ?? b.price.depositDue;
+    b.history.unshift(line(plusMin(s.created, 5), "BOOKING_PRICE_SET", s.custom.by, { total: b.price.computedTotal }, { total: s.custom.total, deposit: s.custom.deposit, computedTotal: b.price.computedTotal }));
+  }
   paid(b, s.pay);
   b.payments = seedPayments(b, s);
   b.cardText = cardText(b);
@@ -521,7 +533,7 @@ function seed(): Booking[] {
     { ref: "AW-Q4T7R", created: ago(18), trip: 1, time: "14:30", product: "p-rak", option: "o-rak-comfort", people: { adult: 2 }, name: "James Whitfield", phone: "+447700900412", email: "j.whitfield@outlook.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-mt", seen: false, pickup: "Hotel La Mamounia, Avenue Bab Jdid", flight: "AT 811 · lands 14:05", vclass: "Comfort" },
     { ref: "AW-9XB2L", created: ago(62), trip: 6, time: "09:00", product: "p-mer", option: "o-mer-shared", people: { adult: 2, child: 2 }, name: "Familie Becker", phone: "+491512345678", email: "becker.family@web.de", status: "NEW", pay: "UNPAID", channel: "ch-gyg", brand: "b-aw", seen: false },
     { ref: "AW-M3H8D", created: ago(185), trip: 2, time: "17:00", product: "p-aga", option: "o-aga-dinner", people: { adult: 4 }, name: "Sofia Rossi", phone: "+393331234567", email: "sofia.rossi@libero.it", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false },
-    { ref: "AW-T6P1C", created: ago(60 * 22), trip: 1, time: "08:00", product: "p-ourika", option: "o-ourika-private", people: { adult: 2 }, name: "Noah Martin", phone: "+14155550182", email: "noah.m@gmail.com", fleet: "f-rachid", status: "ASSIGNED", pay: "DEPOSIT_PAID", channel: "ch-phone", brand: "b-aw", manual: SARA, pickup: "Riad Yasmine, Medina · Bab Doukkala gate" },
+    { ref: "AW-T6P1C", created: ago(60 * 22), trip: 1, time: "08:00", product: "p-ourika", option: "o-ourika-private", people: { adult: 2 }, name: "Noah Martin", phone: "+14155550182", email: "noah.m@gmail.com", fleet: "f-rachid", status: "ASSIGNED", pay: "DEPOSIT_PAID", channel: "ch-phone", brand: "b-aw", manual: SARA, custom: { total: 90, deposit: 30, by: SARA }, pickup: "Riad Yasmine, Medina · Bab Doukkala gate" },
     { ref: "AW-B8N4K", created: ago(60 * 26), trip: 0, time: "21:40", product: "p-rak", option: "o-rak-luxury", people: { adult: 3 }, name: "Aisha Al-Mansouri", phone: "+971501234567", email: "aisha.am@icloud.com", fleet: "f-rachid", status: "ASSIGNED", pay: "FULLY_PAID", channel: "ch-web", brand: "b-mt", pickup: "Marrakech Menara airport → Royal Mansour", flight: "EK 751 · lands 21:10", vclass: "Luxury" },
     { ref: "AW-J2F6V", created: ago(60 * 48), trip: 3, time: "07:00", product: "p-ess", option: "o-ess-van", people: { adult: 6, child: 1 }, name: "Lucas Pereira", phone: "+351912345678", email: "lucas.p@sapo.pt", status: "CONFIRMED", pay: "UNPAID", channel: "ch-wa", brand: "b-aw", manual: ME, vclass: "Van" },
     { ref: "AW-C5R9Z", created: ago(60 * 72), trip: 4, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, infant: 1 }, name: "Hannah Schmidt", phone: "+491707654321", email: "h.schmidt@gmx.de", fleet: "f-karim", status: "ASSIGNED", pay: "FULLY_PAID", channel: "ch-web", brand: "b-aw" },
@@ -698,6 +710,29 @@ export async function quote(input: BookingInput, bookingId?: string): Promise<Qu
     price.promo = { ...promo, discount };
     price.totalBeforePromo = before;
   }
+  // Batch 20: the price agreed by hand wins over the lines (and the promo); the lines stay for reference.
+  const cp = input.customPrice === undefined ? (old?.price.customTotal != null ? { total: old.price.customTotal, deposit: old.price.customDeposit ?? null } : undefined) : input.customPrice;
+  price.computedTotal = price.total;
+  if (cp && cp.total != null) {
+    const reasons: string[] = [];
+    if (!(cp.total > 0 && Math.round(cp.total * 100) === cp.total * 100 && cp.total <= 1_000_000)) reasons.push("customPrice.total: more than 0, 2 decimals at most");
+    else if (old && cp.total < old.price.amountPaid) reasons.push(`customPrice.total: at least the ${old.price.amountPaid.toFixed(2)} EUR already paid`);
+    if (cp.deposit != null && !(cp.deposit >= 0 && cp.deposit <= cp.total)) reasons.push(`customPrice.deposit: 0 to ${cp.total.toFixed(2)}`);
+    if (reasons.length) throw fail(400, "invalid_booking", "Some information is not valid. Please check and try again.", reasons);
+    const ratio = price.total > 0 ? price.depositDue / price.total : 0;
+    price.customTotal = cp.total;
+    price.customDeposit = cp.deposit;
+    price.total = cp.total;
+    price.depositDue = cp.deposit ?? Math.round(cp.total * ratio * 100) / 100;
+    price.leftToPay = price.total;
+    price.customPriceSetBy = old?.price.customTotal === cp.total && old.price.customPriceSetBy ? old.price.customPriceSetBy : ME;
+    price.customPriceSetAt = old?.price.customTotal === cp.total && old.price.customPriceSetAt ? old.price.customPriceSetAt : new Date().toISOString();
+  } else {
+    price.customTotal = null;
+    price.customDeposit = null;
+    price.customPriceSetBy = null;
+    price.customPriceSetAt = null;
+  }
   return { ok: problems.length === 0, problems, price, seats, seatsThatDay: { taken: seatsTaken(p, input.tripDate, bookingId), limit: p.seatsPerDay }, seatsLeft: left, dayOpen: open, warnings: [] };
 }
 const samePeople = (b: Booking, i: BookingInput) => b.people.every((p) => (i.people[p.code] ?? 0) === p.count) && Object.entries(i.people).every(([c, n]) => n === (b.people.find((p) => p.code === c)?.count ?? 0));
@@ -754,6 +789,11 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
     diff("phone", old.customer.phone, patch.customer.phone);
     diff("internalNote", old.internalNote, patch.internalNote);
     diff("total", old.price.total, qp.total);
+    // Batch 20: the price set or cleared by hand has its own history line.
+    const was = old.price.customTotal ?? null;
+    const now = qp.customTotal ?? null;
+    if (now != null && now !== was) log(old, "BOOKING_PRICE_SET", { total: was ?? old.price.total }, { total: now, deposit: qp.customDeposit ?? null, computedTotal: qp.computedTotal });
+    if (now == null && was != null) log(old, "BOOKING_PRICE_CLEARED", { total: was }, { total: qp.total });
     Object.assign(old, patch);
     old.price = { ...qp, amountPaid: old.price.amountPaid, leftToPay: Math.max(0, qp.total - old.price.amountPaid) };
     if (old.paymentStatus === "FULLY_PAID") paid(old, "FULLY_PAID");
@@ -792,6 +832,7 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
     warnings: [],
   };
   log(made, "BOOKING_CREATED", null, { source: "MANUAL", status: made.status });
+  if (qp.customTotal != null) log(made, "BOOKING_PRICE_SET", { total: qp.computedTotal }, { total: qp.customTotal, deposit: qp.customDeposit ?? null, computedTotal: qp.computedTotal });
   DB.unshift(made);
   return out(made);
 }

@@ -433,6 +433,10 @@ const val = (k: string, v: unknown): string =>
   v === null || v === undefined || v === "" ? "—" : k === "total" && typeof v === "number" ? eur(v) : k === "reason" ? cancelReasonLabel(String(v)) : k === "tripDate" ? tripDay(String(v)) : (WORDS[String(v)] ?? String(v));
 /** "Status New → Confirmed · Payment Unpaid → Fully paid" from the action log's old / new values. */
 export function historyText(h: HistoryLine): string {
+  // Batch 20: the price agreed by hand.
+  const euroOf = (v: unknown) => (typeof v === "number" ? eur(v) : "—");
+  if (h.action === "BOOKING_PRICE_SET") return `Price set by hand: ${euroOf(h.new?.total)}${h.old?.total != null ? ` (was ${euroOf(h.old.total)})` : ""}${typeof h.new?.deposit === "number" ? ` · deposit ${eur(h.new.deposit)}` : ""}`;
+  if (h.action === "BOOKING_PRICE_CLEARED") return `Price back to the product price: ${euroOf(h.new?.total)}${h.old?.total != null ? ` (was ${euroOf(h.old.total)})` : ""}`;
   if (h.action === "BOOKING_CREATED") return h.new?.source === "MANUAL" ? `Added by hand${h.new?.status ? ` · ${val("status", h.new.status)}` : ""}` : "Received from the booking form";
   const keys = [...new Set([...Object.keys(h.old ?? {}), ...Object.keys(h.new ?? {})])].filter((k) => k !== "source" && k !== "note");
   const parts = keys.map((k) => (h.old && k in h.old ? `${FIELD_WORD[k] ?? k} ${val(k, h.old[k])} → ${val(k, h.new?.[k])}` : `${FIELD_WORD[k] ?? k} ${val(k, h.new?.[k])}`));
@@ -476,6 +480,8 @@ function HistoryItem({ h }: { h: HistoryLine }) {
  */
 export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; page?: boolean }) {
   const locked = b.locked;
+  // Batch 20: a price agreed by hand (the lines stay, the client pays customTotal).
+  const custom = b.price.customTotal != null;
   // Batch 17: the promo (price.promo) and the total before it.
   const promo = b.price.promo ?? null;
   const beforePromo = promo ? (b.price.totalBeforePromo ?? round2(b.price.total + promo.discount)) : b.price.total;
@@ -820,7 +826,12 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             <PriceRow
               a={<b>Total</b>}
               c={
-                promo ? (
+                custom ? (
+                  <span className="inline-flex items-baseline justify-end gap-1.5">
+                    <s className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground">{eur(b.price.computedTotal ?? b.price.total)}</s>
+                    {eur(b.price.total)}
+                  </span>
+                ) : promo ? (
                   <span className="inline-flex items-baseline justify-end gap-1.5">
                     <s className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground">{eur(beforePromo)}</s>
                     {eur(b.price.total)}
@@ -847,6 +858,19 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             />
             )}
           </div>
+          {custom && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-(--radius) bg-muted/60 px-2.5 py-2 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] leading-snug">
+              <IconAddedBy className="mt-px size-3.5 shrink-0 text-muted-foreground" />
+              <span>
+                <b className="font-semibold">Agreed price {eur(b.price.total)}</b>
+                <span className="text-muted-foreground">
+                  {" "}
+                  (product price {eur(b.price.computedTotal ?? b.price.total)}){b.price.customPriceSetBy ? ` · set by ${b.price.customPriceSetBy.name}` : ""}
+                  {b.price.customDeposit != null ? ` · deposit ${eur(b.price.customDeposit)}` : ""}
+                </span>
+              </span>
+            </p>
+          )}
           {promo && (
             <p className="mt-2 flex items-start gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">
               <IconInfo className="mt-px size-3.5 shrink-0" />

@@ -12,6 +12,8 @@ import { Bone } from "@/components/app/data-table/parts";
 import { Button } from "@/components/ui/button";
 import { ProductCombobox } from "@/components/app/product-combobox";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useCan } from "@/components/app/permissions";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
 import { bookingsApi, eur, peopleOf, peopleText, SAFETY_NAME, warningText, type SafetyKind, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
@@ -61,6 +63,12 @@ type Draft = {
   extras: Record<string, number>;
   /** Batch 19: Safety items chosen (kind → quantity). */
   safety: Partial<Record<SafetyKind, number>>;
+  /** Batch 20: a price agreed by hand: on, the total and the deposit (text as typed; deposit "" = the normal rule). */
+  custom: boolean;
+  customTotal: string;
+  customDeposit: string;
+  /** The booking had one when the page opened (switching it off removes it). */
+  hadCustom: boolean;
   /** The option's guide when it is not included: added (its price once per booking). */
   guide: boolean;
   pickup: string;
@@ -112,6 +120,10 @@ function fromBooking(b: Booking): Draft {
     status: "CONFIRMED",
     note: b.internalNote ?? "",
     vehicleClassId: b.vehicleClass?.id ?? "",
+    custom: b.price.customTotal != null,
+    customTotal: b.price.customTotal != null ? String(b.price.customTotal) : "",
+    customDeposit: b.price.customDeposit != null ? String(b.price.customDeposit) : "",
+    hadCustom: b.price.customTotal != null,
   };
 }
 function blank(l: BookingLists): Draft {
@@ -138,6 +150,10 @@ function blank(l: BookingLists): Draft {
     status: "CONFIRMED",
     note: "",
     vehicleClassId: "",
+    custom: false,
+    customTotal: "",
+    customDeposit: "",
+    hadCustom: false,
   };
 }
 /** "By vehicle": the picked class if it still fits the people, else the cheapest that fits (null = none fits). */
@@ -158,8 +174,23 @@ const offers = (p: FormProduct | null, optionId: string, extraId: string) => {
 };
 
 /** The draft as the API's input (the quote takes an empty customer). */
+/** "250", "250,5" → 250.5; "" or not a price → null. */
+const money = (s: string) => {
+  const t = s.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Number(t);
+};
+/** Batch 20: the agreed price to send: only when it is valid (the quote follows it); off after one = remove it. */
+function customOf(d: Draft): BookingInput["customPrice"] {
+  if (!d.custom) return d.hadCustom ? { total: null, deposit: null } : undefined;
+  const total = money(d.customTotal);
+  const deposit = d.customDeposit.trim() ? money(d.customDeposit) : null;
+  if (total == null || total <= 0 || (d.customDeposit.trim() && (deposit == null || deposit > total))) return undefined;
+  return { total, deposit };
+}
 function toInput(d: Draft, p: FormProduct | null): BookingInput {
   return {
+    ...(customOf(d) !== undefined ? { customPrice: customOf(d) } : {}),
     productId: d.productId,
     optionId: d.optionId,
     tripDate: d.date,
@@ -414,6 +445,8 @@ function SumRow({ a, b, c, strong }: { a: ReactNode; b?: ReactNode; c: ReactNode
 export function BookingEditor({ bookingId, me }: { bookingId?: string; me: string }) {
   const router = useRouter();
   const phone = useIsMobile();
+  // Batch 20: setting the price by hand needs Bookings › Edit (also on create).
+  const canSetPrice = useCan("bookings.edit");
   const [lists, setLists] = useState<BookingLists | null>(null);
   const [orig, setOrig] = useState<Booking | null>(null);
   const [d, setD] = useState<Draft | null>(null);
@@ -537,6 +570,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     const ex = (x: Record<string, number>) => JSON.stringify(Object.entries(x).filter(([, n]) => n > 0).sort());
     if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Experience add-ons" });
     if (ex(o.safety as Record<string, number>) !== ex(d.safety as Record<string, number>)) out.push({ key: "safety", text: "Safety" });
+    if (o.custom !== d.custom || (d.custom && (money(o.customTotal) !== money(d.customTotal) || money(o.customDeposit) !== money(d.customDeposit)))) out.push({ key: "price", text: "Price set by hand" });
     if (o.guide !== d.guide) out.push({ key: "guide", text: d.guide ? "Guide added" : "Guide removed" });
     if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
     if (JSON.stringify(o.dropoff) !== JSON.stringify(d.dropoff)) out.push({ key: "dropoff", text: "Drop-off" });
@@ -596,6 +630,14 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     const e164 = toE164(d.country, d.phone);
     if (!e164) errs.phone = d.phone.trim() ? "This phone number is not valid." : "Enter a phone number.";
     if (d.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) errs.email = "This email is not valid.";
+    // Batch 20: the price set by hand (deposit ≤ total).
+    if (d.custom) {
+      const t = money(d.customTotal);
+      if (t == null || t <= 0) errs.customTotal = d.customTotal.trim() ? "Enter a price more than €0, like 250 or 249.50." : "Enter the price the client pays.";
+      const dep = d.customDeposit.trim() ? money(d.customDeposit) : null;
+      if (d.customDeposit.trim() && dep == null) errs.customDeposit = "Enter an amount, like 50, or leave it empty.";
+      else if (dep != null && t != null && dep > t) errs.customDeposit = `The deposit can't be more than the total (${eur(t)}).`;
+    }
     setErrors(errs);
     setAlert(null);
     if (Object.keys(errs).length) {
@@ -629,6 +671,15 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
           .join(" ");
         setErrors((x) => ({ ...x, safety: text }));
       }
+      // Batch 20: "customPrice.total: …" / "customPrice.deposit: 0 to 250.00" under the fields.
+      const onTotal = reasons.find((r) => r.startsWith("customPrice.total"));
+      const onDeposit = reasons.find((r) => r.startsWith("customPrice.deposit"));
+      if (onTotal) {
+        const paidM = /at least the ([\d.]+) EUR already paid/.exec(onTotal);
+        setErrors((x) => ({ ...x, customTotal: paidM ? `At least ${eur(Number(paidM[1]))}: the client already paid that.` : "Enter a price more than €0, 2 decimals at most." }));
+      }
+      if (onDeposit) setErrors((x) => ({ ...x, customDeposit: `The deposit must be ${onDeposit.replace(/^customPrice\.deposit:\s*0 to /, "€0 to €")}.` }));
+      if (reasons.some((r) => r.startsWith("customPrice:"))) setErrors((x) => ({ ...x, customTotal: "You can't set the price by hand. Ask the owner (Bookings › Edit)." }));
       const onDrop = reasons.find((r) => r.startsWith("dropoff"));
       if (onDrop) setErrors((x) => ({ ...x, dropoff: onDrop.replace(/^dropoff[\w.]*:\s*/, "").replace(/^./, (c) => c.toUpperCase()) }));
       setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? `${errorMessage(err)} (${reasons.join(", ")})` : errorMessage(err));
@@ -641,6 +692,8 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
   const shownPrice = q?.price ?? lastQ?.price ?? null;
   const unitOf = (code: string) => shownPrice?.people.find((l) => l.code === code);
 
+  // Batch 20: the computed price (lines, promo) for reference next to the price set by hand.
+  const productPrice = shownPrice?.computedTotal ?? shownPrice?.total ?? 0;
   const summary = (
     <aside aria-label="Summary" className={cn("space-y-3 rounded-[calc(var(--radius)*1.2)] border bg-card p-4", !phone && "sticky top-4")}>
       <h2 className="text-[length:calc(calc(var(--aw-px)*15)*var(--aw-text-scale))] font-semibold">Summary</h2>
@@ -716,6 +769,47 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
             }
             strong
           />
+        </div>
+      )}
+      {/* Batch 20: a price agreed with the client (bookings.edit). */}
+      {canSetPrice && prod && d.date && (
+        <div className="space-y-2.5 rounded-(--radius) border px-3 py-2.5">
+          <label className="flex cursor-pointer items-center justify-between gap-3">
+            <span className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium">Set the price by hand</span>
+            <Switch checked={d.custom} onCheckedChange={(on) => set({ custom: on, ...(on && !d.customTotal ? { customTotal: String(productPrice) } : {}) })} aria-label="Set the price by hand" />
+          </label>
+          {d.custom && (
+            <>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="nb-custom-total" className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium">
+                    Total price (€)
+                  </label>
+                  <Input id="nb-custom-total" inputMode="decimal" value={d.customTotal} onChange={(e) => set({ customTotal: e.target.value.replace(/[^\d.,]/g, "").slice(0, 10) })} aria-invalid={Boolean(errors.customTotal) || undefined} aria-describedby="nb-custom-help" className="h-9 tabular-nums" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="nb-custom-deposit" className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium">
+                    Deposit (€) <span className="font-normal text-muted-foreground">optional</span>
+                  </label>
+                  <Input id="nb-custom-deposit" inputMode="decimal" value={d.customDeposit} placeholder="Normal rule" onChange={(e) => set({ customDeposit: e.target.value.replace(/[^\d.,]/g, "").slice(0, 10) })} aria-invalid={Boolean(errors.customDeposit) || undefined} className="h-9 tabular-nums" />
+                </div>
+              </div>
+              {(errors.customTotal || errors.customDeposit) && (
+                <p role="alert" className="flex items-start gap-1 text-xs text-destructive">
+                  <IconWarn className="mt-0.5 size-3 shrink-0" />
+                  {[errors.customTotal, errors.customDeposit].filter(Boolean).join(" ")}
+                </p>
+              )}
+              <p className={cn(HINT, "flex items-center justify-between gap-2")}>
+                <span>Product price</span>
+                <s className="tabular-nums">{eur(productPrice)}</s>
+              </p>
+              <p id="nb-custom-help" className={cn(HINT, "flex items-start gap-1.5")}>
+                <IconInfo className="mt-px size-3 shrink-0" />
+                The client pays this price. The product price is kept for reference.
+              </p>
+            </>
+          )}
         </div>
       )}
       {d.date && (

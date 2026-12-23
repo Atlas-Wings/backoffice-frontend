@@ -104,6 +104,16 @@ export type BookingPrice = {
   promo?: BookingPromo | null;
   /** Batch 17: the total before the promo (with a promo). */
   totalBeforePromo?: number | null;
+  /**
+   * Batch 20 (design/batch-20/custom-price-contract.md): a price agreed by hand. `computedTotal` = the
+   * lines' total (reference); `customTotal` = what the client pays (then `total` = it); `customDeposit`
+   * null = the normal deposit rule on the custom total.
+   */
+  computedTotal?: number;
+  customTotal?: number | null;
+  customDeposit?: number | null;
+  customPriceSetBy?: { id: string; name: string } | null;
+  customPriceSetAt?: string | null;
 };
 /** A booking's pickup or drop-off zone (a copy): the point, its address or place (`zone`), the ring and its price. */
 export type BookingZone = { mode: "radius" | "places"; lat: number | null; lng: number | null; placeId: string | null; zone: string | null; ringKm: number | null; price: number | null };
@@ -256,6 +266,11 @@ export type BookingInput = {
   /** People per type code: {"adult": 2, "child": 1}. */
   people: Record<string, number>;
   extras: { id: string; quantity: number }[];
+  /**
+   * Batch 20: a price agreed by hand (needs bookings.edit). Edit: left out = keep; {total: null} = back to the
+   * computed price. 400 "customPrice.total: …" / "customPrice.deposit: 0 to 250.00".
+   */
+  customPrice?: { total: number | null; deposit: number | null };
   /** Batch 19: the option's safety items chosen (left out = none). 400 "safety[0].kind: not offered on this option" / "safety[0].quantity: 1 to 3". */
   safety?: { kind: SafetyKind; quantity: number }[];
   pickupAddress: string | null;
