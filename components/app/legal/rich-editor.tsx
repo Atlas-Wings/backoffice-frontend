@@ -533,6 +533,7 @@ export function RichEditor({
   menus,
   fillGapRem = 1.5,
   simple = false,
+  fill = false,
 }: {
   initial: JSONContent;
   onChange: (doc: JSONContent) => void;
@@ -544,6 +545,8 @@ export function RichEditor({
   /** Reduced mode (product Additional information): Paragraph / Bullet list / Numbered list / Table, bold,
    * italic, link. No colours, headings, images or HTML view; the card does not fill the screen. */
   simple?: boolean;
+  /** Reduced mode only: fill the parent's height (a flex column) and scroll inside (product tab mode). */
+  fill?: boolean;
 }) {
   const stickyTop = useStickyTop();
   const [fillNode, fillMin] = useFillHeight(fillGapRem);
@@ -588,7 +591,7 @@ export function RichEditor({
   const mark = (e.getAttributes("highlight").color as string | undefined) ?? null;
   if (simple)
     return (
-      <div className={cn("flex flex-col rounded-[calc(var(--radius)*1.2)] border bg-card", invalid && "border-destructive")}>
+      <div className={cn("flex flex-col rounded-[calc(var(--radius)*1.2)] border bg-card", fill && "min-h-0 flex-1", invalid && "border-destructive")}>
         <div role="toolbar" aria-label="Formatting" className="flex flex-wrap items-center gap-x-0.5 gap-y-1 rounded-t-[calc(var(--radius)*1.2)] border-b bg-card px-2 py-1.5">
           <Group label="History">
             <ToolBtn label="Undo" disabled={!can.undo()} onClick={() => e.chain().focus().undo().run()}>
@@ -621,7 +624,7 @@ export function RichEditor({
             </>
           )}
         </div>
-        <EditorContent editor={e} className="flex min-h-0 flex-1 flex-col" />
+        <EditorContent editor={e} className={cn("flex min-h-0 flex-1 flex-col", fill && "overflow-y-auto overscroll-contain rounded-b-[calc(var(--radius)*1.2)] [&>.ProseMirror]:flex-1")} />
       </div>
     );
   return (
