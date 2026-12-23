@@ -97,6 +97,8 @@ export type OptionPrice = { peopleType: string; price: number; oldPrice: number 
 export type ProductOptionItem = {
   id?: string;
   name: string;
+  /** Owner (spot-hold): false = not on the booking forms (staff still see it; bookings stay). Left out = true. */
+  active?: boolean;
   description: string | null;
   durationMinutes: number | null;
   startTimes: string[];

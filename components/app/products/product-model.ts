@@ -141,6 +141,8 @@ function dropoffDraft(d: OptionDropoff | null | undefined): DropoffDraft {
 export type OptionRow = {
   key: string;
   id: string | null;
+  /** Shown on the booking forms (options[i].active; an older server leaves it out = true). */
+  active: boolean;
   name: string;
   description: string;
   /** Update 2: "Is this option private?" (null = migrated, the owner must pick). */
@@ -417,7 +419,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vrows: [], seatRule: "ALL_SEATS", scards: [], tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vrows: [], seatRule: "ALL_SEATS", scards: [], tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -461,6 +463,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       ...capacityDraft(x.capacity ?? p.capacity ?? DEFAULT_CAPACITY),
       guide: guideDraft(x.guide),
       dropoff: dropoffDraft(x.dropoff),
+      active: x.active !== false,
       itinerary: itineraryDraft(x.itinerary),
       prices: { ...Object.fromEntries(x.prices.map((c) => [c.peopleType, { price: str(c.price), old: str(c.oldPrice) }])), ...travelerCell(x) },
     })),
@@ -567,6 +570,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     }),
     options: d.options.map((o) => ({
       ...(o.id ? { id: o.id } : {}),
+      active: o.active,
       name: o.name.trim(),
       description: o.description.trim() || null,
       privacy: o.privacy,
@@ -624,7 +628,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), [...o.perkIds].sort(), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.active, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), [...o.perkIds].sort(), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },

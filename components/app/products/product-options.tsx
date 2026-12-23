@@ -115,15 +115,19 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
           const e = (f: string) => issues[`opt:${o.key}:${f}`];
           return (
             <div key={o.key} className={cn("rounded-[calc(var(--radius)*1.1)] border bg-card", isOpen && "shadow-sm", nBad && "border-destructive/50", order.over === i && "ring-3 ring-primary/40")}>
-              {/* The head: drag handle, number, name + line, ⋯, open / close. */}
+              {/* The head: drag handle, number, name + line, on/off (owner: just before ⋯), ⋯, open / close. Off = not on
+                  the booking forms: the name and line are dimmed with "Hidden from the form". */}
               <div {...order.handlers(i)} className="flex min-h-14 items-center gap-2.5 py-2 pr-2 pl-3">
                 <IconMenu aria-hidden className="size-3.5 shrink-0 cursor-grab text-muted-foreground/60" />
                 <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-[calc(var(--aw-px)*12)] font-semibold tabular-nums">{i + 1}</span>
-                <button type="button" aria-expanded={isOpen} onClick={() => toggle(o.key)} className="flex min-w-0 flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <button type="button" aria-expanded={isOpen} onClick={() => toggle(o.key)} className={cn("flex min-w-0 flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", !o.active && "opacity-55")}>
                   <span className="truncate text-[calc(var(--aw-px)*13.5)] font-semibold" title={o.name}>
                     {o.name.trim() || <span className="font-normal text-muted-foreground">New option</span>}
                   </span>
-                  <span className="truncate text-[calc(var(--aw-px)*12)] text-muted-foreground">{optionLine(o)}</span>
+                  <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[calc(var(--aw-px)*12)] text-muted-foreground">
+                    {!o.active && <span className="max-w-full shrink-0 truncate rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 font-medium text-foreground/80">Hidden from the form</span>}
+                    <span className="truncate">{optionLine(o)}</span>
+                  </span>
                 </button>
                 {nBad > 0 && (
                   <span className="inline-flex shrink-0 items-center gap-1 text-[calc(var(--aw-px)*11.5)] font-medium text-destructive">
@@ -131,6 +135,11 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                     {nBad} to fix
                   </span>
                 )}
+                <Tip label="Show on the booking form">
+                  <span className="grid shrink-0 place-items-center max-md:size-11">
+                    <Switch checked={o.active} onCheckedChange={(on) => edit(o.key, { active: on })} aria-label={`Show ${o.name.trim() || `option ${i + 1}`} on the booking form`} />
+                  </span>
+                </Tip>
                 <DropdownMenu>
                   <DropdownMenuTrigger aria-label={`Actions for option ${i + 1}`} className="grid size-8 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11">
                     <IconMore className="size-4" />
