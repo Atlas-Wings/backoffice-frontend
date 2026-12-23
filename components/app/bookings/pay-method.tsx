@@ -22,16 +22,32 @@ const ICON: Record<PayMethod, [unknown, "Bulk" | "Bold"]> = {
 };
 
 /**
- * The live logo of a method (like the brand and integration logos: fetched by the server from
- * the company's site, nothing stored). Null = no such endpoint yet: the icon shows. Set it to
- * the server's path once it has one, e.g. (m) => `/api/payment-methods/${m}/logo`; a 404 keeps the icon.
+ * Owner (batch 16b): the logos show 5 providers. A card, Link or any other online method = Stripe
+ * (a card recorded by hand too); Google Pay, Apple Pay, PayPal and Cash have their own.
  */
-const LIVE_LOGO: ((m: PayMethod) => string) | null = null;
+export type PayProvider = "google-pay" | "apple-pay" | "stripe" | "paypal" | "cash";
+export const providerOf = (m: PayMethod | null | undefined): PayProvider =>
+  m === "GOOGLE_PAY" ? "google-pay" : m === "APPLE_PAY" ? "apple-pay" : m === "PAYPAL" ? "paypal" : m === "CASH" ? "cash" : "stripe";
+export const PROVIDER_LABEL: Record<PayProvider, string> = { "google-pay": "Google Pay", "apple-pay": "Apple Pay", stripe: "Card", paypal: "PayPal", cash: "Cash" };
+/** The icon of each provider (the method whose icon it uses). */
+const PROVIDER_ICON: Record<PayProvider, PayMethod> = { "google-pay": "GOOGLE_PAY", "apple-pay": "APPLE_PAY", stripe: "CARD", paypal: "PAYPAL", cash: "CASH" };
 
-/** The method's logo in a small tile (same size while it loads or when it fails: never a broken image). */
+/**
+ * The live logo (like the brand logos: the server fetches it from the company's site, nothing stored):
+ * GET /api/payment-methods/{provider}/logo (Backend 9c9c432, bookings.view). Cash has none (404): the icon.
+ */
+const liveLogo = (p: PayProvider) => (p === "cash" ? null : `/api/payment-methods/${p}/logo`);
+
+/** A method's logo (its provider's), same size while it loads or when it fails: never a broken image. */
 export function PayMethodLogo({ method, size = 16, className }: { method: PayMethod; size?: number; className?: string }) {
-  const url = LIVE_LOGO && method !== "CASH" && method !== "OTHER" ? LIVE_LOGO(method) : null;
+  const p = providerOf(method);
+  const url = liveLogo(p);
   return <Logo key={url ?? method} method={method} url={url} size={size} className={className} />;
+}
+/** A provider's logo (the bookings table's Payment column). */
+export function ProviderLogo({ provider, size = 16, className }: { provider: PayProvider; size?: number; className?: string }) {
+  const url = liveLogo(provider);
+  return <Logo key={url ?? provider} method={PROVIDER_ICON[provider]} url={url} size={size} className={className} />;
 }
 
 function Logo({ method, url, size, className }: { method: PayMethod; url: string | null; size: number; className?: string }) {

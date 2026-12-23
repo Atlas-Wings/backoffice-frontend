@@ -12,7 +12,7 @@ import { OptionSelect, type SelectOption } from "@/components/app/data-table/opt
 import { Pager } from "@/components/app/data-table/pager";
 import { Bone, PHONE_SKELETON_CARDS, TableMessage } from "@/components/app/data-table/parts";
 import { TableTip } from "@/components/app/data-table/table-tip";
-import { PayMethodLogo } from "./pay-method";
+import { PROVIDER_LABEL, ProviderLogo, providerOf } from "./pay-method";
 import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
 import { IconDownload, IconFilter } from "@/components/app/icons";
@@ -403,21 +403,32 @@ function columns(): DataTableColumn<BookingRow>[] {
       csv: [
         { label: "Status", value: (r) => (r.toCheck ? `${STATUS[r.status].label} (to check)` : STATUS[r.status].label) },
         { label: "Payment", value: (r) => PAYMENT[r.paymentStatus].label },
-        { label: "Payment method", value: (r) => (r.paymentMethod ? PAY_METHOD[r.paymentMethod] : "") },
       ],
       cell: (r) => (
         <span className="flex flex-col items-start gap-1">
           <StatusPill status={r.status} />
-          <span className="flex items-center gap-1.5">
-            <PayPill status={r.paymentStatus} />
-            <MethodMark row={r} />
-          </span>
+          <PayPill status={r.paymentStatus} />
         </span>
       ),
       skeleton: () => (
         <span className="flex flex-col gap-1.5">
           <Bone w={74} h={20} r={6} />
           <Bone w={60} h={9} />
+        </span>
+      ),
+    },
+    {
+      // Owner (batch 16b): how it was paid, its own narrow column: the provider's logo (+ a short
+      // label when it fits); the tooltip says the method. Empty when nothing is paid.
+      id: "payment-method",
+      label: "Payment",
+      width: "118px",
+      csv: [{ label: "Payment method", value: (r) => (r.paymentMethod ? PAY_METHOD[r.paymentMethod] : "") }],
+      cell: (r) => <MethodMark row={r} label />,
+      skeleton: () => (
+        <span className="flex items-center gap-1.5">
+          <Bone w={18} h={18} r={4} />
+          <Bone w={44} h={9} />
         </span>
       ),
     },
@@ -559,20 +570,26 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
  * search + filters, newest first. A row opens the details side panel (desktop)
  * or the booking page (phone). New rows: amber dot + tint until opened.
  */
-/** Batch 16b: how the latest payment was made, a small mark beside the payment pill (tooltip = its name). */
-function MethodMark({ row }: { row: Pick<BookingRow, "paymentMethod"> }) {
+/**
+ * Batch 16b: how the latest payment was made: the provider's logo (Google Pay, Apple Pay, Stripe for a
+ * card, PayPal, Cash), the tooltip says the method. `label`: the short name too (the table column).
+ * Nothing paid = empty.
+ */
+function MethodMark({ row, label }: { row: Pick<BookingRow, "paymentMethod">; label?: boolean }) {
   if (!row.paymentMethod) return null;
-  const label = `Paid by ${PAY_METHOD[row.paymentMethod] ?? row.paymentMethod}`;
+  const provider = providerOf(row.paymentMethod);
+  const tip = `Paid by ${PAY_METHOD[row.paymentMethod] ?? row.paymentMethod}${provider === "stripe" ? " (Stripe)" : ""}`;
   return (
-    <TableTip label={label} side="top">
-      <span role="img" aria-label={label} className="inline-grid text-muted-foreground">
-        <PayMethodLogo method={row.paymentMethod} size={14} />
+    <TableTip label={tip} side="top">
+      <span role="img" aria-label={tip} className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+        <ProviderLogo provider={provider} size={label ? 18 : 14} />
+        {label && <span className="truncate text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-foreground">{PROVIDER_LABEL[provider]}</span>}
       </span>
     </TableTip>
   );
 }
 
-export function BookingsView({ loading, openId, userId = "", archive: archiveAtLoad = false, promo: promoAtLoad = null }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string; /** ?view=archive: only DONE bookings, no tabs. */ archive?: boolean; /** ?promo=<code>: only the bookings that used it. */ promo?: string | null }) {
+export function BookingsView({ loading, openId, userId = "", archive: archiveAtLoad = false, promo: promoAtLoad = null }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string; /** ?view=archive: only DONE bookings, no tabs. */ archive?: boolean; /** ?promoCode=<code>: only the bookings that used it. */ promo?: string | null }) {
   const router = useRouter();
   const phone = useIsMobile();
   // The archive (owner): its own URL (?view=archive), so Back returns to the list; switched here, no reload.
