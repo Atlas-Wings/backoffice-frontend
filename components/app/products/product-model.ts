@@ -937,7 +937,7 @@ export function problems(d: Draft): Problems {
   else if (SLUG_RESERVED.has(slug)) p.slug = "This word is reserved. Pick another.";
   if (!d.categoryId) p.category = "Choose a category.";
   // batch-10 §1 (owner): at least 1 destination and 1 label, on every save.
-  if (!d.destinations.length) p.destinations = "Choose at least 1 destination.";
+  if (!d.destinations.length) p.destinations = "Choose where the trip departs from.";
   if (!d.labels.length) p.labels = "Choose at least 1 label.";
   if (d.overview.trim().length > OVERVIEW_MAX) p.overview = `Use ${OVERVIEW_MAX} characters or fewer.`;
   if (d.description.trim().length > DESCRIPTION_MAX) p.description = `Use ${DESCRIPTION_MAX} characters or fewer.`;

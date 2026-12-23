@@ -272,6 +272,8 @@ export function LabelPicker({
   invalid,
   changed,
   describedBy,
+  addText,
+  searchText,
 }: {
   /** Labels, or Destinations (batch-5 §4: the same picker). */
   kind?: TagKind;
@@ -286,6 +288,10 @@ export function LabelPicker({
   invalid?: boolean;
   changed?: boolean;
   describedBy?: string;
+  /** The add button's text (default "Add a label" / "Add a destination"). */
+  addText?: string;
+  /** The search box's placeholder (default "Search or create a label"…). */
+  searchText?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -361,7 +367,7 @@ export function LabelPicker({
       )}
     >
       <IconPlus className="size-3.5" />
-      Add a {K.one}
+      {addText ?? `Add a ${K.one}`}
       {value.length > 0 && <span className="rounded-full bg-muted px-1.5 text-[calc(var(--aw-px)*11)] font-medium text-foreground tabular-nums">{value.length} selected</span>}
       <IconChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
     </button>
@@ -395,7 +401,7 @@ export function LabelPicker({
               setError(null);
             }}
             onKeyDown={onKey}
-            placeholder={canCreate ? `Search or create a ${K.one}` : `Search ${K.many}`}
+            placeholder={searchText ?? (canCreate ? `Search or create a ${K.one}` : `Search ${K.many}`)}
             aria-label={`Search ${K.many}`}
             className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground max-md:text-base"
           />
@@ -464,7 +470,9 @@ export function ProductLabelsField({ draft, set, issues, changed, kind = "labels
   const labels = useLoad(() => tagApi(kind).list(), [kind]);
   const id = `p-${kind}`;
   return (
-    <Field id={id} label={K.Many} help={kind === "labels" ? "Small tags, like Best seller." : "Where it goes, like Ourika valley."} error={issues[kind]}>
+    // Owner: on the product page the destinations list is where the trip starts ("Departs from"); the list keeps
+    // its name elsewhere (Labels & destinations, filters) until the owner decides.
+    <Field id={id} label={kind === "labels" ? K.Many : "Departs from"} help={kind === "labels" ? "Small tags, like Best seller." : "The city or place the trip starts from, e.g. Marrakech."} error={issues[kind]}>
       {labels.loading ? (
         <Bone w="100%" h={32} r={8} />
       ) : (
@@ -479,6 +487,7 @@ export function ProductLabelsField({ draft, set, issues, changed, kind = "labels
           invalid={Boolean(issues[kind])}
           changed={changed.has(kind)}
           describedBy={issues[kind] ? `${id}-error` : `${id}-help`}
+          {...(kind === "destinations" ? { addText: "Add a place", searchText: canCreate ? "Search or create a place, e.g. Marrakech" : "Search places, e.g. Marrakech" } : {})}
         />
       )}
     </Field>
