@@ -25,9 +25,9 @@ const copyItems = (l: TextItem[]) => l.map((i) => ({ key: newKey(), text: i.text
 /** "8 h · 08:00, 09:30 · from €20" (the closed card's line). */
 function optionLine(o: OptionRow) {
   const rows = optionTypes(o);
-  // By seat: every range's price per seat; Travelers by group size: every range's ticket price ("from" = the cheapest).
+  // By vehicle: every row's price for the whole vehicle; Travelers by group size: every range's ticket price ("from" = the cheapest).
   const ranged = o.peopleMode === "travelers" && o.tranges.length > 0;
-  const prices = (ranged ? o.tranges.map((x) => num(x.price)) : rows.length ? rows.map((t) => num(o.prices[t.code]?.price ?? "")) : o.peopleMode === "bySeat" ? o.scards.flatMap((c) => c.ranges.map((x) => num(x.price))) : o.vrows.map((v) => num(v.price))).filter((n) => n >= 0);
+  const prices = (ranged ? o.tranges.map((x) => num(x.price)) : rows.length ? rows.map((t) => num(o.prices[t.code]?.price ?? "")) : o.peopleMode === "byVehicle" ? o.vcards.flatMap((c) => c.ranges.map((x) => num(x.price))) : []).filter((n) => n >= 0);
   const first = rows.length && !ranged ? num(o.prices[rows[0].code]?.price ?? "") : -1;
   const from = first >= 0 ? first : prices.length ? Math.min(...prices) : null;
   const times = generatedTimes(o);

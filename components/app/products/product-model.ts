@@ -21,9 +21,9 @@ import {
   WINDOWS_MAX,
   type OptionPeople,
   SEAT_PRICE_MAX,
-  SEAT_RANGES_MAX,
+  VEHICLE_PRICE_RANGES_MAX,
   TICKET_RANGES_MAX,
-  type SeatRule,
+  type VehiclePrice,
   type OptionSchedule,
   type PeopleCode,
   type PeopleMode,
@@ -163,11 +163,8 @@ export type OptionRow = {
   /** People pricing of this option: one Traveler price, or a price per age type. */
   peopleMode: PeopleMode;
   ptypes: Record<PeopleCode, AgeRow>;
-  /** batch-6 §2 "By vehicle": vehicle class + price per whole vehicle. */
-  vrows: VehicleRow[];
-  /** batch 13 "By seat": the rule for the option, and the vehicle cards with their seat ranges. */
-  seatRule: SeatRule;
-  scards: SeatCard[];
+  /** Batch 18 "By vehicle": one card per vehicle class, each with its people ranges (a price for the whole vehicle). */
+  vcards: VehicleCard[];
   /** Batch 15: Travelers priced by group size (empty = the single Traveler price). Rows like the seat ranges. */
   tranges: SeatRangeRow[];
   /** batch-6 §1: the product perks this option includes (perk ids; new perks start off). */
@@ -204,19 +201,23 @@ export type AccessDraft = {
   difficulty: Difficulty | null;
 };
 export type WindowRow = { key: string; from: string; to: string };
-export type VehicleRow = { key: string; vehicleClassId: string; price: string };
-/** A seat range row: `from` is not stored (1, then the previous `to` + 1). */
+/** A range row: `from` is not stored (the first `from`, then the previous `to` + 1). */
 export type SeatRangeRow = { key: string; to: string; price: string; old: string };
-/** A By seat card: a vehicle class (its capacity kept, for the checks) and 1..10 ranges. */
-export type SeatCard = { key: string; vehicleClassId: string; capacity: number | null; ranges: SeatRangeRow[] };
+/**
+ * A By vehicle card (batch 18): a vehicle class (its capacity kept, for the checks), the first row's From (`start`,
+ * 1 or more: a group smaller than it gets no price) and 1..60 rows "up to `to` people → price for the whole vehicle".
+ */
+export type VehicleCard = { key: string; vehicleClassId: string; capacity: number | null; start: string; ranges: SeatRangeRow[] };
 export const newSeatRange = (to = ""): SeatRangeRow => ({ key: newKey(), to, price: "", old: "" });
-export const newSeatCard = (): SeatCard => ({ key: newKey(), vehicleClassId: "", capacity: null, ranges: [newSeatRange()] });
-/** The `from` of each range: 1, then the previous `to` + 1 (NaN when the previous `to` is not a number yet). */
-export const seatFroms = (ranges: SeatRangeRow[]): number[] => {
+export const newVehicleCard = (): VehicleCard => ({ key: newKey(), vehicleClassId: "", capacity: null, start: "1", ranges: [newSeatRange()] });
+/** The `from` of each range: `start` (1 by default), then the previous `to` + 1 (NaN when it is not a number yet). */
+export const seatFroms = (ranges: SeatRangeRow[], start = 1): number[] => {
   const out: number[] = [];
-  ranges.forEach((r, i) => out.push(i === 0 ? 1 : /^\d+$/.test(ranges[i - 1].to.trim()) ? Number(ranges[i - 1].to) + 1 : NaN));
+  ranges.forEach((r, i) => out.push(i === 0 ? start : /^\d+$/.test(ranges[i - 1].to.trim()) ? Number(ranges[i - 1].to) + 1 : NaN));
   return out;
 };
+/** A card's first From as a number (NaN when not a whole number). */
+export const cardStart = (c: Pick<VehicleCard, "start">) => (/^\d+$/.test(c.start.trim()) ? Number(c.start.trim()) : NaN);
 export type AgeRow = { on: boolean; minAge: string; maxAge: string };
 const ALL_DAYS: Weekday[] = WEEKDAYS.map((w) => w.value);
 const defaultAges = (): Record<PeopleCode, AgeRow> =>
@@ -261,48 +262,52 @@ export const scheduleBody = (o: OptionRow): OptionSchedule => ({
   windows: o.schedMode !== "fixed" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
   everyMinutes: o.schedMode === "repeating" ? o.every : null,
 });
-function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes" | "vrows" | "seatRule" | "scards" | "tranges" | "perkIds"> {
+/**
+ * One vehicle of an answer as a card. `seat` = an older per-seat answer (bySeat, or byVehicle + "SEAT" before V57),
+ * read as migration V67 does: one row per group size n = 1..capacity at n × that size's seat price (same totals).
+ */
+function vehicleCard(v: VehiclePrice, seat: boolean): VehicleCard {
+  const capacity = v.maxPeople ?? null;
+  const base = { key: newKey(), vehicleClassId: v.vehicleClassId, capacity };
+  if (seat) {
+    const ranges = v.seatRanges ?? [];
+    const cap = capacity ?? ranges[ranges.length - 1]?.to ?? 1;
+    const seatPrice = (n: number) => ranges.find((x) => n >= x.from && n <= x.to)?.price ?? v.price ?? 0;
+    const rows = Array.from({ length: Math.max(1, cap) }, (_, i) => ({ key: newKey(), to: String(i + 1), price: str(Math.round((i + 1) * seatPrice(i + 1) * 100) / 100), old: "" }));
+    return { ...base, start: "1", ranges: rows };
+  }
+  if (v.priceRanges?.length) return { ...base, start: str(v.priceRanges[0].from), ranges: v.priceRanges.map((x) => ({ key: newKey(), to: str(x.to), price: str(x.price), old: str(x.oldPrice) })) };
+  // Only a price (older answer): one row 1..capacity.
+  return { ...base, start: "1", ranges: [{ key: newKey(), to: str(capacity), price: str(v.price), old: "" }] };
+}
+function peopleDraft(x: ProductOptionItem): Pick<OptionRow, "peopleMode" | "ptypes" | "vcards" | "tranges" | "perkIds"> {
   const ptypes = defaultAges();
   for (const t of x.people?.types ?? []) if (ptypes[t.code]) ptypes[t.code] = { on: true, minAge: String(t.minAge), maxAge: String(t.maxAge) };
   const list = x.people?.vehicles ?? [];
-  // An older answer (before migration V57) with "Per seat": read it as By seat, one range per card up to the
-  // capacity at the old seat price (as the migration does), so a save never turns it into a whole-vehicle price.
-  const oldSeat = x.people?.mode === "byVehicle" && x.people.vehicleCharge === "SEAT";
-  const mode: PeopleMode = oldSeat ? "bySeat" : (x.people?.mode ?? "travelers");
-  const vrows = mode === "byVehicle" ? list.map((v) => ({ key: newKey(), vehicleClassId: v.vehicleClassId, price: str(v.price) })) : [];
-  const scards: SeatCard[] =
-    mode === "bySeat"
-      ? list.map((v) => ({
-          key: newKey(),
-          vehicleClassId: v.vehicleClassId,
-          capacity: v.maxPeople ?? null,
-          ranges: v.seatRanges?.length
-            ? v.seatRanges.map((sr) => ({ key: newKey(), to: str(sr.to), price: str(sr.price), old: str(sr.oldPrice) }))
-            : [{ key: newKey(), to: str(v.maxPeople ?? null), price: str(v.price), old: "" }],
-        }))
-      : [];
+  // Batch 18: "By seat" is gone; an older per-seat answer becomes By vehicle rows (as the migration).
+  const seat = x.people?.mode === "bySeat" || (x.people?.mode === "byVehicle" && x.people.vehicleCharge === "SEAT");
+  const mode: PeopleMode = seat ? "byVehicle" : (x.people?.mode ?? "travelers");
+  const vcards = mode === "byVehicle" ? list.map((v) => vehicleCard(v, seat)) : [];
   const tranges = mode === "travelers" ? (x.people?.priceRanges ?? []).map((t) => ({ key: newKey(), to: str(t.to), price: str(t.price), old: str(t.oldPrice) })) : [];
-  return { peopleMode: mode, ptypes, vrows, seatRule: x.people?.seatRule ?? "ALL_SEATS", scards, tranges, perkIds: x.perkIds ?? [] };
+  return { peopleMode: mode, ptypes, vcards, tranges, perkIds: x.perkIds ?? [] };
 }
 export const peopleBody = (o: OptionRow): OptionPeople => ({
   mode: o.peopleMode,
   types: o.peopleMode === "byType" ? OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, minAge: num(o.ptypes[t.code].minAge), maxAge: num(o.ptypes[t.code].maxAge) })) : [],
-  ...(o.peopleMode === "byVehicle" ? { vehicles: o.vrows.map((v) => ({ vehicleClassId: v.vehicleClassId, price: num(v.price) })) } : {}),
+  // Batch 18: per vehicle, its rows "from–to people → price for the whole vehicle".
+  ...(o.peopleMode === "byVehicle"
+    ? {
+        vehicles: o.vcards.map((c) => {
+          const froms = seatFroms(c.ranges, cardStart(c));
+          return { vehicleClassId: c.vehicleClassId, priceRanges: c.ranges.map((x, i) => ({ from: froms[i], to: num(x.to), price: num(x.price), oldPrice: orNull(x.old) })) };
+        }),
+      }
+    : {}),
   ...(o.peopleMode === "travelers" && o.tranges.length
     ? (() => {
         const froms = seatFroms(o.tranges);
         return { priceRanges: o.tranges.map((x, i) => ({ from: froms[i], to: num(x.to), price: num(x.price), oldPrice: orNull(x.old) })) };
       })()
-    : {}),
-  ...(o.peopleMode === "bySeat"
-    ? {
-        // Batch 15: one rule left (Step by step is gone); an older STEPPED option is saved as All seats.
-        seatRule: "ALL_SEATS" as const,
-        vehicles: o.scards.map((c) => {
-          const froms = seatFroms(c.ranges);
-          return { vehicleClassId: c.vehicleClassId, seatRanges: c.ranges.map((x, i) => ({ from: froms[i], to: num(x.to), price: num(x.price), oldPrice: orNull(x.old) })) };
-        }),
-      }
     : {}),
 });
 /** Older options are "travelers" now: the traveler price is the Adult one, else the lowest (as the migration). */
@@ -419,7 +424,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vrows: [], seatRule: "ALL_SEATS", scards: [], tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -835,45 +840,34 @@ function scheduleProblems(o: OptionRow, p: Problems) {
 function peopleProblems(o: OptionRow, p: Problems) {
   const k = `opt:${o.key}`;
   if (o.peopleMode === "byVehicle") {
-    // 1..10 rows; a class once; a price per vehicle (the class capacity is the limit: owner, no max people here).
-    if (!o.vrows.length) p[`${k}:people`] = "Add at least 1 vehicle.";
-    else if (o.vrows.length > VEHICLE_ROWS_MAX) p[`${k}:people`] = `${VEHICLE_ROWS_MAX} vehicles at most.`;
+    // Batch 18 contract: 1..10 vehicles, a class once (with a capacity); per vehicle 1..60 rows, the first From 1 or
+    // more, the next From = the previous To + 1 (computed: no gaps or overlaps), To ≥ From, the last To ≤ the capacity;
+    // a price for the whole vehicle more than 0; the old price higher.
+    if (!o.vcards.length) p[`${k}:people`] = "Add at least 1 vehicle.";
+    else if (o.vcards.length > VEHICLE_ROWS_MAX) p[`${k}:people`] = `${VEHICLE_ROWS_MAX} vehicles at most.`;
     const seen = new Set<string>();
-    for (const v of o.vrows) {
-      const vk = `${k}:veh:${v.key}`;
-      if (!v.vehicleClassId) p[vk] = "Choose a vehicle class.";
-      else if (seen.has(v.vehicleClassId)) p[vk] = "This class is in the list twice.";
-      else if (!(money(v.price) >= 0)) p[vk] = "Enter a price per vehicle (0 or more).";
-      seen.add(v.vehicleClassId);
-    }
-    return;
-  }
-  if (o.peopleMode === "bySeat") {
-    // Batch 13 contract: 1..10 cards, a class once (with a capacity); 1..10 ranges, no gaps (from is computed),
-    // to ≥ from, the last to ≤ the capacity; a price per seat 0..1 000 000 (2 decimals); old price higher.
-    if (!o.scards.length) p[`${k}:people`] = "Add at least 1 vehicle.";
-    else if (o.scards.length > VEHICLE_ROWS_MAX) p[`${k}:people`] = `${VEHICLE_ROWS_MAX} vehicles at most.`;
-    const seen = new Set<string>();
-    for (const c of o.scards) {
-      const ck = `${k}:seat:${c.key}`;
+    for (const c of o.vcards) {
+      const ck = `${k}:veh:${c.key}`;
       if (!c.vehicleClassId) p[ck] = "Choose a vehicle class.";
       else if (seen.has(c.vehicleClassId)) p[ck] = "This class is in the list twice.";
       else if (c.capacity !== null && !(c.capacity > 0)) p[ck] = "Give this vehicle class a capacity first.";
       seen.add(c.vehicleClassId);
       if (!c.ranges.length) p[`${ck}:ranges`] = "Add at least 1 range.";
-      else if (c.ranges.length > SEAT_RANGES_MAX) p[`${ck}:ranges`] = `${SEAT_RANGES_MAX} ranges at most.`;
-      const froms = seatFroms(c.ranges);
+      else if (c.ranges.length > VEHICLE_PRICE_RANGES_MAX) p[`${ck}:ranges`] = `${VEHICLE_PRICE_RANGES_MAX} ranges at most.`;
+      const start = cardStart(c);
+      if (!(start >= 1)) p[`${ck}:start`] = "1 or more (a whole number).";
+      const froms = seatFroms(c.ranges, start);
       c.ranges.forEach((x, i) => {
         const rk = `${ck}:r:${x.key}`;
         const to = whole(x.to);
-        if (!(to >= 1)) p[`${rk}:to`] = "Enter the last seat (a whole number).";
+        if (!(to >= 1)) p[`${rk}:to`] = "Enter the last group size (a whole number).";
         else if (froms[i] >= 1 && to < froms[i]) p[`${rk}:to`] = `At least ${froms[i]} (the “From”).`;
         const price = money(x.price);
-        if (!(price >= 0 && price <= SEAT_PRICE_MAX)) p[`${rk}:price`] = "Enter a price per seat (0 or more).";
+        if (!(price > 0 && price <= SEAT_PRICE_MAX)) p[`${rk}:price`] = "Enter the price for the whole vehicle (more than 0).";
         if (x.old.trim()) {
           const old = money(x.old);
           if (!(old >= 0 && old <= SEAT_PRICE_MAX)) p[`${rk}:old`] = "Enter a number, or leave it empty.";
-          else if (price >= 0 && !(old > price)) p[`${rk}:old`] = "The old price must be higher than the price.";
+          else if (price > 0 && !(old > price)) p[`${rk}:old`] = "The old price must be higher than the price.";
         }
       });
       const last = whole(c.ranges[c.ranges.length - 1]?.to ?? "");
@@ -1137,21 +1131,18 @@ function peopleKey(o: OptionRow, rest: string[]): string {
     return `${k}:tr:${x.key}:${({ to: "to", price: "price", oldPrice: "old" } as Record<string, string>)[rest[1] ?? ""] ?? "to"}`;
   }
   if (!rest[0]?.startsWith("vehicles") || vi === undefined) return `${k}:people`;
-  if (o.peopleMode === "byVehicle") {
-    const v = o.vrows[Number(vi)];
-    return v ? `${k}:veh:${v.key}` : `${k}:people`;
-  }
-  const c = o.scards[Number(vi)];
+  // Batch 18: vehicles[j].vehicleClassId → the card; vehicles[j].priceRanges[k].from|to|price|oldPrice → the row
+  // (a wrong "from": the first row's From box, else the previous row's To, which sets it).
+  const c = o.vcards[Number(vi)];
   if (!c) return `${k}:people`;
-  const ck = `${k}:seat:${c.key}`;
-  if (!rest[1]?.startsWith("seatRanges")) return ck;
+  const ck = `${k}:veh:${c.key}`;
+  if (!rest[1]?.startsWith("priceRanges")) return ck;
   const ri = at(rest[1]);
   const x = ri !== undefined ? c.ranges[Number(ri)] : undefined;
   if (!x) return `${ck}:ranges`;
-  // A wrong "from" means the previous range's "To" (from is computed from it).
   if (rest[2] === "from") {
     const prev = c.ranges[Number(ri) - 1];
-    return prev ? `${ck}:r:${prev.key}:to` : `${ck}:ranges`;
+    return prev ? `${ck}:r:${prev.key}:to` : `${ck}:start`;
   }
   return `${ck}:r:${x.key}:${({ to: "to", price: "price", oldPrice: "old" } as Record<string, string>)[rest[2] ?? ""] ?? "to"}`;
 }

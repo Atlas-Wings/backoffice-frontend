@@ -152,7 +152,12 @@ export type SeatRule = "ALL_SEATS" | "STEPPED";
 /** One seat range of a bySeat card: whole numbers, the first `from` is 1, each next `from` = the previous `to` + 1. */
 export type SeatRange = { from: number; to: number; price: number; oldPrice: number | null };
 /** maxPeople in answers = the vehicle class capacity (read-only). `price` is ignored for bySeat cards; `seatRanges` only for bySeat. */
-export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price?: number; seatRanges?: SeatRange[] };
+/**
+ * Batch 18 (design/batch-18/vehicle-ranges-contract.md): byVehicle = per vehicle, rows "from–to people → one price for
+ * the whole vehicle" (`priceRanges`). `price` in answers = the cheapest row; a vehicle with only `price` = one row
+ * 1..capacity. `seatRanges` is the removed bySeat mode (read only, before migration V67).
+ */
+export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price?: number; priceRanges?: SeatRange[]; seatRanges?: SeatRange[] };
 /** batch-10 §3, removed in batch 13 (never sent; an older answer's "SEAT" is read as bySeat). */
 export type VehicleCharge = "VEHICLE" | "SEAT";
 /**
@@ -165,6 +170,8 @@ export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge
 /** Travelers: price ranges by group size. */
 export const TICKET_RANGES_MAX = 10;
 export const VEHICLE_ROWS_MAX = 10;
+/** Batch 18: price rows per vehicle (a migrated by-seat option has one row per group size). */
+export const VEHICLE_PRICE_RANGES_MAX = 60;
 /** bySeat: ranges per vehicle card. */
 export const SEAT_RANGES_MAX = 10;
 export const SEAT_PRICE_MAX = 1_000_000;

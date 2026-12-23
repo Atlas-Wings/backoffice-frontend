@@ -6,13 +6,13 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { SEAT_RANGES_MAX, TICKET_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
+import { TICKET_RANGES_MAX, VEHICLE_PRICE_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
 import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, TimeChips } from "./product-fields";
 import { PriceTag } from "./parts";
 import { Segmented } from "./product-option-more";
-import { generatedTimes, newKey, newSeatCard, newSeatRange, num, seatFroms, type AgeRow, type OptionRow, type SeatCard, type SeatRangeRow, type VehicleRow, type PriceCell } from "./product-model";
+import { cardStart, generatedTimes, newKey, newSeatRange, newVehicleCard, num, seatFroms, type AgeRow, type OptionRow, type PriceCell, type SeatRangeRow, type VehicleCard } from "./product-model";
 
 // design/option-schedule-people-info: each option's start times (weekdays + fixed times or repeating
 // windows) and how it prices people (Travelers, or By age type).
@@ -161,10 +161,8 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
 const PEOPLE_MODES: { value: PeopleMode; label: string }[] = [
   { value: "travelers", label: "Travelers" },
   { value: "byType", label: "By age type" },
-  // batch-6 §2: a price per whole vehicle (the customer picks a vehicle that fits the people).
+  // Batch 18: one "By vehicle" (By seat is gone): per vehicle, people ranges with a price for the whole vehicle.
   { value: "byVehicle", label: "By vehicle" },
-  // batch 13: vehicle cards with seat ranges and a price per seat.
-  { value: "bySeat", label: "By seat" },
 ];
 
 /** "How do you price people?" Travelers (one price row, no ages) or By age type: one row per type with
@@ -202,11 +200,9 @@ export function PeopleBlock({ option: o, issues, onChange }: { option: OptionRow
   };
   return (
     <div className="flex flex-col gap-3">
-      <Head icon={<IconPeople className="size-4 text-muted-foreground" />} title="How do you price people?" aside={<Segmented label="How do you price people?" value={o.peopleMode} options={PEOPLE_MODES} onChange={(peopleMode) => onChange({ peopleMode, ...(peopleMode === "bySeat" && !o.scards.length ? { scards: [newSeatCard()] } : {}) })} />} />
+      <Head icon={<IconPeople className="size-4 text-muted-foreground" />} title="How do you price people?" aside={<Segmented label="How do you price people?" value={o.peopleMode} options={PEOPLE_MODES} onChange={(peopleMode) => onChange({ peopleMode, ...(peopleMode === "byVehicle" && !o.vcards.length ? { vcards: [newVehicleCard()] } : {}) })} />} />
       {o.peopleMode === "byVehicle" ? (
-        <VehicleRows option={o} issues={issues} onChange={onChange} />
-      ) : o.peopleMode === "bySeat" ? (
-        <SeatCards option={o} issues={issues} onChange={onChange} />
+        <VehicleCards option={o} issues={issues} onChange={onChange} />
       ) : !byType && o.tranges.length ? (
         <TicketRanges option={o} issues={issues} onChange={onChange} />
       ) : (
@@ -305,139 +301,66 @@ function useVehicleClasses(): VehicleClass[] | null {
   return list;
 }
 
-/** Rows of vehicle class · max people (defaults to and capped at the class capacity) · price per vehicle. */
-function VehicleRows({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
-  const classes = useVehicleClasses();
-  const cap = (id: string) => classes?.find((c) => c.id === id)?.capacity ?? null;
-  const setRow = (key: string, change: Partial<VehicleRow>) => onChange({ vrows: o.vrows.map((r) => (r.key === key ? { ...r, ...change } : r)) });
-  // Owner: a row is a vehicle class + a price; the class's Max passengers is the limit (no field here).
-  const GRID = "grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*150)_calc(var(--aw-px)*36)] items-start gap-x-3 gap-y-1.5 max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*44)]";
-  const noCapacity = (classes ?? []).filter((c) => c.active && !c.capacity);
-  // Batch 13: whole vehicle only (a price per seat is the "By seat" mode).
-  const unit = "Price per vehicle";
-  const setFirst = (
-    <Link href="/products/vehicle-classes" className="font-medium text-foreground underline underline-offset-2 hover:no-underline">
-      Vehicle classes
-    </Link>
-  );
-  return (
-    <div className="flex flex-col gap-2">
-      <p className={NOTE}>A price per whole vehicle. The customer gives the number of people and picks one of the vehicles that fit (cheapest first); too many people for every vehicle = “Contact us on WhatsApp”. For a price per seat, use “By seat”.</p>
-      {o.vrows.length > 0 && (
-        <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground max-md:hidden")}>
-          <span>Vehicle class</span>
-          <span>{unit}</span>
-          <span />
-        </div>
-      )}
-      {o.vrows.map((r) => {
-        const err = issues[`opt:${o.key}:veh:${r.key}`];
-        const chosenNoCap = Boolean(r.vehicleClassId) && classes !== null && !cap(r.vehicleClassId);
-        const used = new Set(o.vrows.filter((x) => x.key !== r.key).map((x) => x.vehicleClassId));
-        return (
-          <div key={r.key} className="flex flex-col gap-1 border-b border-dashed pb-2 last:border-b-0">
-            <div className={GRID}>
-              <span className="min-w-0">
-                <OptionSelect
-                  value={r.vehicleClassId}
-                  onChange={(id) => setRow(r.key, { vehicleClassId: id })}
-                  options={[
-                    { value: "", label: classes ? "Choose a vehicle class" : "Loading…" },
-                    ...(classes ?? [])
-                      .filter((c) => c.active || c.id === r.vehicleClassId)
-                      .map((c) => ({ value: c.id, label: c.capacity ? `${c.name} · ${c.capacity} ${c.capacity === 1 ? "seat" : "seats"}` : `${c.name} · set Max passengers first`, disabled: !c.capacity || used.has(c.id) })),
-                  ]}
-                  label="Vehicle class"
-                  className="w-full"
-                />
-              </span>
-              <span className="min-w-0 max-md:order-3 max-md:col-span-2">
-                <MoneyBox value={r.price} onChange={(price) => setRow(r.key, { price })} label={unit} placeholder="0" invalid={Boolean(err)} />
-              </span>
-              <Tip label="Remove this vehicle">
-                <button type="button" aria-label="Remove this vehicle" onClick={() => onChange({ vrows: o.vrows.filter((x) => x.key !== r.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
-                  <IconTrash className="size-4" />
-                </button>
-              </Tip>
-            </div>
-            {chosenNoCap && <small className={NOTE}>This class has no Max passengers: set it first in {setFirst}.</small>}
-            {err && <Err text={err} />}
-          </div>
-        );
-      })}
-      {noCapacity.length > 0 && (
-        <small className={NOTE}>
-          {noCapacity.map((c) => c.name).join(", ")}: set Max passengers first in {setFirst}.
-        </small>
-      )}
-      {o.vrows.length < VEHICLE_ROWS_MAX && (
-        <button
-          type="button"
-          onClick={() => onChange({ vrows: [...o.vrows, { key: newKey(), vehicleClassId: "", price: "" }] })}
-          className="inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10"
-        >
-          <IconPlus className="size-3.5" />
-          Add a vehicle
-        </button>
-      )}
-    </div>
-  );
-}
-
-// ---------------- By seat (batch 13) ----------------
+// ---------------- By vehicle (batch 18) ----------------
 
 const euro = (n: number) => `€${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const seatWord = (n: number) => `${n} ${n === 1 ? "seat" : "seats"}`;
+const peopleWord = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+/** Long tables (a migrated by-seat option has one row per group size): the rows scroll inside the card. */
+const ROWS_SCROLL = 8;
 
-/**
- * The one-line example, from the first card's ranges when they are filled in (2 ranges or more),
- * else 1–4 at €15 and 5–8 at €12: a seat count two seats into the second range.
- */
-function seatExample(card: SeatCard | undefined): string {
-  const froms = card ? seatFroms(card.ranges) : [];
-  const mine = (card?.ranges ?? []).map((x, i) => ({ from: froms[i], to: Number(x.to), price: num(x.price) }));
-  const ok = mine.length >= 2 && mine.every((x) => x.from >= 1 && x.to >= x.from && x.price >= 0);
-  const ranges = ok ? mine : [{ from: 1, to: 4, price: 15 }, { from: 5, to: 8, price: 12 }];
-  const n = Math.min(ranges[1].to, ranges[1].from + 1);
-  const r = ranges.find((x) => n >= x.from && n <= x.to) ?? ranges[1];
-  return `Example, ${seatWord(n)}: ${n} × ${euro(r.price)} = ${euro(n * r.price)}`;
+/** "Example: 1–4 people pay €100 for the whole vehicle.", from the first card's first filled-in row. */
+function vehicleExample(card: VehicleCard | undefined): string {
+  if (card) {
+    const froms = seatFroms(card.ranges, cardStart(card));
+    const rows = card.ranges.map((x, i) => ({ from: froms[i], to: Number(x.to), price: num(x.price) }));
+    const r = rows.find((x) => x.from >= 1 && x.to >= x.from && x.price > 0);
+    if (r) return r.from === r.to ? `Example: ${peopleWord(r.from)} ${r.from === 1 ? "pays" : "pay"} ${euro(r.price)} for the whole vehicle.` : `Example: ${r.from}–${r.to} people pay ${euro(r.price)} for the whole vehicle.`;
+  }
+  return "Example: 1–4 people €100, 5–7 people €130 for the whole vehicle.";
 }
 
 /**
- * By seat (design/batch-13/by-seat-contract.md): the rule for the option, then 1..10 vehicle cards. A card = a
- * vehicle class (its capacity shown) and 1..10 ranges: From (1, then the previous To + 1, read-only) · To · Price
- * per seat · Old price. It follows the card's own width (container queries), so it never sticks out of the column.
+ * By vehicle (design/batch-18/vehicle-ranges-contract.md): 1..10 vehicle cards. A card = a vehicle class (its capacity
+ * shown) and 1..60 rows: From (the first one typed, 1 or more; the next = the previous To + 1, read-only) · To · Price
+ * for the whole vehicle · Old price. A group size with no row = that vehicle isn't offered for it. Long tables scroll
+ * inside the card; it follows the card's own width (container queries), so it never sticks out of the column.
  */
-function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
+function VehicleCards({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
   const classes = useVehicleClasses();
   const k = `opt:${o.key}`;
-  const capOf = (c: SeatCard) => classes?.find((x) => x.id === c.vehicleClassId)?.capacity ?? c.capacity;
-  const setCard = (key: string, change: Partial<SeatCard>) => onChange({ scards: o.scards.map((c) => (c.key === key ? { ...c, ...change } : c)) });
-  const setRange = (c: SeatCard, key: string, change: Partial<SeatRangeRow>) => setCard(c.key, { ranges: c.ranges.map((x) => (x.key === key ? { ...x, ...change } : x)) });
+  const capOf = (c: VehicleCard) => classes?.find((x) => x.id === c.vehicleClassId)?.capacity ?? c.capacity;
+  const setCard = (key: string, change: Partial<VehicleCard>) => onChange({ vcards: o.vcards.map((c) => (c.key === key ? { ...c, ...change } : c)) });
+  const setRange = (c: VehicleCard, key: string, change: Partial<SeatRangeRow>) => setCard(c.key, { ranges: c.ranges.map((x) => (x.key === key ? { ...x, ...change } : x)) });
   const setFirst = (
     <Link href="/products/vehicle-classes" className="font-medium text-foreground underline underline-offset-2 hover:no-underline">
       Vehicle classes
     </Link>
   );
-  // Wide: From · To · Price per seat · Old price · bin. Narrow (container): the old price goes under the price.
+  // Wide: From · To · Price (whole vehicle) · Old price · bin. Narrow (container): the old price goes under the price.
   const GRID =
     "grid grid-cols-[calc(var(--aw-px)*56)_calc(var(--aw-px)*76)_minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)] items-start gap-x-3 gap-y-1.5 @max-[30rem]:grid-cols-[calc(var(--aw-px)*48)_calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*32)] @max-[22rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_calc(var(--aw-px)*32)]";
-  const pickClass = (c: SeatCard, id: string) => {
+  const pickClass = (c: VehicleCard, id: string) => {
     const cap = classes?.find((x) => x.id === id)?.capacity ?? null;
-    // A new card's single empty range runs to the class capacity.
+    // A new card's single empty row runs to the class capacity.
     const ranges = c.ranges.length === 1 && !c.ranges[0].to.trim() && cap ? [{ ...c.ranges[0], to: String(cap) }] : c.ranges;
     setCard(c.key, { vehicleClassId: id, capacity: cap, ranges });
   };
+  const addRange = (c: VehicleCard) => {
+    const cap = capOf(c);
+    const last = Number(c.ranges[c.ranges.length - 1]?.to);
+    setCard(c.key, { ranges: [...c.ranges, newSeatRange(cap && last >= 1 && last < cap ? String(cap) : "")] });
+  };
   return (
     <div className="flex flex-col gap-3">
-      {/* Owner (batch 15): one rule only, "All seats at one price" (Step by step is gone, so no picker). */}
-      <p className={NOTE}>All seats at one price: the range that holds the number of seats gives the price for every seat. {seatExample(o.scards[0])}</p>
-      {o.scards.map((c, ci) => {
-        const ck = `${k}:seat:${c.key}`;
+      <p className={NOTE}>A price for the whole vehicle, by group size. The form shows the vehicles that fit the group and have a row for its size. {vehicleExample(o.vcards[0])}</p>
+      {o.vcards.map((c, ci) => {
+        const ck = `${k}:veh:${c.key}`;
         const cap = capOf(c);
-        const used = new Set(o.scards.filter((x) => x.key !== c.key).map((x) => x.vehicleClassId));
-        const froms = seatFroms(c.ranges);
+        const used = new Set(o.vcards.filter((x) => x.key !== c.key).map((x) => x.vehicleClassId));
+        const froms = seatFroms(c.ranges, cardStart(c));
         const chosenNoCap = Boolean(c.vehicleClassId) && classes !== null && !cap;
+        const long = c.ranges.length > ROWS_SCROLL;
         return (
           <div key={c.key} className="@container flex flex-col gap-2.5 rounded-[calc(var(--radius)*1.1)] border bg-muted/15 p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_auto_calc(var(--aw-px)*32)] items-center gap-x-3">
@@ -456,7 +379,7 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
               />
               <span className="text-[calc(var(--aw-px)*12.5)] whitespace-nowrap text-muted-foreground tabular-nums">{cap ? seatWord(cap) : "— seats"}</span>
               <Tip label="Remove this vehicle">
-                <button type="button" aria-label={`Remove vehicle ${ci + 1}`} onClick={() => onChange({ scards: o.scards.filter((x) => x.key !== c.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+                <button type="button" aria-label={`Remove vehicle ${ci + 1}`} onClick={() => onChange({ vcards: o.vcards.filter((x) => x.key !== c.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
                   <IconTrash className="size-4" />
                 </button>
               </Tip>
@@ -464,62 +387,71 @@ function SeatCards({ option: o, issues, onChange }: { option: OptionRow; issues:
             {issues[ck] && <Err text={issues[ck]} />}
             {chosenNoCap && <small className={NOTE}>This class has no Max passengers: set it first in {setFirst}.</small>}
             <div className="flex flex-col gap-1.5">
-              <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground")}>
+              <div className={cn(GRID, "text-[calc(var(--aw-px)*12)] text-muted-foreground", long && "pr-2")}>
                 <span>From</span>
-                <span>To</span>
-                <span className="@max-[22rem]:hidden">Price per seat</span>
+                <span>To people</span>
+                <span className="@max-[22rem]:hidden">Price (whole vehicle)</span>
                 <span className="@max-[30rem]:hidden">
                   Old price <span className="text-muted-foreground/70">Optional</span>
                 </span>
                 <span />
               </div>
-              {c.ranges.map((x, i) => {
-                const rk = `${ck}:r:${x.key}`;
-                const err = issues[`${rk}:to`] ?? issues[`${rk}:price`] ?? issues[`${rk}:old`];
-                return (
-                  <div key={x.key} className="flex flex-col gap-1">
-                    <div className={GRID}>
-                      <span aria-label={`Range ${i + 1} from seat`} className="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground tabular-nums">
-                        {froms[i] >= 1 ? froms[i] : "—"}
-                      </span>
-                      <NumberBox value={x.to} onChange={(to) => setRange(c, x.key, { to: to.replace(/\D/g, "").slice(0, 3) })} label={`Range ${i + 1} to seat`} placeholder={cap ? String(cap) : ""} invalid={Boolean(issues[`${rk}:to`]) || (i === c.ranges.length - 1 && Boolean(issues[`${ck}:ranges`]))} />
-                      <MoneyBox value={x.price} onChange={(price) => setRange(c, x.key, { price })} label={`Range ${i + 1} price per seat`} placeholder="0" className="@max-[22rem]:col-start-1 @max-[22rem]:row-start-2" invalid={Boolean(issues[`${rk}:price`])} />
-                      <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3 @max-[22rem]:col-start-2 @max-[22rem]:row-start-2">
-                        <MoneyBox value={x.old} onChange={(old) => setRange(c, x.key, { old })} label={`Range ${i + 1} old price (optional)`} placeholder="Old —" invalid={Boolean(issues[`${rk}:old`])} />
-                      </span>
-                      {c.ranges.length > 1 ? (
-                        <Tip label="Remove this range">
-                          <button type="button" aria-label={`Remove range ${i + 1}`} onClick={() => setCard(c.key, { ranges: c.ranges.filter((y) => y.key !== x.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
-                            <IconTrash className="size-4" />
-                          </button>
-                        </Tip>
-                      ) : (
-                        <span />
-                      )}
+              <div className={cn("flex flex-col gap-1.5", long && "max-h-[calc(var(--aw-px)*380)] overflow-y-auto overscroll-contain pr-2 [scrollbar-gutter:stable]")}>
+                {c.ranges.map((x, i) => {
+                  const rk = `${ck}:r:${x.key}`;
+                  const err = (i === 0 ? issues[`${ck}:start`] : undefined) ?? issues[`${rk}:to`] ?? issues[`${rk}:price`] ?? issues[`${rk}:old`];
+                  return (
+                    <div key={x.key} className="flex flex-col gap-1">
+                      <div className={GRID}>
+                        {i === 0 ? (
+                          <NumberBox value={c.start} onChange={(start) => setCard(c.key, { start: start.replace(/\D/g, "").slice(0, 3) })} label={`Vehicle ${ci + 1}, first range from (people)`} placeholder="1" invalid={Boolean(issues[`${ck}:start`])} />
+                        ) : (
+                          <span aria-label={`Range ${i + 1} from (people)`} className="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground tabular-nums">
+                            {froms[i] >= 1 ? froms[i] : "—"}
+                          </span>
+                        )}
+                        <NumberBox value={x.to} onChange={(to) => setRange(c, x.key, { to: to.replace(/\D/g, "").slice(0, 3) })} label={`Range ${i + 1} to (people)`} placeholder={cap ? String(cap) : ""} invalid={Boolean(issues[`${rk}:to`]) || (i === c.ranges.length - 1 && Boolean(issues[`${ck}:ranges`]))} />
+                        <MoneyBox value={x.price} onChange={(price) => setRange(c, x.key, { price })} label={`Range ${i + 1} price for the whole vehicle`} placeholder="0" className="@max-[22rem]:col-start-1 @max-[22rem]:row-start-2" invalid={Boolean(issues[`${rk}:price`])} />
+                        <span className="min-w-0 @max-[30rem]:order-last @max-[30rem]:col-start-3 @max-[22rem]:col-start-2 @max-[22rem]:row-start-2">
+                          <MoneyBox value={x.old} onChange={(old) => setRange(c, x.key, { old })} label={`Range ${i + 1} old price (optional)`} placeholder="Old —" invalid={Boolean(issues[`${rk}:old`])} />
+                        </span>
+                        {c.ranges.length > 1 ? (
+                          <Tip label="Remove this range">
+                            <button type="button" aria-label={`Remove range ${i + 1}`} onClick={() => setCard(c.key, { ranges: c.ranges.filter((y) => y.key !== x.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+                              <IconTrash className="size-4" />
+                            </button>
+                          </Tip>
+                        ) : (
+                          <span />
+                        )}
+                      </div>
+                      {err && <Err text={err} />}
                     </div>
-                    {err && <Err text={err} />}
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
               {issues[`${ck}:ranges`] && <Err text={issues[`${ck}:ranges`]} />}
             </div>
-            {c.ranges.length < SEAT_RANGES_MAX && (
-              <button
-                type="button"
-                onClick={() => setCard(c.key, { ranges: [...c.ranges, newSeatRange()] })}
-                className="inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <IconPlus className="size-3.5" />
-                Add range
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {c.ranges.length < VEHICLE_PRICE_RANGES_MAX && (
+                <button
+                  type="button"
+                  onClick={() => addRange(c)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <IconPlus className="size-3.5" />
+                  Add a range
+                </button>
+              )}
+              {long && <span className="text-xs text-muted-foreground tabular-nums">{c.ranges.length} ranges · scroll to see them all</span>}
+            </div>
           </div>
         );
       })}
-      {o.scards.length < VEHICLE_ROWS_MAX && (
+      {o.vcards.length < VEHICLE_ROWS_MAX && (
         <button
           type="button"
-          onClick={() => onChange({ scards: [...o.scards, newSeatCard()] })}
+          onClick={() => onChange({ vcards: [...o.vcards, newVehicleCard()] })}
           className="inline-flex h-8 items-center gap-1.5 self-start rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <IconPlus className="size-3.5" />
