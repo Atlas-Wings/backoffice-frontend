@@ -46,7 +46,10 @@ export type FormSettings = {
 };
 
 /** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 50 to 150 (%) in steps of 5, font id. Left out on PUT = kept. */
-/** `header`, `corners`, `background`: null = the server has no such key yet (that row is locked, nothing is sent). */
+/**
+ * `header`, `corners`, `background`: null = the server has no such key yet (that row is locked, nothing is sent).
+ * `background` "default" = the server's null: each form keeps its own look (booking white, transfer warm).
+ */
 export type Appearance = { accent: string; size: FormSize; font: FormFont; header: FormHeader | null; corners: FormCorners | null; background: FormBackground | null };
 /** Owner (batch 16c): the corners of cards, chips and buttons on both forms. */
 export const CORNERS = [
@@ -57,6 +60,7 @@ export const CORNERS = [
 export type FormCorners = (typeof CORNERS)[number]["value"];
 /** Owner (batch 16c): the page behind the form. `hex`: the swatch (the light look). */
 export const BACKGROUNDS = [
+  { value: "default", label: "Default", hex: "linear-gradient(135deg, #ffffff 50%, #f8f4ec 50%)", hint: "Booking form white, transfer form warm" },
   { value: "white", label: "White", hex: "#ffffff" },
   { value: "warm", label: "Warm", hex: "#f8f4ec" },
   { value: "grey", label: "Light grey", hex: "#f2f3f5" },
@@ -100,7 +104,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
-  appearance: { accent: "#008768", size: 90, font: "jakarta", header: "logo_name", corners: "soft", background: "white" },
+  appearance: { accent: "#008768", size: 90, font: "jakarta", header: "logo_name", corners: "soft", background: "default" },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -195,7 +199,8 @@ export function normalize(raw: unknown): FormSettings {
             font: FORM_FONTS.some((f) => f.id === r.appearance.font) ? r.appearance.font : d.appearance!.font,
             header: HEADERS.some((h) => h.value === r.appearance.header) ? r.appearance.header : null,
             corners: CORNERS.some((c) => c.value === r.appearance.corners) ? r.appearance.corners : null,
-            background: BACKGROUNDS.some((b) => b.value === r.appearance.background) ? r.appearance.background : null,
+            // Key there: null (or an unknown value) = Default. Key missing: null = locked.
+            background: !("background" in r.appearance) ? null : BACKGROUNDS.some((b) => b.value === r.appearance.background && b.value !== "default") ? r.appearance.background : "default",
           }
         : null,
     onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
@@ -269,7 +274,7 @@ export function toBody(d: Draft) {
             font: d.font,
             ...(d.headerKnown ? { header: d.header } : {}),
             ...(d.cornersKnown ? { corners: d.corners } : {}),
-            ...(d.backgroundKnown ? { background: d.background } : {}),
+            ...(d.backgroundKnown ? { background: d.background === "default" ? null : d.background } : {}),
           },
         }
       : {}),

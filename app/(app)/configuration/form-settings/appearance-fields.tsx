@@ -138,7 +138,7 @@ export function ChoiceField<V extends string>({
 }: {
   label: string;
   value: V;
-  options: readonly { value: V; label: string; hex?: string }[];
+  options: readonly { value: V; label: string; hex?: string; hint?: string }[];
   onChange: (v: V) => void;
   changed?: boolean;
   bones?: boolean;
@@ -171,6 +171,7 @@ export function ChoiceField<V extends string>({
             aria-checked={on}
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.value)}
+            title={o.hint}
             className={cn(
               "inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:flex-1 max-md:py-2.5 max-md:text-sm",
               on ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
@@ -191,8 +192,9 @@ const RADII: Record<FormCorners, { card: string; box: string; el: string }> = {
   soft: { card: "0.9em", box: "0.6em", el: "0.6em" },
   round: { card: "1.5em", box: "1em", el: "999px" },
 };
-/** Page background behind the form card: the light look, and a matching dark one (the preview follows dark mode). */
+/** Page background behind the form card: the light look, and a matching dark one (the preview follows dark mode). Default shows white. */
 const PAGE_BG: Record<FormBackground, string> = {
+  default: "bg-white dark:bg-neutral-950",
   white: "bg-white dark:bg-neutral-950",
   warm: "bg-[#f8f4ec] dark:bg-[#1c1913]",
   grey: "bg-[#f2f3f5] dark:bg-[#17181b]",

@@ -304,7 +304,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
                 <LockedNote />
               )}
             </Row>
-            <Row label="Page background" help="The colour of the page behind both forms." changed={ch("background")} below={below("background")}>
+            <Row label="Page background" help="The colour of the page behind both forms. Default: booking form white, transfer form warm." changed={ch("background")} below={below("background")}>
               {bones || (draft.appKnown && draft.backgroundKnown) ? (
                 <ChoiceField label="Page background" value={draft.background} options={BACKGROUNDS} onChange={(b) => set?.("background", b)} changed={ch("background")} bones={bones} />
               ) : (
