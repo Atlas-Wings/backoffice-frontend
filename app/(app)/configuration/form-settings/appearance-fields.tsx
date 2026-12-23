@@ -125,57 +125,53 @@ export function SizeField({ value, onChange, changed, invalid, bones }: { value:
 }
 
 /**
- * The live preview (owner): the chosen option, a mini receipt (title, a ticket line,
+ * The live preview (owner): the chosen option, a mini receipt (title, date, ticket lines,
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
- * font size) and font. Light / dark follow the back office. Wide screens: it fills the
- * height of the 3 setting rows (`fill`); a big size scrolls inside it.
+ * font size) and font. Light / dark follow the back office. Its own natural height.
  */
-export function FormPreview({ accent, size, font, fill, bones }: { accent: string; size: number; font: FormFont; fill?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block min-h-[calc(var(--aw-px)*200)] flex-1 rounded-xl")} />;
+export function FormPreview({ accent, size, font, bones }: { accent: string; size: number; font: FormFont; bones?: boolean }) {
+  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*270)] rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
-  const style = {
-    "--fa": color,
-    fontFamily: fontCss(font),
-    fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})`,
-  } as CSSProperties;
+  const style = { "--fa": color, fontFamily: fontCss(font), fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})` } as CSSProperties;
   const line = "flex items-baseline justify-between gap-3";
   return (
-    <div className={cn("relative flex min-h-0 flex-1 flex-col rounded-xl border bg-card text-card-foreground shadow-xs", fill && "lg:absolute lg:inset-0")}>
+    <div className="relative rounded-xl border bg-card text-card-foreground shadow-xs">
       <span aria-hidden className="absolute -top-2 left-3 z-10 bg-background px-1.5 text-[calc(var(--aw-px)*11)] leading-4 text-muted-foreground">
         Preview
       </span>
-      <div role="img" aria-label="Preview of the booking form" className="grid min-h-0 flex-1 content-start gap-[0.7em] overflow-y-auto p-[1em] lg:grid-cols-2 lg:gap-x-[1em]" style={style}>
-        <div className="flex flex-col gap-[0.7em]">
-          <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.8em] py-[0.5em]">
-            <span className="flex items-center gap-[0.5em]">
-              <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
-                <span className="size-[0.4em] rounded-full bg-white" />
-              </span>
-              <span className="font-medium">Group tour</span>
+      <div role="img" aria-label="Preview of the booking form" className="flex flex-col gap-[0.9em] p-[1.2em]" style={style}>
+        <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.85em] py-[0.6em]">
+          <span className="flex items-center gap-[0.55em]">
+            <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
+              <span className="size-[0.4em] rounded-full bg-white" />
             </span>
-            <span className="font-semibold">€17</span>
-          </div>
-          <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
-            <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
-            Free cancellation up to 24 hours before.
-          </p>
+            <span className="font-medium">Group tour</span>
+          </span>
+          <span className="font-semibold">€17</span>
         </div>
-        <div className="flex flex-col gap-[0.7em]">
-          <div className="rounded-[0.6em] bg-muted/60 px-[0.9em] py-[0.65em] ring-1 ring-border">
+        <div className="rounded-[0.6em] bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
+          <p className="font-semibold">Guided group tour + lunch</p>
+          <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
+          <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
             <span className={line}>
-              <span className="font-semibold">Guided group tour + lunch</span>
-            </span>
-            <span className={cn(line, "mt-[0.35em] text-[0.92em]")}>
               <span className="text-muted-foreground">2 × Adult</span>
               <span className="tabular-nums">€34</span>
             </span>
-            <span className={cn(line, "mt-[0.45em] border-t border-dashed pt-[0.45em] font-semibold")}>
-              <span>Total</span>
-              <span className="tabular-nums">€34</span>
+            <span className={line}>
+              <span className="text-muted-foreground">1 × Child</span>
+              <span className="tabular-nums">€10.20</span>
             </span>
           </div>
-          <span className="flex h-[2.5em] flex-none items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay €34</span>
+          <span className={cn(line, "mt-[0.6em] border-t border-dashed pt-[0.6em] font-semibold")}>
+            <span>Total</span>
+            <span className="text-[1.1em] tabular-nums">€44.20</span>
+          </span>
         </div>
+        <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
+          <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
+          Free cancellation up to 24 hours before.
+        </p>
+        <span className="flex h-[2.7em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay €44.20</span>
       </div>
     </div>
   );
