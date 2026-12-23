@@ -69,6 +69,11 @@ type Draft = {
   customDeposit: string;
   /** The booking had one when the page opened (switching it off removes it). */
   hadCustom: boolean;
+  /**
+   * The booking's pickup address when its product has no address field (pickup by zones): sent back as it is,
+   * so an edit never clears what the client gave on the form. A new product = null.
+   */
+  keepPickup: string | null;
   /** The option's guide when it is not included: added (its price once per booking). */
   guide: boolean;
   pickup: string;
@@ -124,6 +129,7 @@ function fromBooking(b: Booking): Draft {
     customTotal: b.price.customTotal != null ? String(b.price.customTotal) : "",
     customDeposit: b.price.customDeposit != null ? String(b.price.customDeposit) : "",
     hadCustom: b.price.customTotal != null,
+    keepPickup: b.pickupAddress ?? null,
   };
 }
 function blank(l: BookingLists): Draft {
@@ -154,6 +160,7 @@ function blank(l: BookingLists): Draft {
     customTotal: "",
     customDeposit: "",
     hadCustom: false,
+    keepPickup: null,
   };
 }
 /** "By vehicle": the picked class if it still fits the people, else the cheapest that fits (null = none fits). */
@@ -211,7 +218,7 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
       .map(([kind, quantity]) => ({ kind: kind as SafetyKind, quantity: quantity ?? 0 })),
     // Only for an option whose guide is not included (else the server says "this option has no guide").
     ...(paidGuide(p, d.optionId) ? { guide: d.guide } : {}),
-    pickupAddress: p?.pickup ? d.pickup.trim() || null : null,
+    pickupAddress: p?.pickup ? d.pickup.trim() || null : d.keepPickup,
     // Batch 13: only for an option whose drop-off is by radius; left out on an edit = the stored point stays.
     ...(p?.options.find((o) => o.id === d.optionId)?.dropoffRadius && d.dropoff ? { dropoff: { lat: d.dropoff.lat, lng: d.dropoff.lng, address: d.dropoff.address.trim() || null } } : {}),
     flight: p?.transfer ? d.flight.trim() || null : null,
@@ -610,7 +617,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       return next;
     });
   };
-  const pickProduct = (id: string) => set({ productId: id, optionId: "", date: "", time: "", people: {}, extras: {}, safety: {} });
+  const pickProduct = (id: string) => set({ productId: id, optionId: "", date: "", time: "", people: {}, extras: {}, safety: {}, keepPickup: null });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -682,7 +689,9 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       if (reasons.some((r) => r.startsWith("customPrice:"))) setErrors((x) => ({ ...x, customTotal: "You can't set the price by hand. Ask the owner (Bookings › Edit)." }));
       const onDrop = reasons.find((r) => r.startsWith("dropoff"));
       if (onDrop) setErrors((x) => ({ ...x, dropoff: onDrop.replace(/^dropoff[\w.]*:\s*/, "").replace(/^./, (c) => c.toUpperCase()) }));
-      setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? `${errorMessage(err)} (${reasons.join(", ")})` : errorMessage(err));
+      // Reasons shown under their own fields: one plain line on top; others keep the server's text.
+      const placed = (r: string) => /^(customPrice|safety|tripDate|dropoff)/.test(r);
+      setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? (reasons.every(placed) ? "Check the fields in red." : `${errorMessage(err)} (${reasons.filter((r) => !placed(r)).join(", ")})`) : errorMessage(err));
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
