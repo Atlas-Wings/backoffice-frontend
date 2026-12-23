@@ -29,11 +29,38 @@ export type FormSettings = {
     /** Batch 16 (spot-hold-contract): booking form hold = its time to pay. null = the server has no key yet. */
     holdMinutes: number | null;
   } | null;
+  /** Batch 16c: the look of both public forms. null = the server has no appearance yet (the rows are locked). */
+  appearance: Appearance | null;
   /** Read-only: onlineEnabled AND Stripe is set up on the server. */
   onlinePaymentAvailable: boolean;
   updatedAt: string | null;
   updatedBy: { id: string; displayName: string | null } | null;
 };
+
+/** Batch 16c (pilot brief, no written contract yet): accent "#rrggbb", size 90 | 100 | 110 (%), font id. */
+export type Appearance = { accent: string; size: FormSize; font: FormFont };
+export const SIZES = [90, 100, 110] as const;
+export type FormSize = (typeof SIZES)[number];
+/** The fonts of the public forms; `css` is the next/font variable (lib/fonts.ts). */
+export const FORM_FONTS = [
+  { id: "jakarta", name: "Plus Jakarta Sans", css: "var(--font-jakarta)" },
+  { id: "inter", name: "Inter", css: "var(--font-inter)" },
+  { id: "dm-sans", name: "DM Sans", css: "var(--font-dm-sans)" },
+  { id: "manrope", name: "Manrope", css: "var(--font-manrope)" },
+  { id: "poppins", name: "Poppins", css: "var(--font-poppins)" },
+  { id: "outfit", name: "Outfit", css: "var(--font-outfit)" },
+] as const;
+export type FormFont = (typeof FORM_FONTS)[number]["id"];
+/** The preset accents: the current teal first; every one is dark enough for white text. */
+export const ACCENTS = [
+  { hex: "#008768", name: "Teal" },
+  { hex: "#1d4ed8", name: "Blue" },
+  { hex: "#6d28d9", name: "Violet" },
+  { hex: "#be123c", name: "Rose" },
+  { hex: "#c2410c", name: "Orange" },
+  { hex: "#1f2937", name: "Ink" },
+] as const;
+export const isHex = (v: string) => /^#[0-9a-f]{6}$/i.test(v.trim());
 
 export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePaymentAvailable"> = {
   version: FORMAT_VERSION,
@@ -42,6 +69,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
+  appearance: { accent: "#008768", size: 100, font: "jakarta" },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -91,6 +119,12 @@ export type Draft = {
   /** Batch 16: false = the server has no holdMinutes yet (the row is locked, nothing is sent). */
   holdKnown: boolean;
   holdMinutes: string;
+  /** Batch 16c: false = the server has no appearance yet (the rows are locked, nothing is sent). */
+  appKnown: boolean;
+  /** As typed (may be half a hex code); only a full #rrggbb can be saved. */
+  accent: string;
+  size: string;
+  font: FormFont;
 };
 export type DraftKey = keyof Draft;
 
@@ -113,6 +147,14 @@ export function normalize(raw: unknown): FormSettings {
             defaultRule: ruleOf(r.payment.defaultRule, "none"),
             timeToPayMinutes: typeof r.payment.timeToPayMinutes === "number" ? r.payment.timeToPayMinutes : 30,
             holdMinutes: typeof r.payment.holdMinutes === "number" ? r.payment.holdMinutes : null,
+          }
+        : null,
+    appearance:
+      r.appearance && typeof r.appearance === "object"
+        ? {
+            accent: typeof r.appearance.accent === "string" && isHex(r.appearance.accent) ? r.appearance.accent.toLowerCase() : d.appearance!.accent,
+            size: (SIZES as readonly number[]).includes(Number(r.appearance.size)) ? (Number(r.appearance.size) as FormSize) : d.appearance!.size,
+            font: FORM_FONTS.some((f) => f.id === r.appearance.font) ? r.appearance.font : d.appearance!.font,
           }
         : null,
     onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
@@ -140,6 +182,10 @@ export function toDraft(s: FormSettings): Draft {
     timeToPay: String(s.payment?.timeToPayMinutes ?? 30),
     holdKnown: typeof s.payment?.holdMinutes === "number",
     holdMinutes: String(s.payment?.holdMinutes ?? 15),
+    appKnown: s.appearance !== null,
+    accent: s.appearance?.accent ?? DEFAULTS.appearance!.accent,
+    size: String(s.appearance?.size ?? DEFAULTS.appearance!.size),
+    font: s.appearance?.font ?? DEFAULTS.appearance!.font,
   };
 }
 
@@ -166,12 +212,13 @@ export function toBody(d: Draft) {
     contact: { languages: d.languages, allowPasteConfirmEmail: false },
     help: { whatsappNumber: helpE164(d) ?? null },
     ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } } : {}),
+    ...(d.appKnown ? { appearance: { accent: d.accent.trim().toLowerCase(), size: Number(d.size), font: d.font } } : {}),
   };
 }
 
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
-  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "payRule"].includes(k));
+  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "payRule"].includes(k));
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
   if (ruleKey(d.payRule) !== ruleKey(saved.payRule)) out.push("payRule");
   const now = helpE164(d);
@@ -206,6 +253,7 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
     const rule = ruleProblem(d.payRule);
     if (rule) p.payRule = rule;
   }
+  if (d.appKnown && !isHex(d.accent)) p.accent = "Enter a colour code like #008768.";
   if (helpE164(d) === undefined) p.helpNumber = "This is not a valid phone number for that country. Check it, or leave it empty.";
   return p;
 }

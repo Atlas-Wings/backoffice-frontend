@@ -3,9 +3,11 @@ import {
   Figtree,
   Geist,
   Geist_Mono,
+  Inter,
   Manrope,
   Montserrat,
   Outfit,
+  Plus_Jakarta_Sans,
   Poppins,
   Space_Grotesk,
 } from "next/font/google";
@@ -23,6 +25,9 @@ const dmSans = DM_Sans({ subsets: ["latin"], preload: false, variable: "--font-d
 const poppins = Poppins({ subsets: ["latin"], preload: false, variable: "--font-poppins", weight: ["400", "500", "600"] });
 const montserrat = Montserrat({ subsets: ["latin"], preload: false, variable: "--font-montserrat" });
 const outfit = Outfit({ subsets: ["latin"], preload: false, variable: "--font-outfit" });
+// Batch 16c: only for Configuration › Form settings › Appearance (the public forms' fonts).
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], preload: false, variable: "--font-jakarta" });
+const inter = Inter({ subsets: ["latin"], preload: false, variable: "--font-inter" });
 const figtree = Figtree({ subsets: ["latin"], preload: false, variable: "--font-figtree" });
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], preload: false, variable: "--font-space-grotesk" });
 
@@ -37,6 +42,8 @@ export const FONT_VARIABLES = [
   outfit,
   figtree,
   spaceGrotesk,
+  jakarta,
+  inter,
 ]
   .map((font) => font.variable)
   .join(" ");

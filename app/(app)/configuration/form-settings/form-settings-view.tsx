@@ -16,12 +16,16 @@ import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
+import { Segmented } from "@/components/app/products/product-option-more";
 import { PhoneField } from "./phone-field";
+import { AccentField, FontSelect, FormPreview } from "./appearance-fields";
 import {
   API_PATH,
   DEFAULTS,
   LANGUAGES,
   NUM_W,
+  SIZES,
+  type FormSize,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   STEPS,
@@ -193,19 +197,31 @@ const PATHS: Record<string, DraftKey> = {
   "payment.onlineEnabled": "payOnline",
   "payment.timeToPayMinutes": "timeToPay",
   "payment.holdMinutes": "holdMinutes",
+  appearance: "accent",
+  "appearance.accent": "accent",
+  "appearance.size": "size",
+  "appearance.font": "font",
   "payment.defaultRule": "payRule",
   "payment.defaultRule.depositType": "payRule",
   "payment.defaultRule.depositValue": "payRule",
   "payment.defaultRule.allowFullPayment": "payRule",
 };
 
+const LOW_CONTRAST = "Too light: white text on it is hard to read.";
+
 /** 400 {reasons: ["dates.lastSlot: must be after …"]} → { lastSlot: "Must be after …" }. */
 function serverReasons(err: unknown): Partial<Record<DraftKey, string>> {
   const reasons = err instanceof ApiError ? (err.data?.reasons as unknown) : null;
   const out: Partial<Record<DraftKey, string>> = {};
+  // Batch 16c: 400 low_contrast (as the error code or inside a reason) → the owner's words under the accent.
+  if (err instanceof ApiError && err.code === "low_contrast") out.accent = LOW_CONTRAST;
   if (!Array.isArray(reasons)) return out;
   for (const r of reasons) {
     if (typeof r !== "string") continue;
+    if (r.includes("low_contrast")) {
+      out.accent = LOW_CONTRAST;
+      continue;
+    }
     const at = r.indexOf(": ");
     const key = at > 0 ? PATHS[r.slice(0, at)] : undefined;
     if (key && !out[key]) out[key] = r.slice(at + 2).replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, "$1.");
@@ -236,6 +252,31 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
 
   return (
     <>
+      {/* Batch 16c: the look of both public forms (booking + transfer). */}
+      <Section id="appearance" title="Appearance" aside={draft.appKnown ? undefined : <ComingSoon />}>
+        <Row label="Accent colour" help="Buttons and chosen options on both forms. White text sits on it." changed={ch("accent")} below={below("accent")}>
+          {draft.appKnown ? <AccentField value={draft.accent} onChange={(v) => set?.("accent", v)} changed={ch("accent")} invalid={!!issues.accent} bones={bones} /> : <LockedNote />}
+        </Row>
+        <Row label="Size" help="The size of text and controls on both forms." changed={ch("size")}>
+          {draft.appKnown &&
+            (bones ? (
+              <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*190)] rounded-lg max-md:w-full")} />
+            ) : (
+              <span className={cn("inline-flex rounded-lg max-md:w-full", ch("size") && "ring-3 ring-amber-500/25")}>
+                <Segmented label="Size" value={draft.size} options={SIZES.map((s) => ({ value: String(s), label: `${s}%` }))} onChange={(v) => set?.("size", v)} />
+              </span>
+            ))}
+        </Row>
+        <Row label="Font" help="The font of both forms." changed={ch("font")}>
+          {draft.appKnown && <FontSelect value={draft.font} onChange={(v) => set?.("font", v)} changed={ch("font")} bones={bones} />}
+        </Row>
+        {draft.appKnown && (
+          <Row label="Preview" help="How the forms look with these choices.">
+            <FormPreview accent={draft.accent} size={Number(draft.size) as FormSize} font={draft.font} bones={bones} />
+          </Row>
+        )}
+      </Section>
+
       <Section id="dates" title="Date and time">
         <Row label="Minimum notice" help="How long before the time a customer can still book." below={below("minNoticeHours")}>
           <NumberField id="min-notice" label="Minimum notice" unit="hours" value={draft.minNoticeHours} onChange={(v) => set?.("minNoticeHours", v)} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
