@@ -204,7 +204,7 @@ const PAGE_BG: Record<FormBackground, string> = {
  * The live preview (owner): the chosen option, a mini receipt (title, date, ticket lines,
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
  * font size), font and corners, under a tiny header strip (logo + name, or only the logo),
- * on the chosen page background.
+ * on the chosen page background. Wide screens: it fills the options column's height, the mini form centred.
  * Light / dark follow the back office. Its own natural height.
  */
 export function FormPreview({
@@ -236,7 +236,7 @@ export function FormPreview({
   } as CSSProperties;
   const line = "flex items-baseline justify-between gap-3";
   return (
-    <div className={cn("relative rounded-xl border p-[calc(var(--aw-px)*14)]", PAGE_BG[background])}>
+    <div className={cn("relative flex flex-1 flex-col justify-center rounded-xl border p-[calc(var(--aw-px)*14)]", PAGE_BG[background])}>
       <span aria-hidden className="absolute -top-2 left-3 z-10 bg-background px-1.5 text-[calc(var(--aw-px)*11)] leading-4 text-muted-foreground">
         Preview
       </span>

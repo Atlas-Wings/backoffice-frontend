@@ -274,8 +274,8 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
       <>
       {/* Batch 16c: the look of both public forms (booking + transfer). */}
       <Section id="appearance" title="Appearance" aside={draft.appKnown ? undefined : <ComingSoon />}>
-        {/* Owner: settings left (the page's normal row spacing), the preview right at its own height, top-aligned; stacked below lg. */}
-        <div className="grid gap-x-8 py-0! lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*340)] lg:items-start">
+        {/* Owner: settings left (the page's normal row spacing), the preview right at the height of that column (it grows past it when its content is taller, e.g. size 150); stacked below lg with its natural height. */}
+        <div className="grid gap-x-8 py-0! lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*340)]">
           <div className={ROWS}>
             <Row label="Accent colour" help="Buttons and chosen options on both forms. White text sits on it." changed={ch("accent")} below={below("accent")}>
               {draft.appKnown ? <AccentField value={draft.accent} onChange={(v) => set?.("accent", v)} changed={ch("accent")} invalid={!!issues.accent} bones={bones} /> : <LockedNote />}
@@ -313,7 +313,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </Row>
           </div>
           {draft.appKnown && (
-            <div className="pt-5 pb-4 max-lg:border-t lg:pt-4">
+            <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
               <FormPreview accent={draft.accent} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
             </div>
           )}
