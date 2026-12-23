@@ -19,7 +19,7 @@ import { Tip } from "@/components/app/tip";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import {
   PROMO_PAGE_SIZE,
   PROMO_STATUSES,
@@ -29,9 +29,8 @@ import {
   discountText,
   promoApi,
   validText,
-  type PromoAppliesTo,
+  type PromoAppliesFilter,
   type PromoCode,
-  type PromoInput,
   type PromoPage,
   type PromoSort,
   type PromoStatus,
@@ -52,10 +51,10 @@ const SUB = "truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-sc
 // ---------------- small parts ----------------
 
 const STATUS_LOOK: Record<PromoStatus, { icon: unknown; cls: string }> = {
-  ACTIVE: { icon: Isx.TickCircle, cls: "text-emerald-700 dark:text-emerald-400" },
-  SCHEDULED: { icon: Isx.Clock, cls: "text-blue-700 dark:text-blue-400" },
-  EXPIRED: { icon: Isx.CalendarRemove, cls: "text-muted-foreground" },
-  OFF: { icon: Isx.Slash, cls: "text-muted-foreground" },
+  active: { icon: Isx.TickCircle, cls: "text-emerald-700 dark:text-emerald-400" },
+  scheduled: { icon: Isx.Clock, cls: "text-blue-700 dark:text-blue-400" },
+  expired: { icon: Isx.CalendarRemove, cls: "text-muted-foreground" },
+  off: { icon: Isx.Slash, cls: "text-muted-foreground" },
 };
 /** Icon + word (never colour alone). */
 export function PromoBadge({ status, className }: { status: PromoStatus; className?: string }) {
@@ -100,23 +99,6 @@ function Uses({ p }: { p: Pick<PromoCode, "uses" | "maxUses"> }) {
     </span>
   );
 }
-
-const inputOf = (p: PromoCode, patch: Partial<PromoInput> = {}): PromoInput => ({
-  code: p.code,
-  type: p.type,
-  value: p.value,
-  appliesTo: p.appliesTo,
-  productIds: p.products.map((x) => x.id),
-  categoryIds: p.categories.map((x) => x.id),
-  transfers: p.transfers,
-  validFrom: p.validFrom,
-  validUntil: p.validUntil,
-  maxUses: p.maxUses,
-  minTotal: p.minTotal,
-  onePerEmail: p.onePerEmail,
-  active: p.active,
-  ...patch,
-});
 
 type RowAct = "edit" | "copy" | "duplicate" | "bookings" | "toggle" | "delete";
 function RowMenu({ p, canEdit, run }: { p: PromoCode; canEdit: boolean; run: (p: PromoCode, a: RowAct) => void }) {
@@ -275,12 +257,14 @@ function columns(sort: PromoSort, wide: boolean): DataTableColumn<PromoCode>[] {
 
 // ---------------- the page ----------------
 
-type Filters = { search: string; status: PromoStatus[]; appliesTo: PromoAppliesTo | ""; sort: PromoSort };
+type Filters = { search: string; status: PromoStatus[]; appliesTo: PromoAppliesFilter | ""; sort: PromoSort };
 const START: Filters = { search: "", status: [], appliesTo: "", sort: "code" };
-const APPLIES_OPTIONS: { value: PromoAppliesTo; label: string }[] = [
-  { value: "ALL", label: "All products" },
-  { value: "PRODUCTS", label: "Chosen products" },
-  { value: "CATEGORIES", label: "Chosen categories" },
+const APPLIES_OPTIONS: { value: PromoAppliesFilter; label: string }[] = [
+  { value: "all", label: "All products" },
+  { value: "products", label: "Chosen products" },
+  { value: "categories", label: "Chosen categories" },
+  { value: "none", label: "Transfers only" },
+  { value: "transfers", label: "Works on transfers" },
 ];
 
 /**
@@ -302,11 +286,17 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const say = useCallback((text: ReactNode) => setToast({ id: ++tid.current, text }), []);
   const [sheet, setSheet] = useState<{ key: number; edit: PromoCode | null; copyOf: PromoCode | null } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [del, setDel] = useState<PromoCode | null>(null);
+  const [del, setDelRaw] = useState<PromoCode | null>(null);
+  const [usedNow, setUsedNow] = useState(false);
+  const setDel = (p: PromoCode | null) => {
+    setDelRaw(p);
+    setUsedNow(false);
+  };
+  const used = Boolean(del && (del.uses > 0 || usedNow));
   const [tint, setTint] = useState<string | null>(null);
   const seq = useRef(0);
 
-  const query = useMemo(() => ({ search: f.search, status: f.status, appliesTo: f.appliesTo, sort: f.sort, page, size: PROMO_PAGE_SIZE }), [f, page]);
+  const query = useMemo(() => ({ search: f.search, status: f.status, appliesTo: f.appliesTo ? [f.appliesTo] : [], sort: f.sort, page, size: PROMO_PAGE_SIZE }), [f, page]);
   const load = useCallback(() => {
     const n = ++seq.current;
     return promoApi.list(query).then(
@@ -348,14 +338,14 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
     if (a === "edit") openSheet(p);
     else if (a === "duplicate") openSheet(null, p);
     else if (a === "delete") setDel(p);
-    else if (a === "bookings") router.push(`/bookings?promo=${encodeURIComponent(p.code)}`);
+    else if (a === "bookings") router.push(`/bookings?promoCode=${encodeURIComponent(p.code)}`);
     else if (a === "copy")
       void navigator.clipboard.writeText(p.code).then(
         () => say(`${p.code} copied.`),
         () => say("Could not copy. Try again.")
       );
     else if (a === "toggle")
-      void promoApi.update(p.id, inputOf(p, { active: !p.active })).then(
+      void promoApi.setActive(p.id, !p.active).then(
         (x) => {
           say(x.active ? `${x.code} is on again.` : `${x.code} is off. Customers can't use it.`);
           void load();
@@ -459,7 +449,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           placeholder="Applies to"
           onPick={(v) => {
             setChip(null);
-            set({ appliesTo: v as PromoAppliesTo });
+            set({ appliesTo: v as PromoAppliesFilter });
           }}
         />
       }
@@ -506,7 +496,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           rowKey={(p) => p.id}
           message={message}
           onRowClick={canEdit ? (p) => openSheet(p) : undefined}
-          rowFaded={(p) => p.status === "EXPIRED" || p.status === "OFF"}
+          rowFaded={(p) => p.status === "expired" || p.status === "off"}
           rowTint={(p) => p.id === tint}
           renderRowActions={(p) => <RowMenu p={p} canEdit={canEdit} run={run} />}
           onSort={() => set({ sort: f.sort === "code" ? "-code" : "code" })}
@@ -517,17 +507,38 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
         />
       </div>
       {sheet && <PromoSheet key={sheet.key} open={sheetOpen} onOpenChange={setSheetOpen} edit={sheet.edit} copyOf={sheet.copyOf} onSaved={onSaved} />}
+      {/* A used code can't be deleted (409 promo_used): the dialog offers Turn off instead. */}
       <ConfirmDialog
         open={Boolean(del)}
         onOpenChange={(o) => !o && setDel(null)}
-        destructive
-        title={`Delete ${del?.code ?? ""}?`}
-        description={del && del.uses > 0 ? `It stops working on the forms at once. The ${del.uses} ${del.uses === 1 ? "booking" : "bookings"} that used it keep their promo. This can't be undone.` : "It stops working on the forms at once. This can't be undone."}
-        confirmLabel="Delete"
-        pendingLabel="Deleting…"
+        destructive={!used}
+        title={used ? `${del?.code ?? ""} was used` : `Delete ${del?.code ?? ""}?`}
+        description={
+          used
+            ? `${del?.uses ? `It is on ${del.uses} ${del.uses === 1 ? "booking" : "bookings"}, so it can't be deleted. ` : "It is on bookings, so it can't be deleted. "}Turn it off instead: customers can't use it any more, and the bookings keep their promo.`
+            : "It stops working on the forms at once. This can't be undone."
+        }
+        confirmLabel={used ? (del?.active ? "Turn off" : "Close") : "Delete"}
+        pendingLabel={used ? "Turning off…" : "Deleting…"}
         onConfirm={async () => {
           if (!del) return;
-          await promoApi.remove(del.id);
+          if (used) {
+            if (!del.active) return;
+            await promoApi.setActive(del.id, false);
+            say(`${del.code} is off. Customers can't use it.`);
+            void load();
+            return;
+          }
+          try {
+            await promoApi.remove(del.id);
+          } catch (e) {
+            // Used since the list loaded: show the Turn off choice.
+            if (e instanceof ApiError && e.code === "promo_used") {
+              setUsedNow(true);
+              throw new Error("It was used, so it can't be deleted. Turn it off instead.");
+            }
+            throw e;
+          }
           say(`${del.code} is deleted.`);
           void load();
         }}
@@ -557,7 +568,7 @@ function PhoneCards({ rows, canEdit, onOpen, run }: { rows: PromoCode[] | null; 
   return (
     <ul className="space-y-2.5">
       {rows.map((p) => (
-        <li key={p.id} className={cn("relative rounded-[calc(var(--radius)*1.2)] border bg-card", (p.status === "EXPIRED" || p.status === "OFF") && "[&>button>*]:opacity-60")}>
+        <li key={p.id} className={cn("relative rounded-[calc(var(--radius)*1.2)] border bg-card", (p.status === "expired" || p.status === "off") && "[&>button>*]:opacity-60")}>
           <button type="button" onClick={() => onOpen(p)} disabled={!canEdit} className="flex w-full flex-col gap-2 p-3.5 pr-12 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="flex min-w-0 items-center gap-2">
               <CodeBox code={p.code} />

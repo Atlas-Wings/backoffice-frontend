@@ -63,10 +63,11 @@ export type BookingRow = {
   promoCode?: string | null;
 };
 /**
- * Batch 17: the promo on a booking, as it was when booked (a later change to the code never changes it).
- * `discount` = the € taken off; `price.total` is already the total after it. `id` = the code's id (null = deleted).
+ * Batch 17 (FINAL API): `price.promo`, the promo as it was when booked (a later change to the code never
+ * changes it). `discount` = the € taken off; `price.total` is after it, `price.totalBeforePromo` before.
+ * `promoCodeId` = the code's id (null when it was deleted).
  */
-export type BookingPromo = { id?: string | null; code: string; type: "PERCENT" | "AMOUNT"; value: number; discount: number };
+export type BookingPromo = { code: string; type: "percent" | "fixed"; value: number; discount: number; promoCodeId: string | null };
 
 export type PriceLine = { code: string; label: string; count: number; unitPrice: number; basePrice: number; amount: number };
 export type ExtraLine = { id: string; name: string; type: string; pricing: "included" | "perPerson" | "perGroup"; quantity: number; amount: number };
@@ -85,6 +86,10 @@ export type BookingPrice = {
   pickupPrice?: number | null;
   /** Batch 13 (dropoff-radius-contract §4): the drop-off ring's price (part of the total); null without one. */
   dropoffPrice?: number | null;
+  /** Batch 17: the promo code used on the form (null or left out = none). */
+  promo?: BookingPromo | null;
+  /** Batch 17: the total before the promo (with a promo). */
+  totalBeforePromo?: number | null;
 };
 /** A booking's pickup or drop-off zone (a copy): the point, its address or place (`zone`), the ring and its price. */
 export type BookingZone = { mode: "radius" | "places"; lat: number | null; lng: number | null; placeId: string | null; zone: string | null; ringKm: number | null; price: number | null };
@@ -148,8 +153,6 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   payments?: BookingPayment[];
   /** Batch 11 §7: the open payment link (one at a time), or null. */
   paymentLink?: PaymentLink | null;
-  /** Batch 17: the promo code used on the form (null or left out = none). */
-  promo?: BookingPromo | null;
   /** A transfer request (transfer.atlaswings.ma): its trip can't be edited in v1 (409 transfer_booking_edit). */
   transfer?: Record<string, unknown> | null;
   /** What the booking form sent that has no column (FORM bookings; absent for manual ones). Batch 16: `note` = the customer's note (max 500). */

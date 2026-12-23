@@ -475,6 +475,9 @@ function HistoryItem({ h }: { h: HistoryLine }) {
  */
 export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; page?: boolean }) {
   const locked = b.locked;
+  // Batch 17: the promo (price.promo) and the total before it.
+  const promo = b.price.promo ?? null;
+  const beforePromo = promo ? (b.price.totalBeforePromo ?? round2(b.price.total + promo.discount)) : b.price.total;
   // Batch 16b: the payments list has the manual ones too; "Paid online" = Stripe only.
   const online = (b.payments ?? []).filter((p) => p.provider !== "manual");
   const customerNote = typeof b.formDetails?.note === "string" ? b.formDetails.note.trim() : "";
@@ -779,31 +782,31 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 c={eur(b.price.guidePrice)}
               />
             )}
-            {b.promo && (
+            {promo && (
               <>
-                <PriceRow a={<span className="text-muted-foreground">Subtotal</span>} c={<span className="font-normal text-muted-foreground">{eur(round2(b.price.total + b.promo.discount))}</span>} />
+                <PriceRow a={<span className="text-muted-foreground">Subtotal</span>} c={<span className="font-normal text-muted-foreground">{eur(beforePromo)}</span>} />
                 <PriceRow
                   a={
                     // Batch 17: the promo as booked; the code opens Products › Promo codes on it.
                     <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
                       <IconPromo className="size-3.5" />
                       Promo
-                      <Link href={`/products/promo-codes?search=${encodeURIComponent(b.promo.code)}`} className="truncate font-mono tracking-[0.03em] underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
-                        {b.promo.code}
+                      <Link href={`/products/promo-codes?search=${encodeURIComponent(promo.code)}`} className="truncate font-mono tracking-[0.03em] underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
+                        {promo.code}
                       </Link>
-                      <span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal">{b.promo.type === "PERCENT" ? `−${b.promo.value}%` : `−${eur(b.promo.value)}`}</span>
+                      <span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal">{promo.type === "percent" ? `−${promo.value}%` : `−${eur(promo.value)}`}</span>
                     </span>
                   }
-                  c={<span className="text-emerald-700 dark:text-emerald-400">−{eur(b.promo.discount)}</span>}
+                  c={<span className="text-emerald-700 dark:text-emerald-400">−{eur(promo.discount)}</span>}
                 />
               </>
             )}
             <PriceRow
               a={<b>Total</b>}
               c={
-                b.promo ? (
+                promo ? (
                   <span className="inline-flex items-baseline justify-end gap-1.5">
-                    <s className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground">{eur(round2(b.price.total + b.promo.discount))}</s>
+                    <s className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground">{eur(beforePromo)}</s>
                     {eur(b.price.total)}
                   </span>
                 ) : (
@@ -828,7 +831,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             />
             )}
           </div>
-          {b.promo && (
+          {promo && (
             <p className="mt-2 flex items-start gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">
               <IconInfo className="mt-px size-3.5 shrink-0" />
               The deposit was worked out on the total after the promo. The promo stays on this booking even if the code changes later.

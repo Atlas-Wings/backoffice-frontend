@@ -7,13 +7,13 @@ export const metadata: Metadata = { title: "Bookings" };
 
 // Workspace › Bookings (Owner, Manager). Fleet users have only My trips (the backend refuses them too).
 // ?open=<id> opens that booking's side panel. ?view=archive: the archive (DONE bookings only).
-// ?promo=<code> (Promo codes › See its bookings): only the bookings that used that code.
+// ?promoCode=<code> (Promo codes › See its bookings): only the bookings that used that code.
 export default async function BookingsPage({ searchParams }: PageProps<"/bookings">) {
   const user = await requireRole(["OWNER", "MANAGER"]);
-  const { open, view, promo } = await searchParams;
+  const { open, view, promoCode } = await searchParams;
   return (
     <FillPage>
-      <BookingsView openId={typeof open === "string" ? open : null} userId={user.id} archive={view === "archive"} promo={typeof promo === "string" ? promo : null} />
+      <BookingsView openId={typeof open === "string" ? open : null} userId={user.id} archive={view === "archive"} promo={typeof promoCode === "string" ? promoCode : null} />
     </FillPage>
   );
 }

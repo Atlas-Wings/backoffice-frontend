@@ -310,7 +310,7 @@ type Seed = {
   vclass?: string;
   note?: string;
   /** Batch 17: a promo used on the form (taken off the total). */
-  promo?: { code: string; type: "PERCENT" | "AMOUNT"; value: number };
+  promo?: { code: string; type: "percent" | "fixed"; value: number };
   /** The customer's note from the booking form (formDetails.note). */
   customerNote?: string;
   seen?: boolean;
@@ -361,6 +361,8 @@ const PAID_WITH: Record<string, (b: Booking) => BookingPayment[]> = {
   "AW-T6P1C": (b) => [pay(b, "manual", b.price.amountPaid, "CASH", { by: SARA, minutes: 30 })],
   "AW-Z8K2D": (b) => [pay(b, "manual", b.price.amountPaid, "PAYPAL", { by: ME, minutes: 40 })],
   "AW-C5R9Z": (b) => [pay(b, "manual", 20, "CASH", { by: SARA, refund: true, minutes: 300 }), pay(b, "stripe", b.price.amountPaid + 20, "GOOGLE_PAY", { brand: "visa", last4: "4242", minutes: 15 })],
+  "AW-B8N4K": (b) => [pay(b, "stripe", b.price.amountPaid, "CARD", { brand: "visa", last4: "4242", minutes: 25 })],
+  "AW-H4W7N": (b) => [pay(b, "stripe", b.price.amountPaid, "APPLE_PAY", { brand: "amex", last4: "0005", minutes: 35 })],
   "AW-2M8QX": (b) => [pay(b, "stripe", b.price.amountPaid, "APPLE_PAY", { brand: "mastercard", last4: "4444", minutes: 20 })],
 };
 function pay(b: Booking, provider: "stripe" | "manual", amount: number, method: PayMethod, o: { by?: { id: string; name: string }; brand?: string; last4?: string; refund?: boolean; minutes: number }): BookingPayment {
@@ -463,10 +465,11 @@ function build(s: Seed): Booking {
   if (s.promo) {
     // The promo comes off the whole total (contract rule 2); the deposit follows the new total.
     const before = b.price.total;
-    const discount = Math.round((s.promo.type === "PERCENT" ? (before * s.promo.value) / 100 : Math.min(before, s.promo.value)) * 100) / 100;
+    const discount = Math.round((s.promo.type === "percent" ? (before * s.promo.value) / 100 : Math.min(before, s.promo.value)) * 100) / 100;
     b.price.total = Math.round((before - discount) * 100) / 100;
     if (b.price.depositDue) b.price.depositDue = Math.round(((b.price.depositDue * b.price.total) / before) * 100) / 100;
-    b.promo = { id: "promo-1", ...s.promo, discount };
+    b.price.promo = { ...s.promo, discount, promoCodeId: "promo-1" };
+    b.price.totalBeforePromo = before;
   }
   paid(b, s.pay);
   b.payments = seedPayments(b, s);
@@ -491,7 +494,7 @@ function seed(): Booking[] {
       ref: "AW-7K3P9", created: ago(2), trip: 5, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, child: 1 }, extras: [{ id: "x-guide", quantity: 1 }],
       name: "Emma Laurent", phone: "+33612489031", email: "emma.laurent@gmail.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false,
       note: "Asks for a child seat (4 years old).",
-      promo: { code: "SUMMER10", type: "PERCENT", value: 10 },
+      promo: { code: "SUMMER10", type: "percent", value: 10 },
       customerNote: "Hello! We are coming with our daughter (4 years old), could you please bring a child seat? Our riad is at the end of a small street in the Medina, the driver can call us when he arrives at Bab Doukkala and my husband will walk out to meet him. Also, is it possible to stop at the argan cooperative on the way? Thank you very much, we are very excited!",
       history: [
         line(ago(1), "BOOKING_UPDATED", SARA, { people: "2 adults", total: 48 }, { people: "2 adults, 1 child", total: 70 }),
@@ -502,10 +505,10 @@ function seed(): Booking[] {
     { ref: "AW-9XB2L", created: ago(62), trip: 6, time: "09:00", product: "p-mer", option: "o-mer-shared", people: { adult: 2, child: 2 }, name: "Familie Becker", phone: "+491512345678", email: "becker.family@web.de", status: "NEW", pay: "UNPAID", channel: "ch-gyg", brand: "b-aw", seen: false },
     { ref: "AW-M3H8D", created: ago(185), trip: 2, time: "17:00", product: "p-aga", option: "o-aga-dinner", people: { adult: 4 }, name: "Sofia Rossi", phone: "+393331234567", email: "sofia.rossi@libero.it", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false },
     { ref: "AW-T6P1C", created: ago(60 * 22), trip: 1, time: "08:00", product: "p-ourika", option: "o-ourika-private", people: { adult: 2 }, name: "Noah Martin", phone: "+14155550182", email: "noah.m@gmail.com", fleet: "f-rachid", status: "ASSIGNED", pay: "DEPOSIT_PAID", channel: "ch-phone", brand: "b-aw", manual: SARA, pickup: "Riad Yasmine, Medina · Bab Doukkala gate" },
-    { ref: "AW-B8N4K", created: ago(60 * 26), trip: 0, time: "21:40", product: "p-rak", option: "o-rak-luxury", people: { adult: 3 }, name: "Aisha Al-Mansouri", phone: "+971501234567", email: "aisha.am@icloud.com", fleet: "f-rachid", status: "ASSIGNED", pay: "UNPAID", channel: "ch-web", brand: "b-mt", pickup: "Marrakech Menara airport → Royal Mansour", flight: "EK 751 · lands 21:10", vclass: "Luxury" },
+    { ref: "AW-B8N4K", created: ago(60 * 26), trip: 0, time: "21:40", product: "p-rak", option: "o-rak-luxury", people: { adult: 3 }, name: "Aisha Al-Mansouri", phone: "+971501234567", email: "aisha.am@icloud.com", fleet: "f-rachid", status: "ASSIGNED", pay: "FULLY_PAID", channel: "ch-web", brand: "b-mt", pickup: "Marrakech Menara airport → Royal Mansour", flight: "EK 751 · lands 21:10", vclass: "Luxury" },
     { ref: "AW-J2F6V", created: ago(60 * 48), trip: 3, time: "07:00", product: "p-ess", option: "o-ess-van", people: { adult: 6, child: 1 }, name: "Lucas Pereira", phone: "+351912345678", email: "lucas.p@sapo.pt", status: "CONFIRMED", pay: "UNPAID", channel: "ch-wa", brand: "b-aw", manual: ME, vclass: "Van" },
     { ref: "AW-C5R9Z", created: ago(60 * 72), trip: 4, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, infant: 1 }, name: "Hannah Schmidt", phone: "+491707654321", email: "h.schmidt@gmx.de", fleet: "f-karim", status: "ASSIGNED", pay: "FULLY_PAID", channel: "ch-web", brand: "b-aw" },
-    { ref: "AW-H4W7N", created: ago(60 * 80), trip: 5, time: "14:30", product: "p-rak", option: "o-rak-comfort", people: { adult: 2 }, name: "Oliver Smith", phone: "+447911555123", email: "oliver.s@gmail.com", fleet: "f-youssef", status: "ASSIGNED", pay: "UNPAID", channel: "ch-web", brand: "b-mt", flight: "BA 2668 · lands 14:00" },
+    { ref: "AW-H4W7N", created: ago(60 * 80), trip: 5, time: "14:30", product: "p-rak", option: "o-rak-comfort", people: { adult: 2 }, name: "Oliver Smith", phone: "+447911555123", email: "oliver.s@gmail.com", fleet: "f-youssef", status: "ASSIGNED", pay: "FULLY_PAID", channel: "ch-web", brand: "b-mt", flight: "BA 2668 · lands 14:00" },
     { ref: "AW-Z8K2D", created: ago(60 * 90), trip: 5, time: "07:00", product: "p-mer", option: "o-mer-private", people: { adult: 2 }, name: "Ana Costa", phone: "+351913456789", email: "ana.costa@gmail.com", fleet: "f-karim", status: "ASSIGNED", pay: "DEPOSIT_PAID", channel: "ch-email", brand: "b-aw", manual: ME },
     { ref: "AW-2M8QX", created: ago(60 * 24 * 6), trip: -2, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 3 }, name: "Olivia Brown", phone: "+447911123456", email: "olivia.b@gmail.com", fleet: "f-rachid", status: "DONE", pay: "FULLY_PAID", channel: "ch-web", brand: "b-aw" },
     { ref: "AW-L7D3S", created: ago(60 * 24 * 7), trip: -3, time: "15:00", product: "p-aga", option: "o-aga-dinner", people: { adult: 2 }, name: "Mateo García", phone: "+34612345678", email: "mateo.g@gmail.com", status: "CANCELLED", pay: "UNPAID", channel: "ch-web", brand: "b-aw" },
@@ -585,7 +588,7 @@ const toRow = (b: Booking): BookingRow => ({
   locked: b.locked,
   toCheck: b.toCheck,
   paymentMethod: latestMethod(b),
-  promoCode: b.promo?.code ?? null,
+  promoCode: b.price.promo?.code ?? null,
 });
 /** Batch 16b: the latest payment's method (not refunds); paid without a row = cash; nothing paid = null. */
 function latestMethod(b: Booking): PayMethod | null {
@@ -622,7 +625,7 @@ export async function list(q: BookingQuery): Promise<BookingPage> {
     if (q.categoryId && b.product.categoryPath[0] !== CATEGORIES.find((c) => c.id === q.categoryId)?.name) return false;
     if (q.brandId && b.brand?.id !== q.brandId) return false;
     if (q.channelId && b.channel?.id !== q.channelId) return false;
-    if (q.promoCode && b.promo?.code !== q.promoCode.toUpperCase()) return false;
+    if (q.promoCode && b.price.promo?.code !== q.promoCode.toUpperCase()) return false;
     return true;
   });
   // The contract: the normal list never has DONE (counts.DONE = 0, counts.archived = the DONE ones);

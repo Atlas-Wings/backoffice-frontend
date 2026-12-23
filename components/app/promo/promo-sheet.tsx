@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { CODE_RE, MAX_AMOUNT, cleanCode, discountText, generateCode, promoApi, promoDay, promoErrors, type PromoAppliesTo, type PromoCode, type PromoInput, type PromoNamed, type PromoType } from "@/lib/promo-codes";
+import { CODE_RE, MAX_AMOUNT, cleanCode, discountText, promoApi, promoDay, promoErrors, type PromoAppliesTo, type PromoCode, type PromoField, type PromoInput, type PromoNamed, type PromoType } from "@/lib/promo-codes";
 import { cn } from "@/lib/utils";
 import { DateField } from "./date-field";
 
@@ -169,16 +169,16 @@ type Form = {
   validUntil: string | null;
   maxUses: string;
   minTotal: string;
-  onePerEmail: boolean;
+  oncePerEmail: boolean;
   active: boolean;
 };
-type Errors = Partial<Record<keyof PromoInput, string>>;
+type Errors = Partial<Record<PromoField, string>>;
 
 const numText = (n: number | null) => (n == null ? "" : String(n));
 const toNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 
 function formOf(p: PromoCode | null, copy: boolean): Form {
-  if (!p) return { code: "", type: "PERCENT", value: "10", appliesTo: "ALL", productIds: [], categoryIds: [], transfers: true, validFrom: null, validUntil: null, maxUses: "", minTotal: "", onePerEmail: true, active: true };
+  if (!p) return { code: "", type: "percent", value: "10", appliesTo: "all", productIds: [], categoryIds: [], transfers: true, validFrom: null, validUntil: null, maxUses: "", minTotal: "", oncePerEmail: true, active: true };
   return {
     code: copy ? cleanCode(`${p.code.slice(0, 17)}-2`) : p.code,
     type: p.type,
@@ -191,7 +191,7 @@ function formOf(p: PromoCode | null, copy: boolean): Form {
     validUntil: p.validUntil,
     maxUses: numText(p.maxUses),
     minTotal: numText(p.minTotal),
-    onePerEmail: p.onePerEmail,
+    oncePerEmail: p.oncePerEmail,
     active: p.active,
   };
 }
@@ -201,10 +201,11 @@ function check(f: Form): Errors {
   const e: Errors = {};
   const v = toNum(f.value);
   if (!CODE_RE.test(f.code)) e.code = f.code ? "Use 4 to 20 letters, numbers or -." : "Enter a code, like SUMMER10.";
-  if (f.type === "PERCENT" && !(v != null && v >= 1 && v <= 100)) e.value = "Enter a percent from 1 to 100.";
-  if (f.type === "AMOUNT" && !(v != null && v >= 1 && v <= MAX_AMOUNT)) e.value = `Enter an amount from €1 to €${MAX_AMOUNT}.`;
-  if (f.appliesTo === "PRODUCTS" && !f.productIds.length) e.productIds = "Choose at least one product.";
-  if (f.appliesTo === "CATEGORIES" && !f.categoryIds.length) e.categoryIds = "Choose at least one category.";
+  if (f.type === "percent" && !(v != null && v >= 1 && v <= 100)) e.value = "Enter a percent from 1 to 100.";
+  if (f.type === "fixed" && !(v != null && v >= 1 && v <= MAX_AMOUNT)) e.value = `Enter an amount from €1 to €${MAX_AMOUNT}.`;
+  if (f.appliesTo === "products" && !f.productIds.length) e.productIds = "Choose at least one product.";
+  if (f.appliesTo === "none" && !f.transfers) e.transfers = "Turn on the transfer form, or choose products.";
+  if (f.appliesTo === "categories" && !f.categoryIds.length) e.categoryIds = "Choose at least one category.";
   if (f.validFrom && f.validUntil && f.validUntil < f.validFrom) e.validUntil = "The end is before the start.";
   const max = toNum(f.maxUses);
   if (max != null && !(Number.isInteger(max) && max >= 1)) e.maxUses = "Enter 1 or more, or leave it empty.";
@@ -213,10 +214,12 @@ function check(f: Form): Errors {
   return e;
 }
 
+// "Transfers only" = appliesTo "none" with transfers on (FINAL API).
 const APPLIES: { k: PromoAppliesTo; t: string; s: string }[] = [
-  { k: "ALL", t: "All products", s: "Every tour and trip on the booking forms." },
-  { k: "PRODUCTS", t: "Chosen products", s: "Only the products you pick." },
-  { k: "CATEGORIES", t: "Chosen categories", s: "Every product in these categories." },
+  { k: "all", t: "All products", s: "Every tour and trip on the booking forms." },
+  { k: "products", t: "Chosen products", s: "Only the products you pick." },
+  { k: "categories", t: "Chosen categories", s: "Every product in these categories." },
+  { k: "none", t: "Transfers only", s: "Only on transfer.atlaswings.ma, not on the booking forms." },
 ];
 
 /**
@@ -276,7 +279,7 @@ export function PromoSheet({
   };
   const bad = Object.keys(errors).length;
   const value = toNum(f.value);
-  const preview = value != null && value > 0 ? discountText({ type: f.type, value }) : f.type === "PERCENT" ? "−…%" : "−€…";
+  const preview = value != null && value > 0 ? discountText({ type: f.type, value }) : f.type === "percent" ? "−…%" : "−€…";
   const edited = edit ? `Used ${edit.uses} ${edit.uses === 1 ? "time" : "times"}. Changes count for the next bookings only.` : "Money off on the booking forms.";
 
   const save = async () => {
@@ -290,14 +293,14 @@ export function PromoSheet({
       type: f.type,
       value: Math.round((value ?? 0) * 100) / 100,
       appliesTo: f.appliesTo,
-      productIds: f.appliesTo === "PRODUCTS" ? f.productIds : [],
-      categoryIds: f.appliesTo === "CATEGORIES" ? f.categoryIds : [],
+      productIds: f.appliesTo === "products" ? f.productIds : [],
+      categoryIds: f.appliesTo === "categories" ? f.categoryIds : [],
       transfers: f.transfers,
       validFrom: f.validFrom,
       validUntil: f.validUntil,
       maxUses: toNum(f.maxUses),
       minTotal: toNum(f.minTotal),
-      onePerEmail: f.onePerEmail,
+      oncePerEmail: f.oncePerEmail,
       active: f.active,
     };
     setPending(true);
@@ -306,7 +309,7 @@ export function PromoSheet({
       onSaved(saved, !edit);
       onOpenChange(false);
     } catch (err) {
-      const { fields, other: o } = promoErrors(err);
+      const { fields, other: o } = promoErrors(err, f.code);
       setErrors(fields);
       setOther(o);
     } finally {
@@ -314,6 +317,19 @@ export function PromoSheet({
     }
   };
 
+  // Generate: a free code from the server (not saved until Create).
+  const [making, setMaking] = useState(false);
+  const generate = async () => {
+    if (making) return;
+    setMaking(true);
+    try {
+      set({ code: cleanCode(await promoApi.generate()) });
+    } catch {
+      setOther("Could not make a code. Try again, or type one.");
+    } finally {
+      setMaking(false);
+    }
+  };
   const desc = (id: string, key: keyof Errors) => (errors[key] ? `${id}-error` : `${id}-help`);
   const activeHelp = f.active ? (f.validFrom && f.validFrom > new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Casablanca" }).format(new Date()) ? `On: it works from ${promoDay(f.validFrom)}.` : f.validUntil ? `On: customers can use it now (until ${promoDay(f.validUntil)}).` : edit ? "On: customers can use it now." : "On: it works from the start date.") : "Off: customers can't use it. Turn it on any time.";
 
@@ -369,7 +385,7 @@ export function PromoSheet({
                     onChange={(e) => set({ code: cleanCode(e.target.value) })}
                     className={cn(FIELD, "font-mono font-semibold tracking-[0.05em] placeholder:font-sans placeholder:font-normal placeholder:tracking-normal")}
                   />
-                  <Button type="button" variant="outline" className={FIELD} disabled={pending} onClick={() => set({ code: generateCode() })}>
+                  <Button type="button" variant="outline" className={FIELD} disabled={pending || making} onClick={() => void generate()}>
                     {bulk(Isx.MagicStar, "size-4")}
                     Generate
                   </Button>
@@ -382,8 +398,8 @@ export function PromoSheet({
                 <div role="radiogroup" aria-label="Discount type" className={cn("inline-flex shrink-0 rounded-(--radius-control) border bg-muted/50 p-0.5", FIELD)}>
                   {(
                     [
-                      ["PERCENT", "Percent"],
-                      ["AMOUNT", "Fixed €"],
+                      ["percent", "Percent"],
+                      ["fixed", "Fixed €"],
                     ] as const
                   ).map(([k, t]) => (
                     <button
@@ -404,8 +420,8 @@ export function PromoSheet({
                     id="pc-value"
                     value={f.value}
                     onChange={(v) => set({ value: v })}
-                    sign={f.type === "PERCENT" ? "%" : "€"}
-                    after={f.type === "PERCENT"}
+                    sign={f.type === "percent" ? "%" : "€"}
+                    after={f.type === "percent"}
                     placeholder="0"
                     invalid={Boolean(errors.value)}
                     describedBy={errors.value ? "pc-value-error" : undefined}
@@ -429,7 +445,7 @@ export function PromoSheet({
               <div role="radiogroup" aria-label="Applies to" className="overflow-hidden rounded-(--radius) border">
                 {APPLIES.map(({ k, t, s }) => (
                   <label key={k} className={cn("flex cursor-pointer items-center gap-3 border-t px-3.5 py-2.5 first:border-t-0 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-focus-visible:ring-inset", f.appliesTo === k && "bg-muted")}>
-                    <input type="radio" name="pc-applies" checked={f.appliesTo === k} disabled={pending} onChange={() => set({ appliesTo: k })} className="size-4 shrink-0 accent-primary" />
+                    <input type="radio" name="pc-applies" checked={f.appliesTo === k} disabled={pending} onChange={() => set(k === "none" ? { appliesTo: k, transfers: true } : { appliesTo: k })} className="size-4 shrink-0 accent-primary" />
                     <span className="min-w-0">
                       <span className={cn("block font-medium", T13)}>{t}</span>
                       <span className={cn("block", HELP)}>{s}</span>
@@ -437,17 +453,26 @@ export function PromoSheet({
                   </label>
                 ))}
               </div>
-              {f.appliesTo === "PRODUCTS" && (
+              {f.appliesTo === "products" && (
                 <Field id="pc-products" label="Products" error={errors.productIds}>
                   <Picker id="pc-products" noun={["product", "products"]} options={products} values={f.productIds} onChange={(productIds) => set({ productIds })} invalid={Boolean(errors.productIds)} describedBy={errors.productIds ? "pc-products-error" : undefined} disabled={pending} />
                 </Field>
               )}
-              {f.appliesTo === "CATEGORIES" && (
+              {f.appliesTo === "categories" && (
                 <Field id="pc-categories" label="Categories" error={errors.categoryIds}>
                   <Picker id="pc-categories" noun={["category", "categories"]} options={categories} values={f.categoryIds} onChange={(categoryIds) => set({ categoryIds })} invalid={Boolean(errors.categoryIds)} describedBy={errors.categoryIds ? "pc-categories-error" : undefined} disabled={pending} />
                 </Field>
               )}
-              <SwitchRow title="Transfers too" help="The code also works on transfer.atlaswings.ma." checked={f.transfers} onChange={(transfers) => set({ transfers })} disabled={pending} />
+              {f.appliesTo === "none" ? (
+                errors.transfers && (
+                  <p className="flex items-start gap-1 text-xs text-destructive">
+                    <IconDanger className="mt-0.5 size-3 shrink-0" />
+                    {errors.transfers}
+                  </p>
+                )
+              ) : (
+                <SwitchRow title="Transfers too" help="The code also works on transfer.atlaswings.ma." checked={f.transfers} onChange={(transfers) => set({ transfers })} disabled={pending} />
+              )}
             </Section>
 
             <Section title="When">
@@ -470,7 +495,7 @@ export function PromoSheet({
                   <NumberBox id="pc-min" value={f.minTotal} onChange={(minTotal) => set({ minTotal })} sign="€" placeholder="e.g. 50" invalid={Boolean(errors.minTotal)} describedBy={desc("pc-min", "minTotal")} disabled={pending} />
                 </Field>
               </div>
-              <SwitchRow title="One use per customer email" help="The same email cannot use it twice." checked={f.onePerEmail} onChange={(onePerEmail) => set({ onePerEmail })} disabled={pending} />
+              <SwitchRow title="One use per customer email" help="The same email cannot use it twice." checked={f.oncePerEmail} onChange={(oncePerEmail) => set({ oncePerEmail })} disabled={pending} />
             </Section>
 
             <SwitchRow boxed title="Active" help={activeHelp} checked={f.active} onChange={(active) => set({ active })} disabled={pending} />
