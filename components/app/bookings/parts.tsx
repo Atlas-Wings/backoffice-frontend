@@ -37,6 +37,22 @@ export const IconCall = make(Isx.Call);
 export const IconCar = make(Isx.Car);
 export const IconLock = make(Isx.Lock1);
 export const IconPin = make(Isx.Location);
+
+/** The client chose pickup "Decide later": a small amber badge (contact them on WhatsApp). */
+export function PickupLaterBadge({ className }: { className?: string }) {
+  return (
+    <span
+      title="The client will choose the pickup later. Contact them on WhatsApp."
+      className={cn(
+        "inline-flex h-[calc(var(--aw-px)*18)] shrink-0 items-center gap-1 rounded-[calc(var(--aw-px)*5)] bg-amber-500/15 px-1.5 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-medium whitespace-nowrap text-amber-800 dark:bg-amber-400/15 dark:text-amber-300 [&_svg]:size-3",
+        className
+      )}
+    >
+      <IconPin />
+      Pickup: decide later
+    </span>
+  );
+}
 export const IconPlane = make(Isx.Airplane);
 export const IconPeopleB = make(Isx.People);
 export const IconCalendarB = make(Isx.Calendar);

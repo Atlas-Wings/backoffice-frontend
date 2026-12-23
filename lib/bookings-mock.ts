@@ -311,6 +311,8 @@ type Seed = {
   option: string;
   people: Record<string, number>;
   extras?: { id: string; quantity: number }[];
+  /** The client chose pickup "Decide later". */
+  pickupLater?: boolean;
   /** Batch 20: a price agreed by hand. */
   custom?: { total: number; deposit: number | null; by: { id: string; name: string } };
   /** Batch 19: safety items chosen. */
@@ -343,7 +345,7 @@ function cardText(b: Booking): string {
     `${b.reference} · ${when} ${b.startTime}`,
     `${b.product.name} – ${b.optionName}`,
     peopleText(b.people),
-    b.pickupAddress && `Pickup: ${b.pickupAddress}`,
+    b.pickupLater ? "Pickup: decide later" : b.pickupAddress && `Pickup: ${b.pickupAddress}`,
     b.flight && `Flight: ${b.flight}`,
     `Customer: ${b.customer.fullName} · ${b.customer.phone}`,
     b.customer.email && `Email: ${b.customer.email}`,
@@ -464,7 +466,8 @@ function build(s: Seed): Booking {
     channel: CHANNELS.find((c) => c.id === s.channel) ?? null,
     seats,
     seatsThatDay: null,
-    pickupAddress: s.pickup ?? (p.pickup ? "Riad Yasmine, 12 Derb Sidi Bouloukat, Medina" : null),
+    pickupAddress: s.pickupLater ? null : (s.pickup ?? (p.pickup ? "Riad Yasmine, 12 Derb Sidi Bouloukat, Medina" : null)),
+    pickupLater: Boolean(s.pickupLater),
     flight: s.flight ?? null,
     vehicleClass: CLASSES.find((c) => c.name === s.vclass) ?? null,
     customer: { fullName: s.name, phone: s.phone, email: s.email },
@@ -531,7 +534,7 @@ function seed(): Booking[] {
       ],
     },
     { ref: "AW-Q4T7R", created: ago(18), trip: 1, time: "14:30", product: "p-rak", option: "o-rak-comfort", people: { adult: 2 }, name: "James Whitfield", phone: "+447700900412", email: "j.whitfield@outlook.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-mt", seen: false, pickup: "Hotel La Mamounia, Avenue Bab Jdid", flight: "AT 811 · lands 14:05", vclass: "Comfort" },
-    { ref: "AW-9XB2L", created: ago(62), trip: 6, time: "09:00", product: "p-mer", option: "o-mer-shared", people: { adult: 2, child: 2 }, name: "Familie Becker", phone: "+491512345678", email: "becker.family@web.de", status: "NEW", pay: "UNPAID", channel: "ch-gyg", brand: "b-aw", seen: false },
+    { ref: "AW-9XB2L", created: ago(62), trip: 6, time: "09:00", product: "p-mer", option: "o-mer-shared", people: { adult: 2, child: 2 }, name: "Familie Becker", phone: "+491512345678", email: "becker.family@web.de", status: "NEW", pay: "UNPAID", channel: "ch-gyg", brand: "b-aw", seen: false, pickupLater: true },
     { ref: "AW-M3H8D", created: ago(185), trip: 2, time: "17:00", product: "p-aga", option: "o-aga-dinner", people: { adult: 4 }, name: "Sofia Rossi", phone: "+393331234567", email: "sofia.rossi@libero.it", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false },
     { ref: "AW-T6P1C", created: ago(60 * 22), trip: 1, time: "08:00", product: "p-ourika", option: "o-ourika-private", people: { adult: 2 }, name: "Noah Martin", phone: "+14155550182", email: "noah.m@gmail.com", fleet: "f-rachid", status: "ASSIGNED", pay: "DEPOSIT_PAID", channel: "ch-phone", brand: "b-aw", manual: SARA, custom: { total: 90, deposit: 30, by: SARA }, pickup: "Riad Yasmine, Medina · Bab Doukkala gate" },
     { ref: "AW-B8N4K", created: ago(60 * 26), trip: 0, time: "21:40", product: "p-rak", option: "o-rak-luxury", people: { adult: 3 }, name: "Aisha Al-Mansouri", phone: "+971501234567", email: "aisha.am@icloud.com", fleet: "f-rachid", status: "ASSIGNED", pay: "FULLY_PAID", channel: "ch-web", brand: "b-mt", pickup: "Marrakech Menara airport → Royal Mansour", flight: "EK 751 · lands 21:10", vclass: "Luxury" },
@@ -541,7 +544,7 @@ function seed(): Booking[] {
     { ref: "AW-Z8K2D", created: ago(60 * 90), trip: 5, time: "07:00", product: "p-mer", option: "o-mer-private", people: { adult: 2 }, name: "Ana Costa", phone: "+351913456789", email: "ana.costa@gmail.com", fleet: "f-karim", status: "ASSIGNED", pay: "DEPOSIT_PAID", channel: "ch-email", brand: "b-aw", manual: ME },
     { ref: "AW-2M8QX", created: ago(60 * 24 * 6), trip: -2, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 3 }, name: "Olivia Brown", phone: "+447911123456", email: "olivia.b@gmail.com", fleet: "f-rachid", status: "DONE", pay: "FULLY_PAID", channel: "ch-web", brand: "b-aw" },
     { ref: "AW-L7D3S", created: ago(60 * 24 * 7), trip: -3, time: "15:00", product: "p-aga", option: "o-aga-dinner", people: { adult: 2 }, name: "Mateo García", phone: "+34612345678", email: "mateo.g@gmail.com", status: "CANCELLED", pay: "UNPAID", channel: "ch-web", brand: "b-aw" },
-    { ref: "AW-P6V3E", created: ago(60 * 24 * 4), trip: -1, time: "09:30", product: "p-ourika", option: "o-ourika-group", people: { adult: 2 }, name: "Jonas Weber", phone: "+4915112345678", email: "jonas.w@gmx.de", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw" },
+    { ref: "AW-P6V3E", created: ago(60 * 24 * 4), trip: -1, time: "09:30", product: "p-ourika", option: "o-ourika-group", people: { adult: 2 }, name: "Jonas Weber", phone: "+4915112345678", email: "jonas.w@gmx.de", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", pickupLater: true },
   ];
   // Older trips (done and locked), and a few more ahead, so the pages and tabs are real.
   const ALPH = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -619,6 +622,7 @@ const toRow = (b: Booking): BookingRow => ({
   paymentMethod: latestMethod(b),
   ...latestDetail(b),
   promoCode: b.price.promo?.code ?? null,
+  pickupLater: Boolean(b.pickupLater),
 });
 /** The latest payment's card and who entered it (the list row's tooltip). */
 function latestDetail(b: Booking) {
@@ -661,6 +665,7 @@ export async function list(q: BookingQuery): Promise<BookingPage> {
     if (q.brandId && b.brand?.id !== q.brandId) return false;
     if (q.channelId && b.channel?.id !== q.channelId) return false;
     if (q.promoCode && b.price.promo?.code !== q.promoCode.toUpperCase()) return false;
+    if (q.pickupLater && !b.pickupLater) return false;
     return true;
   });
   // The contract: the normal list never has DONE (counts.DONE = 0, counts.archived = the DONE ones);
@@ -765,6 +770,8 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
     people: peopleNow,
     seats: q.seats,
     pickupAddress: p.pickup ? input.pickupAddress : null,
+    // A staff edit that sets an address clears "Decide later" (as the server).
+    pickupLater: p.pickup && !input.pickupAddress ? Boolean(old?.pickupLater) : false,
     flight: input.flight,
     customer: { fullName: input.customer.fullName.trim(), phone: input.customer.phone.replace(/[\s()-]/g, ""), email: input.customer.email },
     brand: BRANDS.find((x) => x.id === input.brandId) ?? null,

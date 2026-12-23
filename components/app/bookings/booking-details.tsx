@@ -51,6 +51,7 @@ import {
   IconTick,
   IconWhatsapp,
   PayPill,
+  PickupLaterBadge,
   PAYMENT,
   phoneText,
   received,
@@ -645,6 +646,26 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                     style={{ width: `${Math.min(100, (b.seatsThatDay.taken / b.seatsThatDay.limit!) * 100)}%` }}
                   />
                 </span>
+              </span>
+            </Row>
+          )}
+          {/* The client chose pickup "Decide later": stands out, with their WhatsApp to ask. */}
+          {b.pickupLater && !b.pickupAddress && !b.pickupZone && (
+            <Row k="Pickup" icon={<IconPin />}>
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <PickupLaterBadge />
+                <span className="text-muted-foreground">The client will choose it.</span>
+                {b.customer.phone && (
+                  <a
+                    href={waLink(b.customer.phone, `Hello ${b.customer.fullName.split(" ")[0]}, this is Atlas Wings about your booking ${b.reference}. Where should we pick you up?`)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-emerald-700 underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring dark:text-emerald-400 max-md:min-h-11"
+                  >
+                    <IconWhatsapp className="size-3.5" />
+                    Ask on WhatsApp
+                  </a>
+                )}
               </span>
             </Row>
           )}

@@ -66,6 +66,8 @@ export type BookingRow = {
   paymentRecordedBy?: { id: string; name: string } | null;
   /** Batch 17: the promo code used (null = none; older servers: left out). */
   promoCode?: string | null;
+  /** The client chose pickup "Decide later" (then no address or zone yet): contact them on WhatsApp. */
+  pickupLater?: boolean;
 };
 /**
  * Batch 17 (FINAL API): `price.promo`, the promo as it was when booked (a later change to the code never
@@ -248,6 +250,8 @@ export type BookingQuery = {
   channelId?: string;
   /** Batch 17: only the bookings that used this promo code ("See its bookings"). */
   promoCode?: string;
+  /** Only the bookings whose pickup is still to decide (the page also filters the page it gets until the server does). */
+  pickupLater?: boolean;
   /** 0 = the first page. */
   page?: number;
   size?: number;

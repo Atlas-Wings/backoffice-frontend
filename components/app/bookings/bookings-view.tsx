@@ -71,6 +71,7 @@ import {
   IconTicket,
   IconTick,
   PayPill,
+  PickupLaterBadge,
   PAYMENT,
   phoneText,
   received,
@@ -121,11 +122,13 @@ type Filters = {
   channelId: string;
   /** Batch 17: a promo code (from Promo codes › See its bookings). */
   promo: string;
+  /** Only the bookings whose pickup is still to decide. */
+  pickupLater: boolean;
 };
 /** Default (owner): no filter at all, every booking (any trip date). */
-const START: Filters = { status: "", search: "", range: "any", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "", promo: "" };
-const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentStatus, f.assignedTo, f.categoryId, f.brandId, f.channelId, f.promo].filter(Boolean).length;
-const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
+const START: Filters = { status: "", search: "", range: "any", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "", promo: "", pickupLater: false };
+const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentStatus, f.assignedTo, f.categoryId, f.brandId, f.channelId, f.promo, f.pickupLater].filter(Boolean).length;
+const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId, f.pickupLater].filter(Boolean).length;
 
 // ---------------- the status tabs (desktop) / chips (phone) ----------------
 // Never a scroll bar (owner): the tabs fit (tighter below 1280px) and wrap if they still do not.
@@ -248,6 +251,12 @@ function RowMenu({ row, onOpen, run }: { row: BookingRow; onOpen: () => void; ru
   );
 }
 
+/** Until the list endpoint filters by pickupLater: keep only those rows of the page (the server's counts stay). */
+function onlyPickupLater(p: BookingPage, on: boolean): BookingPage {
+  if (!on || p.items.every((r) => r.pickupLater)) return p;
+  return { ...p, items: p.items.filter((r) => r.pickupLater) };
+}
+
 // ---------------- columns ----------------
 /** CSV "Received": "8 Dec 2026 14:05" (Marrakech time). */
 const stampFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Casablanca" });
@@ -304,13 +313,18 @@ function columns(): DataTableColumn<BookingRow>[] {
       csv: [
         { label: "Product", value: (r) => r.product.name },
         { label: "Option", value: (r) => r.optionName },
+        { label: "Pickup to decide", value: (r) => (r.pickupLater ? "Yes" : "") },
       ],
       cell: (r) => (
         <span className="flex min-w-0 items-center gap-2.5">
           <Thumb url={r.product.mainImageUrl} />
           <span className={TWO}>
             <Truncate text={r.product.name} className="font-medium" />
-            <Truncate text={r.optionName} className={SUB} />
+            {/* The client chose pickup "Decide later": the badge after the option (contact them on WhatsApp). */}
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Truncate text={r.optionName} className={SUB} />
+              {r.pickupLater && <PickupLaterBadge />}
+            </span>
           </span>
         </span>
       ),
@@ -490,6 +504,7 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
                 <StatusPill status={r.status} />
               </span>
               <b className="block truncate text-[length:calc(calc(var(--aw-px)*14)*var(--aw-text-scale))] font-semibold">{r.product.name}</b>
+              {r.pickupLater && <PickupLaterBadge />}
               <span className="flex items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground [&_svg]:size-3.5">
                 <IconCalendarB />
                 <span className="tabular-nums">
@@ -552,6 +567,11 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
         {field("pf-cat", "Category", f.categoryId, (v) => set({ categoryId: v }), [{ value: "", label: "All categories" }, ...(options?.categories ?? []).map((x) => ({ value: x.id, label: x.name }))])}
         {field("pf-brand", "Brand", f.brandId, (v) => set({ brandId: v }), [{ value: "", label: "All brands" }, ...(options?.brands ?? []).map((x) => ({ value: x.id, label: x.name, icon: <BrandLogo brand={x} size={16} /> }))])}
         {field("pf-ch", "Channel", f.channelId, (v) => set({ channelId: v }), [{ value: "", label: "All channels" }, ...(options?.channels ?? []).map((x) => ({ value: x.id, label: x.name }))])}
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-(--radius) border px-3 text-sm">
+          <input type="checkbox" checked={f.pickupLater} onChange={(e) => set({ pickupLater: e.target.checked })} className="size-4 accent-primary" />
+          Pickup to decide
+          <PickupLaterBadge className="ml-auto" />
+        </label>
         <div className="flex gap-2 pt-1">
           <Button variant="outline" size="lg" className="h-11 flex-1" onClick={() => set({ ...START, status: f.status, search: f.search })}>
             Clear all
@@ -636,8 +656,8 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
 
   const query = useMemo<BookingQuery>(() => {
     const { from, to } = rangeDates(f.range);
-    if (archive) return { archived: true, search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, promoCode: f.promo || undefined, page: page - 1, size: PAGE_SIZE };
-    return { status: f.status === "TO_CHECK" ? "" : f.status, toCheck: f.status === "TO_CHECK", search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, promoCode: f.promo || undefined, page: page - 1, size: PAGE_SIZE };
+    if (archive) return { archived: true, search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, promoCode: f.promo || undefined, pickupLater: f.pickupLater || undefined, page: page - 1, size: PAGE_SIZE };
+    return { status: f.status === "TO_CHECK" ? "" : f.status, toCheck: f.status === "TO_CHECK", search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, promoCode: f.promo || undefined, pickupLater: f.pickupLater || undefined, page: page - 1, size: PAGE_SIZE };
   }, [f, page, archive]);
 
   // The list (mock or API). A newer query wins over an older answer.
@@ -650,7 +670,7 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
     bookingsApi.list(query).then(
       (p) => {
         if (n !== seq.current) return;
-        setData(p);
+        setData(onlyPickupLater(p, Boolean(query.pickupLater)));
         setFailed(null);
         const want = stepTo.current;
         stepTo.current = null;
@@ -707,7 +727,7 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
     return bookingsApi.list(query).then(
       (p) => {
         if (n !== seq.current) return;
-        setData(p);
+        setData(onlyPickupLater(p, Boolean(query.pickupLater)));
         setFailed(null);
       },
       (err) => {
@@ -950,7 +970,7 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
       <Chip
         label="More filters"
         value={moreCount(f) ? `${moreCount(f)} on` : undefined}
-        onRemove={() => set({ categoryId: "", brandId: "", channelId: "" })}
+        onRemove={() => set({ categoryId: "", brandId: "", channelId: "", pickupLater: false })}
         open={chip === "more"}
         onOpenChange={(o) => setChip(o ? "more" : null)}
         popover={
@@ -969,6 +989,10 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
                 <OptionSelect id={`mf-${key}`} value={f[key]} onChange={(v) => set({ [key]: v })} options={[{ value: "", label: all }, ...list.map((x) => ({ value: x.id, label: x.name, icon: key === "brandId" ? <BrandLogo brand={x} size={16} /> : undefined }))]} className="w-full" />
               </div>
             ))}
+            <label className="flex cursor-pointer items-center gap-2 rounded-md px-0.5 pt-1 text-xs font-medium">
+              <input type="checkbox" checked={f.pickupLater} onChange={(e) => set({ pickupLater: e.target.checked })} className="size-4 accent-primary" />
+              Pickup to decide
+            </label>
           </div>
         }
       />
