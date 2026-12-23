@@ -14,7 +14,8 @@ import { ProductCombobox } from "@/components/app/product-combobox";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
-import { bookingsApi, eur, peopleOf, peopleText, warningText, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
+import { bookingsApi, eur, peopleOf, peopleText, SAFETY_NAME, warningText, type SafetyKind, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
+import { SafetyIcon } from "./safety-icons";
 import { todayKey } from "@/lib/config";
 import { guideText, weekdayOf } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -58,6 +59,8 @@ type Draft = {
   time: string;
   people: Record<string, number>;
   extras: Record<string, number>;
+  /** Batch 19: Safety items chosen (kind → quantity). */
+  safety: Partial<Record<SafetyKind, number>>;
   /** The option's guide when it is not included: added (its price once per booking). */
   guide: boolean;
   pickup: string;
@@ -95,6 +98,7 @@ function fromBooking(b: Booking): Draft {
     time: b.startTime ?? "",
     people: Object.fromEntries(b.people.map((p) => [p.code, p.count])),
     extras: Object.fromEntries(b.price.extras.map((e) => [e.id, e.quantity])),
+    safety: Object.fromEntries((b.price.safety ?? []).map((x) => [x.kind, x.quantity])),
     guide: b.price.guidePrice != null,
     pickup: b.pickupAddress ?? "",
     dropoff: b.dropoffZone?.lat != null && b.dropoffZone.lng != null ? { lat: b.dropoffZone.lat, lng: b.dropoffZone.lng, address: b.dropoff?.address ?? b.dropoffZone.zone ?? "" } : null,
@@ -119,6 +123,7 @@ function blank(l: BookingLists): Draft {
     time: "",
     people: {},
     extras: {},
+    safety: {},
     guide: false,
     pickup: "",
     dropoff: null,
@@ -169,6 +174,10 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     extras: Object.entries(d.extras)
       .filter(([id, q]) => q > 0 && offers(p, d.optionId, id))
       .map(([id, quantity]) => ({ id, quantity })),
+    // Batch 19: only the chosen option's active safety items.
+    safety: Object.entries(d.safety)
+      .filter(([k, q]) => (q ?? 0) > 0 && p?.options.find((o) => o.id === d.optionId)?.safety?.some((x) => x.kind === k))
+      .map(([kind, quantity]) => ({ kind: kind as SafetyKind, quantity: quantity ?? 0 })),
     // Only for an option whose guide is not included (else the server says "this option has no guide").
     ...(paidGuide(p, d.optionId) ? { guide: d.guide } : {}),
     pickupAddress: p?.pickup ? d.pickup.trim() || null : null,
@@ -527,6 +536,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (prod && peopleText(orig.people) !== peopleText(now)) out.push({ key: "people", text: `People ${peopleText(orig.people)} → ${peopleText(now)}` });
     const ex = (x: Record<string, number>) => JSON.stringify(Object.entries(x).filter(([, n]) => n > 0).sort());
     if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Experience add-ons" });
+    if (ex(o.safety as Record<string, number>) !== ex(d.safety as Record<string, number>)) out.push({ key: "safety", text: "Safety" });
     if (o.guide !== d.guide) out.push({ key: "guide", text: d.guide ? "Guide added" : "Guide removed" });
     if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
     if (JSON.stringify(o.dropoff) !== JSON.stringify(d.dropoff)) out.push({ key: "dropoff", text: "Drop-off" });
@@ -566,7 +576,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       return next;
     });
   };
-  const pickProduct = (id: string) => set({ productId: id, optionId: "", date: "", time: "", people: {}, extras: {} });
+  const pickProduct = (id: string) => set({ productId: id, optionId: "", date: "", time: "", people: {}, extras: {}, safety: {} });
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -604,6 +614,21 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       const reasons = err instanceof ApiError && Array.isArray(err.data?.reasons) ? (err.data.reasons as string[]) : [];
       const onDate = reasons.find((r) => r.startsWith("tripDate:"));
       if (onDate) setErrors((x) => ({ ...x, date: onDate.replace(/^tripDate:\s*/, "") }));
+      // Batch 19: "safety[0].kind: not offered on this option" / "safety[0].quantity: 1 to 3", in plain words under Safety.
+      const onSafety = reasons.filter((r) => r.startsWith("safety"));
+      if (onSafety.length) {
+        const sent = toInput(d, prod).safety ?? [];
+        const text = onSafety
+          .map((r) => {
+            const m = /^safety\[(\d+)\]\.(\w+):\s*(.*)$/.exec(r);
+            const name = m ? (SAFETY_NAME[sent[Number(m[1])]?.kind] ?? "This item") : "A safety item";
+            if (m?.[2] === "kind") return `${name} is not offered on this option.`;
+            if (m?.[2] === "quantity") return `${name}: choose ${m[3]}.`;
+            return r;
+          })
+          .join(" ");
+        setErrors((x) => ({ ...x, safety: text }));
+      }
       const onDrop = reasons.find((r) => r.startsWith("dropoff"));
       if (onDrop) setErrors((x) => ({ ...x, dropoff: onDrop.replace(/^dropoff[\w.]*:\s*/, "").replace(/^./, (c) => c.toUpperCase()) }));
       setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? `${errorMessage(err)} (${reasons.join(", ")})` : errorMessage(err));
@@ -667,7 +692,17 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
           {shownPrice.extras.map((e) => (
             <SumRow key={e.id} a={`${e.name}${e.pricing === "perGroup" && e.quantity > 1 ? ` × ${e.quantity}` : ""}`} c={e.pricing === "included" ? "Included" : eur(e.amount)} />
           ))}
+          {(shownPrice.safety ?? []).map((x) => (
+            <SumRow key={x.kind} a={`${x.name}${x.quantity > 1 ? ` × ${x.quantity}` : ""}`} c={x.amount === 0 ? "Free" : eur(x.amount)} />
+          ))}
           {shownPrice.guidePrice != null && <SumRow a="Guide (per booking)" c={eur(shownPrice.guidePrice)} />}
+          {/* Batch 17: an edit keeps the booking's promo (re-applied by the server). */}
+          {shownPrice.promo && (
+            <SumRow
+              a={<span className="font-semibold text-emerald-700 dark:text-emerald-400">Promo {shownPrice.promo.code} {shownPrice.promo.type === "percent" ? `−${shownPrice.promo.value}%` : ""}</span>}
+              c={<span className="text-emerald-700 dark:text-emerald-400">−{eur(shownPrice.promo.discount)}</span>}
+            />
+          )}
           <SumRow
             a={<b>Total</b>}
             c={
@@ -734,7 +769,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
           <span>{warnings.map(warningText).join(" ")}</span>
         </p>
       )}
-      <form id="nb-form" onSubmit={onSubmit} noValidate aria-busy={pending} className={cn("grid items-start gap-5", !phone && "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*320)]")}>
+      <form id="nb-form" onSubmit={onSubmit} noValidate aria-busy={pending} className={cn("grid items-start gap-5", !phone && "lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*320)]")}>
         <div className="min-w-0 space-y-5">
           <Card n={1} title="Trip">
             <Field id="nb-product" label="Product" error={errors.productId}>
@@ -780,7 +815,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
               </Field>
             )}
             {prod && option && (
-              <div className={cn("grid gap-5", !phone && "grid-cols-[minmax(0,calc(var(--aw-px)*300))_minmax(0,1fr)]")}>
+              <div className={cn("grid gap-5", !phone && "lg:grid-cols-[minmax(0,calc(var(--aw-px)*300))_minmax(0,1fr)]")}>
                 <Field id="nb-date" label="Date" error={errors.date ?? dateProblem} changed={changed("date")}>
                   <MiniCal month={d.month} days={monthDays} value={d.date} onMonth={(month) => set({ month })} onPick={(x) => set({ date: x.date, time: option.startTimes.includes(d.time) ? d.time : (option.startTimes[0] ?? "") })} />
                 </Field>
@@ -933,6 +968,37 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     )}
                   </Field>
                 )}
+                {/* Batch 19: Safety (Booster seat, Child seat) before the add-ons, in the owner's order. */}
+                {option?.safety && option.safety.length > 0 && (
+                  <Field label="Safety" changed={changed("safety")} error={errors.safety}>
+                    <div className="space-y-2">
+                      {option.safety.map((x) => {
+                        const qn = d.safety[x.kind] ?? 0;
+                        const max = x.maxQuantity ?? 20;
+                        return (
+                          <div key={x.kind} className={cn("flex items-center gap-3 rounded-(--radius) border px-3 py-2", qn > 0 && "border-foreground/40")}>
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-0.5">
+                              <input type="checkbox" checked={qn > 0} onChange={(e) => set({ safety: { ...d.safety, [x.kind]: e.target.checked ? 1 : 0 } })} className="size-4 shrink-0 accent-primary" />
+                              <SafetyIcon kind={x.kind} className="size-5 text-muted-foreground" />
+                              <span className="flex min-w-0 flex-col leading-tight">
+                                <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{x.name}</b>
+                                <small className={HINT}>
+                                  {x.price === 0 ? "Free" : `${eur(x.price)} each`}
+                                  {x.maxQuantity != null ? ` · up to ${x.maxQuantity}` : ""}
+                                </small>
+                              </span>
+                            </label>
+                            {qn > 0 && (
+                              <span className="-my-1 -mr-2">
+                                <Stepper name={x.name.toLowerCase()} label="" value={qn} min={1} max={max} onChange={(v) => set({ safety: { ...d.safety, [x.kind]: v } })} />
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Field>
+                )}
                 {prod.extras.some((x) => offers(prod, d.optionId, x.id)) ? (
                   <Field label="Experience add-ons" changed={changed("extras")}>
                     <div className="space-y-2">
@@ -1082,7 +1148,7 @@ export function EditorSkeleton({ edit }: { edit?: boolean }) {
         <Bone w={edit ? 170 : 160} h={22} />
         <Bone w={320} h={10} />
       </div>
-      <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*320)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*320)]">
         <div className="space-y-5">
           {[5, 3, 3, 3].map((n, i) => (
             <div key={i} className="space-y-4 rounded-[calc(var(--radius)*1.2)] border bg-card p-5">

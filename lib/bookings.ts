@@ -76,6 +76,13 @@ export type BookingPromo = { code: string; type: "percent" | "fixed"; value: num
 
 export type PriceLine = { code: string; label: string; count: number; unitPrice: number; basePrice: number; amount: number };
 export type ExtraLine = { id: string; name: string; type: string; pricing: "included" | "perPerson" | "perGroup"; quantity: number; amount: number };
+/** Batch 19 (design/batch-19/safety-section-contract.md, FINAL SHAPES): the option's Safety items. */
+export type SafetyKind = "booster" | "child_seat";
+export const SAFETY_NAME: Record<SafetyKind, string> = { booster: "Booster seat", child_seat: "Child seat" };
+/** A safety line of a booking: unit price × quantity (no day price change). */
+export type SafetyLine = { kind: SafetyKind; name: string; quantity: number; unitPrice: number; amount: number };
+/** An option's active safety item (in the owner's order); `maxQuantity` null = up to 20. */
+export type FormSafety = { kind: SafetyKind; name: string; price: number; maxQuantity: number | null };
 export type BookingPrice = {
   people: PriceLine[];
   extras: ExtraLine[];
@@ -91,6 +98,8 @@ export type BookingPrice = {
   pickupPrice?: number | null;
   /** Batch 13 (dropoff-radius-contract §4): the drop-off ring's price (part of the total); null without one. */
   dropoffPrice?: number | null;
+  /** Batch 19: Booster seat / Child seat lines (left out or empty = none). */
+  safety?: SafetyLine[];
   /** Batch 17: the promo code used on the form (null or left out = none). */
   promo?: BookingPromo | null;
   /** Batch 17: the total before the promo (with a promo). */
@@ -247,6 +256,8 @@ export type BookingInput = {
   /** People per type code: {"adult": 2, "child": 1}. */
   people: Record<string, number>;
   extras: { id: string; quantity: number }[];
+  /** Batch 19: the option's safety items chosen (left out = none). 400 "safety[0].kind: not offered on this option" / "safety[0].quantity: 1 to 3". */
+  safety?: { kind: SafetyKind; quantity: number }[];
   pickupAddress: string | null;
   /** Batch 13: the drop-off point, required when the option's drop-off is by radius; left out on an edit = it stays. */
   dropoff?: { lat: number; lng: number; address?: string | null };
@@ -385,6 +396,8 @@ export type FormOption = {
   dropoffRadius?: { center: { lat: number; lng: number; label?: string | null }; rings: { radiusKm: number; price: number | null }[] };
   /** batch-6 §1: the product perks this option offers (left out = every perk). */
   perkIds?: string[];
+  /** Batch 19: its active safety items, in order (left out = none). */
+  safety?: FormSafety[];
 };
 /** The people counted for a booking of this option (its own; older data: the product's). */
 export const peopleOf = (p: FormProduct, optionId: string | null | undefined): FormPeopleType[] => p.options.find((o) => o.id === optionId)?.peopleTypes ?? p.peopleTypes;
@@ -449,6 +462,7 @@ export function inputFrom(b: Booking, patch: Partial<BookingInput> = {}): Bookin
     startTime: b.startTime,
     people: Object.fromEntries(b.people.map((p) => [p.code, p.count])),
     extras: b.price.extras.map((e) => ({ id: e.id, quantity: e.quantity })),
+    safety: (b.price.safety ?? []).map((s) => ({ kind: s.kind, quantity: s.quantity })),
     pickupAddress: b.pickupAddress,
     flight: b.flight,
     customer: { fullName: b.customer.fullName, phone: b.customer.phone, email: b.customer.email },
@@ -523,6 +537,11 @@ async function realProduct(id: string): Promise<FormProduct> {
       openHours: x.schedule?.mode === "open" ? x.schedule.windows : undefined,
       dropoffRadius: x.dropoff?.mode === "radius" && x.dropoff.center ? { center: x.dropoff.center, rings: x.dropoff.rings ?? [] } : undefined,
       perkIds: x.perkIds,
+      // Batch 19: options[i].safety (all of them, inactive too): the active ones, in position order.
+      safety: ((x as { safety?: { kind: SafetyKind; active: boolean; price: number; maxQuantity: number | null; position: number }[] }).safety ?? [])
+        .filter((s) => s.active && SAFETY_NAME[s.kind])
+        .sort((a, b) => a.position - b.position)
+        .map((s) => ({ kind: s.kind, name: SAFETY_NAME[s.kind], price: s.price, maxQuantity: s.maxQuantity })),
     })),
     // design/perks: the catalog name; Included = no price (shown as included, nothing to add).
     extras: p.extras.map((e) => ({

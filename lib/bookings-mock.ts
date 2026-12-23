@@ -24,6 +24,9 @@ import {
   type PaymentLink,
   type PaymentLinkAmount,
   type PaymentStatus,
+  type SafetyKind,
+  type SafetyLine,
+  SAFETY_NAME,
   type BookingPayment,
   type PayMethod,
   MANUAL_METHODS,
@@ -79,8 +82,9 @@ const PRODUCTS: ProductDef[] = [
     transfer: false,
     peopleTypes: [ADULT, CHILD, INFANT],
     options: [
-      { id: "o-ourika-group", name: "Guided group tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 20, child: 10, infant: 0 } },
-      { id: "o-ourika-private", name: "Guided private tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 45, child: 30, infant: 0 } },
+      // Batch 19: Safety items per option (the owner's order; null = up to 20).
+      { id: "o-ourika-group", name: "Guided group tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 20, child: 10, infant: 0 }, safety: [{ kind: "child_seat", name: "Child seat", price: 5, maxQuantity: 3 }, { kind: "booster", name: "Booster seat", price: 3, maxQuantity: 2 }] },
+      { id: "o-ourika-private", name: "Guided private tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 45, child: 30, infant: 0 }, safety: [{ kind: "booster", name: "Booster seat", price: 0, maxQuantity: null }, { kind: "child_seat", name: "Child seat", price: 5, maxQuantity: 3 }] },
     ],
     extraDefs: [
       { id: "x-lunch", name: "Lunch in the valley", type: "meal", pricing: "perPerson", price: 12, perType: { adult: 12, child: 8 } },
@@ -240,7 +244,7 @@ function seatsTaken(p: ProductDef, date: string, skip?: string): number {
 }
 
 // ---------------- price (the contract's rules) ----------------
-function priceFor(p: ProductDef, optionId: string, date: string, people: Record<string, number>, extras: { id: string; quantity: number }[]): { price: BookingPrice; seats: number; count: number } {
+function priceFor(p: ProductDef, optionId: string, date: string, people: Record<string, number>, extras: { id: string; quantity: number }[], safety: { kind: SafetyKind; quantity: number }[] = []): { price: BookingPrice; seats: number; count: number } {
   const o = p.options.find((x) => x.id === optionId);
   if (!o) throw fail(400, "invalid_booking", "Choose an option of this product.", ["optionId"]);
   const lines = p.peopleTypes.map((t) => {
@@ -258,11 +262,22 @@ function priceFor(p: ProductDef, optionId: string, date: string, people: Record<
     const amount = e.pricing === "perGroup" ? e.price * quantity : e.perType ? lines.reduce((s, l) => s + (e.perType?.[l.code] ?? 0) * l.count, 0) : e.price * count;
     return { id: e.id, name: e.name, type: e.type, pricing: e.pricing, quantity, amount };
   });
-  const total = Math.round((lines.reduce((s, l) => s + l.amount, 0) + extraLines.reduce((s, e) => s + e.amount, 0)) * 100) / 100;
+  // Batch 19: unit × quantity, only the option's active items, within their limit (the back office's reasons).
+  const reasons: string[] = [];
+  const safetyLines: SafetyLine[] = [];
+  safety.forEach((x, i) => {
+    const s = o.safety?.find((d) => d.kind === x.kind);
+    if (!s) return reasons.push(`safety[${i}].kind: not offered on this option`);
+    const max = s.maxQuantity ?? 20;
+    if (!(Number.isInteger(x.quantity) && x.quantity >= 1 && x.quantity <= max)) return reasons.push(`safety[${i}].quantity: 1 to ${max}`);
+    safetyLines.push({ kind: s.kind, name: SAFETY_NAME[s.kind], quantity: x.quantity, unitPrice: s.price, amount: Math.round(s.price * x.quantity * 100) / 100 });
+  });
+  if (reasons.length) throw fail(400, "invalid_booking", "Some information is not valid. Please check and try again.", reasons);
+  const total = Math.round((lines.reduce((s, l) => s + l.amount, 0) + extraLines.reduce((s, e) => s + e.amount, 0) + safetyLines.reduce((s, e) => s + e.amount, 0)) * 100) / 100;
   const dep = p.deposit;
   const depositDue = dep.depositType === "fixed" ? Math.min(total, dep.depositValue ?? 0) : dep.depositType === "percent" ? Math.round(total * (dep.depositValue ?? 0)) / 100 : 0;
   return {
-    price: { people: lines.filter((l) => l.count > 0), extras: extraLines, total, depositDue, amountPaid: 0, leftToPay: total, paymentRule: { ...dep, allowFullPayment: true } },
+    price: { people: lines.filter((l) => l.count > 0), extras: extraLines, safety: safetyLines, total, depositDue, amountPaid: 0, leftToPay: total, paymentRule: { ...dep, allowFullPayment: true } },
     seats,
     count,
   };
@@ -296,6 +311,8 @@ type Seed = {
   option: string;
   people: Record<string, number>;
   extras?: { id: string; quantity: number }[];
+  /** Batch 19: safety items chosen. */
+  safety?: { kind: SafetyKind; quantity: number }[];
   name: string;
   phone: string;
   email: string;
@@ -406,7 +423,7 @@ function build(s: Seed): Booking {
   const p = productOf(s.product);
   const o = p.options.find((x) => x.id === s.option)!;
   const tripDate = day(s.trip);
-  const { price, seats, count } = priceFor(p, s.option, tripDate, s.people, s.extras ?? []);
+  const { price, seats, count } = priceFor(p, s.option, tripDate, s.people, s.extras ?? [], s.safety ?? []);
   const fleet = s.fleet ? fleetOf(s.fleet) : null;
   const ended = tripDate < T();
   const locked = ended && s.status !== "NEW";
@@ -491,7 +508,7 @@ const NAMES = [
 function seed(): Booking[] {
   const list: Seed[] = [
     {
-      ref: "AW-7K3P9", created: ago(2), trip: 5, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, child: 1 }, extras: [{ id: "x-guide", quantity: 1 }],
+      ref: "AW-7K3P9", created: ago(2), trip: 5, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, child: 1 }, extras: [{ id: "x-guide", quantity: 1 }], safety: [{ kind: "child_seat", quantity: 1 }],
       name: "Emma Laurent", phone: "+33612489031", email: "emma.laurent@gmail.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false,
       note: "Asks for a child seat (4 years old).",
       promo: { code: "SUMMER10", type: "percent", value: 10 },
@@ -661,15 +678,25 @@ export async function get(id: string): Promise<Booking> {
 export async function quote(input: BookingInput, bookingId?: string): Promise<Quote> {
   await wait(160);
   const p = productOf(input.productId);
-  const { price, seats, count } = priceFor(p, input.optionId, input.tripDate, input.people, input.extras);
+  const { price, seats, count } = priceFor(p, input.optionId, input.tripDate, input.people, input.extras, input.safety ?? []);
   const old = bookingId ? find(bookingId) : null;
   const { problems, left, open } = problemsOf(p, input, seats, count, bookingId, !old || old.tripDate !== input.tripDate);
   // Edit: prices stay as when booked unless the date, option or people change (contract).
   if (old && old.tripDate === input.tripDate && old.optionId === input.optionId && samePeople(old, input)) {
     price.people = old.price.people;
     if (sameExtras(old, input)) price.extras = old.price.extras;
-    price.total = Math.round((price.people.reduce((s, l) => s + l.amount, 0) + price.extras.reduce((s, e) => s + e.amount, 0)) * 100) / 100;
+    price.total = Math.round((price.people.reduce((s, l) => s + l.amount, 0) + price.extras.reduce((s, e) => s + e.amount, 0) + (price.safety ?? []).reduce((s, e) => s + e.amount, 0)) * 100) / 100;
     price.leftToPay = price.total;
+  }
+  // Batch 17: staff edits keep the promo (percent re-applied, fixed the same €), as the server.
+  const promo = old?.price.promo;
+  if (promo) {
+    const before = price.total;
+    const discount = Math.round((promo.type === "percent" ? (before * promo.value) / 100 : Math.min(before, promo.discount)) * 100) / 100;
+    price.total = Math.round((before - discount) * 100) / 100;
+    price.leftToPay = price.total;
+    price.promo = { ...promo, discount };
+    price.totalBeforePromo = before;
   }
   return { ok: problems.length === 0, problems, price, seats, seatsThatDay: { taken: seatsTaken(p, input.tripDate, bookingId), limit: p.seatsPerDay }, seatsLeft: left, dayOpen: open, warnings: [] };
 }

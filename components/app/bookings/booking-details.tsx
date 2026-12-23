@@ -13,6 +13,7 @@ import { BrandLogo } from "@/components/app/config/brand-logo";
 import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, methodText, openHoursText, paidText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PayMethod, type PaymentStatus } from "@/lib/bookings";
 import { MethodPicker, PayMethodLogo } from "./pay-method";
 import { IconPromo } from "@/components/app/promo/icons";
+import { SafetyIcon } from "./safety-icons";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -746,6 +747,21 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 }
                 b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{e.pricing === "included" ? "included" : e.pricing === "perPerson" ? "per person" : "per group"}</span>}
                 c={e.pricing === "included" ? "Included" : eur(e.amount)}
+              />
+            ))}
+            {/* Batch 19: Safety lines, like the add-ons: "Child seat × 2", "€5 each", the amount (or Free). */}
+            {(b.price.safety ?? []).map((x) => (
+              <PriceRow
+                key={x.kind}
+                a={
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <SafetyIcon kind={x.kind} className="size-3.5 text-muted-foreground" />
+                    <span className="truncate">{x.name}</span>
+                    <span className="text-muted-foreground">{x.quantity > 1 ? `× ${x.quantity}` : "safety"}</span>
+                  </span>
+                }
+                b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">{x.unitPrice === 0 ? "free" : `${eur(x.unitPrice)} each`}</span>}
+                c={x.amount === 0 ? "Free" : eur(x.amount)}
               />
             ))}
             {/* The zone prices (per booking), as the booking card: "Pickup (up to 5 km)", "Drop-off (up to 10 km)". */}
