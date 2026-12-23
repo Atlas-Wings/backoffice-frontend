@@ -105,33 +105,33 @@ export function FormPreview({ accent, size, font, bones }: { accent: string; siz
           <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
             <span className="size-[0.4em] rounded-full bg-white" />
           </span>
-          <span className="font-medium">Shared basket</span>
+          <span className="font-medium">Group tour</span>
         </span>
-        <span className="font-semibold text-(--fa)">1 950 MAD</span>
+        <span className="font-semibold text-(--fa)">€17</span>
       </div>
       <div className="rounded-[0.6em] bg-neutral-50 px-[0.95em] py-[0.8em] ring-1 ring-neutral-200/80">
-        <p className="font-semibold">Sunrise balloon flight</p>
-        <p className="text-[0.85em] text-neutral-500">Sat 12 Jul · 06:00 · Shared basket</p>
+        <p className="font-semibold">Guided group tour + lunch</p>
+        <p className="text-[0.85em] text-neutral-500">Sat 12 Jul · 09:00 · Group tour</p>
         <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
           <span className={line}>
             <span className="text-neutral-600">2 × Adult</span>
-            <span className="tabular-nums">3 900 MAD</span>
+            <span className="tabular-nums">€34</span>
           </span>
           <span className={line}>
             <span className="text-neutral-600">1 × Child</span>
-            <span className="tabular-nums">975 MAD</span>
+            <span className="tabular-nums">€10.20</span>
           </span>
         </div>
         <span className={cn(line, "mt-[0.6em] border-t border-dashed border-neutral-300 pt-[0.6em] font-semibold")}>
           <span>Total</span>
-          <span className="text-[1.1em] text-(--fa) tabular-nums">4 875 MAD</span>
+          <span className="text-[1.1em] text-(--fa) tabular-nums">€44.20</span>
         </span>
       </div>
       <p className="flex items-center gap-[0.45em] text-[0.88em] text-neutral-600">
         <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
         Free cancellation up to 24 hours before.
       </p>
-      <span className="mt-auto flex h-[2.7em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay 4 875 MAD</span>
+      <span className="mt-auto flex h-[2.7em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay €44.20</span>
     </div>
   );
 }
