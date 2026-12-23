@@ -266,11 +266,45 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   /** In tab mode only the current section is shown (the others stay mounted, so nothing typed is lost). */
   const only = (id: SectionId) => (tabs && tab.current !== id ? "hidden" : "contents");
 
+  // The unsaved-changes bar: under the page (one-page mode) or under Previous / Next (tab mode).
+  const saveBar = (n > 0 || blocked || error) && (
+    <div
+      role="region"
+      aria-label="Unsaved changes"
+      className={cn("z-20 flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:mr-0 max-md:flex-col max-md:items-stretch", tabs ? "mt-3 md:shadow-sm" : "sticky bottom-4 mt-6 mr-[calc(var(--aw-px)*264)] max-lg:mr-[calc(var(--aw-px)*224)]")}
+    >
+      <span className="inline-flex items-center gap-2">
+        {error || blocked ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
+        {error ? (
+          <span className="text-destructive">Not saved. {error}</span>
+        ) : blocked ? (
+          <span>
+            <b className="font-semibold">{badSections.length === 1 ? "1 section" : `${badSections.length} sections`} to fix</b> before saving
+          </span>
+        ) : uploading ? (
+          <span>Wait for the images to finish uploading.</span>
+        ) : (
+          <span>
+            <b className="font-semibold">{n === 1 ? "1 change" : `${n} changes`}</b> not saved
+          </span>
+        )}
+      </span>
+      <span className="flex gap-1.5 max-md:[&>*]:flex-1">
+        <Button variant="ghost" size="sm" onClick={discard} disabled={pending}>
+          Discard
+        </Button>
+        <Button size="sm" onClick={save} disabled={pending || blocked || uploading}>
+          {pending ? "Saving…" : saved.id ? "Save changes" : "Create product"}
+        </Button>
+      </span>
+    </div>
+  );
+
   return (
     // data-aw-product-tabs: the scroll box keeps the scrollbar's room (shell.css), so short and long tabs have the same width.
     // Tab mode: the page fills the screen (shell.css) and a spacer pushes the save bar to the bottom, so a short tab
     // keeps it where one-page mode has it (owner); bottom room 16px = the bar's own sticky gap.
-    <div className={cn(tabs ? "flex flex-1 flex-col pb-4" : "pb-24", "max-md:pb-40")} style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
+    <div className={cn(tabs ? "flex flex-1 flex-col pb-4 md:min-h-0" : "pb-24", "max-md:pb-40")} style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
       <EditorHeader
         title={title}
         meta={
@@ -333,83 +367,60 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
       )}
 
       <SectionChips bad={badBy} spy={nav} top={top.header} chipsRef={top.chipsRef} />
-      <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
-        <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
-          {/* Owner's order: Info and images, Accessibility and fitness, Highlights, Included, FAQ, Perks, Trust signals,
-              Cancellation, Options and prices (People types inside), Deposit. */}
-          <div className={only("info")}>
-            <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
+      {/* Tab mode, desktop + tablet (owner): a fixed frame. The header, the section menu, Previous / Next and the save
+          bar stay put; only the tab's content scrolls (shell.css keeps the page itself from scrolling). */}
+      <div className={cn("grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1", tabs && "md:min-h-0 md:flex-1 md:items-stretch")}>
+        <div className={cn("flex min-w-0 flex-col", tabs && "md:min-h-0")}>
+          <div
+            data-aw-tab-scroll={tabs || undefined}
+            className={cn("flex min-w-0 flex-col gap-(--aw-section-gap)", tabs && "md:-mt-1 md:-ml-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pt-1 md:pr-3 md:pb-6 md:pl-1 md:[scrollbar-gutter:stable]")}
+          >
+            {/* Owner's order: Info and images, Accessibility and fitness, Highlights, Included, FAQ, Perks, Trust signals,
+                Cancellation, Options and prices (People types inside), Deposit. */}
+            <div className={only("info")}>
+              <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
+            </div>
+            <div className={only("access")}>
+              <AccessSection {...props} />
+            </div>
+            <div className={only("highlights")}>
+              <HighlightsSection {...props} />
+            </div>
+            <div className={only("included")}>
+              <IncludedSections {...props} />
+            </div>
+            <div className={only("faq")}>
+              <FaqSection {...props} bad={badBy.faq ?? 0} />
+            </div>
+            <div className={only("extras")}>
+              <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
+            </div>
+            <div className={only("trust")}>
+              <TrustSection {...props} defs={options.trustSignals} />
+            </div>
+            <div className={only("cancel")}>
+              <CancelSection {...props} hours={options.freeCancellationHours} />
+            </div>
+            <div className={only("additional")}>
+              <AdditionalInfoSection {...props} />
+            </div>
+            <div className={only("options")}>
+              <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+            </div>
+            <div className={only("deposit")}>
+              <DepositSection {...props} />
+            </div>
           </div>
-          <div className={only("access")}>
-            <AccessSection {...props} />
-          </div>
-          <div className={only("highlights")}>
-            <HighlightsSection {...props} />
-          </div>
-          <div className={only("included")}>
-            <IncludedSections {...props} />
-          </div>
-          <div className={only("faq")}>
-            <FaqSection {...props} bad={badBy.faq ?? 0} />
-          </div>
-          <div className={only("extras")}>
-            <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
-          </div>
-          <div className={only("trust")}>
-            <TrustSection {...props} defs={options.trustSignals} />
-          </div>
-          <div className={only("cancel")}>
-            <CancelSection {...props} hours={options.freeCancellationHours} />
-          </div>
-          <div className={only("additional")}>
-            <AdditionalInfoSection {...props} />
-          </div>
-          <div className={only("options")}>
-            <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
-          </div>
-          <div className={only("deposit")}>
-            <DepositSection {...props} />
-          </div>
-          {/* Tab mode (owner): Previous / Next under the tab's content, at the right, so every tab is seen in order.
+          {/* Tab mode (owner): Previous / Next under the tab's content, at the right, so every tab is seen in order;
+              desktop + tablet: always on screen (the content above them scrolls), the save bar under them.
               First tab: no Previous; last tab: no Next (Save is in the header and the save bar). */}
           {tabs && <TabSteps current={tab.current} jump={tab.jump} />}
+          {tabs && saveBar}
         </div>
         <SectionNav bad={badBy} spy={nav} />
       </div>
 
-      {tabs && <div aria-hidden className="min-h-6 flex-1" />}
-      {(n > 0 || blocked || error) && (
-        <div
-          role="region"
-          aria-label="Unsaved changes"
-          className={cn("sticky bottom-4 z-20 mr-[calc(var(--aw-px)*264)] flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-lg:mr-[calc(var(--aw-px)*224)] max-md:fixed max-md:inset-x-3 max-md:bottom-3 max-md:mr-0 max-md:flex-col max-md:items-stretch", tabs ? "mt-0" : "mt-6")}
-        >
-          <span className="inline-flex items-center gap-2">
-            {error || blocked ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
-            {error ? (
-              <span className="text-destructive">Not saved. {error}</span>
-            ) : blocked ? (
-              <span>
-                <b className="font-semibold">{badSections.length === 1 ? "1 section" : `${badSections.length} sections`} to fix</b> before saving
-              </span>
-            ) : uploading ? (
-              <span>Wait for the images to finish uploading.</span>
-            ) : (
-              <span>
-                <b className="font-semibold">{n === 1 ? "1 change" : `${n} changes`}</b> not saved
-              </span>
-            )}
-          </span>
-          <span className="flex gap-1.5 max-md:[&>*]:flex-1">
-            <Button variant="ghost" size="sm" onClick={discard} disabled={pending}>
-              Discard
-            </Button>
-            <Button size="sm" onClick={save} disabled={pending || blocked || uploading}>
-              {pending ? "Saving…" : saved.id ? "Save changes" : "Create product"}
-            </Button>
-          </span>
-        </div>
-      )}
+      {!tabs && saveBar}
 
       <TableToast toast={toast} onClose={() => setToast(null)} />
       {link.dialog}
@@ -588,6 +599,9 @@ function useSectionTab(): Spy {
     if (id === SECTIONS[0].id) url.searchParams.delete("section");
     else url.searchParams.set("section", id);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    // Desktop + tablet: the tab's own scroll box (fixed frame); phones: the page.
+    const box = document.querySelector<HTMLElement>("[data-aw-tab-scroll]");
+    if (box && box.scrollHeight > box.clientHeight) box.scrollTo({ top: 0 });
     const el = document.getElementById(`sec-${id}`);
     if (el) scrollBox(el).scrollTo({ top: 0 });
   }, []);

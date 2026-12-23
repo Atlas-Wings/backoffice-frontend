@@ -36,6 +36,23 @@
 :root:has([data-aw-product-tabs]) {
   scrollbar-gutter: stable;
 }
+/*
+ * …and on desktop + tablet it is a fixed frame (owner): the top bar, the page header, the section menu,
+ * Previous / Next and the save bar stay on screen; only the tab's content scrolls ([data-aw-tab-scroll]).
+ * So the page box itself does not scroll there: it is as tall as the window (Inset: the panel).
+ */
+@media (min-width: 48rem) {
+  .aw-main-scroll > div:has(> [data-aw-product-tabs]) {
+    min-height: 0;
+  }
+  [data-slot="sidebar-inset"] > .aw-main-scroll:has([data-aw-product-tabs]) {
+    overflow: hidden;
+  }
+  [data-aw-style]:not([data-aw-style="inset"]) ~ [data-slot="sidebar-inset"]:has([data-aw-product-tabs]) {
+    height: 100svh;
+    min-height: 0;
+  }
+}
 @media (min-width: 48rem) {
   :root:has([data-aw-style="inset"]):has([data-aw-product-tabs]) {
     scrollbar-gutter: auto;
