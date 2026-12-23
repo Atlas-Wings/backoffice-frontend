@@ -216,7 +216,8 @@ const PAGE_BG: Record<FormBackground, string> = {
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
  * font size), font and corners, under a tiny header strip (logo + name, or only the logo),
  * straight on the chosen page background in a dashed box (no card inside a card). Wide screens:
- * it fills the options column's height; the header strip stays at the top, the rest is centred.
+ * it fills the options column's height: header strip, option chip, then the receipt takes the rest
+ * (trip lines at its top; Total, the text line and Pay pinned at its bottom).
  * Light / dark follow the back office. Its own natural height.
  */
 export function FormPreview({
@@ -258,7 +259,8 @@ export function FormPreview({
           </span>
           {header === "logo_name" && <span className="font-semibold">Atlas Wings</span>}
         </div>
-        <div className="flex flex-1 flex-col justify-center gap-[0.9em]">
+        {/* Owner: no empty bands. The receipt takes the rest of the height: trip lines at its top; Total, the text line and Pay at its bottom. */}
+        <div className="flex flex-1 flex-col gap-[0.9em]">
           <div className="flex items-center justify-between gap-2 rounded-(--re) border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,transparent)] px-[0.85em] py-[0.6em]">
             <span className="flex items-center gap-[0.55em]">
               <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
@@ -268,7 +270,7 @@ export function FormPreview({
             </span>
             <span className="font-semibold">€17</span>
           </div>
-          <div className="rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
+          <div className="flex flex-1 flex-col rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
             <p className="font-semibold">Guided group tour + lunch</p>
             <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
             <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
@@ -281,16 +283,18 @@ export function FormPreview({
                 <span className="tabular-nums">€10.20</span>
               </span>
             </div>
-            <span className={cn(line, "mt-[0.6em] border-t border-dashed pt-[0.6em] font-semibold")}>
-              <span>Total</span>
-              <span className="text-[1.1em] tabular-nums">€44.20</span>
-            </span>
+            <div className="mt-auto flex flex-col gap-[0.8em] pt-[0.8em]">
+              <span className={cn(line, "border-t border-dashed pt-[0.6em] font-semibold")}>
+                <span>Total</span>
+                <span className="text-[1.1em] tabular-nums">€44.20</span>
+              </span>
+              <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
+                <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
+                Free cancellation up to 24 hours before.
+              </p>
+              <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-white">Pay €44.20</span>
+            </div>
           </div>
-          <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
-            <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
-            Free cancellation up to 24 hours before.
-          </p>
-          <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-white">Pay €44.20</span>
         </div>
       </div>
     </div>
