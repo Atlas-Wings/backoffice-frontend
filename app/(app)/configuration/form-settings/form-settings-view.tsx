@@ -17,7 +17,7 @@ import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
 import { PhoneField } from "./phone-field";
-import { AccentField, ChoiceField, FontSelect, FormPreview, SizeField } from "./appearance-fields";
+import { AccentField, ChoiceField, CornerIcon, FontSelect, FormPreview, SizeField } from "./appearance-fields";
 import { Segmented } from "@/components/app/products/product-option-more";
 import {
   API_PATH,
@@ -299,7 +299,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </Row>
             <Row label="Corners" help="The corners of cards, choices and buttons on both forms." changed={ch("corners")} below={below("corners")}>
               {bones || (draft.appKnown && draft.cornersKnown) ? (
-                <ChoiceField label="Corners" value={draft.corners} options={CORNERS} onChange={(c) => set?.("corners", c)} changed={ch("corners")} bones={bones} />
+                <ChoiceField label="Corners" value={draft.corners} options={CORNERS.map((c) => ({ ...c, icon: <CornerIcon kind={c.value} /> }))} onChange={(c) => set?.("corners", c)} changed={ch("corners")} bones={bones} />
               ) : (
                 <LockedNote />
               )}

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Slider } from "@base-ui/react/slider";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -138,7 +138,7 @@ export function ChoiceField<V extends string>({
 }: {
   label: string;
   value: V;
-  options: readonly { value: V; label: string; hex?: string; hint?: string }[];
+  options: readonly { value: V; label: string; hex?: string; hint?: string; icon?: ReactNode }[];
   onChange: (v: V) => void;
   changed?: boolean;
   bones?: boolean;
@@ -177,6 +177,7 @@ export function ChoiceField<V extends string>({
               on ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
             )}
           >
+            {o.icon}
             {o.hex && <span aria-hidden className="size-3.5 flex-none rounded-full ring-1 ring-foreground/25" style={{ background: o.hex }} />}
             {o.label}
           </button>
@@ -186,11 +187,21 @@ export function ChoiceField<V extends string>({
   );
 }
 
-/** Corners → the card radius, the boxes' radius (receipt, logo tile) and the controls' radius (option chip, Pay button: pills when round). */
-const RADII: Record<FormCorners, { card: string; box: string; el: string }> = {
-  sharp: { card: "0.15em", box: "0.1em", el: "0.1em" },
-  soft: { card: "0.9em", box: "0.6em", el: "0.6em" },
-  round: { card: "1.5em", box: "1em", el: "999px" },
+/** One corner drawn sharp (90°), soft (small radius) or round (big radius): 14px, the label's colour. */
+export function CornerIcon({ kind }: { kind: FormCorners }) {
+  const d = { sharp: "M3 12V3h9", soft: "M3 12V6.5A3.5 3.5 0 0 1 6.5 3H12", round: "M3 12A9 9 0 0 1 12 3" }[kind];
+  return (
+    <svg aria-hidden viewBox="0 0 15 15" className="size-3.5 flex-none" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+      <path d={d} />
+    </svg>
+  );
+}
+
+/** Corners → the boxes' radius (receipt, logo tile) and the controls' radius (option chip, Pay button: pills when round). */
+const RADII: Record<FormCorners, { box: string; el: string }> = {
+  sharp: { box: "0.1em", el: "0.1em" },
+  soft: { box: "0.6em", el: "0.6em" },
+  round: { box: "1em", el: "999px" },
 };
 /** Page background behind the form card: the light look, and a matching dark one (the preview follows dark mode). Default shows white. */
 const PAGE_BG: Record<FormBackground, string> = {
@@ -204,7 +215,8 @@ const PAGE_BG: Record<FormBackground, string> = {
  * The live preview (owner): the chosen option, a mini receipt (title, date, ticket lines,
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
  * font size), font and corners, under a tiny header strip (logo + name, or only the logo),
- * on the chosen page background. Wide screens: it fills the options column's height, the mini form centred.
+ * straight on the chosen page background in a dashed box (no card inside a card). Wide screens:
+ * it fills the options column's height; the header strip stays at the top, the rest is centred.
  * Light / dark follow the back office. Its own natural height.
  */
 export function FormPreview({
@@ -228,7 +240,6 @@ export function FormPreview({
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = {
     "--fa": color,
-    "--rc": RADII[corners].card,
     "--rb": RADII[corners].box,
     "--re": RADII[corners].el,
     fontFamily: fontCss(font),
@@ -236,54 +247,51 @@ export function FormPreview({
   } as CSSProperties;
   const line = "flex items-baseline justify-between gap-3";
   return (
-    <div className={cn("relative flex flex-1 flex-col justify-center rounded-xl border p-[calc(var(--aw-px)*14)]", PAGE_BG[background])}>
+    <div className={cn("relative flex flex-1 flex-col rounded-xl border border-dashed", PAGE_BG[background])}>
       <span aria-hidden className="absolute -top-2 left-3 z-10 bg-background px-1.5 text-[calc(var(--aw-px)*11)] leading-4 text-muted-foreground">
         Preview
       </span>
-      <div
-        role="img"
-        aria-label="Preview of the booking form"
-        className="flex flex-col gap-[0.9em] overflow-hidden rounded-(--rc) border bg-card p-[1.2em] text-card-foreground shadow-sm"
-        style={style}
-      >
-        <div className="-mx-[1.2em] -mt-[1.2em] flex items-center gap-[0.6em] border-b px-[1.2em] pt-[1.05em] pb-[0.8em]">
+      <div role="img" aria-label="Preview of the booking form" className="flex flex-1 flex-col gap-[0.9em] p-[1.3em] text-card-foreground" style={style}>
+        <div className="flex items-center gap-[0.6em]">
           <span className="grid size-[2em] flex-none place-items-center rounded-(--rb) bg-(--fa) text-white">
             <span className="text-[0.72em] font-bold tracking-tight">AW</span>
           </span>
           {header === "logo_name" && <span className="font-semibold">Atlas Wings</span>}
         </div>
-        <div className="flex items-center justify-between gap-2 rounded-(--re) border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.85em] py-[0.6em]">
-          <span className="flex items-center gap-[0.55em]">
-            <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
-              <span className="size-[0.4em] rounded-full bg-white" />
+        <div className="flex flex-1 flex-col justify-center gap-[0.9em]">
+          <div className="flex items-center justify-between gap-2 rounded-(--re) border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,transparent)] px-[0.85em] py-[0.6em]">
+            <span className="flex items-center gap-[0.55em]">
+              <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
+                <span className="size-[0.4em] rounded-full bg-white" />
+              </span>
+              <span className="font-medium">Group tour</span>
             </span>
-            <span className="font-medium">Group tour</span>
-          </span>
-          <span className="font-semibold">€17</span>
-        </div>
-        <div className="rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
-          <p className="font-semibold">Guided group tour + lunch</p>
-          <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
-          <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
-            <span className={line}>
-              <span className="text-muted-foreground">2 × Adult</span>
-              <span className="tabular-nums">€34</span>
-            </span>
-            <span className={line}>
-              <span className="text-muted-foreground">1 × Child</span>
-              <span className="tabular-nums">€10.20</span>
+            <span className="font-semibold">€17</span>
+          </div>
+          <div className="rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
+            <p className="font-semibold">Guided group tour + lunch</p>
+            <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
+            <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
+              <span className={line}>
+                <span className="text-muted-foreground">2 × Adult</span>
+                <span className="tabular-nums">€34</span>
+              </span>
+              <span className={line}>
+                <span className="text-muted-foreground">1 × Child</span>
+                <span className="tabular-nums">€10.20</span>
+              </span>
+            </div>
+            <span className={cn(line, "mt-[0.6em] border-t border-dashed pt-[0.6em] font-semibold")}>
+              <span>Total</span>
+              <span className="text-[1.1em] tabular-nums">€44.20</span>
             </span>
           </div>
-          <span className={cn(line, "mt-[0.6em] border-t border-dashed pt-[0.6em] font-semibold")}>
-            <span>Total</span>
-            <span className="text-[1.1em] tabular-nums">€44.20</span>
-          </span>
+          <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
+            <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
+            Free cancellation up to 24 hours before.
+          </p>
+          <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-white">Pay €44.20</span>
         </div>
-        <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
-          <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
-          Free cancellation up to 24 hours before.
-        </p>
-        <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-white">Pay €44.20</span>
       </div>
     </div>
   );
