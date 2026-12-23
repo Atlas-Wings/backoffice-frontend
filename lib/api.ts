@@ -110,7 +110,8 @@ async function readError(res: Response): Promise<ApiError> {
   let data: Record<string, unknown> | undefined;
   try {
     data = JSON.parse(body);
-    if (typeof data?.error === "string") code = data.error;
+    const raw = data?.code ?? data?.error;
+    if (typeof raw === "string") code = raw;
   } catch {
     // Not JSON: keep the generic message.
   }
