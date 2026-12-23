@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DROPOFF_ADDRESS_MAX, DROPOFF_NAME_MAX, GUIDE_LANGUAGES, GUIDE_TYPES, OTHER_LANGUAGE_MAX, PRIVACY_CHOICES, euro, type DropoffMode, type GuideLanguage } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconClock, IconLocation, IconLock, IconPeople, IconTick } from "./icons";
+import { IconClock, IconLocation, IconLock, IconPeople } from "./icons";
 import type { MapFound } from "./pickup-map";
 import { RadiusZones } from "./product-pickup";
 import { BlockTitle, Err, Field, MoneyBox, NOTE, NumberBox } from "./product-fields";
@@ -181,17 +181,26 @@ export function GuideBlock({ option: o, issues, onChange }: { option: OptionRow;
                     <button
                       key={l.value}
                       type="button"
-                      aria-pressed={on}
+                      role="checkbox"
+                      aria-checked={on}
                       onClick={() => toggleLang(l.value)}
                       className={cn(
                         // Owner: flat (no outline): flag + name; on = a soft background.
-                        "inline-flex h-8 items-center gap-2 rounded-full px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10",
+                        "inline-flex h-8 items-center gap-2 rounded-full pr-3 pl-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-10",
                         on ? "bg-primary/10 font-medium text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
                       )}
                     >
+                      {/* Owner: a round mark before the flag. Several languages can be on, so it is a round
+                          checkbox (a tick when on), not a radio. */}
+                      <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full border", on ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/45 bg-background")}>
+                        {on && (
+                          <svg viewBox="0 0 16 16" className="size-2.5" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M3.5 8.5l3 3 6-7" />
+                          </svg>
+                        )}
+                      </span>
                       {l.flag ? <Flag iso={l.flag} /> : <span aria-hidden className="inline-grid h-3.5 w-5 place-items-center rounded-sm bg-muted text-[0.625rem] font-semibold">+</span>}
                       {l.label}
-                      {on && <IconTick className="size-3.5 text-primary" />}
                     </button>
                   );
                 })}
