@@ -88,25 +88,50 @@ export function FontSelect({ value, onChange, changed, bones }: { value: FormFon
   );
 }
 
-/** A small live preview: one line of text, a selected option chip, the Pay button. */
+/**
+ * The live preview (owner: a big card, as tall as the 3 setting rows): the chosen
+ * option, a mini receipt (title, ticket lines, total), one text line and the Pay
+ * button, in the chosen colour, size (em units from one font size) and font.
+ */
 export function FormPreview({ accent, size, font, bones }: { accent: string; size: number; font: FormFont; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*150)] w-[calc(var(--aw-px)*300)] rounded-xl max-md:w-full")} />;
+  if (bones) return <span className={cn(BONE, "block min-h-[calc(var(--aw-px)*260)] flex-1 rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = { "--fa": color, fontFamily: fontCss(font), fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})` } as CSSProperties;
+  const line = "flex items-baseline justify-between gap-3";
   return (
-    <div aria-label="Preview of the booking form" role="img" className="w-[calc(var(--aw-px)*300)] rounded-xl border bg-white p-[1.1em] text-neutral-900 shadow-xs max-md:w-full" style={style}>
-      <p className="text-[0.85em] text-neutral-500">Sat 12 Jul · 06:00 · 2 adults</p>
-      <p className="mt-[0.15em] font-semibold">Sunrise balloon flight</p>
-      <span className="mt-[0.8em] flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_8%,white)] px-[0.8em] py-[0.55em]">
-        <span className="flex items-center gap-[0.5em]">
+    <div role="img" aria-label="Preview of the booking form" className="flex flex-1 flex-col gap-[0.9em] rounded-xl border bg-white p-[1.2em] text-neutral-900 shadow-xs" style={style}>
+      <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_8%,white)] px-[0.85em] py-[0.6em]">
+        <span className="flex items-center gap-[0.55em]">
           <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
             <span className="size-[0.4em] rounded-full bg-white" />
           </span>
           <span className="font-medium">Shared basket</span>
         </span>
         <span className="font-semibold text-(--fa)">1 950 MAD</span>
-      </span>
-      <span className="mt-[0.8em] flex h-[2.6em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay 3 900 MAD</span>
+      </div>
+      <div className="rounded-[0.6em] bg-neutral-50 px-[0.95em] py-[0.8em] ring-1 ring-neutral-200/80">
+        <p className="font-semibold">Sunrise balloon flight</p>
+        <p className="text-[0.85em] text-neutral-500">Sat 12 Jul · 06:00 · Shared basket</p>
+        <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
+          <span className={line}>
+            <span className="text-neutral-600">2 × Adult</span>
+            <span className="tabular-nums">3 900 MAD</span>
+          </span>
+          <span className={line}>
+            <span className="text-neutral-600">1 × Child</span>
+            <span className="tabular-nums">975 MAD</span>
+          </span>
+        </div>
+        <span className={cn(line, "mt-[0.6em] border-t border-dashed border-neutral-300 pt-[0.6em] font-semibold")}>
+          <span>Total</span>
+          <span className="text-[1.1em] text-(--fa) tabular-nums">4 875 MAD</span>
+        </span>
+      </div>
+      <p className="flex items-center gap-[0.45em] text-[0.88em] text-neutral-600">
+        <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
+        Free cancellation up to 24 hours before.
+      </p>
+      <span className="mt-auto flex h-[2.7em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay 4 875 MAD</span>
     </div>
   );
 }
