@@ -46,7 +46,14 @@ export type FormSettings = {
 };
 
 /** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 50 to 150 (%) in steps of 5, font id. Left out on PUT = kept. */
-export type Appearance = { accent: string; size: FormSize; font: FormFont };
+/** `header`: null = the server has no header key yet (the row is locked, nothing is sent). */
+export type Appearance = { accent: string; size: FormSize; font: FormFont; header: FormHeader | null };
+/** Owner (batch 16c): the top of both forms shows the brand logo and name, or only the logo. */
+export const HEADERS = [
+  { value: "logo_name", label: "Logo and name" },
+  { value: "logo_only", label: "Logo only" },
+] as const;
+export type FormHeader = (typeof HEADERS)[number]["value"];
 /** The owner picks any size from 50% to 150%, in steps of 5 (the server checks the same). */
 export const SIZE = { min: 50, max: 150, step: 5 } as const;
 export type FormSize = number;
@@ -79,7 +86,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
-  appearance: { accent: "#008768", size: 90, font: "jakarta" },
+  appearance: { accent: "#008768", size: 90, font: "jakarta", header: "logo_name" },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -135,6 +142,9 @@ export type Draft = {
   accent: string;
   size: string;
   font: FormFont;
+  /** Batch 16c: false = the server sends no appearance.header yet (the row is locked, nothing is sent). */
+  headerKnown: boolean;
+  header: FormHeader;
 };
 export type DraftKey = keyof Draft;
 
@@ -165,6 +175,7 @@ export function normalize(raw: unknown): FormSettings {
             accent: typeof r.appearance.accent === "string" && isHex(r.appearance.accent) ? r.appearance.accent.toLowerCase() : d.appearance!.accent,
             size: sizeOk(Number(r.appearance.size)) ? Number(r.appearance.size) : d.appearance!.size,
             font: FORM_FONTS.some((f) => f.id === r.appearance.font) ? r.appearance.font : d.appearance!.font,
+            header: HEADERS.some((h) => h.value === r.appearance.header) ? r.appearance.header : null,
           }
         : null,
     onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
@@ -196,6 +207,8 @@ export function toDraft(s: FormSettings): Draft {
     accent: s.appearance?.accent ?? DEFAULTS.appearance!.accent,
     size: String(s.appearance?.size ?? DEFAULTS.appearance!.size),
     font: s.appearance?.font ?? DEFAULTS.appearance!.font,
+    headerKnown: !!s.appearance?.header,
+    header: s.appearance?.header ?? "logo_name",
   };
 }
 
@@ -222,13 +235,13 @@ export function toBody(d: Draft) {
     contact: { languages: d.languages, allowPasteConfirmEmail: false },
     help: { whatsappNumber: helpE164(d) ?? null },
     ...(d.payKnown ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } } : {}),
-    ...(d.appKnown ? { appearance: { accent: d.accent.trim().toLowerCase(), size: Number(d.size), font: d.font } } : {}),
+    ...(d.appKnown ? { appearance: { accent: d.accent.trim().toLowerCase(), size: Number(d.size), font: d.font, ...(d.headerKnown ? { header: d.header } : {}) } } : {}),
   };
 }
 
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
-  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "payRule"].includes(k));
+  const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter((k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "payRule"].includes(k));
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
   if (ruleKey(d.payRule) !== ruleKey(saved.payRule)) out.push("payRule");
   const now = helpE164(d);

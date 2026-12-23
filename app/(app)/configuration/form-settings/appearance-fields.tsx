@@ -9,7 +9,7 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconSuccess } from "@/components/app/icons";
 import { cn } from "@/lib/utils";
 import { BONE } from "../../settings/general/parts";
-import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormFont } from "./parts";
+import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormFont, type FormHeader } from "./parts";
 
 // Batch 16c: Configuration › Form settings › Appearance (both public forms).
 // The accent swatches + a hex field, the font select (each name in its own font)
@@ -127,9 +127,10 @@ export function SizeField({ value, onChange, changed, invalid, bones }: { value:
 /**
  * The live preview (owner): the chosen option, a mini receipt (title, date, ticket lines,
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
- * font size) and font. Light / dark follow the back office. Its own natural height.
+ * font size) and font, under a tiny header strip (logo + name, or only the logo).
+ * Light / dark follow the back office. Its own natural height.
  */
-export function FormPreview({ accent, size, font, bones }: { accent: string; size: number; font: FormFont; bones?: boolean }) {
+export function FormPreview({ accent, size, font, header = "logo_name", bones }: { accent: string; size: number; font: FormFont; header?: FormHeader; bones?: boolean }) {
   if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*270)] rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = { "--fa": color, fontFamily: fontCss(font), fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})` } as CSSProperties;
@@ -140,6 +141,12 @@ export function FormPreview({ accent, size, font, bones }: { accent: string; siz
         Preview
       </span>
       <div role="img" aria-label="Preview of the booking form" className="flex flex-col gap-[0.9em] p-[1.2em]" style={style}>
+        <div className="-mx-[1.2em] -mt-[1.2em] flex items-center gap-[0.6em] border-b px-[1.2em] pt-[1.05em] pb-[0.8em]">
+          <span className="grid size-[2em] flex-none place-items-center rounded-[0.5em] bg-(--fa) text-white">
+            <span className="text-[0.72em] font-bold tracking-tight">AW</span>
+          </span>
+          {header === "logo_name" && <span className="font-semibold">Atlas Wings</span>}
+        </div>
         <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.85em] py-[0.6em]">
           <span className="flex items-center gap-[0.55em]">
             <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
