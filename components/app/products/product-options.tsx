@@ -14,6 +14,8 @@ import { IconChevronDown } from "@/components/app/icons";
 import { IconAddSquare, IconClock, IconCopy, IconCross, IconMenu, IconMore, IconPeople, IconPlus, IconTick, IconTrash } from "./icons";
 import { PickupBlock, pickupLine } from "./product-pickup";
 import { SafetyBlock } from "./product-safety";
+import { CopyItinerary, copiedItinerary, optionName } from "./itinerary-copy";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { DROP_LINE, HANDLE_CLASS, moved, useRowDrag } from "./row-drag";
 import { ItineraryBlock } from "./product-itinerary";
 import { PeopleBlock, ScheduleBlock } from "./product-schedule";
@@ -86,6 +88,13 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
     });
   const order = useReorder(draft.options, (next) => set("options", next));
   const edit = (key: string, change: Partial<OptionRow>) => set("options", (l) => l.map((o) => (o.key === key ? { ...o, ...change } : o)));
+  // Owner: copy an option's itinerary to others (new stops, same order); the targets become unsaved changes.
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const copyItinerary = (from: OptionRow, keys: string[]) => {
+    set("options", (l) => l.map((o) => (keys.includes(o.key) ? { ...o, itinerary: copiedItinerary(from.itinerary) } : o)));
+    const i = draft.options.findIndex((o) => o.key === keys[0]);
+    setToast({ id: Date.now(), text: `Itinerary copied to ${keys.length === 1 && i >= 0 ? optionName(draft.options[i], i) : `${keys.length} options`}` });
+  };
   const add = () => {
     const o = newOption();
     set("options", (l) => [...l, o]);
@@ -249,7 +258,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                     <DropoffBlock option={o} issues={issues} onChange={(dropoff) => edit(o.key, { dropoff })} />
                   </div>
                   <div>
-                    <ItineraryBlock option={o} productId={productId ?? null} issues={issues} onChange={(itinerary) => edit(o.key, { itinerary })} />
+                    <ItineraryBlock option={o} productId={productId ?? null} issues={issues} onChange={(itinerary) => edit(o.key, { itinerary })} copy={<CopyItinerary option={o} options={draft.options} onCopy={(keys) => copyItinerary(o, keys)} />} />
                   </div>
                 </div>
               )}
@@ -261,6 +270,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
           Add an option
         </Button>
       </div>
+      <TableToast toast={toast} onClose={() => setToast(null)} />
     </Card>
   );
 }

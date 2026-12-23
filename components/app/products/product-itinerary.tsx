@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Tip } from "@/components/app/tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -64,7 +64,7 @@ const timeText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h$
 
 type Preview = { key: string; state: "busy" | "ok" | "failed"; route: ItineraryRoute | null };
 
-export function ItineraryBlock({ option: o, productId, issues, onChange }: { option: OptionRow; productId: string | null; issues: Record<string, string>; onChange: (i: ItineraryDraft) => void }) {
+export function ItineraryBlock({ option: o, productId, issues, onChange, copy }: { option: OptionRow; productId: string | null; issues: Record<string, string>; onChange: (i: ItineraryDraft) => void; /** "Copy to option…" (the options section owns it). */ copy?: ReactNode }) {
   const it = o.itinerary;
   const e = (f: string) => issues[`opt:${o.key}:${f}`];
   const set = (change: Partial<ItineraryDraft>) => onChange({ ...it, ...change });
@@ -236,9 +236,12 @@ export function ItineraryBlock({ option: o, productId, issues, onChange }: { opt
         icon={<IconRoute className="size-4 text-muted-foreground" />}
         title="Itinerary"
         aside={
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {it.stops.length} {it.stops.length === 1 ? "stop" : "stops"} · {ITINERARY_STOPS_MAX} at most
-          </span>
+          <>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {it.stops.length} {it.stops.length === 1 ? "stop" : "stops"} · {ITINERARY_STOPS_MAX} at most
+            </span>
+            {copy}
+          </>
         }
       />
       <p className={NOTE}>Click the map or search to add a stop. Click a pin to see it; drag a pin to move it. The line follows the roads.</p>
