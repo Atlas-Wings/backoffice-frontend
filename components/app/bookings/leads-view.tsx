@@ -20,7 +20,7 @@ import { SearchBox } from "@/components/app/users/user-filters";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api";
 import { eur, timeText } from "@/lib/bookings";
-import { LEAD_PAGE_SIZE, LEAD_STATUSES, LEAD_STATUS_LABEL, leadsApi, type BookingLead, type LeadContact, type LeadPage, type LeadStatus } from "@/lib/leads";
+import { LEAD_PAGE_SIZE, LEAD_STATUSES, LEAD_STATUS_LABEL, leadPeople, leadsApi, type BookingLead, type LeadContact, type LeadPage, type LeadStatus } from "@/lib/leads";
 import { cn } from "@/lib/utils";
 import { IconMail, IconUnfinished, IconWhatsapp, Thumb, phoneText, received, tripDay, waLink } from "./parts";
 
@@ -36,10 +36,24 @@ type Open = Exclude<LeadStatus, "CONVERTED">;
 
 /** "Step 2 · trip chosen" / "Step 3 · their details". */
 const stepText = (l: BookingLead) => (l.lastStep === 3 ? "Step 3 · details" : "Step 2 · trip");
-const tripText = (l: BookingLead) => [l.tripDate ? tripDay(l.tripDate) : null, l.tripDate ? timeText(l.startTime) : null, l.peopleText].filter(Boolean).join(" · ");
+const tripText = (l: BookingLead) => [l.date ? tripDay(l.date) : null, l.date ? timeText(l.time) : null, leadPeople(l)].filter(Boolean).join(" · ");
+const SAFETY: Record<string, string> = { child_seat: "Child seat", booster: "Booster seat" };
+/** "Child seat × 1 · 1 add-on · pickup later": what they picked besides tickets. */
+const choicesText = (l: BookingLead) => {
+  const c = l.choices;
+  if (!c) return "";
+  const extras = (c.extras ?? []).filter((x) => x.quantity > 0);
+  return [
+    ...(c.safety ?? []).filter((x) => x.quantity > 0).map((x) => `${SAFETY[x.kind] ?? x.kind} × ${x.quantity}`),
+    extras.length ? (extras.length === 1 && extras[0].name ? extras[0].name : `${extras.length} add-on${extras.length === 1 ? "" : "s"}`) : null,
+    c.pickup === "later" ? "pickup later" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
 /** WhatsApp text: a short hello about the trip they chose. */
 const hello = (l: BookingLead) =>
-  `Hello${l.name ? ` ${l.name.split(/[\s,]/)[0]}` : ""}, this is ${l.brand?.name ?? "Atlas Wings"}. You started a booking for ${l.product.name}${l.tripDate ? ` on ${tripDay(l.tripDate)}` : ""}. Can we help you finish it?`;
+  `Hello${l.fullName ? ` ${l.fullName.split(/[\s,]/)[0]}` : ""}, this is ${"Atlas Wings"}. You started a booking for ${l.product.name}${l.date ? ` on ${tripDay(l.date)}` : ""}. Can we help you finish it?`;
 
 /** WhatsApp + email links (or "No contact"). */
 function ContactLinks({ l }: { l: BookingLead }) {
@@ -49,14 +63,14 @@ function ContactLinks({ l }: { l: BookingLead }) {
     <span className="flex items-center gap-1.5">
       {l.phone && (
         <TableTip label={`WhatsApp ${phoneText(l.phone)}`}>
-          <a href={waLink(l.phone, hello(l))} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.name ?? "the client"}`} className={cn(btn, "text-emerald-700 dark:text-emerald-400")}>
+          <a href={waLink(l.phone, hello(l))} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${l.fullName ?? "the client"}`} className={cn(btn, "text-emerald-700 dark:text-emerald-400")}>
             <IconWhatsapp />
           </a>
         </TableTip>
       )}
       {l.email && (
         <TableTip label={`Email ${l.email}`}>
-          <a href={`mailto:${l.email}?subject=${encodeURIComponent(`Your booking: ${l.product.name}`)}`} aria-label={`Email ${l.name ?? "the client"}`} className={cn(btn, "text-muted-foreground hover:text-foreground")}>
+          <a href={`mailto:${l.email}?subject=${encodeURIComponent(`Your booking: ${l.product.name}`)}`} aria-label={`Email ${l.fullName ?? "the client"}`} className={cn(btn, "text-muted-foreground hover:text-foreground")}>
             <IconMail />
           </a>
         </TableTip>
@@ -108,13 +122,14 @@ function columns(canEdit: boolean, setStatus: (l: BookingLead, s: Open) => void,
         { label: "Product", value: (l) => l.product.name },
         { label: "Option", value: (l) => l.optionName ?? "" },
         { label: "Trip", value: (l) => tripText(l) },
+        { label: "Choices", value: (l) => choicesText(l) },
       ],
       cell: (l) => (
         <span className="flex min-w-0 items-center gap-2.5">
-          <Thumb url={l.product.mainImageUrl} />
+          <Thumb url={null} />
           <span className={TWO}>
             <Truncate text={[l.product.name, l.optionName].filter(Boolean).join(" · ")} className="font-medium" />
-            <Truncate text={tripText(l) || "No date yet"} className={SUB} />
+            <Truncate text={[tripText(l) || "No date yet", choicesText(l)].filter(Boolean).join(" · ")} className={SUB} />
           </span>
         </span>
       ),
@@ -132,8 +147,8 @@ function columns(canEdit: boolean, setStatus: (l: BookingLead, s: Open) => void,
       id: "total",
       label: "Est. total",
       width: "92px",
-      csv: [{ label: "Estimated total", value: (l) => (l.total != null ? eur(l.total) : "") }],
-      cell: (l) => <span className="block text-right font-semibold tabular-nums">{l.total != null ? eur(l.total) : "—"}</span>,
+      csv: [{ label: "Estimated total", value: (l) => (l.estimatedTotal != null ? eur(l.estimatedTotal) : "") }],
+      cell: (l) => <span className="block text-right font-semibold tabular-nums">{l.estimatedTotal != null ? eur(l.estimatedTotal) : "—"}</span>,
       skeleton: () => <Bone w={40} h={10} className="ml-auto" />,
     },
     {
@@ -141,14 +156,14 @@ function columns(canEdit: boolean, setStatus: (l: BookingLead, s: Open) => void,
       label: "Client",
       minWidth: 220,
       csv: [
-        { label: "Name", value: (l) => l.name ?? "" },
+        { label: "Name", value: (l) => l.fullName ?? "" },
         { label: "Email", value: (l) => l.email ?? "" },
         { label: "Phone", value: (l) => (l.phone ? phoneText(l.phone) : "") },
       ],
       cell: (l) =>
-        l.name || l.email || l.phone ? (
+        l.fullName || l.email || l.phone ? (
           <span className={TWO}>
-            <Truncate text={l.name ?? "No name"} className={cn("font-medium", !l.name && "text-muted-foreground")} />
+            <Truncate text={l.fullName ?? "No name"} className={cn("font-medium", !l.fullName && "text-muted-foreground")} />
             <Truncate text={[l.email, l.phone ? phoneText(l.phone) : null].filter(Boolean).join(" · ") || "No contact"} className={SUB} />
           </span>
         ) : (
@@ -182,7 +197,7 @@ function columns(canEdit: boolean, setStatus: (l: BookingLead, s: Open) => void,
           // The select's own clicks never open anything else in the row.
           <span onClick={(e) => e.stopPropagation()}>
             <OptionSelect
-              label={`Status of ${l.name ?? "this client"}`}
+              label={`Status of ${l.fullName ?? "this client"}`}
               value={l.status}
               onChange={(v) => setStatus(l, v as Open)}
               options={LEAD_STATUSES.map((s) => ({ value: s, label: LEAD_STATUS_LABEL[s] }))}
@@ -264,7 +279,7 @@ export function LeadsView({ loading }: { loading?: boolean }) {
       setData((d) => (d ? { ...d, items: d.items.map((x) => (x.id === l.id ? { ...x, status: s } : x)) } : d));
       leadsApi.setStatus(l.id, s).then(
         () => {
-          say(`${l.name ?? "Client"}: ${LEAD_STATUS_LABEL[s]}.`);
+          say(`${l.fullName ?? "Client"}: ${LEAD_STATUS_LABEL[s]}.`);
           // The Status filter's counts follow (no reload: the row stays where it is).
           setData((d) => (d?.counts ? { ...d, counts: { ...d.counts, [l.status]: Math.max(0, (d.counts[l.status] ?? 1) - 1), [s]: (d.counts[s] ?? 0) + 1 } } : d));
         },
@@ -395,7 +410,7 @@ export function LeadsView({ loading }: { loading?: boolean }) {
                   <TableTip label="Delete" side="left">
                     <button
                       type="button"
-                      aria-label={`Delete the unfinished booking of ${l.name ?? "this client"}`}
+                      aria-label={`Delete the unfinished booking of ${l.fullName ?? "this client"}`}
                       onClick={() => setDel([l])}
                       className="inline-grid size-7 place-items-center rounded-(--radius-control) text-muted-foreground opacity-60 outline-none group-hover/row:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
                     >
@@ -424,7 +439,7 @@ export function LeadsView({ loading }: { loading?: boolean }) {
         onOpenChange={(o) => !o && setDel(null)}
         destructive
         title={del && del.length > 1 ? `Delete ${del.length} unfinished bookings?` : "Delete this unfinished booking?"}
-        description={del && del.length > 1 ? "They leave the list for everyone. This can't be undone." : `${del?.[0]?.name ?? "The client"}'s trip choice leaves the list. This can't be undone.`}
+        description={del && del.length > 1 ? "They leave the list for everyone. This can't be undone." : `${del?.[0]?.fullName ?? "The client"}'s trip choice leaves the list. This can't be undone.`}
         confirmLabel="Delete"
         pendingLabel="Deleting…"
         onConfirm={async () => {
@@ -463,10 +478,10 @@ function LeadCards({ rows, canEdit, setStatus, onDelete }: { rows: BookingLead[]
               <b className="truncate font-semibold">{l.product.name}</b>
               <small className={SUB}>{tripText(l)}</small>
             </span>
-            <b className="shrink-0 tabular-nums">{l.total != null ? eur(l.total) : ""}</b>
+            <b className="shrink-0 tabular-nums">{l.estimatedTotal != null ? eur(l.estimatedTotal) : ""}</b>
           </span>
           <span className={cn(TWO, "text-sm")}>
-            <span className="truncate">{l.name ?? <span className="text-muted-foreground">No name</span>}</span>
+            <span className="truncate">{l.fullName ?? <span className="text-muted-foreground">No name</span>}</span>
             <small className={SUB}>{[l.email, l.phone ? phoneText(l.phone) : null].filter(Boolean).join(" · ") || "No contact"} · {stepText(l)} · {received(l.createdAt)}</small>
           </span>
           <span className="flex items-center gap-2">
