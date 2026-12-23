@@ -19,6 +19,7 @@ import { IconDownload, IconFilter } from "@/components/app/icons";
 import { IconArrowLeft } from "@/components/app/products/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { ReloadButton } from "@/components/app/reload-button";
+import { leadsApi } from "@/lib/leads";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsCount, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -58,6 +59,7 @@ import {
   Assigned,
   IconAdd,
   IconArchive,
+  IconUnfinished,
   IconCalendarB,
   IconCancel,
   IconCard,
@@ -136,7 +138,7 @@ const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId, f.picku
  * The status tabs (owner): the same look and size as the Users page tabs (components/ui/tabs, the
  * users toolbar pattern): as tall as the toolbar's controls (30px desktop, 44px phones). Counts inside.
  */
-function StatusTabs({ value, counts, onPick, onArchive, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; /** The Archive button after the tabs. */ onArchive: () => void; phone?: boolean }) {
+function StatusTabs({ value, counts, onPick, onArchive, unfinished, phone }: { value: Tab; counts: BookingPage["counts"] | null; onPick: (s: Tab) => void; /** The Archive button after the tabs. */ onArchive: () => void; /** Batch 21: the NEW unfinished bookings (null = not known yet). */ unfinished: number | null; phone?: boolean }) {
   // Owner: DONE bookings are in the archive, not in All, so there is no Done tab.
   const tabs: Tab[] = ["", "NEW", ...((counts?.toCheck ?? 0) > 0 || value === "TO_CHECK" ? (["TO_CHECK"] as Tab[]) : []), ...BOOKING_STATUSES.slice(1).filter((s) => s !== "DONE")];
   const id = (s: Tab) => s || "all";
@@ -171,6 +173,25 @@ function StatusTabs({ value, counts, onPick, onArchive, phone }: { value: Tab; c
         })}
       </TabsList>
     </Tabs>
+    {/* Batch 21: Unfinished bookings, icon only, between the tabs and Archive; the badge = NEW ones. */}
+    <Tip label={unfinished ? `Unfinished bookings · ${unfinished} new` : "Unfinished bookings"}>
+      <Link
+        href="/bookings/unfinished"
+        aria-label={unfinished ? `Unfinished bookings, ${unfinished} new` : "Unfinished bookings"}
+        className={cn(
+          buttonVariants({ variant: "outline" }),
+          "relative shrink-0 rounded-(--radius-control) bg-muted/50 p-0 text-muted-foreground hover:text-foreground",
+          phone ? "size-11" : "size-[calc(var(--aw-px)*30)]"
+        )}
+      >
+        <IconUnfinished className={phone ? "size-[calc(var(--aw-px)*18)]" : "size-[calc(var(--aw-px)*15)]"} />
+        {unfinished ? (
+          <span aria-hidden className="absolute -top-1.5 -right-1.5 grid h-[calc(var(--aw-px)*16)] min-w-[calc(var(--aw-px)*16)] place-items-center rounded-full bg-amber-500 px-1 text-[calc(var(--aw-px)*10)] leading-none font-semibold text-white tabular-nums ring-2 ring-background dark:text-amber-950">
+            {unfinished > 99 ? "99+" : unfinished}
+          </span>
+        ) : null}
+      </Link>
+    </Tip>
     {/* Owner: icon only, as tall as the tabs; opens the archive (?view=archive). */}
     <Tip label="Archive">
       <Button
@@ -616,6 +637,19 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
   const phone = useIsMobile();
   // The archive (owner): its own URL (?view=archive), so Back returns to the list; switched here, no reload.
   const [archive, setArchive] = useState(archiveAtLoad);
+  // Batch 21: the NEW unfinished bookings for the button's badge (again on each reload of the list).
+  const [unfinishedNew, setUnfinishedNew] = useState<number | null>(null);
+  useEffect(() => {
+    if (loading) return;
+    let live = true;
+    leadsApi.newCount().then(
+      (n) => live && setUnfinishedNew(n),
+      () => live && setUnfinishedNew(null)
+    );
+    return () => {
+      live = false;
+    };
+  }, [loading]);
   const [f, setF] = useState<Filters>(() => (promoAtLoad ? { ...START, promo: promoAtLoad.toUpperCase() } : START));
   const [page, setPage] = useState(1);
   const [data, setData] = useState<BookingPage | null>(null);
@@ -1066,13 +1100,13 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
             </Button>
             <ReloadButton phone action={reloadList} disabled={loading || !data} />
           </div>
-          {!archive && <StatusTabs phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
+          {!archive && <StatusTabs unfinished={unfinishedNew} phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
           {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
           {data && data.totalItems > PAGE_SIZE && pager}
           <PhoneFilters f={f} set={set} options={options} open={phoneFilters} onOpenChange={setPhoneFilters} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
-          {!archive && <StatusTabs value={f.status} counts={loading ? null : (data?.counts ?? null)} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
+          {!archive && <StatusTabs unfinished={unfinishedNew} value={f.status} counts={loading ? null : (data?.counts ?? null)} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
           <DataTable<BookingRow>
             tableId={TABLE_ID}
             label="Bookings"
