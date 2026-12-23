@@ -588,8 +588,14 @@ const toRow = (b: Booking): BookingRow => ({
   locked: b.locked,
   toCheck: b.toCheck,
   paymentMethod: latestMethod(b),
+  ...latestDetail(b),
   promoCode: b.price.promo?.code ?? null,
 });
+/** The latest payment's card and who entered it (the list row's tooltip). */
+function latestDetail(b: Booking) {
+  const p = b.price.amountPaid > 0 ? (b.payments ?? []).find((x) => x.kind === "payment") : undefined;
+  return { paymentCardBrand: p?.cardBrand ?? null, paymentLast4: p?.last4 ?? null, paymentRecordedBy: p?.recordedBy ?? null };
+}
 /** Batch 16b: the latest payment's method (not refunds); paid without a row = cash; nothing paid = null. */
 function latestMethod(b: Booking): PayMethod | null {
   if (b.price.amountPaid <= 0) return null;

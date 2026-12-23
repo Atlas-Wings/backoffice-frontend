@@ -34,6 +34,7 @@ import {
   bookingsApi,
   eur,
   PAY_METHOD,
+  methodText,
   peopleShort,
   peopleText,
   timeText,
@@ -575,10 +576,11 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
  * card, PayPal, Cash), the tooltip says the method. `label`: the short name too (the table column).
  * Nothing paid = empty.
  */
-function MethodMark({ row, label }: { row: Pick<BookingRow, "paymentMethod">; label?: boolean }) {
+function MethodMark({ row, label }: { row: Pick<BookingRow, "paymentMethod" | "paymentCardBrand" | "paymentLast4" | "paymentRecordedBy">; label?: boolean }) {
   if (!row.paymentMethod) return null;
   const provider = providerOf(row.paymentMethod);
-  const tip = `Paid by ${PAY_METHOD[row.paymentMethod] ?? row.paymentMethod}${provider === "stripe" ? " (Stripe)" : ""}`;
+  // "Google Pay · Visa •••• 4242", "Card · Mastercard •••• 1111", "Cash · recorded by Sara".
+  const tip = [methodText({ method: row.paymentMethod, cardBrand: row.paymentCardBrand, last4: row.paymentLast4 }), row.paymentRecordedBy ? `recorded by ${row.paymentRecordedBy.name}` : null].filter(Boolean).join(" · ");
   return (
     <TableTip label={tip} side="top">
       <span role="img" aria-label={tip} className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">

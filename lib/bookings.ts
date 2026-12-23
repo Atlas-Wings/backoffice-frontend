@@ -59,6 +59,11 @@ export type BookingRow = {
   toCheck: boolean;
   /** Batch 16b: how the latest payment was made (null = nothing paid; older servers: left out). */
   paymentMethod?: PayMethod | null;
+  /** The latest payment's card ("visa") and last 4 digits (cards and wallets), else null. */
+  paymentCardBrand?: string | null;
+  paymentLast4?: string | null;
+  /** Who entered the latest payment by hand (null online). */
+  paymentRecordedBy?: { id: string; name: string } | null;
   /** Batch 17: the promo code used (null = none; older servers: left out). */
   promoCode?: string | null;
 };
