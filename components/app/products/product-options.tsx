@@ -14,6 +14,7 @@ import { IconChevronDown } from "@/components/app/icons";
 import { IconAddSquare, IconClock, IconCopy, IconCross, IconMenu, IconMore, IconPeople, IconPlus, IconTick, IconTrash } from "./icons";
 import { PickupBlock, pickupLine } from "./product-pickup";
 import { SafetyBlock } from "./product-safety";
+import { DROP_LINE, HANDLE_CLASS, moved, useRowDrag } from "./row-drag";
 import { ItineraryBlock } from "./product-itinerary";
 import { PeopleBlock, ScheduleBlock } from "./product-schedule";
 import { DropoffBlock, GuideBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
@@ -266,8 +267,15 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
 
 /** Price per people type (the enabled ones): price, optional old price, and what the form shows. */
 
-/** The product's perks with a switch each: ON = this option includes it. A perk not saved yet can't be picked. */
+/**
+ * The product's perks with a switch each: ON = this option includes it. A perk not saved yet can't be picked. The ON
+ * ones come first, in this option's own order (`perkIds` is sent in that order): drag them by the handle, or ↑ ↓ on
+ * it. A perk switched on goes to the end of that list.
+ */
 function OptionPerks({ extras, value, onChange }: { extras: ExtraRow[]; value: string[]; onChange: (ids: string[]) => void }) {
+  const on = value.filter((id) => extras.some((x) => x.id === id));
+  const { listRef, over, handle } = useRowDrag(on, (id, to) => onChange(moved(on, on.indexOf(id), to)));
+  const rows = [...on.map((id) => extras.find((x) => x.id === id)!), ...extras.filter((x) => !x.id || !on.includes(x.id))];
   return (
     <div className="flex flex-col gap-2">
       <BlockTitle icon={<IconAddSquare className="size-4 text-muted-foreground" />} title="Experience add-ons" />
@@ -275,16 +283,25 @@ function OptionPerks({ extras, value, onChange }: { extras: ExtraRow[]; value: s
         <p className={NOTE}>No add-ons yet. Add them in Experience add-ons; then switch on the ones this option includes.</p>
       ) : (
         <>
-          <p className={NOTE}>Only the add-ons switched on are offered with this option.</p>
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-0.5 max-md:grid-cols-1">
-            {extras.map((x) => {
-              const on = !!x.id && value.includes(x.id);
+          <p className={NOTE}>Only the add-ons switched on are offered with this option, in this order. Drag ⠿ to change it.</p>
+          <ul ref={listRef} className="flex flex-col">
+            {rows.map((x) => {
+              const i = x.id ? on.indexOf(x.id) : -1;
               const name = perkName({ type: x.type, item: x.item, name: x.name });
               return (
-                <li key={x.key}>
-                  <label className={cn("flex min-h-9 items-center gap-2.5 rounded-md px-1 text-sm", x.id ? "cursor-pointer hover:bg-muted/40" : "text-muted-foreground")} title={x.id ? undefined : "Save the product first: then it can be switched on here."}>
-                    <Switch checked={on} disabled={!x.id} onCheckedChange={(c) => x.id && onChange(c ? [...value, x.id] : value.filter((id) => id !== x.id))} aria-label={`${name} in this option`} />
-                    <span className="min-w-0 flex-1 truncate">{name || "—"}</span>
+                <li key={x.key} data-drag-row={i >= 0 ? "" : undefined} className={cn("flex min-h-9 items-center gap-1.5", i >= 0 && over?.key === x.id && "opacity-60", i >= 0 && over && over.to === i && over.key !== x.id && DROP_LINE)}>
+                  {i >= 0 ? (
+                    <Tip label="Drag to change the order. Keys: ↑ ↓">
+                      <button type="button" aria-label={`Move ${name || "add-on"}, place ${i + 1} of ${on.length}. Up and down arrows move it in the list.`} {...handle(x.id!, i)} className={HANDLE_CLASS}>
+                        <IconMenu aria-hidden className="size-3.5" />
+                      </button>
+                    </Tip>
+                  ) : (
+                    <span aria-hidden className="-ml-1 w-5 shrink-0 max-md:w-7" />
+                  )}
+                  <label className={cn("flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 text-sm", x.id ? "cursor-pointer hover:bg-muted/40" : "text-muted-foreground")} title={x.id ? undefined : "Save the product first: then it can be switched on here."}>
+                    <Switch checked={i >= 0} disabled={!x.id} onCheckedChange={(c) => x.id && onChange(c ? [...on, x.id] : on.filter((id) => id !== x.id))} aria-label={`${name} in this option`} />
+                    <span title={name || undefined} className={cn("min-w-0 flex-1 truncate", i < 0 && "text-muted-foreground")}>{name || "—"}</span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{perkPriceText({ pricing: x.pricing, price: x.price.trim() ? Number(x.price.replace(",", ".")) : 0 }, euro)}</span>
                   </label>
                 </li>
