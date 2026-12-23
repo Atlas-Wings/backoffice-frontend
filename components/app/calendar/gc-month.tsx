@@ -327,7 +327,7 @@ function Cell({ d, tags, lanes, style, className, list, cell, one, rowH, today, 
             {cell && !hatched && cell.price != null && (
               <span className="awc-pt">
                 {changed && <s className="awc-old">{euro(cell.basePrice)}</s>}
-                <span className={cn("awc-tg", changed && "ch")}>{euro(cell.price)}</span>
+                <span className={cn("awc-tg", changed && "ch", changed && (cell.price! > cell.basePrice! ? "up" : "down"))}>{euro(cell.price)}</span>
               </span>
             )}
             <Counts d={d} row className="[&>span:last-child]:hidden" />

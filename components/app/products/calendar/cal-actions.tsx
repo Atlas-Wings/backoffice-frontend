@@ -359,7 +359,7 @@ export function PriceDialog({
               <b className="flex items-center gap-1.5 font-semibold tabular-nums">
                 {euro(next)}
                 {change && next !== r.price && (
-                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[calc(var(--aw-px)*10.5)] font-semibold", next > r.price ? "bg-amber-500/15 text-amber-800 dark:text-amber-300" : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300")}>
+                  <span className={cn("inline-flex items-center gap-0.5 rounded px-1 py-px text-[calc(var(--aw-px)*10.5)] font-semibold", next > r.price ? "bg-destructive/12 text-destructive dark:bg-destructive/20" : "bg-emerald-600/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300")}>
                     {next > r.price ? <IconArrowUp className="size-2.5" /> : <IconArrowDown className="size-2.5" />}
                     {change.type === "percent" ? `${Math.abs(change.value)}%` : euro(Math.abs(next - r.price))}
                   </span>

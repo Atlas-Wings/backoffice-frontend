@@ -81,12 +81,14 @@ export function StopTag({ scope, className }: { scope?: string | null; className
     </span>
   );
 }
+/** Price colours (owner): up = red (the danger token), down = green; soft backgrounds, light and dark. */
+export const PRICE_UP = "bg-destructive/12 text-destructive dark:bg-destructive/20";
+export const PRICE_DOWN = "bg-emerald-600/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300";
 /** "↑ +20%" (+ the scope when the rule is not for all products: "↑ +20% · Ourika"). */
 export function RaiseTag({ raise, scope, className }: { raise: Raise; scope?: string | null; className?: string }) {
   const text = `${isLower(raise) ? "↓" : "↑"} ${raiseText(raise)}${scope ? ` · ${scope}` : ""}`;
-  // A lower (promo) is green with ↓, as the product calendar's price preview.
-  if (isLower(raise)) return <span className={cn(TAG, "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-emerald-950", className)}><Txt>{text}</Txt></span>;
-  return <span className={cn(TAG, "awc-acc-bg", className)}><Txt>{text}</Txt></span>;
+  // Owner: a raise is red (↑), a lower (promo) green (↓), both on a soft background (as the price previews).
+  return <span className={cn(TAG, isLower(raise) ? PRICE_DOWN : PRICE_UP, className)}><Txt>{text}</Txt></span>;
 }
 export function FullTag({ n, className }: { n: number; className?: string }) {
   return <span className={cn(TAG, "bg-destructive text-white", className)}><Txt>{n} full</Txt></span>;

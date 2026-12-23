@@ -42,6 +42,11 @@
 }
 .awc .awc-tg::before { content: ""; position: absolute; left: calc(var(--aw-px) * 7); top: 50%; width: calc(var(--aw-px) * 4); height: calc(var(--aw-px) * 4); margin-top: calc(var(--aw-px) * -2); border-radius: 50%; background: var(--cbg, var(--panel)); }
 .awc .awc-tg.ch { background: var(--acc); color: var(--acc-fg); }
+/* Owner: a raised day price is red, a lowered one green (soft backgrounds, as the calendar's price tags). */
+.awc .awc-tg.ch.up { background: color-mix(in oklab, var(--bad) 14%, var(--panel)); color: var(--bad); }
+.awc .awc-tg.ch.down { background: color-mix(in oklab, var(--good) 16%, var(--panel)); color: var(--good); }
+:root.dark .awc .awc-tg.ch.up, .dark .awc .awc-tg.ch.up { background: color-mix(in oklab, var(--bad) 22%, var(--panel)); }
+:root.dark .awc .awc-tg.ch.down, .dark .awc .awc-tg.ch.down { background: color-mix(in oklab, var(--good) 20%, var(--panel)); }
 .awc .awc-tg.sm { height: calc(var(--aw-px) * 18); font-size: calc(calc(var(--aw-px) * 11) * var(--fs)); padding: 0 calc(var(--aw-px) * 6) 0 calc(var(--aw-px) * 13); clip-path: polygon(calc(var(--aw-px) * 8) 0, 100% 0, 100% 100%, calc(var(--aw-px) * 8) 100%, 0 50%); }
 .awc .awc-tg.sm::before { left: calc(var(--aw-px) * 6); }
 .awc .awc-dim .awc-tg { opacity: 0.6; }

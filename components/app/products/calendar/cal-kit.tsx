@@ -60,7 +60,7 @@ export function DayPrice({ d, small, row, noOld }: { d: CalendarDay; small?: boo
       title={changed ? `Price changed for this day: ${euro(d.price)} (product price ${euro(d.basePrice)})` : `Day price ${euro(d.price)} (adult, cheapest option)`}
     >
       {changed && !noOld && <s className="awc-old">{euro(d.basePrice)}</s>}
-      <span className={cn("awc-tg", changed && "ch", small && "sm")}>{euro(d.price)}</span>
+      <span className={cn("awc-tg", changed && "ch", changed && (d.price! > d.basePrice! ? "up" : "down"), small && "sm")}>{euro(d.price)}</span>
     </span>
   );
 }
@@ -289,11 +289,21 @@ export function Legend() {
         icon={
           <>
             <s className="awc-old text-[calc(var(--aw-px)*10.5)]">€20</s>
-            <span className="awc-tg sm ch">€24</span>
+            <span className="awc-tg sm ch up">€24</span>
           </>
         }
       >
-        Price changed for this day
+        Raised price for this day
+      </LegendRow>
+      <LegendRow
+        icon={
+          <>
+            <s className="awc-old text-[calc(var(--aw-px)*10.5)]">€20</s>
+            <span className="awc-tg sm ch down">€16</span>
+          </>
+        }
+      >
+        Lowered price (promo)
       </LegendRow>
       <LegendRow icon={<Bookings n={9} />}>Bookings</LegendRow>
       <LegendRow icon={<span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground tabular-nums">26/30</span>}>Seats taken / limit</LegendRow>
