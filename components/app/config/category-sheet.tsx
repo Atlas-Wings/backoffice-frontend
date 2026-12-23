@@ -9,6 +9,7 @@ import { formName, useBookingForms } from "@/lib/booking-forms";
 import { effectiveForm, locate, subtreeIds, walk } from "./category-tree";
 import { ActiveRow, ConfigSheet, FIELD, Field, Note, RadioRows, Section, SheetAlert } from "./sheet-kit";
 import { sp } from "@/lib/px";
+import { Textarea } from "@/components/app/textarea";
 
 const NAME_MAX = 60;
 const DESC_MAX = 200;
@@ -196,7 +197,7 @@ export function CategorySheet({
           />
         </Field>
         <Field id="cat-desc" label="Short line" help={`One line. ${DESC_MAX} characters at most.`}>
-          <textarea
+          <Textarea
             id="cat-desc"
             name="description"
             defaultValue={category?.description ?? ""}

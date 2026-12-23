@@ -7,7 +7,7 @@ import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText } from "@/lib/products";
+import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTION_DESCRIPTION_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText } from "@/lib/products";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { IconChevronDown } from "@/components/app/icons";
@@ -18,6 +18,7 @@ import { PeopleBlock, ScheduleBlock } from "./product-schedule";
 import { DropoffBlock, GuideBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
 import { AREA, BlockTitle, Card, Err, Field, ListEditor, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
 import { generatedTimes, newKey, newOption, num, optionMinutes, optionProblems, optionTypes, type OptionRow, type ExtraRow, type TextItem } from "./product-model";
+import { Textarea } from "@/components/app/textarea";
 
 const copyItems = (l: TextItem[]) => l.map((i) => ({ key: newKey(), text: i.text }));
 
@@ -191,11 +192,12 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                       {!o.durationEdited && o.savedMinutes != null && o.savedMinutes % 60 !== 0 && <small className={NOTE}>Was {durationText(o.savedMinutes)}</small>}
                     </Field>
                     <Field id={`o-desc-${o.key}`} label="Short description" help="One line under the option name on the form." error={e("description")} className="col-span-2 col-start-2 row-span-2 row-start-1 max-md:col-span-1 max-md:col-start-1 max-md:row-span-1 max-md:row-auto">
-                      <textarea
+                      <Textarea
                         id={`o-desc-${o.key}`}
                         rows={2}
                         value={o.description}
-                        maxLength={200}
+                        maxLength={OPTION_DESCRIPTION_MAX}
+                        wrapperClassName="min-h-0 flex-1 max-md:flex-none"
                         onChange={(ev) => edit(o.key, { description: ev.target.value.replace(/\n/g, " ") })}
                         aria-invalid={e("description") ? true : undefined}
                         className={cn(AREA, "min-h-0 flex-1 resize-none max-md:min-h-20 max-md:flex-none")}

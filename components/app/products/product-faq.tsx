@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { IconArrowDown, IconArrowUp, IconFaq, IconMenu, IconPlus, IconTrash } from "./icons";
 import { AREA, Card, Err, NOTE, useReorder, type SectionProps } from "./product-fields";
 import { newKey, type FaqRow } from "./product-model";
+import { Textarea } from "@/components/app/textarea";
 
 // The product page's FAQ (design/product-faq): questions customers often ask, in order.
 
@@ -106,13 +107,12 @@ export function FaqSection({ draft, set, issues, changed, bad }: SectionProps & 
                     <label htmlFor={`faq-a-${f.key}`} className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
                       Answer
                     </label>
-                    <Counter n={f.answer.trim().length} max={FAQ_ANSWER_MAX} />
                   </span>
-                  <textarea
+                  <Textarea
                     id={`faq-a-${f.key}`}
                     rows={2}
                     value={f.answer}
-                    maxLength={FAQ_ANSWER_MAX + 100}
+                    maxLength={FAQ_ANSWER_MAX}
                     placeholder="e.g. Yes, a traditional lunch in a Berber village."
                     onChange={(e) => edit(f.key, { answer: e.target.value })}
                     aria-invalid={ea ? true : undefined}

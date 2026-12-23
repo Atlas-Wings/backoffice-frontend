@@ -61,6 +61,7 @@ import {
   tripDayLong,
   waLink,
 } from "./parts";
+import { Textarea } from "@/components/app/textarea";
 
 const ROW = "grid grid-cols-[calc(var(--aw-px)*136)_minmax(0,1fr)] items-start gap-x-3 py-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] max-md:grid-cols-[calc(var(--aw-px)*128)_minmax(0,1fr)]";
 const KEY = "flex items-center gap-2 whitespace-nowrap text-muted-foreground [&_svg]:size-3.5";
@@ -333,7 +334,7 @@ function NoteBox({ b, locked, onSaved, say }: { b: Booking; locked: boolean; onS
     }
   };
   return (
-    <textarea
+    <Textarea
       aria-label="Internal note"
       value={text}
       onChange={(e) => setText(e.target.value)}

@@ -7,6 +7,7 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { errorMessage } from "@/lib/api";
 import { bookingsApi, CANCEL_REASONS, timeText, type Booking, type CancelReason } from "@/lib/bookings";
 import { IconInfo, IconWarn, tripDay } from "./parts";
+import { Textarea } from "@/components/app/textarea";
 
 const NOTE_MAX = 500;
 
@@ -62,7 +63,7 @@ export function CancelDialog({ booking, onClose, onSaved }: { booking: Booking; 
             <label htmlFor="cancel-note" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
               Note {reason !== "other" && <span className="font-normal text-muted-foreground">Optional</span>}
             </label>
-            <textarea
+            <Textarea
               id="cancel-note"
               value={note}
               onChange={(e) => {

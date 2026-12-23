@@ -30,6 +30,7 @@ import { actionLogUrl, CONFIG_PATHS, toList, type Category } from "@/lib/config"
 import { cn } from "@/lib/utils";
 import { FormSettingsView } from "./form-settings-view";
 import { preloadTransfer, TransferTab } from "./transfer-tab";
+import { Textarea } from "@/components/app/textarea";
 
 // Configuration › Form settings (batch-5 §5, batch-9 §3): Users-style tabs Settings | Forms (?tab=forms).
 // Forms: a real data table like the other lists. Name, Key, URL (opens in a new tab), Categories (the
@@ -443,7 +444,7 @@ function FormSheet({
           <Input id="bf-url" value={url} onChange={(e) => setUrl(e.target.value.trim())} maxLength={200} inputMode="url" placeholder="https://book.atlaswings.ma" autoComplete="off" readOnly={pending} aria-invalid={errs.url ? true : undefined} className={FIELD} />
         </Field>
         <Field id="bf-desc" label="Short description" help={`Optional. One line, ${FORM_DESCRIPTION_MAX} characters at most.`}>
-          <textarea
+          <Textarea
             id="bf-desc"
             rows={2}
             value={description}

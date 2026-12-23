@@ -21,6 +21,7 @@ import { SlugField } from "./product-slug";
 import { CategoryPicker } from "./parts";
 import { AREA, CHANGED, Card, Err, Field, ListEditor, NOTE, NumberBox, type SectionProps } from "./product-fields";
 import type { PeopleCell } from "./product-model";
+import { Textarea } from "@/components/app/textarea";
 
 // The product page's sections (design/products/v2). Options and prices: product-options.tsx.
 
@@ -81,28 +82,23 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
       <LabelChipRow draft={draft} set={set} changed={changed} />
       <LabelChipRow kind="destinations" draft={draft} set={set} changed={changed} />
       <Field id="p-overview" label="Overview" help={`Shown at the top of the form. ${OVERVIEW_MAX} characters max.`} error={issues.overview}>
-        <span className="relative block">
-          <textarea
+          <Textarea
             id="p-overview"
             rows={2}
             value={draft.overview}
-            maxLength={OVERVIEW_MAX + 40}
+            maxLength={OVERVIEW_MAX}
             placeholder="One or two lines about the trip, e.g. A day in the Atlas Mountains with lunch in a Berber village."
             onChange={(e) => set("overview", e.target.value.replace(/\n/g, " "))}
             aria-invalid={issues.overview ? true : undefined}
-            className={cn(AREA, "resize-none pr-16 max-md:min-h-28", changed.has("overview") && !issues.overview && CHANGED)}
+            className={cn(AREA, "resize-none max-md:min-h-28", changed.has("overview") && !issues.overview && CHANGED)}
           />
-          <span className={cn("absolute right-2.5 bottom-2 text-[calc(var(--aw-px)*11)] tabular-nums", draft.overview.trim().length > OVERVIEW_MAX ? "text-destructive" : "text-muted-foreground")}>
-            {draft.overview.trim().length}/{OVERVIEW_MAX}
-          </span>
-        </span>
       </Field>
       <Field id="p-description" label="Description" optional error={issues.description}>
-        <textarea
+        <Textarea
           id="p-description"
           rows={5}
           value={draft.description}
-          maxLength={DESCRIPTION_MAX + 100}
+          maxLength={DESCRIPTION_MAX}
           placeholder="Full details: the program, the stops, what the client will see and do."
           onChange={(e) => set("description", e.target.value)}
           aria-invalid={issues.description ? true : undefined}

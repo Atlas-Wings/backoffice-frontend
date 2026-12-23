@@ -13,6 +13,7 @@ import { AREA, BlockTitle, Err, Field, NOTE, NumberBox } from "./product-fields"
 import { MAP_ROW } from "./product-pickup";
 import { Segmented } from "./product-option-more";
 import { newKey, stopsKey, type ItineraryDraft, type OptionRow, type StopDraft } from "./product-model";
+import { Textarea } from "@/components/app/textarea";
 
 // The itinerary of an option (design/option-itinerary): numbered stops on the pickup map, joined by
 // the road line. The server makes the stored route on save; while editing, the preview call draws it.
@@ -209,10 +210,10 @@ export function ItineraryBlock({ option: o, productId, issues, onChange }: { opt
         <Input id={`it-stop-${s.key}`} value={s.name} maxLength={STOP_NAME_MAX + 10} placeholder="e.g. Ourika Valley" aria-invalid={se("name") ? true : undefined} onChange={(ev) => editStop(s.key, { name: ev.target.value })} />
       </Field>
       <Field label="What you’ll do" error={se("activity")}>
-        <textarea
+        <Textarea
           rows={3}
           value={s.activity}
-          maxLength={STOP_ACTIVITY_MAX + 20}
+          maxLength={STOP_ACTIVITY_MAX}
           placeholder="e.g. Visit a Berber house, tea and bread"
           aria-label="What you’ll do"
           aria-invalid={se("activity") ? true : undefined}

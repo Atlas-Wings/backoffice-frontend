@@ -48,6 +48,7 @@ import {
 import { cn } from "@/lib/utils";
 import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
 import { TIMES } from "./parts";
+import { Textarea } from "@/components/app/textarea";
 
 // Configuration › Form settings › Transfer form (design/transfer-form/SPEC.md §3, §5–6, api-contract.md (a),
 // approved shots backoffice/b01–b41). The Settings tab's look: sections, label left / control right, and
@@ -805,9 +806,8 @@ function Seg({ label, value, options, onChange, changed, disabled, bones }: { la
 function TextArea({ id, label, value, max, rows, placeholder, onChange, changed, invalid, bones }: { id: string; label: string; value: string; max: number; rows: number; placeholder?: string; onChange: (v: string) => void; changed?: boolean; invalid?: boolean; bones?: boolean }) {
   if (bones) return <span className={cn(BONE, "block h-16 w-full rounded-lg")} />;
   return (
-    <div className="relative">
-      <textarea id={id} aria-label={label} rows={rows} value={value} maxLength={max + 20} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} className={cn(AREA, changed && CHANGED)} />
-      {value.length > max * 0.8 && <span className={cn("absolute right-2.5 bottom-1.5 text-[calc(var(--aw-px)*11)] tabular-nums", value.length > max ? "text-destructive" : "text-muted-foreground")}>{value.length}/{max}</span>}
+    <div>
+      <Textarea id={id} aria-label={label} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} className={cn(AREA, changed && CHANGED)} />
     </div>
   );
 }

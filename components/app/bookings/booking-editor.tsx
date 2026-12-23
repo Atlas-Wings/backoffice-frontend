@@ -20,6 +20,7 @@ import { guideText, weekdayOf } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
+import { Textarea } from "@/components/app/textarea";
 
 /** The products map (client-only, Leaflet), for a drop-off point inside the option's rings (batch 13). */
 const ZoneMap = dynamic(() => import("@/components/app/products/pickup-map"), { ssr: false, loading: () => <span aria-hidden className="block h-full w-full animate-pulse bg-muted motion-reduce:animate-none" /> });
@@ -1024,7 +1025,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
               </Field>
             )}
             <Field id="nb-note" label="Internal note" optional changed={changed("note")} hint="Only the team sees it.">
-              <textarea
+              <Textarea
                 id="nb-note"
                 value={d.note}
                 onChange={(e) => set({ note: e.target.value })}
