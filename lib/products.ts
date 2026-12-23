@@ -121,6 +121,8 @@ export type ProductOptionItem = {
   people?: OptionPeople | null;
   /** batch-6 §1: the product perks this option includes (ids of `extras`). */
   perkIds?: string[];
+  /** Batch 19: the option's safety items (booster / child seat), each kind once, in the owner's order. */
+  safety?: SafetyItem[] | null;
 };
 
 // ---------------- schedule and people per option (design/option-schedule-people-info) ----------------
@@ -170,6 +172,18 @@ export type OptionPeople = { mode: PeopleMode; types: { code: PeopleCode; minAge
 /** Travelers: price ranges by group size. */
 export const TICKET_RANGES_MAX = 10;
 export const VEHICLE_ROWS_MAX = 10;
+/**
+ * Batch 19 (design/batch-19/safety-section-contract.md): per option, a Booster seat and a Child seat. `active` off =
+ * not on the form (kept); price per unit ≥ 0 (0 = free); maxQuantity 1..20 per booking (null = up to 20); the server
+ * sorts by `position` and renumbers it.
+ */
+export type SafetyKind = "booster" | "child_seat";
+export type SafetyItem = { kind: SafetyKind; active: boolean; price: number; maxQuantity: number | null; position: number };
+export const SAFETY_KINDS: { kind: SafetyKind; label: string }[] = [
+  { kind: "booster", label: "Booster seat" },
+  { kind: "child_seat", label: "Child seat" },
+];
+export const SAFETY_MAX_QUANTITY = 20;
 /** Batch 18: price rows per vehicle (a migrated by-seat option has one row per group size). */
 export const VEHICLE_PRICE_RANGES_MAX = 60;
 /** bySeat: ranges per vehicle card. */

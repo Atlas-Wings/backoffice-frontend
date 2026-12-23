@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { IconChevronDown } from "@/components/app/icons";
 import { IconAddSquare, IconClock, IconCopy, IconCross, IconMenu, IconMore, IconPeople, IconPlus, IconTick, IconTrash } from "./icons";
 import { PickupBlock, pickupLine } from "./product-pickup";
+import { SafetyBlock } from "./product-safety";
 import { ItineraryBlock } from "./product-itinerary";
 import { PeopleBlock, ScheduleBlock } from "./product-schedule";
 import { DropoffBlock, GuideBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
@@ -231,7 +232,9 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                   </div>
                   {e("lists") && <Err text={e("lists")!} />}
                   {/* batch-6 §1: which of the product's perks this option includes (new perks start off). */}
-                  <div>
+                  <div className="flex flex-col gap-5">
+                    {/* Batch 19: Safety (booster / child seat) before the option's add-ons, the same look. */}
+                    <SafetyBlock optionKey={o.key} rows={o.safety} issues={issues} onChange={(safety) => edit(o.key, { safety })} />
                     <OptionPerks extras={draft.extras} value={o.perkIds} onChange={(perkIds) => edit(o.key, { perkIds })} />
                   </div>
                   {/* Guide (design/option-capacity-guide-dropoff), pickup (design/pickup-zones), drop-off. */}

@@ -22,6 +22,10 @@ import {
   type OptionPeople,
   SEAT_PRICE_MAX,
   VEHICLE_PRICE_RANGES_MAX,
+  SAFETY_KINDS,
+  SAFETY_MAX_QUANTITY,
+  type SafetyItem,
+  type SafetyKind,
   TICKET_RANGES_MAX,
   type VehiclePrice,
   type OptionSchedule,
@@ -165,6 +169,8 @@ export type OptionRow = {
   ptypes: Record<PeopleCode, AgeRow>;
   /** Batch 18 "By vehicle": one card per vehicle class, each with its people ranges (a price for the whole vehicle). */
   vcards: VehicleCard[];
+  /** Batch 19: the safety items in the owner's order (both kinds, on or off). */
+  safety: SafetyRow[];
   /** Batch 15: Travelers priced by group size (empty = the single Traveler price). Rows like the seat ranges. */
   tranges: SeatRangeRow[];
   /** batch-6 §1: the product perks this option includes (perk ids; new perks start off). */
@@ -201,6 +207,17 @@ export type AccessDraft = {
   difficulty: Difficulty | null;
 };
 export type WindowRow = { key: string; from: string; to: string };
+/** A safety item as typed (price "" = 0 = free; max "" = up to 20). */
+export type SafetyRow = { kind: SafetyKind; active: boolean; price: string; max: string };
+/** The saved items in their order, then any kind not there yet (off). */
+export function safetyDraft(list: SafetyItem[] | null | undefined): SafetyRow[] {
+  const saved = [...(list ?? [])].sort((a, b) => a.position - b.position).filter((x) => SAFETY_KINDS.some((k) => k.kind === x.kind));
+  const rows: SafetyRow[] = saved.map((x) => ({ kind: x.kind, active: x.active, price: x.price ? str(x.price) : "", max: str(x.maxQuantity) }));
+  for (const k of SAFETY_KINDS) if (!rows.some((x) => x.kind === k.kind)) rows.push({ kind: k.kind, active: false, price: "", max: "" });
+  return rows;
+}
+export const safetyBody = (rows: SafetyRow[]): SafetyItem[] =>
+  rows.map((x, i) => ({ kind: x.kind, active: x.active, price: x.price.trim() ? num(x.price) : 0, maxQuantity: x.max.trim() ? num(x.max) : null, position: i }));
 /** A range row: `from` is not stored (the first `from`, then the previous `to` + 1). */
 export type SeatRangeRow = { key: string; to: string; price: string; old: string };
 /**
@@ -424,7 +441,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -469,6 +486,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       guide: guideDraft(x.guide),
       dropoff: dropoffDraft(x.dropoff),
       active: x.active !== false,
+      safety: safetyDraft(x.safety),
       itinerary: itineraryDraft(x.itinerary),
       prices: { ...Object.fromEntries(x.prices.map((c) => [c.peopleType, { price: str(c.price), old: str(c.oldPrice) }])), ...travelerCell(x) },
     })),
@@ -586,6 +604,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       people: peopleBody(o),
       // Only perks the product still has (a removed perk leaves every option).
       perkIds: o.perkIds.filter((id) => d.extras.some((x) => x.id === id)),
+      safety: safetyBody(o.safety),
       included: texts(o.included),
       notIncluded: texts(o.notIncluded),
       prices: optionTypes(o).map((t) => {
@@ -633,7 +652,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.active, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), [...o.perkIds].sort(), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.active, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), [...o.perkIds].sort(), safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -975,6 +994,11 @@ export function problems(d: Draft): Problems {
     }
     scheduleProblems(o, p);
     peopleProblems(o, p);
+    // Batch 19: safety items: price 0 or more (2 decimals), limit 1..20 or empty.
+    for (const x of o.safety) {
+      if (x.price.trim() && !(money(x.price) >= 0 && money(x.price) <= 1_000_000)) p[`${k}:safety:${x.kind}:price`] = "Enter a price (0 or more), or leave it empty (free).";
+      if (x.max.trim() && !(whole(x.max) >= 1 && whole(x.max) <= SAFETY_MAX_QUANTITY)) p[`${k}:safety:${x.kind}:max`] = `1 to ${SAFETY_MAX_QUANTITY}, or empty (up to ${SAFETY_MAX_QUANTITY}).`;
+    }
     if (o.itinerary.stops.length > ITINERARY_STOPS_MAX) p[`${k}:itinerary`] = `${ITINERARY_STOPS_MAX} stops at most.`;
     for (const s of o.itinerary.stops) {
       const sk = `${k}:stop:${s.key}`;
@@ -1085,7 +1109,11 @@ export function serverProblems(err: unknown, d: Draft): Problems {
       else if (sub === "durationMinutes") key = `opt:${o.key}:duration`;
       else if (sub === "startTimes" || sub === "schedule") key = parts[2] === "weekdays" ? `opt:${o.key}:days` : `opt:${o.key}:times`;
       else if (sub === "people") key = peopleKey(o, parts.slice(2));
-      else if (sub === "included" || sub === "notIncluded") key = `opt:${o.key}:lists`;
+      else if (sub === "safety") {
+        // Batch 19: options[i].safety[j].price|maxQuantity|kind → that item's box (j = its place in the list sent).
+        const x = pi !== undefined ? o.safety[Number(pi)] : undefined;
+        key = x && (parts[2] === "price" || parts[2] === "maxQuantity") ? `opt:${o.key}:safety:${x.kind}:${parts[2] === "maxQuantity" ? "max" : "price"}` : `opt:${o.key}:safety`;
+      } else if (sub === "included" || sub === "notIncluded") key = `opt:${o.key}:lists`;
       else if (sub === "prices" && pi !== undefined && optionTypes(o)[Number(pi)]) key = `opt:${o.key}:${parts[2] === "oldPrice" ? "old" : "price"}:${optionTypes(o)[Number(pi)].code}`;
       else if (sub === "pickup") key = pickupKey(o, parts.slice(2));
       else if (sub === "privacy") key = `opt:${o.key}:privacy`;
