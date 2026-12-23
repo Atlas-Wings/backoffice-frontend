@@ -3,8 +3,8 @@
 import { forwardRef, useImperativeHandle, useRef, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 
-/** What the editor page can do with the box: put text at the cursor (the variables panel). */
-export type CodeBoxHandle = { insert: (text: string) => void; focus: () => void };
+/** What the editor page can do with the box: put text at the cursor, or around the selected text (the variables panel). */
+export type CodeBoxHandle = { insert: (text: string) => void; wrap: (before: string, after: string, empty: string) => void; focus: () => void };
 
 /**
  * A light HTML code box (no editor library): line numbers on the left that scroll with the text,
@@ -34,7 +34,21 @@ export const CodeBox = forwardRef<CodeBoxHandle, { id: string; value: string; on
       el.setSelectionRange(select ? start : at, at);
     });
   };
-  useImperativeHandle(ref, () => ({ insert: (t) => put(t, false), focus: () => area.current?.focus() }));
+  /** Around the selection (a textarea keeps it while a menu is open); nothing selected → around `empty`, which is selected after. */
+  const wrap = (before: string, after: string, empty: string) => {
+    const el = area.current;
+    if (!el) return;
+    const start = el.selectionStart ?? value.length;
+    const end = el.selectionEnd ?? value.length;
+    const inner = value.slice(start, end) || empty;
+    const next = (value.slice(0, start) + before + inner + after + value.slice(end)).slice(0, maxLength);
+    onChange(next);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + before.length, start + before.length + inner.length);
+    });
+  };
+  useImperativeHandle(ref, () => ({ insert: (t) => put(t, false), wrap, focus: () => area.current?.focus() }));
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") {
