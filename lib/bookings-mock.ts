@@ -306,6 +306,8 @@ type Seed = {
   flight?: string;
   vclass?: string;
   note?: string;
+  /** The customer's note from the booking form (formDetails.note). */
+  customerNote?: string;
   seen?: boolean;
   history?: HistoryLine[];
 };
@@ -323,6 +325,7 @@ function cardText(b: Booking): string {
     b.customer.email && `Email: ${b.customer.email}`,
     `Total ${eur(b.price.total)} · Paid ${eur(b.price.amountPaid)} · Left to pay ${eur(b.price.leftToPay ?? 0)}`,
     b.assignedTo && `Driver or car: ${b.assignedTo.name}`,
+    typeof b.formDetails?.note === "string" && `Customer note: ${b.formDetails.note}`,
     b.internalNote && `Note: ${b.internalNote}`,
   ]
     .filter(Boolean)
@@ -402,6 +405,7 @@ function build(s: Seed): Booking {
     price,
     paidBySystem: locked && s.ref === "AW-2M8QX",
     internalNote: s.note ?? null,
+    formDetails: s.manual ? null : s.customerNote ? { note: s.customerNote } : {},
     cancel: s.status === "CANCELLED" ? { reason: "customer_request", note: null, at: plusMin(s.created, 60), by: SARA } : null,
     assignedAt: fleet ? plusMin(s.created, 11) : null,
     lockedAt: locked ? at(addDays(tripDate, 1), "00:05") : null,
@@ -433,6 +437,7 @@ function seed(): Booking[] {
       ref: "AW-7K3P9", created: ago(2), trip: 5, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, child: 1 }, extras: [{ id: "x-guide", quantity: 1 }],
       name: "Emma Laurent", phone: "+33612489031", email: "emma.laurent@gmail.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false,
       note: "Asks for a child seat (4 years old).",
+      customerNote: "Hello! We are coming with our daughter (4 years old), could you please bring a child seat? Our riad is at the end of a small street in the Medina, the driver can call us when he arrives at Bab Doukkala and my husband will walk out to meet him. Also, is it possible to stop at the argan cooperative on the way? Thank you very much, we are very excited!",
       history: [
         line(ago(1), "BOOKING_UPDATED", SARA, { people: "2 adults", total: 48 }, { people: "2 adults, 1 child", total: 70 }),
         line(ago(2), "BOOKING_CREATED", null, null, { source: "FORM" }),

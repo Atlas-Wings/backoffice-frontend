@@ -141,6 +141,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   paymentLink?: PaymentLink | null;
   /** A transfer request (transfer.atlaswings.ma): its trip can't be edited in v1 (409 transfer_booking_edit). */
   transfer?: Record<string, unknown> | null;
+  /** What the booking form sent that has no column (FORM bookings; absent for manual ones). Batch 16: `note` = the customer's note (max 500). */
+  formDetails?: ({ note?: string | null } & Record<string, unknown>) | null;
 };
 
 /** Batch 11 (api-contract §5): one online payment or refund. `dashboardUrl` = the payment in the Stripe dashboard. */

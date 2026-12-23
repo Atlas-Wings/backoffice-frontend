@@ -413,6 +413,7 @@ function HistoryItem({ h }: { h: HistoryLine }) {
  */
 export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; page?: boolean }) {
   const locked = b.locked;
+  const customerNote = typeof b.formDetails?.note === "string" ? b.formDetails.note.trim() : "";
   const ended = b.status === "CANCELLED" || b.status === "DONE";
   const left = b.price.leftToPay ?? 0;
   const source = b.source === "MANUAL" ? (
@@ -806,6 +807,14 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             </Row>
           )}
         </section>
+
+        {/* Batch 16: the customer's own note from the booking form (read only), apart from the team's note. */}
+        {customerNote && (
+          <section className={SECTION}>
+            <SectionTitle note="· from the booking form">Customer note</SectionTitle>
+            <p className="rounded-(--radius) border bg-muted/40 px-3 py-2.5 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{customerNote}</p>
+          </section>
+        )}
 
         <section className={SECTION}>
           <SectionTitle>Internal note</SectionTitle>
