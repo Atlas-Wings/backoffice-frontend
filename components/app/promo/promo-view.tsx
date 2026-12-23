@@ -408,13 +408,14 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   ) : undefined;
 
   const counts = data?.counts;
-  const statusChip = (
+  // Phone and desktop toolbars each have the chips: their own ids, so only the one clicked opens.
+  const statusChip = (id: string) => (
     <Chip
       label="Status"
       value={f.status.length ? (f.status.length === 1 ? PROMO_STATUS_LABEL[f.status[0]] : `${f.status.length} statuses`) : undefined}
       onRemove={() => set({ status: [] })}
-      open={chip === "status"}
-      onOpenChange={(o) => setChip(o ? "status" : null)}
+      open={chip === id}
+      onOpenChange={(o) => setChip(o ? id : null)}
       popover={
         <div className="flex flex-col">
           {PROMO_STATUSES.map((s) => {
@@ -435,13 +436,13 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
       }
     />
   );
-  const appliesChip = (
+  const appliesChip = (id: string) => (
     <Chip
       label="Applies to"
       value={f.appliesTo ? APPLIES_OPTIONS.find((o) => o.value === f.appliesTo)?.label : undefined}
       onRemove={() => set({ appliesTo: "" })}
-      open={chip === "applies"}
-      onOpenChange={(o) => setChip(o ? "applies" : null)}
+      open={chip === id}
+      onOpenChange={(o) => setChip(o ? id : null)}
       popover={
         <OptionList
           options={APPLIES_OPTIONS}
@@ -458,8 +459,8 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const toolbar = (
     <>
       <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Search codes" className="w-[calc(var(--aw-px)*270)] max-lg:w-[calc(var(--aw-px)*190)]" />
-      {statusChip}
-      {appliesChip}
+      {statusChip("status")}
+      {appliesChip("applies")}
       {filtered && (
         <button type="button" onClick={() => set({ ...START, sort: f.sort })} className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
           Clear all
@@ -481,8 +482,8 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           <ReloadButton phone action={load} disabled={loading || !data} />
         </div>
         <div className="flex flex-wrap gap-2">
-          {statusChip}
-          {appliesChip}
+          {statusChip("status-phone")}
+          {appliesChip("applies-phone")}
         </div>
         {message ?? <PhoneCards rows={rows} canEdit={canEdit} onOpen={(p) => canEdit && openSheet(p)} run={run} />}
         {data && data.totalItems > PROMO_PAGE_SIZE && pager}

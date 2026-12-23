@@ -427,16 +427,23 @@ const FIELD_WORD: Record<string, string> = {
   phone: "Phone",
   internalNote: "Note",
   total: "Total",
+  amountPaid: "Paid",
   reason: "Reason",
 };
-const WORDS: Record<string, string> = { NEW: "New", AWAITING_PAYMENT: "Awaiting payment", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled", UNPAID: "Unpaid", DEPOSIT_PAID: "Deposit paid", FULLY_PAID: "Fully paid" };
+const WORDS: Record<string, string> = { NEW: "New", AWAITING_PAYMENT: "Awaiting payment", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled", UNPAID: "Unpaid", DEPOSIT_PAID: "Deposit paid", PARTIALLY_PAID: "Partly paid", FULLY_PAID: "Fully paid" };
+/** Money in the action log: a number, or a text like "50.00" (the server's decimals). */
+const MONEY_KEYS = new Set(["total", "amountPaid", "deposit", "computedTotal"]);
+const moneyOf = (v: unknown): string | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isFinite(n) ? eur(n) : null;
+};
 const val = (k: string, v: unknown): string =>
-  v === null || v === undefined || v === "" ? "—" : k === "total" && typeof v === "number" ? eur(v) : k === "reason" ? cancelReasonLabel(String(v)) : k === "tripDate" ? tripDay(String(v)) : (WORDS[String(v)] ?? String(v));
+  v === null || v === undefined || v === "" ? "—" : MONEY_KEYS.has(k) && moneyOf(v) ? moneyOf(v)! : k === "reason" ? cancelReasonLabel(String(v)) : k === "tripDate" ? tripDay(String(v)) : (WORDS[String(v)] ?? String(v));
 /** "Status New → Confirmed · Payment Unpaid → Fully paid" from the action log's old / new values. */
 export function historyText(h: HistoryLine): string {
   // Batch 20: the price agreed by hand.
-  const euroOf = (v: unknown) => (typeof v === "number" ? eur(v) : "—");
-  if (h.action === "BOOKING_PRICE_SET") return `Price set by hand: ${euroOf(h.new?.total)}${h.old?.total != null ? ` (was ${euroOf(h.old.total)})` : ""}${typeof h.new?.deposit === "number" ? ` · deposit ${eur(h.new.deposit)}` : ""}`;
+  const euroOf = (v: unknown) => moneyOf(v) ?? "—";
+  if (h.action === "BOOKING_PRICE_SET") return `Price set by hand: ${euroOf(h.new?.total)}${h.old?.total != null ? ` (was ${euroOf(h.old.total)})` : ""}${moneyOf(h.new?.deposit) ? ` · deposit ${moneyOf(h.new?.deposit)}` : ""}`;
   if (h.action === "BOOKING_PRICE_CLEARED") return `Price back to the product price: ${euroOf(h.new?.total)}${h.old?.total != null ? ` (was ${euroOf(h.old.total)})` : ""}`;
   if (h.action === "BOOKING_CREATED") return h.new?.source === "MANUAL" ? `Added by hand${h.new?.status ? ` · ${val("status", h.new.status)}` : ""}` : "Received from the booking form";
   const keys = [...new Set([...Object.keys(h.old ?? {}), ...Object.keys(h.new ?? {})])].filter((k) => k !== "source" && k !== "note");
