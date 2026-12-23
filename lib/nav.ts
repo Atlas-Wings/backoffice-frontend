@@ -22,6 +22,7 @@ import {
 } from "@/components/app/icons";
 import { IconBookings, IconCalendar, IconLabels, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
 import { IconLegal } from "@/components/app/legal/icons";
+import { IconEmailTemplates } from "@/components/app/email-templates/icons";
 import { IconIntegrations } from "@/components/app/integrations/icons";
 import { IconPromo } from "@/components/app/promo/icons";
 import type { Role } from "./auth-types";
@@ -149,6 +150,8 @@ const NAV: NavCategory[] = [
           // Legal pages (design/legal-pages): the list, a new page and a page's editor.
           { id: "config-legal", label: "Legal pages", icon: IconLegal, href: "/configuration/legal-pages", perm: "legal", match: [/^\/configuration\/legal-pages\/[^/]+$/] },
           { id: "config-form-settings", label: "Form settings", icon: IconFormSettings, href: "/configuration/form-settings", perm: "form-settings" },
+          // Email templates (batch 22): every email the system sends. The owner only (like Integrations).
+          { id: "config-email-templates", label: "Email templates", icon: IconEmailTemplates, href: "/configuration/email-templates", roles: OWNER, match: [/^\/configuration\/email-templates\/[^/]+$/] },
         ],
       },
     ],
@@ -231,6 +234,7 @@ function extraCrumb(pathname: string): string | null {
   if (pathname === "/bookings/unfinished") return "Unfinished bookings";
   if (pathname === "/configuration/legal-pages/new") return "New legal page";
   if (/^\/configuration\/legal-pages\/[^/]+$/.test(pathname)) return "Legal page";
+  if (/^\/configuration\/email-templates\/[^/]+$/.test(pathname)) return "Email template";
   if (/^\/bookings\/[^/]+\/edit$/.test(pathname)) return "Edit";
   if (/^\/bookings\/[^/]+$/.test(pathname)) return "Booking";
   if (/^\/products\/[^/]+\/calendar$/.test(pathname)) return "Calendar";
