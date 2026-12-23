@@ -48,7 +48,7 @@ function sync() {
     .forEach(({ b, at }) => issue("INVOICE", b, at));
 }
 
-const short = (d: Doc | undefined): BillingDoc | null => (d ? { id: d.id, number: d.number, issuedAt: d.issuedAt } : null);
+const short = (d: Doc | undefined): BillingDoc | null => (d ? { id: d.id, type: d.type, number: d.number, issuedAt: d.issuedAt, issuedBy: d.type === "INVOICE" ? { id: "u-owner", name: "Owner" } : null } : null);
 const docOf = (bookingId: string, type: BillingDocType) => DOCS.find((d) => d.bookingId === bookingId && d.type === type);
 
 /** GET /bookings/{id} → billing (the mock bookings call it). */
@@ -88,9 +88,9 @@ export async function createInvoice(bookingId: string): Promise<BillingDoc> {
   const b = billingBookings().find((x) => x.id === bookingId);
   if (!b) throw new ApiError(404, "booking_not_found", "This booking no longer exists.");
   const had = docOf(bookingId, "INVOICE");
-  if (had) throw new ApiError(409, "invoice_exists", "This booking already has an invoice.", { code: "invoice_exists", number: had.number });
+  if (had) throw new ApiError(409, "invoice_exists", "This booking already has an invoice.", { code: "invoice_exists", message: "This booking already has an invoice.", reasons: [`number: ${had.number}`] });
   const d = issue("INVOICE", b, new Date().toISOString());
-  return { ...short(d)!, type: "INVOICE", issuedBy: { id: "u-owner", name: "Owner" } };
+  return short(d)!;
 }
 
 // ---------------- a small PDF made in the browser (mock only) ----------------

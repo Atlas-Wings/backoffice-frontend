@@ -11,7 +11,7 @@ import * as mock from "./billing-mock";
 export const BILLING_MOCK = BOOKINGS_MOCK;
 
 export type BillingDocType = "RECEIPT" | "INVOICE";
-/** A document's short form (in the list and on the booking). POST …/invoice adds type and issuedBy. */
+/** A document's short form. POST …/invoice and GET /bookings/{id} add type and issuedBy. PDFs: same-origin, private, no-store. */
 export type BillingDoc = { id: string; number: string; issuedAt: string; type?: BillingDocType; issuedBy?: { id: string; name: string } | null };
 /** GET /bookings/{id} → billing (older servers: left out). */
 export type BookingBilling = { receipt: BillingDoc | null; invoice: BillingDoc | null };
@@ -80,6 +80,11 @@ export const issuedText = (iso: string) => issuedFmt.format(new Date(iso));
 
 /** Error codes of this module (shown as is). */
 export const BILLING_ERRORS = {
-  /** 409 invoice_exists sends the existing number. */
-  invoiceExists: (number?: unknown) => (typeof number === "string" && number ? `This booking already has an invoice: ${number}.` : "This booking already has an invoice."),
+  /** 409 invoice_exists: the existing number comes in `reasons` ("number: F-2026-0001"; `number` also read). */
+  invoiceExists: (data?: Record<string, unknown>) => {
+    const reasons = Array.isArray(data?.reasons) ? (data.reasons as unknown[]) : [];
+    const fromReasons = reasons.map((r) => (typeof r === "string" ? /^number:\s*(\S+)/.exec(r)?.[1] : undefined)).find(Boolean);
+    const number = fromReasons ?? (typeof data?.number === "string" ? data.number : undefined);
+    return number ? `This booking already has an invoice: ${number}.` : "This booking already has an invoice.";
+  },
 };
