@@ -219,7 +219,9 @@ function serverReasons(err: unknown): Partial<Record<DraftKey, string>> {
   for (const r of reasons) {
     if (typeof r !== "string") continue;
     if (r.includes("low_contrast")) {
-      out.accent = LOW_CONTRAST;
+      // "appearance.accent: low_contrast (white text on it is 3.22:1, at least 4.5:1)"
+      const m = /([\d.]+:1)\D+([\d.]+:1)/.exec(r);
+      out.accent = m ? `${LOW_CONTRAST.slice(0, -1)} (${m[1]}, needs ${m[2]}).` : LOW_CONTRAST;
       continue;
     }
     const at = r.indexOf(": ");

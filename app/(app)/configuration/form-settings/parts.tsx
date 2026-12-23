@@ -37,7 +37,7 @@ export type FormSettings = {
   updatedBy: { id: string; displayName: string | null } | null;
 };
 
-/** Batch 16c (pilot brief, no written contract yet): accent "#rrggbb", size 90 | 100 | 110 (%), font id. */
+/** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 90 | 100 | 110 (%), font id. Left out on PUT = kept. */
 export type Appearance = { accent: string; size: FormSize; font: FormFont };
 export const SIZES = [90, 100, 110] as const;
 export type FormSize = (typeof SIZES)[number];
@@ -51,7 +51,7 @@ export const FORM_FONTS = [
   { id: "outfit", name: "Outfit", css: "var(--font-outfit)" },
 ] as const;
 export type FormFont = (typeof FORM_FONTS)[number]["id"];
-/** The preset accents: the current teal first; every one is dark enough for white text. */
+/** The preset accents: the current teal first. White text on each is at least 4.5:1 (the server rule): 4.50, 6.70, 7.10, 6.29, 5.18, 14.68. */
 export const ACCENTS = [
   { hex: "#008768", name: "Teal" },
   { hex: "#1d4ed8", name: "Blue" },
