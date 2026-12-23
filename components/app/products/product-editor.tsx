@@ -595,6 +595,7 @@ function useSectionTab(): Spy {
 }
 
 /** Tab mode: "← Previous" and "Next: <section> →" at the end of the tab's content. */
+/** Owner: Next = primary (the accent colour), Previous = secondary; same size, icons kept. */
 function TabSteps({ current, jump }: Spy) {
   const at = SECTIONS.findIndex((x) => x.id === current);
   const prev = at > 0 ? SECTIONS[at - 1] : null;
@@ -603,13 +604,13 @@ function TabSteps({ current, jump }: Spy) {
   return (
     <nav aria-label="Sections, one by one" className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
       {prev && (
-        <Button variant="outline" onClick={() => jump(prev.id)} aria-label={`Previous: ${prev.label}`}>
+        <Button variant="secondary" onClick={() => jump(prev.id)} aria-label={`Previous: ${prev.label}`}>
           <IconArrowLeft />
           Previous
         </Button>
       )}
       {next && (
-        <Button variant="outline" onClick={() => jump(next.id)} className="max-w-full">
+        <Button onClick={() => jump(next.id)} className="max-w-full">
           <span className="truncate">Next: {next.label}</span>
           <IconArrowRight />
         </Button>
