@@ -5,6 +5,7 @@
 import { ApiError } from "./api";
 import type { Booking } from "./bookings";
 import { billingBookings } from "./bookings-mock";
+// Types only: a value import of ./billing would loop (bookings → bookings-mock → here → billing → bookings).
 import type { BillingDoc, BillingDocType, BillingPage, BillingQuery, BillingRow, BookingBilling } from "./billing";
 
 const wait = (ms = 220) => new Promise((r) => setTimeout(r, ms));
@@ -62,13 +63,17 @@ export async function list(q: BillingQuery): Promise<BillingPage> {
   const s = q.search?.trim().toLowerCase() ?? "";
   const rows: (BillingRow & { at: string })[] = billingBookings().map((b) => ({
     at: b.createdAt,
-    booking: { id: b.id, reference: b.reference, customerName: b.customer.fullName, product: { id: b.product.id, name: b.product.name }, date: b.tripDate, status: b.status, total: b.price.total },
+    booking: { id: b.id, reference: b.reference, customerName: b.customer.fullName, product: b.product.name, tripDate: b.tripDate, status: b.status, total: b.price.total },
     receipt: short(docOf(b.id, "RECEIPT")),
     invoice: short(docOf(b.id, "INVOICE")),
   }));
   const pool = rows
-    .filter((r) => !s || [r.booking.reference, r.booking.reference.replace("-", ""), r.booking.customerName, r.receipt?.number, r.invoice?.number].some((x) => x?.toLowerCase().includes(s)))
-    .filter((r) => (!q.from || dayOf(r.at) >= q.from) && (!q.to || dayOf(r.at) <= q.to))
+    .filter((r) => !s || [r.booking.reference, r.booking.reference.replace("-", ""), r.booking.customerName, (r.booking.product as string), r.receipt?.number, r.invoice?.number].some((x) => x?.toLowerCase().includes(s)))
+    .filter((r) => {
+      // dateField issued (default): the receipt's day; trip: the trip day.
+      const d = q.dateField === "trip" ? r.booking.tripDate : r.receipt ? dayOf(r.receipt.issuedAt) : dayOf(r.at);
+      return (!q.from || d >= q.from) && (!q.to || d <= q.to);
+    })
     .sort((a, b) => b.at.localeCompare(a.at) || (b.receipt?.number ?? "").localeCompare(a.receipt?.number ?? ""));
   const counts = { all: pool.length, withInvoice: pool.filter((r) => r.invoice).length, withoutInvoice: pool.filter((r) => !r.invoice).length };
   const shown = q.invoice ? pool.filter((r) => (q.invoice === "yes" ? r.invoice : !r.invoice)) : pool;
@@ -82,8 +87,10 @@ export async function createInvoice(bookingId: string): Promise<BillingDoc> {
   sync();
   const b = billingBookings().find((x) => x.id === bookingId);
   if (!b) throw new ApiError(404, "booking_not_found", "This booking no longer exists.");
-  if (docOf(bookingId, "INVOICE")) throw new ApiError(409, "invoice_exists", "This booking already has an invoice.");
-  return short(issue("INVOICE", b, new Date().toISOString()))!;
+  const had = docOf(bookingId, "INVOICE");
+  if (had) throw new ApiError(409, "invoice_exists", "This booking already has an invoice.", { code: "invoice_exists", number: had.number });
+  const d = issue("INVOICE", b, new Date().toISOString());
+  return { ...short(d)!, type: "INVOICE", issuedBy: { id: "u-owner", name: "Owner" } };
 }
 
 // ---------------- a small PDF made in the browser (mock only) ----------------

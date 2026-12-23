@@ -68,7 +68,7 @@ export function CreateInvoiceDialog({
           onDone(doc, `Invoice ${doc.number} created.`);
         } catch (e) {
           if (e instanceof ApiError && e.code === "invoice_exists") {
-            onDone(null, BILLING_ERRORS.invoice_exists);
+            onDone(null, BILLING_ERRORS.invoiceExists(e.data?.number));
             return;
           }
           throw e;

@@ -2,7 +2,7 @@
 // Two documents per booking: a Receipt (made by itself when the booking is created, R-YYYY-NNNN) and an
 // Invoice (only when the owner clicks "Create invoice", F-YYYY-NNNN, at most one). Documents are snapshots:
 // never changed, never deleted. BILLING_MOCK follows BOOKINGS_MOCK (lib/billing-mock.ts: same shapes, in memory).
-// Shapes: the contract's first draft; the Backend's final shapes replace them when they come.
+// Shapes: the contract's FINAL (Backend V74).
 
 import { api } from "./api";
 import { BOOKINGS_MOCK, type BookingStatus } from "./bookings";
@@ -11,22 +11,27 @@ import * as mock from "./billing-mock";
 export const BILLING_MOCK = BOOKINGS_MOCK;
 
 export type BillingDocType = "RECEIPT" | "INVOICE";
-/** A document's short form (in the list and on the booking). */
-export type BillingDoc = { id: string; number: string; issuedAt: string };
+/** A document's short form (in the list and on the booking). POST …/invoice adds type and issuedBy. */
+export type BillingDoc = { id: string; number: string; issuedAt: string; type?: BillingDocType; issuedBy?: { id: string; name: string } | null };
 /** GET /bookings/{id} → billing (older servers: left out). */
 export type BookingBilling = { receipt: BillingDoc | null; invoice: BillingDoc | null };
 
 /** One row per booking. */
 export type BillingRow = {
-  booking: { id: string; reference: string; customerName: string; product: { id: string; name: string }; date: string; status: BookingStatus; total: number };
+  /** `product`: its name, or {id, name}. `tripDate`: "2026-12-28". */
+  booking: { id: string; reference: string; customerName: string; product: string | { id: string; name: string }; tripDate: string; status: BookingStatus; total: number };
   receipt: BillingDoc | null;
   invoice: BillingDoc | null;
 };
 
+export const productName = (r: BillingRow) => (typeof r.booking.product === "string" ? r.booking.product : r.booking.product.name);
+
 export type InvoiceFilter = "" | "yes" | "no";
+/** Which day `from`/`to` look at: the document's issue day (default) or the trip day. */
+export type DateField = "issued" | "trip";
 /** `page`: 1 = the first page (the API counts from 0). `from`/`to`: days ("2026-12-01"). */
-export type BillingQuery = { search?: string; from?: string; to?: string; invoice?: InvoiceFilter; page: number; size: number };
-export type BillingPage = { items: BillingRow[]; page: number; size: number; totalItems: number; totalPages: number; counts?: Record<string, number> };
+export type BillingQuery = { search?: string; from?: string; to?: string; dateField?: DateField; invoice?: InvoiceFilter; page: number; size: number };
+export type BillingPage = { items: BillingRow[]; page: number; size: number; totalItems: number; totalPages: number; counts?: { all: number; withInvoice: number; withoutInvoice: number } };
 
 export const BILLING_PAGE_SIZE = 25;
 const enc = encodeURIComponent;
@@ -36,7 +41,7 @@ export const BILLING_PATHS = {
     if (q.search?.trim()) p.set("search", q.search.trim());
     if (q.from) p.set("from", q.from);
     if (q.to) p.set("to", q.to);
-    // "Has an invoice" filter. TODO(final shapes): the contract's `type=`; hasInvoice until the Backend says.
+    if ((q.from || q.to) && q.dateField === "trip") p.set("dateField", "trip");
     if (q.invoice) p.set("hasInvoice", q.invoice === "yes" ? "true" : "false");
     return `/billing?${p}`;
   },
@@ -47,7 +52,7 @@ export const BILLING_PATHS = {
 
 export const billingApi = {
   list: (q: BillingQuery): Promise<BillingPage> => (BILLING_MOCK ? mock.list(q) : api<BillingPage>(BILLING_PATHS.list(q))),
-  /** 201 the invoice; 409 invoice_exists when it has one already. */
+  /** 201 the invoice (owner only); 409 invoice_exists {number} when it has one already; 404 booking_not_found. */
   createInvoice: (bookingId: string): Promise<BillingDoc> => (BILLING_MOCK ? mock.createInvoice(bookingId) : api<BillingDoc>(BILLING_PATHS.createInvoice(bookingId), { method: "POST" })),
 };
 
@@ -74,6 +79,7 @@ const issuedFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "sho
 export const issuedText = (iso: string) => issuedFmt.format(new Date(iso));
 
 /** Error codes of this module (shown as is). */
-export const BILLING_ERRORS: Record<string, string> = {
-  invoice_exists: "This booking already has an invoice.",
+export const BILLING_ERRORS = {
+  /** 409 invoice_exists sends the existing number. */
+  invoiceExists: (number?: unknown) => (typeof number === "string" && number ? `This booking already has an invoice: ${number}.` : "This booking already has an invoice."),
 };

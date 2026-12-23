@@ -16,7 +16,7 @@ import { SearchBox } from "@/components/app/users/user-filters";
 import { RefText, STATUS, StatusPill, tripDay } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api";
-import { BILLING_PAGE_SIZE, billingApi, type BillingPage, type BillingRow, type InvoiceFilter } from "@/lib/billing";
+import { BILLING_PAGE_SIZE, billingApi, productName, type BillingPage, type BillingRow, type DateField, type InvoiceFilter } from "@/lib/billing";
 import { eur } from "@/lib/bookings";
 import { addDays, todayKey } from "@/lib/config";
 import { cn } from "@/lib/utils";
@@ -27,8 +27,10 @@ const TABLE_ID = "billing";
 const TWO = "flex min-w-0 flex-col gap-0.5 leading-tight";
 const SUB = "truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 
-// ---------------- the date filter (the day the booking came in = its receipt's day) ----------------
-type RangeKey = "any" | "thisMonth" | "lastMonth" | "last30" | "thisYear" | "lastYear";
+// ---------------- the date filter: the issue day (default) or the trip day ----------------
+type RangeKey = "any" | "thisMonth" | "lastMonth" | "last30" | "thisYear" | "lastYear" | "next30";
+/** Trip date only: trips to come. */
+const NEXT30 = { value: "next30" as RangeKey, label: "Next 30 days" };
 const RANGES: { value: RangeKey; label: string }[] = [
   { value: "thisMonth", label: "This month" },
   { value: "lastMonth", label: "Last month" },
@@ -47,6 +49,7 @@ function rangeDates(k: RangeKey): { from?: string; to?: string } {
     return { from: `${end.slice(0, 7)}-01`, to: end };
   }
   if (k === "last30") return { from: addDays(t, -30), to: t };
+  if (k === "next30") return { from: t, to: addDays(t, 30) };
   if (k === "thisYear") return { from: `${y}-01-01`, to: t };
   if (k === "lastYear") return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
   return {};
@@ -108,13 +111,13 @@ function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = t
       label: "Product · date",
       minWidth: 220,
       csv: [
-        { label: "Product", value: (r) => r.booking.product.name },
-        { label: "Date", value: (r) => r.booking.date },
+        { label: "Product", value: (r) => productName(r) },
+        { label: "Date", value: (r) => r.booking.tripDate },
       ],
       cell: (r) => (
         <span className={TWO}>
-          <Truncate text={r.booking.product.name} />
-          <small className={SUB}>{tripDay(r.booking.date)}</small>
+          <Truncate text={productName(r)} />
+          <small className={SUB}>{tripDay(r.booking.tripDate)}</small>
         </span>
       ),
       skeleton: (i) => (
@@ -175,8 +178,10 @@ function DocBone() {
   );
 }
 
-type Filters = { search: string; range: RangeKey; invoice: InvoiceFilter };
-const START: Filters = { search: "", range: "any", invoice: "" };
+type Filters = { search: string; range: RangeKey; dateField: DateField; invoice: InvoiceFilter };
+const START: Filters = { search: "", range: "any", dateField: "issued", invoice: "" };
+const rangesFor = (d: DateField) => (d === "trip" ? [NEXT30, ...RANGES] : RANGES);
+const FIELD_LABEL: Record<DateField, string> = { issued: "Issue date", trip: "Trip date" };
 
 /**
  * Workspace › Billing (batch 23): one row per booking with its Receipt (made by itself) and its Invoice
@@ -194,7 +199,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
   const [toast, setToast] = useState<ToastData | null>(null);
   const say = useCallback((text: ReactNode) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
   const seq = useRef(0);
-  const query = useMemo(() => ({ search: f.search, invoice: f.invoice, ...rangeDates(f.range), page, size: BILLING_PAGE_SIZE }), [f, page]);
+  const query = useMemo(() => ({ search: f.search, invoice: f.invoice, ...rangeDates(f.range), dateField: f.dateField, page, size: BILLING_PAGE_SIZE }), [f, page]);
   const load = useCallback(() => {
     const n = ++seq.current;
     return billingApi.list(query).then(
@@ -244,16 +249,16 @@ export function BillingView({ loading }: { loading?: boolean }) {
   const dateChip = (id: string) => (
     <Chip
       key={id}
-      label="Date"
-      value={f.range === "any" ? undefined : RANGES.find((r) => r.value === f.range)?.label}
+      label={FIELD_LABEL[f.dateField]}
+      value={f.range === "any" ? undefined : rangesFor(f.dateField).find((r) => r.value === f.range)?.label}
       onRemove={() => set({ range: "any" })}
       open={chip === id}
       onOpenChange={(o) => setChip(o ? id : null)}
       popover={
         <OptionList
-          options={RANGES}
+          options={rangesFor(f.dateField)}
           value={f.range}
-          placeholder="Date"
+          placeholder={FIELD_LABEL[f.dateField]}
           onPick={(v) => {
             setChip(null);
             set({ range: v as RangeKey });
@@ -261,6 +266,26 @@ export function BillingView({ loading }: { loading?: boolean }) {
         />
       }
     />
+  );
+  /** "Issue date / Trip date": which day the range looks at (next to the range). */
+  const fieldSwitch = (phone?: boolean) => (
+    <span role="radiogroup" aria-label="Date to filter by" className={cn("inline-flex shrink-0 items-center rounded-(--radius-control) border bg-muted/50 p-0.5", phone ? "h-10" : "h-[calc(var(--aw-px)*30)]")}>
+      {(["issued", "trip"] as DateField[]).map((d) => (
+        <button
+          key={d}
+          type="button"
+          role="radio"
+          aria-checked={f.dateField === d}
+          onClick={() => f.dateField !== d && set({ dateField: d, range: f.range === "next30" && d === "issued" ? "any" : f.range })}
+          className={cn(
+            "h-full rounded-[calc(var(--radius-control)-2px)] px-2 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            f.dateField === d ? "bg-background font-medium text-foreground shadow-xs" : "hover:text-foreground"
+          )}
+        >
+          {d === "issued" ? "Issued" : "Trip"}
+        </button>
+      ))}
+    </span>
   );
   const invoiceOptions = [
     { value: "yes", label: `Has an invoice${counts?.withInvoice != null ? ` · ${counts.withInvoice}` : ""}` },
@@ -301,6 +326,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {dateChip("date-phone")}
+          {fieldSwitch(true)}
           {invoiceChip("invoice-phone")}
         </div>
         {message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} />}
@@ -319,6 +345,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
             <>
               <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder={searchHint} className="w-[calc(var(--aw-px)*260)] max-lg:w-[calc(var(--aw-px)*190)]" />
               {dateChip("date")}
+              {fieldSwitch()}
               {invoiceChip("invoice")}
             </>
           }
@@ -368,7 +395,7 @@ function BillingCards({ rows, canCreate, onCreate }: { rows: BillingRow[] | null
               </Link>
               <b className="truncate font-semibold">{r.booking.customerName}</b>
               <small className={SUB}>
-                {r.booking.product.name} · {tripDay(r.booking.date)}
+                {productName(r)} · {tripDay(r.booking.tripDate)}
               </small>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-1">
