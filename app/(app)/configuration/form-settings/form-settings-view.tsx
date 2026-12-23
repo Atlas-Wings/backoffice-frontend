@@ -17,7 +17,7 @@ import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
 import { PhoneField } from "./phone-field";
-import { AccentField, FontSelect, FormPreview, SizeField } from "./appearance-fields";
+import { AccentField, ChoiceField, FontSelect, FormPreview, SizeField } from "./appearance-fields";
 import { Segmented } from "@/components/app/products/product-option-more";
 import {
   API_PATH,
@@ -25,6 +25,8 @@ import {
   LANGUAGES,
   NUM_W,
   HEADERS,
+  CORNERS,
+  BACKGROUNDS,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   STEPS,
@@ -50,7 +52,7 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "size", "font", "header", "helpCountry", "helpNumber", "payOnline", "payRule", "timeToPay"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "size", "font", "header", "corners", "background", "helpCountry", "helpNumber", "payOnline", "payRule", "timeToPay"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
 export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
@@ -211,6 +213,8 @@ const PATHS: Record<string, DraftKey> = {
   "appearance.size": "size",
   "appearance.font": "font",
   "appearance.header": "header",
+  "appearance.corners": "corners",
+  "appearance.background": "background",
   "payment.defaultRule": "payRule",
   "payment.defaultRule.depositType": "payRule",
   "payment.defaultRule.depositValue": "payRule",
@@ -293,10 +297,24 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
                 <LockedNote />
               )}
             </Row>
+            <Row label="Corners" help="The corners of cards, choices and buttons on both forms." changed={ch("corners")} below={below("corners")}>
+              {bones || (draft.appKnown && draft.cornersKnown) ? (
+                <ChoiceField label="Corners" value={draft.corners} options={CORNERS} onChange={(c) => set?.("corners", c)} changed={ch("corners")} bones={bones} />
+              ) : (
+                <LockedNote />
+              )}
+            </Row>
+            <Row label="Page background" help="The colour of the page behind both forms." changed={ch("background")} below={below("background")}>
+              {bones || (draft.appKnown && draft.backgroundKnown) ? (
+                <ChoiceField label="Page background" value={draft.background} options={BACKGROUNDS} onChange={(b) => set?.("background", b)} changed={ch("background")} bones={bones} />
+              ) : (
+                <LockedNote />
+              )}
+            </Row>
           </div>
           {draft.appKnown && (
             <div className="pt-5 pb-4 max-lg:border-t lg:pt-4">
-              <FormPreview accent={draft.accent} size={Number(draft.size)} font={draft.font} header={draft.header} bones={bones} />
+              <FormPreview accent={draft.accent} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
             </div>
           )}
         </div>

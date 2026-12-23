@@ -9,7 +9,7 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconSuccess } from "@/components/app/icons";
 import { cn } from "@/lib/utils";
 import { BONE } from "../../settings/general/parts";
-import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormFont, type FormHeader } from "./parts";
+import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormBackground, type FormCorners, type FormFont, type FormHeader } from "./parts";
 
 // Batch 16c: Configuration › Form settings › Appearance (both public forms).
 // The accent swatches + a hex field, the font select (each name in its own font)
@@ -125,29 +125,132 @@ export function SizeField({ value, onChange, changed, invalid, bones }: { value:
 }
 
 /**
+ * A segmented choice (the look of products' Segmented) whose options can carry a small
+ * colour swatch (Page background). Arrow keys move between the options.
+ */
+export function ChoiceField<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  changed,
+  bones,
+}: {
+  label: string;
+  value: V;
+  options: readonly { value: V; label: string; hex?: string }[];
+  onChange: (v: V) => void;
+  changed?: boolean;
+  bones?: boolean;
+}) {
+  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*260)] rounded-lg max-md:w-full")} />;
+  const move = (d: number, group: HTMLElement) => {
+    const i = (options.findIndex((o) => o.value === value) + d + options.length) % options.length;
+    onChange(options[i].value);
+    group.querySelectorAll<HTMLElement>("[role=radio]")[i]?.focus();
+  };
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={(e) => {
+        const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        move(d, e.currentTarget);
+      }}
+      className={cn("inline-flex rounded-lg bg-muted p-0.5 max-md:w-full", changed && "ring-3 ring-amber-500/25")}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            tabIndex={on ? 0 : -1}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              "inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:flex-1 max-md:py-2.5 max-md:text-sm",
+              on ? "bg-background font-semibold shadow-sm" : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {o.hex && <span aria-hidden className="size-3.5 flex-none rounded-full ring-1 ring-foreground/25" style={{ background: o.hex }} />}
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Corners → the card radius, the boxes' radius (receipt, logo tile) and the controls' radius (option chip, Pay button: pills when round). */
+const RADII: Record<FormCorners, { card: string; box: string; el: string }> = {
+  sharp: { card: "0.15em", box: "0.1em", el: "0.1em" },
+  soft: { card: "0.9em", box: "0.6em", el: "0.6em" },
+  round: { card: "1.5em", box: "1em", el: "999px" },
+};
+/** Page background behind the form card: the light look, and a matching dark one (the preview follows dark mode). */
+const PAGE_BG: Record<FormBackground, string> = {
+  white: "bg-white dark:bg-neutral-950",
+  warm: "bg-[#f8f4ec] dark:bg-[#1c1913]",
+  grey: "bg-[#f2f3f5] dark:bg-[#17181b]",
+};
+
+/**
  * The live preview (owner): the chosen option, a mini receipt (title, date, ticket lines,
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
- * font size) and font, under a tiny header strip (logo + name, or only the logo).
+ * font size), font and corners, under a tiny header strip (logo + name, or only the logo),
+ * on the chosen page background.
  * Light / dark follow the back office. Its own natural height.
  */
-export function FormPreview({ accent, size, font, header = "logo_name", bones }: { accent: string; size: number; font: FormFont; header?: FormHeader; bones?: boolean }) {
+export function FormPreview({
+  accent,
+  size,
+  font,
+  header = "logo_name",
+  corners = "soft",
+  background = "white",
+  bones,
+}: {
+  accent: string;
+  size: number;
+  font: FormFont;
+  header?: FormHeader;
+  corners?: FormCorners;
+  background?: FormBackground;
+  bones?: boolean;
+}) {
   if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*270)] rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
-  const style = { "--fa": color, fontFamily: fontCss(font), fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})` } as CSSProperties;
+  const style = {
+    "--fa": color,
+    "--rc": RADII[corners].card,
+    "--rb": RADII[corners].box,
+    "--re": RADII[corners].el,
+    fontFamily: fontCss(font),
+    fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})`,
+  } as CSSProperties;
   const line = "flex items-baseline justify-between gap-3";
   return (
-    <div className="relative rounded-xl border bg-card text-card-foreground shadow-xs">
+    <div className={cn("relative rounded-xl border p-[calc(var(--aw-px)*14)]", PAGE_BG[background])}>
       <span aria-hidden className="absolute -top-2 left-3 z-10 bg-background px-1.5 text-[calc(var(--aw-px)*11)] leading-4 text-muted-foreground">
         Preview
       </span>
-      <div role="img" aria-label="Preview of the booking form" className="flex flex-col gap-[0.9em] p-[1.2em]" style={style}>
+      <div
+        role="img"
+        aria-label="Preview of the booking form"
+        className="flex flex-col gap-[0.9em] overflow-hidden rounded-(--rc) border bg-card p-[1.2em] text-card-foreground shadow-sm"
+        style={style}
+      >
         <div className="-mx-[1.2em] -mt-[1.2em] flex items-center gap-[0.6em] border-b px-[1.2em] pt-[1.05em] pb-[0.8em]">
-          <span className="grid size-[2em] flex-none place-items-center rounded-[0.5em] bg-(--fa) text-white">
+          <span className="grid size-[2em] flex-none place-items-center rounded-(--rb) bg-(--fa) text-white">
             <span className="text-[0.72em] font-bold tracking-tight">AW</span>
           </span>
           {header === "logo_name" && <span className="font-semibold">Atlas Wings</span>}
         </div>
-        <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.85em] py-[0.6em]">
+        <div className="flex items-center justify-between gap-2 rounded-(--re) border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.85em] py-[0.6em]">
           <span className="flex items-center gap-[0.55em]">
             <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
               <span className="size-[0.4em] rounded-full bg-white" />
@@ -156,7 +259,7 @@ export function FormPreview({ accent, size, font, header = "logo_name", bones }:
           </span>
           <span className="font-semibold">€17</span>
         </div>
-        <div className="rounded-[0.6em] bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
+        <div className="rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
           <p className="font-semibold">Guided group tour + lunch</p>
           <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
           <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
@@ -178,7 +281,7 @@ export function FormPreview({ accent, size, font, header = "logo_name", bones }:
           <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
           Free cancellation up to 24 hours before.
         </p>
-        <span className="flex h-[2.7em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay €44.20</span>
+        <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-white">Pay €44.20</span>
       </div>
     </div>
   );
