@@ -23,8 +23,9 @@ import {
 import { IconBookings, IconCalendar, IconLabels, IconProducts, IconVehicleClasses } from "@/components/app/products/icons";
 import { IconLegal } from "@/components/app/legal/icons";
 import { IconIntegrations } from "@/components/app/integrations/icons";
+import { IconPromo } from "@/components/app/promo/icons";
 import type { Role } from "./auth-types";
-import { canAny, type PagePerm } from "./permissions";
+import { can, canAny, type PagePerm } from "./permissions";
 
 const OFFICE: Role[] = ["OWNER", "MANAGER"];
 const OWNER: Role[] = ["OWNER"];
@@ -42,6 +43,8 @@ export type NavLeaf = {
   isDefault?: boolean;
   /** Permissions: shown only with "<perm>.view" (lib/permissions.ts; a list = any of them); its URL shows "No access" without it. */
   perm?: PagePerm;
+  /** One action key instead (e.g. "products.edit"): shown only with it. */
+  permKey?: string;
 };
 
 export type NavItem = {
@@ -105,11 +108,13 @@ const NAV: NavCategory[] = [
             href: "/products",
             isDefault: true,
             perm: "products",
-            match: [/^\/products\/(?!categories$|vehicle-classes$|labels$)[^/]+(\/calendar)?$/],
+            match: [/^\/products\/(?!categories$|vehicle-classes$|labels$|promo-codes$)[^/]+(\/calendar)?$/],
           },
           { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", perm: "categories" },
           { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", perm: "vehicle-classes" },
           { id: "products-labels", label: "Labels & destinations", icon: IconLabels, href: "/products/labels", perm: ["labels", "destinations"] },
+          // Batch 17: owner + managers who can edit products (the contract); last sub-item.
+          { id: "products-promo-codes", label: "Promo codes", icon: IconPromo, href: "/products/promo-codes", roles: ["OWNER", "MANAGER"], perm: "products", permKey: "products.edit" },
         ],
       },
     ],
@@ -181,8 +186,9 @@ const allowed = (roles: Role[] | undefined, role: string) => !roles || roles.inc
  * role menu (breadcrumbs, "where is this page").
  */
 export function navFor(role: string, permissions?: string[] | null): NavCategory[] {
-  const shown = (entry: { roles?: Role[]; perm?: PagePerm }) =>
-    allowed(entry.roles, role) && (permissions === undefined || !entry.perm || canAny({ role, permissions }, entry.perm));
+  const shown = (entry: { roles?: Role[]; perm?: PagePerm; permKey?: string }) =>
+    allowed(entry.roles, role) &&
+    (permissions === undefined || ((!entry.perm || canAny({ role, permissions }, entry.perm)) && (!entry.permKey || can({ role, permissions }, entry.permKey))));
   return NAV.filter((category) => allowed(category.roles, role))
     .map((category) => ({
       ...category,
@@ -227,7 +233,7 @@ function extraCrumb(pathname: string): string | null {
   if (/^\/bookings\/[^/]+\/edit$/.test(pathname)) return "Edit";
   if (/^\/bookings\/[^/]+$/.test(pathname)) return "Booking";
   if (/^\/products\/[^/]+\/calendar$/.test(pathname)) return "Calendar";
-  if (/^\/products\/(?!categories$|vehicle-classes$|labels$)[^/]+$/.test(pathname)) return "Product";
+  if (/^\/products\/(?!categories$|vehicle-classes$|labels$|promo-codes$)[^/]+$/.test(pathname)) return "Product";
   if (/^\/users\/[^/]+\/permissions$/.test(pathname)) return "Permissions";
   if (/^\/users\/(?!invitations$)[^/]+$/.test(pathname)) return "User";
   return null;
