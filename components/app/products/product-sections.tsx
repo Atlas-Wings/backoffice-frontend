@@ -36,6 +36,8 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
     <Card id="info" title="Info and images" bad={bad} error={issues["section:info"]}>
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
       <div className="flex min-w-0 flex-col gap-4">
+      {/* Owner: Name and URL in one row (stacked on phones); the URL follows the name until it is edited by hand. */}
+      <div className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
       <Field id="p-name" label="Name" error={issues.name}>
         <Input
           id="p-name"
@@ -53,6 +55,7 @@ export function InfoSection({ draft, set, issues, changed, roots, bad, images, p
         />
       </Field>
       <SlugField draft={draft} set={set} issues={issues} changed={changed} productId={productId} savedSlug={savedSlug} />
+      </div>
       {/* Owner: one row, a 3-column grid: Category spans 2, Labels 1 (stacked on phones). */}
       <div className="grid grid-cols-3 items-start gap-4 max-md:grid-cols-1">
       {/* batch-5 §4: Category | Labels | Destinations in thirds (stacked on phones). */}

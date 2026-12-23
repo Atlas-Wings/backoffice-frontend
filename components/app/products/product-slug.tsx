@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { IconSuccess } from "@/components/app/icons";
 import { Input } from "@/components/ui/input";
 import { productsApi, SLUG_MAX, SLUG_MIN, SLUG_RESERVED, SLUG_RULE, slugify, type SlugCheck } from "@/lib/products";
@@ -32,6 +32,7 @@ export function SlugInput({
   serverError,
   changed,
   placeholder,
+  action,
 }: {
   id: string;
   value: string;
@@ -50,6 +51,8 @@ export function SlugInput({
   serverError?: string;
   changed?: boolean;
   placeholder?: string;
+  /** A small action at the right of the label (products: "Generate from name"). */
+  action?: ReactNode;
 }) {
   const slug = value.trim();
   const formatOk = slug.length >= min && slug.length <= SLUG_MAX && SLUG_RULE.test(slug) && !reserved?.has(slug);
@@ -79,7 +82,15 @@ export function SlugInput({
   const error = serverError ?? (result && !result.available ? (result.reason === "taken" ? takenText : result.reason === "reserved" ? "This word is reserved. Pick another." : "Use a-z, 0-9 and single hyphens.") : undefined);
 
   return (
-    <Field id={id} label="URL">
+    <Field id={id} label={action ? undefined : "URL"}>
+      {action && (
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <label htmlFor={id} className="text-[calc(var(--aw-px)*13)] font-medium">
+            URL
+          </label>
+          {action}
+        </div>
+      )}
       <Input
         id={id}
         value={value}
@@ -117,6 +128,14 @@ export function SlugInput({
  * InfoSection); a saved product's URL never follows (links stay).
  */
 export function SlugField({ draft, set, issues, changed, productId, savedSlug }: SectionProps & { productId: string | null; savedSlug: string | null }) {
+  const fromName = slugify(draft.name);
+  // Owner: "Generate from name" puts the name's URL back. A new product then follows the name again; a saved one
+  // only takes it now (its URL never changes by itself).
+  const regenerate = () => {
+    set("slug", fromName);
+    set("slugTouched", Boolean(productId));
+  };
+  const synced = draft.slug === fromName;
   return (
     <SlugInput
       id="p-slug"
@@ -136,6 +155,16 @@ export function SlugField({ draft, set, issues, changed, productId, savedSlug }:
       serverError={issues.slug}
       changed={changed.has("slug")}
       placeholder="e.g. ourika-valley-day-trip"
+      action={
+        <button
+          type="button"
+          onClick={regenerate}
+          disabled={!fromName || synced}
+          className="h-5 shrink-0 rounded-sm text-[calc(var(--aw-px)*12)] font-medium text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 max-md:h-8"
+        >
+          {synced && !draft.slugTouched ? "Follows the name" : "Generate from name"}
+        </button>
+      }
     />
   );
 }
