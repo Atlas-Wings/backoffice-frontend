@@ -37,10 +37,12 @@ export type FormSettings = {
   updatedBy: { id: string; displayName: string | null } | null;
 };
 
-/** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 90 | 100 | 110 (%), font id. Left out on PUT = kept. */
+/** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 50 to 150 (%) in steps of 5, font id. Left out on PUT = kept. */
 export type Appearance = { accent: string; size: FormSize; font: FormFont };
-export const SIZES = [90, 100, 110] as const;
-export type FormSize = (typeof SIZES)[number];
+/** The owner picks any size from 50% to 150%, in steps of 5 (the server checks the same). */
+export const SIZE = { min: 50, max: 150, step: 5 } as const;
+export type FormSize = number;
+export const sizeOk = (n: number) => Number.isInteger(n) && n >= SIZE.min && n <= SIZE.max && n % SIZE.step === 0;
 /** The fonts of the public forms; `css` is the next/font variable (lib/fonts.ts). */
 export const FORM_FONTS = [
   { id: "jakarta", name: "Plus Jakarta Sans", css: "var(--font-jakarta)" },
@@ -69,7 +71,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
-  appearance: { accent: "#008768", size: 100, font: "jakarta" },
+  appearance: { accent: "#008768", size: 90, font: "jakarta" },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -153,7 +155,7 @@ export function normalize(raw: unknown): FormSettings {
       r.appearance && typeof r.appearance === "object"
         ? {
             accent: typeof r.appearance.accent === "string" && isHex(r.appearance.accent) ? r.appearance.accent.toLowerCase() : d.appearance!.accent,
-            size: (SIZES as readonly number[]).includes(Number(r.appearance.size)) ? (Number(r.appearance.size) as FormSize) : d.appearance!.size,
+            size: sizeOk(Number(r.appearance.size)) ? Number(r.appearance.size) : d.appearance!.size,
             font: FORM_FONTS.some((f) => f.id === r.appearance.font) ? r.appearance.font : d.appearance!.font,
           }
         : null,
@@ -254,6 +256,7 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
     if (rule) p.payRule = rule;
   }
   if (d.appKnown && !isHex(d.accent)) p.accent = "Enter a colour code like #008768.";
+  if (d.appKnown && !sizeOk(Number(d.size))) p.size = `Pick a size from ${SIZE.min}% to ${SIZE.max}%, in steps of ${SIZE.step}%.`;
   if (helpE164(d) === undefined) p.helpNumber = "This is not a valid phone number for that country. Check it, or leave it empty.";
   return p;
 }

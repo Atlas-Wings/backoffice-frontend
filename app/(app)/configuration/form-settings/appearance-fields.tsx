@@ -1,16 +1,20 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { Slider } from "@base-ui/react/slider";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { IconAdd, IconMinus } from "@/components/app/bookings/parts";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconSuccess } from "@/components/app/icons";
 import { cn } from "@/lib/utils";
 import { BONE } from "../../settings/general/parts";
-import { ACCENTS, FORM_FONTS, isHex, type FormFont } from "./parts";
+import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormFont } from "./parts";
 
 // Batch 16c: Configuration › Form settings › Appearance (both public forms).
 // The accent swatches + a hex field, the font select (each name in its own font)
-// and a small live preview of the form with the chosen colour, size and font.
+// the size slider (50–150%, steps of 5) and a live preview of the form with the chosen
+// colour, size and font; the preview follows the back office's light / dark mode.
 
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
 const fontCss = (id: FormFont) => FORM_FONTS.find((f) => f.id === id)?.css ?? "inherit";
@@ -36,7 +40,7 @@ export function AccentField({ value, onChange, changed, invalid, bones }: { valu
               onClick={() => onChange(a.hex)}
               style={{ background: a.hex, "--sw": a.hex } as CSSProperties}
               className={cn(
-                "grid size-[calc(var(--aw-px)*24)] place-items-center rounded-full text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                "grid size-[calc(var(--aw-px)*24)] place-items-center rounded-full text-white ring-1 ring-foreground/15 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                 on && "ring-2 ring-offset-2 ring-offset-background",
                 on && (changed ? "ring-amber-500" : "ring-(--sw)")
               )}
@@ -88,50 +92,91 @@ export function FontSelect({ value, onChange, changed, bones }: { value: FormFon
   );
 }
 
+/** Size: − · a slider (50–150, steps of 5; arrow keys, Page Up/Down, Home/End) · + · the value. */
+export function SizeField({ value, onChange, changed, invalid, bones }: { value: number; onChange: (v: number) => void; changed?: boolean; invalid?: boolean; bones?: boolean }) {
+  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*300)] rounded-(--radius-control) max-md:w-full")} />;
+  const v = Number.isFinite(value) ? Math.min(SIZE.max, Math.max(SIZE.min, value)) : 90;
+  const step = (d: number) => onChange(Math.min(SIZE.max, Math.max(SIZE.min, Math.round((v + d) / SIZE.step) * SIZE.step)));
+  return (
+    <span className={cn("flex w-[calc(var(--aw-px)*300)] items-center gap-2 rounded-(--radius-control) max-md:w-full", changed && "ring-3 ring-amber-500/25", invalid && "ring-1 ring-destructive")}>
+      <Button type="button" variant="outline" size="icon-sm" aria-label="Smaller by 5%" disabled={v <= SIZE.min} onClick={() => step(-SIZE.step)}>
+        <IconMinus />
+      </Button>
+      <Slider.Root value={v} min={SIZE.min} max={SIZE.max} step={SIZE.step} largeStep={25} onValueChange={(n) => onChange(Array.isArray(n) ? n[0] : n)} className="min-w-0 flex-1">
+        <Slider.Control className="flex h-6 cursor-pointer touch-none items-center select-none">
+          <Slider.Track className="relative h-1.5 w-full rounded-full bg-muted">
+            <Slider.Indicator className="rounded-full bg-primary" />
+            <Slider.Thumb
+              aria-label="Size of both forms"
+              getAriaValueText={(f) => `${f}%`}
+              className="size-4 rounded-full border-2 border-primary bg-background shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+          </Slider.Track>
+        </Slider.Control>
+      </Slider.Root>
+      <Button type="button" variant="outline" size="icon-sm" aria-label="Bigger by 5%" disabled={v >= SIZE.max} onClick={() => step(SIZE.step)}>
+        <IconAdd />
+      </Button>
+      <output aria-live="polite" className="w-[calc(var(--aw-px)*40)] text-right text-[calc(var(--aw-px)*13)] font-semibold tabular-nums">
+        {v}%
+      </output>
+    </span>
+  );
+}
+
 /**
- * The live preview (owner: a big card, as tall as the 3 setting rows): the chosen
- * option, a mini receipt (title, ticket lines, total), one text line and the Pay
- * button, in the chosen colour, size (em units from one font size) and font.
+ * The live preview (owner): the chosen option, a mini receipt (title, a ticket line,
+ * total), one text line and the Pay button, in the chosen colour, size (em units from one
+ * font size) and font. Light / dark follow the back office. Wide screens: it fills the
+ * height of the 3 setting rows (`fill`); a big size scrolls inside it.
  */
-export function FormPreview({ accent, size, font, bones }: { accent: string; size: number; font: FormFont; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block min-h-[calc(var(--aw-px)*260)] flex-1 rounded-xl")} />;
+export function FormPreview({ accent, size, font, fill, bones }: { accent: string; size: number; font: FormFont; fill?: boolean; bones?: boolean }) {
+  if (bones) return <span className={cn(BONE, "block min-h-[calc(var(--aw-px)*200)] flex-1 rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
-  const style = { "--fa": color, fontFamily: fontCss(font), fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})` } as CSSProperties;
+  const style = {
+    "--fa": color,
+    fontFamily: fontCss(font),
+    fontSize: `calc(var(--aw-px) * ${(13 * size) / 100})`,
+  } as CSSProperties;
   const line = "flex items-baseline justify-between gap-3";
   return (
-    <div role="img" aria-label="Preview of the booking form" className="flex flex-1 flex-col gap-[0.9em] rounded-xl border bg-white p-[1.2em] text-neutral-900 shadow-xs" style={style}>
-      <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_8%,white)] px-[0.85em] py-[0.6em]">
-        <span className="flex items-center gap-[0.55em]">
-          <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
-            <span className="size-[0.4em] rounded-full bg-white" />
-          </span>
-          <span className="font-medium">Group tour</span>
-        </span>
-        <span className="font-semibold text-(--fa)">€17</span>
-      </div>
-      <div className="rounded-[0.6em] bg-neutral-50 px-[0.95em] py-[0.8em] ring-1 ring-neutral-200/80">
-        <p className="font-semibold">Guided group tour + lunch</p>
-        <p className="text-[0.85em] text-neutral-500">Sat 12 Jul · 09:00 · Group tour</p>
-        <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
-          <span className={line}>
-            <span className="text-neutral-600">2 × Adult</span>
-            <span className="tabular-nums">€34</span>
-          </span>
-          <span className={line}>
-            <span className="text-neutral-600">1 × Child</span>
-            <span className="tabular-nums">€10.20</span>
-          </span>
+    <div className={cn("relative flex min-h-0 flex-1 flex-col rounded-xl border bg-card text-card-foreground shadow-xs", fill && "lg:absolute lg:inset-0")}>
+      <span aria-hidden className="absolute -top-2 left-3 z-10 bg-background px-1.5 text-[calc(var(--aw-px)*11)] leading-4 text-muted-foreground">
+        Preview
+      </span>
+      <div role="img" aria-label="Preview of the booking form" className="grid min-h-0 flex-1 content-start gap-[0.7em] overflow-y-auto p-[1em] lg:grid-cols-2 lg:gap-x-[1em]" style={style}>
+        <div className="flex flex-col gap-[0.7em]">
+          <div className="flex items-center justify-between gap-2 rounded-[0.6em] border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,var(--card))] px-[0.8em] py-[0.5em]">
+            <span className="flex items-center gap-[0.5em]">
+              <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
+                <span className="size-[0.4em] rounded-full bg-white" />
+              </span>
+              <span className="font-medium">Group tour</span>
+            </span>
+            <span className="font-semibold">€17</span>
+          </div>
+          <p className="flex items-center gap-[0.45em] text-[0.88em] text-muted-foreground">
+            <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
+            Free cancellation up to 24 hours before.
+          </p>
         </div>
-        <span className={cn(line, "mt-[0.6em] border-t border-dashed border-neutral-300 pt-[0.6em] font-semibold")}>
-          <span>Total</span>
-          <span className="text-[1.1em] text-(--fa) tabular-nums">€44.20</span>
-        </span>
+        <div className="flex flex-col gap-[0.7em]">
+          <div className="rounded-[0.6em] bg-muted/60 px-[0.9em] py-[0.65em] ring-1 ring-border">
+            <span className={line}>
+              <span className="font-semibold">Guided group tour + lunch</span>
+            </span>
+            <span className={cn(line, "mt-[0.35em] text-[0.92em]")}>
+              <span className="text-muted-foreground">2 × Adult</span>
+              <span className="tabular-nums">€34</span>
+            </span>
+            <span className={cn(line, "mt-[0.45em] border-t border-dashed pt-[0.45em] font-semibold")}>
+              <span>Total</span>
+              <span className="tabular-nums">€34</span>
+            </span>
+          </div>
+          <span className="flex h-[2.5em] flex-none items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay €34</span>
+        </div>
       </div>
-      <p className="flex items-center gap-[0.45em] text-[0.88em] text-neutral-600">
-        <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
-        Free cancellation up to 24 hours before.
-      </p>
-      <span className="mt-auto flex h-[2.7em] items-center justify-center rounded-[0.6em] bg-(--fa) font-semibold text-white">Pay €44.20</span>
     </div>
   );
 }

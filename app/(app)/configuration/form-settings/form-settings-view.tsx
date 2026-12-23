@@ -16,16 +16,13 @@ import { BONE, NOTE_LINE, ROWS, Row, Section } from "../../settings/general/part
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
-import { Segmented } from "@/components/app/products/product-option-more";
 import { PhoneField } from "./phone-field";
-import { AccentField, FontSelect, FormPreview } from "./appearance-fields";
+import { AccentField, FontSelect, FormPreview, SizeField } from "./appearance-fields";
 import {
   API_PATH,
   DEFAULTS,
   LANGUAGES,
   NUM_W,
-  SIZES,
-  type FormSize,
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   STEPS,
@@ -256,30 +253,24 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
     <>
       {/* Batch 16c: the look of both public forms (booking + transfer). */}
       <Section id="appearance" title="Appearance" aside={draft.appKnown ? undefined : <ComingSoon />}>
-        {/* Owner: settings left, a big preview right that takes the full height of the 3 rows; stacked below lg (tablet, phone). */}
-        <div className="grid gap-x-8 py-0! lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*340)]">
-          <div className={cn(ROWS, "lg:grid lg:grid-rows-3")}>
+        {/* Owner: settings left (the page's normal row spacing), the preview right at the height of those 3 rows; stacked below lg. */}
+        <div className="grid gap-x-8 py-0! lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*460)]">
+          <div className={ROWS}>
             <Row label="Accent colour" help="Buttons and chosen options on both forms. White text sits on it." changed={ch("accent")} below={below("accent")}>
               {draft.appKnown ? <AccentField value={draft.accent} onChange={(v) => set?.("accent", v)} changed={ch("accent")} invalid={!!issues.accent} bones={bones} /> : <LockedNote />}
             </Row>
-            <Row label="Size" help="The size of text and controls on both forms." changed={ch("size")}>
-              {draft.appKnown &&
-                (bones ? (
-                  <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*190)] rounded-lg max-md:w-full")} />
-                ) : (
-                  <span className={cn("inline-flex rounded-lg max-md:w-full", ch("size") && "ring-3 ring-amber-500/25")}>
-                    <Segmented label="Size" value={draft.size} options={SIZES.map((s) => ({ value: String(s), label: `${s}%` }))} onChange={(v) => set?.("size", v)} />
-                  </span>
-                ))}
+            <Row label="Size" help="The size of text and controls on both forms, 50% to 150%." changed={ch("size")} below={below("size")}>
+              {draft.appKnown && <SizeField value={Number(draft.size)} onChange={(n) => set?.("size", String(n))} changed={ch("size")} invalid={!!issues.size} bones={bones} />}
             </Row>
             <Row label="Font" help="The font of both forms." changed={ch("font")}>
               {draft.appKnown && <FontSelect value={draft.font} onChange={(v) => set?.("font", v)} changed={ch("font")} bones={bones} />}
             </Row>
           </div>
           {draft.appKnown && (
-            <div className="flex flex-col gap-2 py-4 max-lg:border-t">
-              <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Preview: how both forms look with these choices.</span>
-              <FormPreview accent={draft.accent} size={Number(draft.size) as FormSize} font={draft.font} bones={bones} />
+            <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
+              <div className="relative flex flex-1 flex-col">
+                <FormPreview accent={draft.accent} size={Number(draft.size)} font={draft.font} fill bones={bones} />
+              </div>
             </div>
           )}
         </div>
