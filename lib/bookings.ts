@@ -8,6 +8,7 @@
 // the in-browser mock (lib/bookings-mock.ts, same shapes). When the API is ready:
 // set BOOKINGS_MOCK = false and delete the mock file.
 
+import type { BookingBilling } from "./billing";
 import { api, ApiError } from "./api";
 import * as mock from "./bookings-mock";
 import type { ApiCalendar } from "./product-calendar";
@@ -183,6 +184,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   transfer?: Record<string, unknown> | null;
   /** What the booking form sent that has no column (FORM bookings; absent for manual ones). Batch 16: `note` = the customer's note (max 500). */
   formDetails?: ({ note?: string | null } & Record<string, unknown>) | null;
+  /** Batch 23: the booking's Receipt and Invoice (older servers: left out). */
+  billing?: BookingBilling | null;
 };
 
 /** Batch 11 (api-contract §5): one online payment or refund. `dashboardUrl` = the payment in the Stripe dashboard. */

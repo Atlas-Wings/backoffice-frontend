@@ -1,0 +1,393 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { DataTable } from "@/components/app/data-table/data-table";
+import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
+import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
+import { Pager } from "@/components/app/data-table/pager";
+import { Bone, TableMessage } from "@/components/app/data-table/parts";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
+import { Truncate } from "@/components/app/data-table/truncate";
+import type { DataTableColumn } from "@/components/app/data-table/types";
+import { PageHeader } from "@/components/app/page-ui";
+import { ReloadButton } from "@/components/app/reload-button";
+import { SearchBox } from "@/components/app/users/user-filters";
+import { RefText, STATUS, StatusPill, tripDay } from "@/components/app/bookings/parts";
+import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/lib/api";
+import { BILLING_PAGE_SIZE, billingApi, type BillingPage, type BillingRow, type InvoiceFilter } from "@/lib/billing";
+import { eur } from "@/lib/bookings";
+import { addDays, todayKey } from "@/lib/config";
+import { cn } from "@/lib/utils";
+import { CreateInvoiceDialog, DocLinks, useCanInvoice } from "./doc-links";
+import { IconBilling, IconInvoiceAdd } from "./icons";
+
+const TABLE_ID = "billing";
+const TWO = "flex min-w-0 flex-col gap-0.5 leading-tight";
+const SUB = "truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
+
+// ---------------- the date filter (the day the booking came in = its receipt's day) ----------------
+type RangeKey = "any" | "thisMonth" | "lastMonth" | "last30" | "thisYear" | "lastYear";
+const RANGES: { value: RangeKey; label: string }[] = [
+  { value: "thisMonth", label: "This month" },
+  { value: "lastMonth", label: "Last month" },
+  { value: "last30", label: "Last 30 days" },
+  { value: "thisYear", label: "This year" },
+  { value: "lastYear", label: "Last year" },
+  { value: "any", label: "Any date" },
+];
+function rangeDates(k: RangeKey): { from?: string; to?: string } {
+  const t = todayKey();
+  const y = Number(t.slice(0, 4));
+  const monthStart = `${t.slice(0, 7)}-01`;
+  if (k === "thisMonth") return { from: monthStart, to: t };
+  if (k === "lastMonth") {
+    const end = addDays(monthStart, -1);
+    return { from: `${end.slice(0, 7)}-01`, to: end };
+  }
+  if (k === "last30") return { from: addDays(t, -30), to: t };
+  if (k === "thisYear") return { from: `${y}-01-01`, to: t };
+  if (k === "lastYear") return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+  return {};
+}
+
+/** Wide screens (≥ 1100px): the full order. Tablets: the booking, then its documents first. */
+const WIDE = "(min-width: 1100px)";
+function useWide() {
+  return useSyncExternalStore(
+    (on) => {
+      const m = window.matchMedia(WIDE);
+      m.addEventListener("change", on);
+      return () => m.removeEventListener("change", on);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true
+  );
+}
+const NARROW_ORDER = ["reference", "receipt", "invoice", "status", "trip", "total"];
+
+function InvoiceCell({ r, canCreate, onCreate }: { r: BillingRow; canCreate: boolean; onCreate: (r: BillingRow) => void }) {
+  if (r.invoice) return <DocLinks doc={r.invoice} kind="Invoice" />;
+  if (!canCreate || r.booking.status === "CANCELLED") return <span className="text-muted-foreground">—</span>;
+  return (
+    <Button variant="outline" size="sm" className="h-[calc(var(--aw-px)*28)] gap-1.5 px-2.5 text-xs" onClick={() => onCreate(r)}>
+      <IconInvoiceAdd className="size-3.5" />
+      Create invoice
+    </Button>
+  );
+}
+
+function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = true): DataTableColumn<BillingRow>[] {
+  const all: DataTableColumn<BillingRow>[] = [
+    {
+      id: "reference",
+      label: "Booking",
+      minWidth: 190,
+      csv: [
+        { label: "Reference", value: (r) => r.booking.reference },
+        { label: "Customer", value: (r) => r.booking.customerName },
+      ],
+      cell: (r) => (
+        <span className={TWO}>
+          <Link href={`/bookings/${encodeURIComponent(r.booking.id)}`} className="w-fit rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring" onClick={(e) => e.stopPropagation()}>
+            <RefText reference={r.booking.reference} />
+          </Link>
+          <Truncate text={r.booking.customerName} className="font-medium" />
+        </span>
+      ),
+      skeleton: (i) => (
+        <span className="flex flex-col gap-1.5">
+          <Bone w={70} h={10} />
+          <Bone w={120 - ((i * 17) % 40)} h={9} />
+        </span>
+      ),
+    },
+    {
+      id: "trip",
+      label: "Product · date",
+      minWidth: 220,
+      csv: [
+        { label: "Product", value: (r) => r.booking.product.name },
+        { label: "Date", value: (r) => r.booking.date },
+      ],
+      cell: (r) => (
+        <span className={TWO}>
+          <Truncate text={r.booking.product.name} />
+          <small className={SUB}>{tripDay(r.booking.date)}</small>
+        </span>
+      ),
+      skeleton: (i) => (
+        <span className="flex flex-col gap-1.5">
+          <Bone w={170 - ((i * 13) % 50)} h={10} />
+          <Bone w={60} h={8} />
+        </span>
+      ),
+    },
+    {
+      id: "status",
+      label: "Booking status",
+      width: "150px",
+      csv: [{ label: "Booking status", value: (r) => STATUS[r.booking.status].label }],
+      // A cancelled booking keeps its documents ("Booking cancelled": the column is the booking's status).
+      cell: (r) => <StatusPill status={r.booking.status} />,
+      skeleton: () => <Bone w={84} h={20} r={6} />,
+    },
+    {
+      id: "total",
+      label: "Total",
+      width: "96px",
+      csv: [{ label: "Total", value: (r) => eur(r.booking.total) }],
+      cell: (r) => <span className="block text-right font-semibold tabular-nums">{eur(r.booking.total)}</span>,
+      skeleton: () => <Bone w={44} h={10} className="ml-auto" />,
+    },
+    {
+      id: "receipt",
+      label: "Receipt",
+      width: "176px",
+      csv: [{ label: "Receipt", value: (r) => r.receipt?.number ?? "" }],
+      cell: (r) => (r.receipt ? <DocLinks doc={r.receipt} kind="Receipt" /> : <span className="text-muted-foreground">—</span>),
+      skeleton: () => <DocBone />,
+    },
+    {
+      id: "invoice",
+      label: "Invoice",
+      width: "176px",
+      csv: [{ label: "Invoice", value: (r) => r.invoice?.number ?? "" }],
+      cell: (r) => <InvoiceCell r={r} canCreate={canCreate} onCreate={onCreate} />,
+      skeleton: (i) => (i % 3 === 0 ? <DocBone /> : <Bone w={112} h={26} r={6} />),
+    },
+  ];
+  if (wide) return all;
+  return NARROW_ORDER.map((id) => all.find((c) => c.id === id)!).map((c) => (c.id === "reference" ? { ...c, minWidth: 150 } : c.id === "trip" ? { ...c, minWidth: 180 } : c));
+}
+
+function DocBone() {
+  return (
+    <span className="flex items-center gap-2">
+      <span className="flex flex-col gap-1.5">
+        <Bone w={84} h={10} />
+        <Bone w={60} h={8} />
+      </span>
+      <Bone w={22} h={22} r={6} className="ml-auto" />
+      <Bone w={22} h={22} r={6} />
+    </span>
+  );
+}
+
+type Filters = { search: string; range: RangeKey; invoice: InvoiceFilter };
+const START: Filters = { search: "", range: "any", invoice: "" };
+
+/**
+ * Workspace › Billing (batch 23): one row per booking with its Receipt (made by itself) and its Invoice
+ * (made by the owner with "Create invoice"). View opens the PDF in a new tab; Download saves it.
+ * `loading` = the skeleton (loading.tsx).
+ */
+export function BillingView({ loading }: { loading?: boolean }) {
+  const canCreate = useCanInvoice();
+  const [f, setF] = useState<Filters>(START);
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<BillingPage | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [chip, setChip] = useState<string | null>(null);
+  const [making, setMaking] = useState<BillingRow | null>(null);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const say = useCallback((text: ReactNode) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
+  const seq = useRef(0);
+  const query = useMemo(() => ({ search: f.search, invoice: f.invoice, ...rangeDates(f.range), page, size: BILLING_PAGE_SIZE }), [f, page]);
+  const load = useCallback(() => {
+    const n = ++seq.current;
+    return billingApi.list(query).then(
+      (p) => {
+        if (n !== seq.current) return;
+        setData(p);
+        setFailed(null);
+      },
+      (e) => n === seq.current && setFailed(errorMessage(e))
+    );
+  }, [query]);
+  useEffect(() => {
+    if (loading) return;
+    void load();
+  }, [load, loading]);
+  const set = (patch: Partial<Filters>) => {
+    setF((x) => ({ ...x, ...patch }));
+    setPage(1);
+  };
+  const wide = useWide();
+  const cols = useMemo(() => columns(canCreate, setMaking, wide), [canCreate, wide]);
+  const filtered = Boolean(f.search || f.range !== "any" || f.invoice);
+  const rows = loading || !data ? null : data.items;
+  const counts = data?.counts;
+
+  const message = loading ? undefined : failed ? (
+    <TableMessage
+      tone="danger"
+      icon={<IconOffline />}
+      title="Could not load billing"
+      text="The server did not answer. Your filters are kept."
+      action={
+        <Button variant="outline" size="sm" onClick={() => void load()}>
+          <IconRefresh />
+          Try again
+        </Button>
+      }
+    />
+  ) : data && data.items.length === 0 ? (
+    filtered ? (
+      <TableMessage icon={<IconNoMatch />} title="Nothing matches" text="Try another search, date or filter." action={<Button variant="outline" size="sm" onClick={() => set(START)}>Clear filters</Button>} />
+    ) : (
+      <TableMessage icon={<IconBilling />} title="No documents yet" text="Each new booking gets a receipt by itself. It shows here." />
+    )
+  ) : undefined;
+
+  const dateChip = (id: string) => (
+    <Chip
+      key={id}
+      label="Date"
+      value={f.range === "any" ? undefined : RANGES.find((r) => r.value === f.range)?.label}
+      onRemove={() => set({ range: "any" })}
+      open={chip === id}
+      onOpenChange={(o) => setChip(o ? id : null)}
+      popover={
+        <OptionList
+          options={RANGES}
+          value={f.range}
+          placeholder="Date"
+          onPick={(v) => {
+            setChip(null);
+            set({ range: v as RangeKey });
+          }}
+        />
+      }
+    />
+  );
+  const invoiceOptions = [
+    { value: "yes", label: `Has an invoice${counts?.withInvoice != null ? ` · ${counts.withInvoice}` : ""}` },
+    { value: "no", label: `No invoice yet${counts?.withoutInvoice != null ? ` · ${counts.withoutInvoice}` : ""}` },
+  ];
+  const invoiceChip = (id: string) => (
+    <Chip
+      key={id}
+      label="Invoice"
+      value={f.invoice ? (f.invoice === "yes" ? "Has an invoice" : "No invoice yet") : undefined}
+      onRemove={() => set({ invoice: "" })}
+      open={chip === id}
+      onOpenChange={(o) => setChip(o ? id : null)}
+      popover={
+        <OptionList
+          options={invoiceOptions}
+          value={f.invoice}
+          placeholder="Invoice"
+          onPick={(v) => {
+            setChip(null);
+            set({ invoice: v as InvoiceFilter });
+          }}
+        />
+      }
+    />
+  );
+  const pager = <Pager page={page} pageSize={BILLING_PAGE_SIZE} total={failed ? 0 : (data?.totalItems ?? 0)} noun={["booking", "bookings"]} href={() => "#"} onPage={setPage} loading={loading || !data} />;
+  const searchHint = "Name, ref or number";
+
+  return (
+    <>
+      <PageHeader title="Billing" description="Every booking with its receipt and invoice. Documents are never changed or deleted." />
+      {/* Phones: cards. */}
+      <div className="space-y-3 md:hidden">
+        <div className="flex gap-2">
+          <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder={searchHint} className="h-11 min-w-0 flex-1 text-sm" />
+          <ReloadButton phone action={load} disabled={loading || !data} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {dateChip("date-phone")}
+          {invoiceChip("invoice-phone")}
+        </div>
+        {message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} />}
+        {data && data.totalItems > BILLING_PAGE_SIZE && pager}
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
+        <DataTable<BillingRow>
+          tableId={TABLE_ID}
+          label="Billing"
+          columns={cols}
+          rows={message ? [] : rows}
+          rowKey={(r) => r.booking.id}
+          message={message}
+          rowFaded={(r) => r.booking.status === "CANCELLED"}
+          filters={
+            <>
+              <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder={searchHint} className="w-[calc(var(--aw-px)*260)] max-lg:w-[calc(var(--aw-px)*190)]" />
+              {dateChip("date")}
+              {invoiceChip("invoice")}
+            </>
+          }
+          onReload={load}
+          footer={pager}
+          rowHeight={{ comfortable: 58, compact: 48 }}
+        />
+      </div>
+      <CreateInvoiceDialog
+        booking={making ? { id: making.booking.id, reference: making.booking.reference } : null}
+        onClose={() => setMaking(null)}
+        onDone={(doc, text) => {
+          const id = making?.booking.id;
+          setMaking(null);
+          say(text);
+          if (doc && id) setData((d) => (d ? { ...d, items: d.items.map((r) => (r.booking.id === id ? { ...r, invoice: doc } : r)) } : d));
+          else void load();
+        }}
+      />
+      <TableToast toast={toast} onClose={() => setToast(null)} />
+    </>
+  );
+}
+
+/** Phones: one card per booking. */
+function BillingCards({ rows, canCreate, onCreate }: { rows: BillingRow[] | null; canCreate: boolean; onCreate: (r: BillingRow) => void }) {
+  if (!rows)
+    return (
+      <ul className="space-y-2.5" aria-hidden>
+        {[0, 1, 2, 3].map((i) => (
+          <li key={i} className="space-y-2.5 rounded-(--radius) border p-3.5">
+            <Bone w="50%" h={12} />
+            <Bone w="80%" h={10} />
+            <Bone w="70%" h={10} />
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r) => (
+        <li key={r.booking.id} className={cn("space-y-2.5 rounded-(--radius) border bg-card p-3.5", r.booking.status === "CANCELLED" && "opacity-70")}>
+          <span className="flex items-start justify-between gap-2">
+            <span className={TWO}>
+              <Link href={`/bookings/${encodeURIComponent(r.booking.id)}`} className="w-fit">
+                <RefText reference={r.booking.reference} />
+              </Link>
+              <b className="truncate font-semibold">{r.booking.customerName}</b>
+              <small className={SUB}>
+                {r.booking.product.name} · {tripDay(r.booking.date)}
+              </small>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-1">
+              <b className="tabular-nums">{eur(r.booking.total)}</b>
+              {r.booking.status === "CANCELLED" && <small className={SUB}>Booking cancelled</small>}
+            </span>
+          </span>
+          <span className="grid grid-cols-2 gap-2 border-t pt-2.5 text-sm">
+            <span className="min-w-0">
+              <small className={cn(SUB, "block")}>Receipt</small>
+              {r.receipt ? <DocLinks doc={r.receipt} kind="Receipt" date={false} /> : "—"}
+            </span>
+            <span className="min-w-0">
+              <small className={cn(SUB, "block")}>Invoice</small>
+              <InvoiceCell r={r} canCreate={canCreate} onCreate={onCreate} />
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -34,6 +34,7 @@ import {
   type Trip,
 } from "./bookings";
 import { addDays, todayKey } from "./config";
+import { docsOf } from "./billing-mock";
 
 // Own money text: this file loads while lib/bookings.ts is still loading (it imports the mock).
 const eur = (n: number) => `€${n.toLocaleString("en", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
@@ -597,8 +598,11 @@ function out(b: Booking): Booking {
   const o = clone(b);
   o.seatsThatDay = { taken: seatsTaken(p, b.tripDate), limit: p.seatsPerDay };
   o.cardText = cardText(b);
+  o.billing = docsOf(b.id);
   return o;
 }
+/** Batch 23: the bookings for the billing mock (lib/billing-mock.ts). */
+export const billingBookings = () => db();
 const toRow = (b: Booking): BookingRow => ({
   id: b.id,
   reference: b.reference,

@@ -14,6 +14,8 @@ import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, methodText,
 import { MethodPicker, PayMethodLogo } from "./pay-method";
 import { IconPromo } from "@/components/app/promo/icons";
 import { SafetyIcon } from "./safety-icons";
+import { CreateInvoiceDialog, DocLinks, useCanInvoice } from "@/components/app/billing/doc-links";
+import { IconInvoice, IconInvoiceAdd, IconReceipt } from "@/components/app/billing/icons";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -909,6 +911,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
 
         <LinkBlock b={b} actions={actions} locked={locked} />
         {(b.payments?.length ?? 0) > 0 && <PaymentsList payments={b.payments!} />}
+        {b.billing && <DocumentsBlock b={b} onChanged={onChanged} say={actions.say} />}
 
         <section className={SECTION}>
           <SectionTitle>Driver or car</SectionTitle>
@@ -1022,6 +1025,62 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Batch 23: the booking's Receipt (made by itself) and Invoice (the owner's "Create invoice"), with View and
+ * Download. A cancelled booking keeps its documents.
+ */
+function DocumentsBlock({ b, onChanged, say }: { b: Booking; onChanged: (b: Booking) => void; say: (t: string) => void }) {
+  const canCreate = useCanInvoice();
+  const [making, setMaking] = useState(false);
+  const docs = b.billing!;
+  const line = "flex min-h-[calc(var(--aw-px)*44)] items-center gap-3 rounded-(--radius) border px-3 py-1.5";
+  const badge = "inline-grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-4";
+  const label = "w-[calc(var(--aw-px)*64)] shrink-0 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground";
+  return (
+    <section className={SECTION}>
+      <SectionTitle note={b.status === "CANCELLED" ? "· booking cancelled, they stay" : undefined}>Documents</SectionTitle>
+      <div className="space-y-2">
+        <div className={line}>
+          <span aria-hidden className={badge}>
+            <IconReceipt />
+          </span>
+          <span className={label}>Receipt</span>
+          {docs.receipt ? <DocLinks doc={docs.receipt} kind="Receipt" className="flex-1" /> : <span className="flex-1 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">Not made yet</span>}
+        </div>
+        <div className={cn(line, !docs.invoice && "border-dashed")}>
+          <span aria-hidden className={badge}>
+            <IconInvoice />
+          </span>
+          <span className={label}>Invoice</span>
+          {docs.invoice ? (
+            <DocLinks doc={docs.invoice} kind="Invoice" className="flex-1" />
+          ) : (
+            <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
+              <span className="truncate text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">No invoice yet</span>
+              {canCreate && b.status !== "CANCELLED" && (
+                <Button variant="outline" size="sm" onClick={() => setMaking(true)}>
+                  <IconInvoiceAdd />
+                  Create invoice
+                </Button>
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+      <CreateInvoiceDialog
+        booking={making ? { id: b.id, reference: b.reference } : null}
+        onClose={() => setMaking(false)}
+        onDone={(doc, text) => {
+          setMaking(false);
+          say(text);
+          if (doc) onChanged({ ...b, billing: { ...docs, invoice: doc } });
+          else void bookingsApi.get(b.id).then(onChanged, () => undefined);
+        }}
+      />
+    </section>
   );
 }
 

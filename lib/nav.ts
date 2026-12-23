@@ -25,6 +25,7 @@ import { IconLegal } from "@/components/app/legal/icons";
 import { IconEmailTemplates } from "@/components/app/email-templates/icons";
 import { IconIntegrations } from "@/components/app/integrations/icons";
 import { IconPromo } from "@/components/app/promo/icons";
+import { IconBilling } from "@/components/app/billing/icons";
 import type { Role } from "./auth-types";
 import { can, canAny, type PagePerm } from "./permissions";
 
@@ -90,10 +91,12 @@ const NAV: NavCategory[] = [
     label: "Workspace",
     roles: OFFICE,
     items: [
-      // Owner order: Calendar, Bookings, Products.
+      // Owner order: Calendar, Bookings, Billing, Products.
       { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar", perm: "calendar" },
       // New booking, a booking's page and its edit page stay under Bookings.
       { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/], perm: "bookings" },
+      // Batch 23: the receipts and invoices, one row per booking (bookings.view).
+      { id: "billing", label: "Billing", icon: IconBilling, href: "/billing", perm: "bookings" },
       {
         // Module 3 (owner): one item with a chevron. "All products" holds the list, a
         // product's page (/products/new, /products/{id}) and its calendar.
