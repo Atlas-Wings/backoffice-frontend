@@ -12,6 +12,7 @@ import { OptionSelect, type SelectOption } from "@/components/app/data-table/opt
 import { Pager } from "@/components/app/data-table/pager";
 import { Bone, PHONE_SKELETON_CARDS, TableMessage } from "@/components/app/data-table/parts";
 import { TableTip } from "@/components/app/data-table/table-tip";
+import { PayMethodLogo } from "./pay-method";
 import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
 import { IconDownload, IconFilter } from "@/components/app/icons";
@@ -32,6 +33,7 @@ import {
   BOOKING_STATUSES,
   bookingsApi,
   eur,
+  PAY_METHOD,
   peopleShort,
   peopleText,
   timeText,
@@ -399,11 +401,15 @@ function columns(): DataTableColumn<BookingRow>[] {
       csv: [
         { label: "Status", value: (r) => (r.toCheck ? `${STATUS[r.status].label} (to check)` : STATUS[r.status].label) },
         { label: "Payment", value: (r) => PAYMENT[r.paymentStatus].label },
+        { label: "Payment method", value: (r) => (r.paymentMethod ? PAY_METHOD[r.paymentMethod] : "") },
       ],
       cell: (r) => (
         <span className="flex flex-col items-start gap-1">
           <StatusPill status={r.status} />
-          <PayPill status={r.paymentStatus} />
+          <span className="flex items-center gap-1.5">
+            <PayPill status={r.paymentStatus} />
+            <MethodMark row={r} />
+          </span>
         </span>
       ),
       skeleton: () => (
@@ -485,7 +491,10 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
               </span>
               <span className="flex items-center justify-between gap-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
                 <Assigned fleet={r.assignedTo} quiet={r.status === "DONE" || r.status === "CANCELLED"} />
-                <PayPill status={r.paymentStatus} />
+                <span className="flex items-center gap-1.5">
+                  <PayPill status={r.paymentStatus} />
+                  <MethodMark row={r} />
+                </span>
               </span>
             </button>
           </li>
@@ -548,6 +557,19 @@ function PhoneFilters({ f, set, options, open, onOpenChange }: { f: Filters; set
  * search + filters, newest first. A row opens the details side panel (desktop)
  * or the booking page (phone). New rows: amber dot + tint until opened.
  */
+/** Batch 16b: how the latest payment was made, a small mark beside the payment pill (tooltip = its name). */
+function MethodMark({ row }: { row: Pick<BookingRow, "paymentMethod"> }) {
+  if (!row.paymentMethod) return null;
+  const label = `Paid by ${PAY_METHOD[row.paymentMethod] ?? row.paymentMethod}`;
+  return (
+    <TableTip label={label} side="top">
+      <span role="img" aria-label={label} className="inline-grid text-muted-foreground">
+        <PayMethodLogo method={row.paymentMethod} size={14} />
+      </span>
+    </TableTip>
+  );
+}
+
 export function BookingsView({ loading, openId, userId = "", archive: archiveAtLoad = false }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string; /** ?view=archive: only DONE bookings, no tabs. */ archive?: boolean }) {
   const router = useRouter();
   const phone = useIsMobile();

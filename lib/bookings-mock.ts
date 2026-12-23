@@ -24,6 +24,9 @@ import {
   type PaymentLink,
   type PaymentLinkAmount,
   type PaymentStatus,
+  type BookingPayment,
+  type PayMethod,
+  MANUAL_METHODS,
   type Quote,
   type Trip,
 } from "./bookings";
@@ -338,15 +341,55 @@ function paidAmount(b: Booking, amount: number) {
   b.price.leftToPay = Math.round((b.price.total - a) * 100) / 100;
   b.paymentStatus = a <= 0 ? "UNPAID" : a >= b.price.total ? "FULLY_PAID" : a === b.price.depositDue ? "DEPOSIT_PAID" : "PARTIALLY_PAID";
 }
-export async function paymentAmount(id: string, amount: number): Promise<Booking> {
+export async function paymentAmount(id: string, amount: number, method?: PayMethod): Promise<Booking> {
   await wait(250);
   const b = find(id);
   writable(b);
   if (b.status === "CANCELLED") throw fail(400, "booking_cancelled", "The payment of a cancelled booking can't be changed.");
+  needMethod(b, Math.min(b.price.total, amount), method);
   const before = { paymentStatus: b.paymentStatus, amountPaid: b.price.amountPaid };
   paidAmount(b, amount);
+  payBy(b, before.amountPaid, method);
   log(b, "BOOKING_PAYMENT_CHANGED", before, { paymentStatus: b.paymentStatus, amountPaid: b.price.amountPaid });
   return out(b);
+}
+
+// Batch 16b: how the seeded bookings were paid (newest first), a mix of online and by hand.
+const PAID_WITH: Record<string, (b: Booking) => BookingPayment[]> = {
+  "AW-T6P1C": (b) => [pay(b, "manual", b.price.amountPaid, "CASH", { by: SARA, minutes: 30 })],
+  "AW-Z8K2D": (b) => [pay(b, "manual", b.price.amountPaid, "PAYPAL", { by: ME, minutes: 40 })],
+  "AW-C5R9Z": (b) => [pay(b, "manual", 20, "CASH", { by: SARA, refund: true, minutes: 300 }), pay(b, "stripe", b.price.amountPaid + 20, "GOOGLE_PAY", { brand: "visa", last4: "4242", minutes: 15 })],
+  "AW-2M8QX": (b) => [pay(b, "stripe", b.price.amountPaid, "APPLE_PAY", { brand: "mastercard", last4: "4444", minutes: 20 })],
+};
+function pay(b: Booking, provider: "stripe" | "manual", amount: number, method: PayMethod, o: { by?: { id: string; name: string }; brand?: string; last4?: string; refund?: boolean; minutes: number }): BookingPayment {
+  return {
+    id: `pay-${b.reference}-${o.minutes}`,
+    provider,
+    kind: o.refund ? "refund" : "payment",
+    amount: Math.round(amount * 100) / 100,
+    currency: "EUR",
+    createdAt: plusMin(b.createdAt, o.minutes),
+    dashboardUrl: provider === "stripe" ? `https://dashboard.stripe.com/test/payments/pi_${b.reference.slice(3)}` : null,
+    method,
+    cardBrand: o.brand ?? null,
+    last4: o.last4 ?? null,
+    recordedBy: provider === "manual" ? (o.by ?? ME) : null,
+  };
+}
+function seedPayments(b: Booking, s: { ref: string }): BookingPayment[] {
+  return PAID_WITH[s.ref]?.(b) ?? [];
+}
+/** Batch 16b (as the server): more paid = a manual payment row (method required); less = a refund row. */
+function payBy(b: Booking, before: number, method: PayMethod | undefined) {
+  if (method && !MANUAL_METHODS.includes(method)) throw fail(400, "invalid_payment", "The payment is not valid", [`method: one of ${MANUAL_METHODS.join(", ")}`]);
+  const diff = Math.round((b.price.amountPaid - before) * 100) / 100;
+  if (diff === 0) return;
+  const how = method ?? (b.payments ?? []).find((p) => p.provider === "manual" && p.kind === "payment")?.method ?? "CASH";
+  const row: BookingPayment = { ...pay(b, "manual", Math.abs(diff), how, { by: ME, refund: diff < 0, minutes: 0 }), id: `pay-${Date.now()}`, createdAt: new Date().toISOString() };
+  b.payments = [row, ...(b.payments ?? [])];
+}
+function needMethod(b: Booking, next: number, method: PayMethod | undefined) {
+  if (next > b.price.amountPaid && !method) throw fail(400, "invalid_payment", "The payment is not valid", [`method: required (one of ${MANUAL_METHODS.join(", ")})`]);
 }
 
 function paid(b: Booking, s: PaymentStatus) {
@@ -416,6 +459,7 @@ function build(s: Seed): Booking {
     warnings: [],
   };
   paid(b, s.pay);
+  b.payments = seedPayments(b, s);
   b.cardText = cardText(b);
   return b;
 }
@@ -529,7 +573,14 @@ const toRow = (b: Booking): BookingRow => ({
   seen: b.seen,
   locked: b.locked,
   toCheck: b.toCheck,
+  paymentMethod: latestMethod(b),
 });
+/** Batch 16b: the latest payment's method (not refunds); paid without a row = cash; nothing paid = null. */
+function latestMethod(b: Booking): PayMethod | null {
+  if (b.price.amountPaid <= 0) return null;
+  const p = (b.payments ?? []).find((x) => x.kind === "payment");
+  return p ? (p.method ?? (p.provider === "manual" ? "CASH" : "CARD")) : "CASH";
+}
 function log(b: Booking, action: string, old: Record<string, unknown> | null, nw: Record<string, unknown> | null) {
   b.history.unshift(line(new Date().toISOString(), action, ME, old, nw));
   b.updatedAt = new Date().toISOString();
@@ -731,13 +782,16 @@ export async function cancel(id: string, reason: CancelReason, note: string | nu
   return out(b);
 }
 
-export async function payment(id: string, s: PaymentStatus): Promise<Booking> {
+export async function payment(id: string, s: PaymentStatus, method?: PayMethod): Promise<Booking> {
   await wait(250);
   const b = find(id);
   writable(b);
   if (b.status === "CANCELLED") throw fail(400, "booking_cancelled", "The payment of a cancelled booking can't be changed.");
+  needMethod(b, s === "FULLY_PAID" ? b.price.total : s === "DEPOSIT_PAID" ? b.price.depositDue || Math.min(20, b.price.total) : 0, method);
   log(b, "BOOKING_PAYMENT_CHANGED", { paymentStatus: b.paymentStatus }, { paymentStatus: s });
+  const before = b.price.amountPaid;
   paid(b, s);
+  payBy(b, before, method);
   return out(b);
 }
 

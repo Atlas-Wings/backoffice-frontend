@@ -10,7 +10,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
 import { BrandLogo } from "@/components/app/config/brand-logo";
-import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, openHoursText, paidText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PaymentStatus } from "@/lib/bookings";
+import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, methodText, openHoursText, paidText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PayMethod, type PaymentStatus } from "@/lib/bookings";
+import { MethodPicker, PayMethodLogo } from "./pay-method";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -159,22 +160,52 @@ function StatusMenu({ b, actions, locked }: { b: Booking; actions: BookingAction
  * Click the payment pill = set it by hand (design 07; batch-8): Unpaid · Deposit paid (€X) when there is a
  * deposit · Fully paid (€total) · Other amount… (a money box 0..total + Save). The server derives the status
  * from the amount ("Partly paid" for anything between). Cancelled bookings: no menu.
+ * Batch 16b: when the amount goes up, staff say how it was paid (Method, required): a status that adds money
+ * opens a short step with the method; "Other amount…" shows it as soon as the amount is more than paid.
+ * The server's reason shows under it, and the menu stays open.
  */
 function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActions; locked: boolean }) {
   const [open, setOpen] = useState(false);
-  const [other, setOther] = useState<string | null>(null);
+  // null = the list; {status} = that status adds money; {other} = the amount box.
+  const [step, setStep] = useState<{ status: PaymentStatus } | { other: string } | null>(null);
+  const [method, setMethod] = useState<PayMethod | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   if (locked || b.status === "CANCELLED") return <PayPill status={b.paymentStatus} bySystem={b.paidBySystem} />;
   const total = b.price.total;
   const dep = b.price.depositDue;
+  const paidNow = b.price.amountPaid;
+  const amountOf = (s: PaymentStatus) => (s === "FULLY_PAID" ? total : s === "DEPOSIT_PAID" ? dep : 0);
+  const other = step && "other" in step ? step.other : null;
   const amount = other === null ? NaN : Number(other.replace(",", "."));
   const otherBad = other !== null && (other.trim() === "" || !(amount >= 0 && amount <= total));
+  const target = step === null ? paidNow : "status" in step ? amountOf(step.status) : otherBad ? paidNow : Math.round(amount * 100) / 100;
+  // More paid than before: the method is required.
+  const adds = target > paidNow;
   const close = () => {
     setOpen(false);
-    setOther(null);
+    setStep(null);
+    setMethod(null);
+    setError(null);
+  };
+  const go = (next: typeof step) => {
+    setStep(next);
+    setError(null);
   };
   const pick = (s: PaymentStatus) => {
+    if (s === b.paymentStatus) return close();
+    if (amountOf(s) > paidNow) return go({ status: s });
     close();
     void actions.payment(b, s);
+  };
+  const save = async () => {
+    if (!step || otherBad || busy) return;
+    if (adds && !method) return setError("Choose how it was paid.");
+    setBusy(true);
+    const err = await actions.setPayment(b, "status" in step ? { status: step.status } : { amount: target }, adds ? (method ?? undefined) : undefined);
+    setBusy(false);
+    if (err) setError(err);
+    else close();
   };
   const row = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-muted focus-visible:bg-muted";
   const choices: { s: PaymentStatus; note: string | null }[] = [
@@ -187,14 +218,14 @@ function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActio
       label="Payment"
       open={open}
       onOpenChange={(o) => (o ? setOpen(true) : close())}
-      className="w-[calc(var(--aw-px)*264)]"
+      className="w-[calc(var(--aw-px)*280)]"
       trigger={
         <button type="button" aria-label={`Payment: ${PAYMENT[b.paymentStatus].label}. Change it`} className="rounded-[min(var(--radius-control),calc(var(--aw-px)*6))] outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <PayPill status={b.paymentStatus} caret boxed />
         </button>
       }
     >
-      {other === null ? (
+      {step === null ? (
         <div className="flex flex-col">
           {choices.map(({ s, note }) => (
             <button key={s} type="button" onClick={() => pick(s)} className={row}>
@@ -203,37 +234,66 @@ function PaymentMenu({ b, actions, locked }: { b: Booking; actions: BookingActio
               {s === b.paymentStatus && <IconTick className="ml-auto size-4 text-foreground" />}
             </button>
           ))}
-          <button type="button" onClick={() => setOther(String(b.price.amountPaid || ""))} className={row}>
+          <button type="button" onClick={() => go({ other: String(paidNow || "") })} className={row}>
             <span className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] font-medium">Other amount…</span>
             {b.paymentStatus === "PARTIALLY_PAID" && <IconTick className="ml-auto size-4 text-foreground" />}
           </button>
           <span aria-hidden className="my-1 h-px bg-border" />
           <p className="flex items-start gap-1.5 px-2 py-1 text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] leading-snug text-muted-foreground">
             <IconInfo className="mt-px size-3" />
-            Set by hand for cash or a bank transfer. Card payments: use Payment link.
+            Set by hand when the client paid you (cash, card machine, PayPal…). To ask for an online payment: use Payment link.
           </p>
         </div>
       ) : (
         <form
-          className="flex flex-col gap-2 p-1"
+          className="flex flex-col gap-2.5 p-1"
           onSubmit={(e) => {
             e.preventDefault();
-            if (otherBad) return;
-            close();
-            void actions.paymentAmount(b, Math.round(amount * 100) / 100);
+            void save();
           }}
         >
-          <label htmlFor="pay-other" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
-            Amount paid
-          </label>
-          <MoneyInput id="pay-other" value={other} onChange={setOther} invalid={otherBad} />
-          <small className={cn("text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]", otherBad ? "text-destructive" : "text-muted-foreground")}>From {eur(0)} to {eur(total)}.</small>
+          {"status" in step ? (
+            <span className="flex items-center gap-2">
+              <PayPill status={step.status} />
+              <span className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground tabular-nums">
+                {eur(amountOf(step.status))}
+                {paidNow > 0 && ` · ${eur(Math.round((amountOf(step.status) - paidNow) * 100) / 100)} more`}
+              </span>
+            </span>
+          ) : (
+            <span className="flex flex-col gap-1.5">
+              <label htmlFor="pay-other" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] font-medium">
+                Amount paid
+              </label>
+              <MoneyInput id="pay-other" value={other ?? ""} onChange={(v) => go({ other: v })} invalid={otherBad} />
+              <small className={cn("text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))]", otherBad ? "text-destructive" : "text-muted-foreground")}>
+                From {eur(0)} to {eur(total)}.{!otherBad && target < paidNow ? ` Less than paid: ${eur(Math.round((paidNow - target) * 100) / 100)} is saved as a refund.` : ""}
+              </small>
+            </span>
+          )}
+          {adds ? (
+            <MethodPicker
+              id="pay-method"
+              value={method}
+              onChange={(m) => {
+                setMethod(m);
+                setError(null);
+              }}
+              error={error}
+            />
+          ) : (
+            error && (
+              <small role="alert" className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-destructive">
+                {error}
+              </small>
+            )
+          )}
           <span className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setOther(null)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => (setMethod(null), go(null))}>
               Back
             </Button>
-            <Button type="submit" size="sm" disabled={otherBad}>
-              Save
+            <Button type="submit" size="sm" disabled={otherBad || busy}>
+              {busy ? "Saving…" : "Save"}
             </Button>
           </span>
         </form>
@@ -414,6 +474,8 @@ function HistoryItem({ h }: { h: HistoryLine }) {
  */
 export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; actions: BookingActions; onChanged: (b: Booking) => void; page?: boolean }) {
   const locked = b.locked;
+  // Batch 16b: the payments list has the manual ones too; "Paid online" = Stripe only.
+  const online = (b.payments ?? []).filter((p) => p.provider !== "manual");
   const customerNote = typeof b.formDetails?.note === "string" ? b.formDetails.note.trim() : "";
   const ended = b.status === "CANCELLED" || b.status === "DONE";
   const left = b.price.leftToPay ?? 0;
@@ -718,11 +780,11 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             )}
             <PriceRow a={<b>Total</b>} c={eur(b.price.total)} strong />
             <PriceRow a={<span className="text-muted-foreground">Paid</span>} c={<span className="font-normal text-muted-foreground">{eur(b.price.amountPaid)}</span>} />
-            {(b.payments?.length ?? 0) > 0 && (
+            {online.length > 0 && (
               <PriceRow
                 a={<span className="text-muted-foreground">Paid online</span>}
                 b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Stripe</span>}
-                c={<span className="font-normal text-emerald-700 dark:text-emerald-400">{eur(paidOnline(b.payments))}</span>}
+                c={<span className="font-normal text-emerald-700 dark:text-emerald-400">{eur(paidOnline(online))}</span>}
               />
             )}
             {b.status !== "CANCELLED" && (
@@ -910,22 +972,40 @@ function LinkBlock({ b, actions, locked }: { b: Booking; actions: BookingActions
 
 const STATUS_WORD: Record<BookingStatus, string> = { NEW: "New", AWAITING_PAYMENT: "Awaiting payment", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled" };
 
-/** Batch 11: the online payments and refunds (Stripe), newest first, each with a link to it in Stripe. */
+/**
+ * Batch 11: the payments and refunds, newest first: online ones (Stripe, with a link to it there) and,
+ * batch 16b, the ones staff set by hand. Each shows how it was paid: "Card · Visa •••• 4242", "Cash"…
+ */
 function PaymentsList({ payments }: { payments: NonNullable<Booking["payments"]> }) {
+  const anyOnline = payments.some((p) => p.provider !== "manual");
   return (
     <section className={SECTION}>
       <SectionTitle>Payments</SectionTitle>
       <ul className="mt-1 flex flex-col divide-y rounded-(--radius) border">
         {payments.map((p) => {
           const refund = p.kind === "refund";
+          const manual = p.provider === "manual";
+          const how = methodText(p);
           return (
             <li key={p.id} className="flex items-center gap-3 px-3 py-2.5">
-              <span aria-hidden className={cn("inline-grid size-8 shrink-0 place-items-center rounded-full [&_svg]:size-4", refund ? "bg-muted text-muted-foreground" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400")}>
-                {refund ? <IconRefund /> : <IconCard />}
+              <span className="relative shrink-0" title={how}>
+                <span aria-hidden className={cn("inline-grid size-8 place-items-center rounded-full", refund ? "bg-muted text-muted-foreground" : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400")}>
+                  <PayMethodLogo method={(p.method ?? "CARD") as PayMethod} size={16} />
+                </span>
+                {refund && (
+                  <span aria-hidden className="absolute -right-1 -bottom-1 inline-grid size-4 place-items-center rounded-full border bg-background text-muted-foreground [&_svg]:size-2.5">
+                    <IconRefund />
+                  </span>
+                )}
               </span>
               <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">{refund ? "Refund" : "Paid online"}</b>
-                <small className="truncate text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">Stripe · {stamp(p.createdAt)}</small>
+                <b className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold">
+                  {refund ? "Refund" : manual ? "Paid" : "Paid online"}
+                  <span className="font-normal text-muted-foreground"> · {how}</span>
+                </b>
+                <small className="text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">
+                  {manual ? `Set by hand · ${stamp(p.createdAt)}${p.recordedBy ? ` · recorded by ${p.recordedBy.name}` : ""}` : `Stripe · ${stamp(p.createdAt)}`}
+                </small>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-0.5">
                 <b className={cn("text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold tabular-nums", refund && "text-muted-foreground")}>{refund ? `− ${eur(p.amount)}` : eur(p.amount)}</b>
@@ -942,7 +1022,7 @@ function PaymentsList({ payments }: { payments: NonNullable<Booking["payments"]>
           );
         })}
       </ul>
-      <p className="mt-2 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Refunds are made in Stripe. They show here when Stripe tells us.</p>
+      {anyOnline && <p className="mt-2 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">Online refunds are made in Stripe. They show here when Stripe tells us.</p>}
     </section>
   );
 }

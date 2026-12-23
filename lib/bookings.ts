@@ -57,6 +57,8 @@ export type BookingRow = {
   locked: boolean;
   /** Still NEW after the trip date: not locked, someone must check it. */
   toCheck: boolean;
+  /** Batch 16b: how the latest payment was made (null = nothing paid; older servers: left out). */
+  paymentMethod?: PayMethod | null;
 };
 
 export type PriceLine = { code: string; label: string; count: number; unitPrice: number; basePrice: number; amount: number };
@@ -146,7 +148,36 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
 };
 
 /** Batch 11 (api-contract §5): one online payment or refund. `dashboardUrl` = the payment in the Stripe dashboard. */
-export type BookingPayment = { id: string; provider: "stripe"; kind: "payment" | "refund"; amount: number; currency: "EUR"; createdAt: string; dashboardUrl: string | null };
+/**
+ * Batch 16b: `provider` "manual" = set by hand in the back office (`recordedBy` = who). `method` = how it was paid
+ * (null = an older online payment: a card); `cardBrand` / `last4` for cards and wallets.
+ */
+export type BookingPayment = {
+  id: string;
+  provider: "stripe" | "manual";
+  kind: "payment" | "refund";
+  amount: number;
+  currency: "EUR";
+  createdAt: string;
+  dashboardUrl: string | null;
+  method?: PayMethod | null;
+  cardBrand?: string | null;
+  last4?: string | null;
+  recordedBy?: { id: string; name: string } | null;
+};
+
+/** Batch 16b: how a payment was made. Online (Stripe): all but CASH; by hand: MANUAL_METHODS. */
+export type PayMethod = "CARD" | "GOOGLE_PAY" | "APPLE_PAY" | "LINK" | "PAYPAL" | "OTHER" | "CASH";
+export const PAY_METHOD: Record<PayMethod, string> = { CARD: "Card", GOOGLE_PAY: "Google Pay", APPLE_PAY: "Apple Pay", LINK: "Link", PAYPAL: "PayPal", OTHER: "Other", CASH: "Cash" };
+/** The methods staff can choose when they set the amount paid by hand (the server's order). */
+export const MANUAL_METHODS: PayMethod[] = ["CARD", "GOOGLE_PAY", "APPLE_PAY", "PAYPAL", "CASH"];
+const CARD_BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", amex: "American Express", discover: "Discover", diners: "Diners Club", jcb: "JCB", unionpay: "UnionPay", cartes_bancaires: "Cartes Bancaires" };
+export const cardBrandName = (b: string) => CARD_BRANDS[b.toLowerCase()] ?? b.charAt(0).toUpperCase() + b.slice(1);
+/** "Card · Visa •••• 4242", "Google Pay · Visa •••• 4242", "Apple Pay", "Cash". No method = "Card" (older online payments). */
+export function methodText(p: Pick<BookingPayment, "method" | "cardBrand" | "last4">) {
+  const card = [p.cardBrand ? cardBrandName(p.cardBrand) : null, p.last4 ? `•••• ${p.last4}` : null].filter(Boolean).join(" ");
+  return `${PAY_METHOD[p.method ?? "CARD"] ?? p.method}${card ? ` · ${card}` : ""}`;
+}
 /**
  * Batch 11 §7 (api-contract.md "Add-on: payment links", as built): a Stripe Checkout link made by staff for a
  * booking (24 h; a new one cancels the open one). POST/DELETE /bookings/{id}/payment-link,
@@ -542,10 +573,11 @@ export const bookingsApi = {
   cancel: (id: string, reason: CancelReason, note: string | null): Promise<Booking> =>
     BOOKINGS_MOCK ? mock.cancel(id, reason, note) : api<Booking>(BOOKING_PATHS.action(id, "cancel"), { method: "POST", body: { reason, note } }),
   /** batch-8 "Other amount…": the amount paid (0..total); the server derives the status. */
-  paymentAmount: (id: string, amountPaid: number): Promise<Booking> =>
-    BOOKINGS_MOCK ? mock.paymentAmount(id, amountPaid) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { amountPaid } }),
-  payment: (id: string, paymentStatus: PaymentStatus): Promise<Booking> =>
-    BOOKINGS_MOCK ? mock.payment(id, paymentStatus) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { paymentStatus } }),
+  /** Batch 16b: `method` is required when the amount paid goes up (400 invalid_payment "method: required …"). */
+  paymentAmount: (id: string, amountPaid: number, method?: PayMethod): Promise<Booking> =>
+    BOOKINGS_MOCK ? mock.paymentAmount(id, amountPaid, method) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { amountPaid, ...(method ? { method } : {}) } }),
+  payment: (id: string, paymentStatus: PaymentStatus, method?: PayMethod): Promise<Booking> =>
+    BOOKINGS_MOCK ? mock.payment(id, paymentStatus, method) : api<Booking>(BOOKING_PATHS.payment(id), { method: "PUT", body: { paymentStatus, ...(method ? { method } : {}) } }),
   /** Batch 11 §7: a new payment link (the open one is cancelled). */
   createPaymentLink: (id: string, amount: PaymentLinkAmount): Promise<PaymentLink> =>
     BOOKINGS_MOCK ? mock.createPaymentLink(id, amount) : api<PaymentLink>(BOOKING_PATHS.paymentLink(id), { method: "POST", body: { amount } }),

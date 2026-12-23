@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { ApiError, errorMessage } from "@/lib/api";
-import { bookingsApi, eur, type Booking, type Named, type PaymentStatus } from "@/lib/bookings";
+import { bookingsApi, eur, type Booking, type Named, type PayMethod, type PaymentStatus } from "@/lib/bookings";
 import { AssignDialog } from "./assign-dialog";
 import { CancelDialog } from "./cancel-dialog";
 import { linkError, PaymentLinkSheet } from "./payment-link-sheet";
@@ -14,7 +14,12 @@ function paymentError(err: unknown): string {
   if (!(err instanceof ApiError)) return errorMessage(err);
   if (err.code === "booking_cancelled") return "A cancelled booking's payment can't be changed.";
   if (err.code === "payment_mismatch") return "The amount and the payment status don't match. Reload the booking and try again.";
-  if (err.code === "invalid_payment") return "This amount can't be saved. Use 0 up to the total, with 2 decimals at most.";
+  if (err.code === "invalid_payment") {
+    // Batch 16b: "method: required (one of CARD, …)" / "method: one of …".
+    const reasons: unknown[] = Array.isArray(err.data?.reasons) ? err.data.reasons : [];
+    if (reasons.some((r) => String(r).startsWith("method:"))) return "Choose how it was paid: Card, Google Pay, Apple Pay, PayPal or Cash.";
+    return "This amount can't be saved. Use 0 up to the total, with 2 decimals at most.";
+  }
   return errorMessage(err);
 }
 
@@ -49,6 +54,17 @@ export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasse
     // batch-8: the menu sends {paymentStatus} (the server sets the amount); "Other amount" sends {amountPaid}.
     payment: (b: Booking, s: PaymentStatus) => (s === b.paymentStatus ? undefined : run(bookingsApi.payment(b.id, s), (x) => `${x.reference}: ${PAYMENT[x.paymentStatus].label}.`, paymentError)),
     paymentAmount: (b: Booking, amount: number) => run(bookingsApi.paymentAmount(b.id, amount), (x) => `${x.reference}: paid ${eur(x.price.amountPaid)} of ${eur(x.price.total)}.`, paymentError),
+    /** Batch 16b: set the payment with how it was paid; resolves to the error text (shown in the menu), or null when saved. */
+    setPayment: async (b: Booking, to: { status: PaymentStatus } | { amount: number }, method?: PayMethod): Promise<string | null> => {
+      try {
+        const x = await ("status" in to ? bookingsApi.payment(b.id, to.status, method) : bookingsApi.paymentAmount(b.id, to.amount, method));
+        onChanged(x);
+        say("status" in to ? `${x.reference}: ${PAYMENT[x.paymentStatus].label}.` : `${x.reference}: paid ${eur(x.price.amountPaid)} of ${eur(x.price.total)}.`);
+        return null;
+      } catch (err) {
+        return paymentError(err);
+      }
+    },
     assign: (b: Booking) => setAssign(b),
     cancel: (b: Booking) => setCancel(b),
     paymentLink: (b: Booking) => setLink((l) => ({ b, n: (l?.n ?? 0) + 1 })),
