@@ -30,6 +30,7 @@ import { actionLogUrl, CONFIG_PATHS, toList, type Category } from "@/lib/config"
 import { cn } from "@/lib/utils";
 import { FormSettingsView } from "./form-settings-view";
 import { preloadTransfer, TransferTab } from "./transfer-tab";
+import type { Tab } from "./parts";
 import { Textarea } from "@/components/app/textarea";
 
 // Configuration › Form settings (batch-5 §5, batch-9 §3): Users-style tabs Settings | Forms (?tab=forms).
@@ -37,14 +38,14 @@ import { Textarea } from "@/components/app/textarea";
 // count, a link to Categories filtered on it), Active (asks first when categories use it), Updated.
 // "New form" sheet; row menu Edit / Delete (Delete only when no category uses it).
 
-type Tab = "settings" | "forms" | "transfer";
+
 
 export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; initial: unknown }) {
   const [tab, setTab] = useState<Tab>(initialTab);
   const pick = (t: Tab) => {
     setTab(t);
     const url = new URL(window.location.href);
-    if (t !== "settings") url.searchParams.set("tab", t);
+    if (t !== "general") url.searchParams.set("tab", t);
     else url.searchParams.delete("tab");
     window.history.replaceState(window.history.state, "", url.pathname + url.search);
   };
@@ -52,13 +53,14 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
     <Tabs value={tab} onValueChange={(v) => v !== tab && pick(v as Tab)} className="mb-4 shrink-0 max-md:mb-3">
       <TabsList
         data-aw-control
-        aria-label="Settings, forms or transfer form"
+        aria-label="Forms, general settings, booking form or transfer form"
         className="rounded-(--radius-control) border bg-muted/50 p-0.5 group-data-[orientation=horizontal]/tabs:h-[calc(var(--aw-px)*30)] max-md:w-full max-md:group-data-[orientation=horizontal]/tabs:h-11"
       >
         {(
           [
-            ["settings", "Settings"],
             ["forms", "Forms"],
+            ["general", "General settings"],
+            ["booking", "Booking form"],
             ["transfer", "Transfer form"],
           ] as const
         ).map(([k, label]) => (
@@ -74,7 +76,8 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
       </TabsList>
     </Tabs>
   );
-  // Settings stays mounted (its draft and saved values survive a switch). Forms mounts only while shown (it is a
+  // General settings + Booking form are one settings page (one draft, one save bar), split in two
+  // tabs; it stays mounted (its draft and saved values survive a switch). Forms mounts only while shown (it is a
   // full-height table page; a hidden one would lock scrolling), but opens at once from the last list (cache),
   // which is fetched in the background as soon as the page opens.
   // Transfer form: a settings page like Settings, so once opened it stays mounted (its draft survives a switch).
@@ -87,8 +90,8 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
   }, []);
   return (
     <>
-      <div className={tab === "settings" ? "contents" : "hidden"}>
-        <FormSettingsView initial={initial} tabs={tabs} />
+      <div className={tab === "general" || tab === "booking" ? "contents" : "hidden"}>
+        <FormSettingsView initial={initial} tabs={tabs} part={tab === "booking" ? "booking" : "general"} />
       </div>
       {tab === "forms" && <FormsTab tabs={tabs} />}
       {transferSeen && (

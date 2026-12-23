@@ -8,6 +8,14 @@ import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from
 export const PAGE_TITLE = "Form settings";
 export const PAGE_DESCRIPTION = "Settings for every booking form on book.atlaswings.ma.";
 export const API_PATH = "/config/form-settings";
+
+/** Owner (batch 16c): Forms | General settings | Booking form | Transfer form. No ?tab = General settings (old links). */
+export type Tab = "forms" | "general" | "booking" | "transfer";
+
+/** ?tab= → the tab. Old links: "settings" (and none) → General settings. */
+export function tabOf(v: unknown): Tab {
+  return v === "forms" || v === "booking" || v === "transfer" ? v : "general";
+}
 /** Batch 11: version 3 adds `payment`. Sent as 2 (without `payment`) while the server has no payment section. */
 export const FORMAT_VERSION = 3;
 export const OLD_FORMAT_VERSION = 2;

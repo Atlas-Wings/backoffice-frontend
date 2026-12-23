@@ -44,7 +44,14 @@ import {
 /** A changed control: amber ring until it is saved or discarded. */
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
 
-export function FormSettingsView({ initial, tabs }: { initial: unknown; /** batch-5 §5: Settings | Forms, under the header. */ tabs?: ReactNode }) {
+/** Owner (batch 16c): the settings are split over two tabs; one draft and one save bar for both. */
+export type FormPart = "general" | "booking";
+const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
+/** The fields shown on General settings; every other field is on Booking form. */
+const GENERAL_KEYS: DraftKey[] = ["accent", "size", "font", "helpCountry", "helpNumber", "payOnline", "payRule", "timeToPay"];
+const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
+
+export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
   const router = useRouter();
   // Without Form settings › Edit (permissions): read-only, no save bar.
   const canEdit = useCan("form-settings.edit");
@@ -128,6 +135,9 @@ export function FormSettingsView({ initial, tabs }: { initial: unknown; /** batc
   const langDiff = LANGUAGES.filter((l) => draft.languages.includes(l.id) !== savedDraft.languages.includes(l.id)).length;
   const n = changed.length - (changed.includes("languages") ? 1 : 0) + langDiff;
   const showIssues = { ...server, ...(tried ? issues : {}) };
+  // A problem only on the other tab: the bar names that tab (its fields are not on screen).
+  const shownKeys = (Object.keys(showIssues) as DraftKey[]).filter((k) => showIssues[k]);
+  const elsewhere = shownKeys.length && shownKeys.every((k) => partOf(k) !== part) ? partOf(shownKeys[0]) : null;
   return (
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
@@ -145,7 +155,7 @@ export function FormSettingsView({ initial, tabs }: { initial: unknown; /** batc
         </p>
       )}
       <fieldset disabled={!canEdit} className="min-w-0">
-        <Body draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} online={{ savedOn: saved.payment?.onlineEnabled ?? false, available: saved.onlinePaymentAvailable }} />
+        <Body part={part} draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} online={{ savedOn: saved.payment?.onlineEnabled ?? false, available: saved.onlinePaymentAvailable }} />
       </fieldset>
 
       {canEdit && n > 0 && (
@@ -157,9 +167,9 @@ export function FormSettingsView({ initial, tabs }: { initial: unknown; /** batc
           <span className="inline-flex items-center gap-2">
             {error || (tried && blocked) ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
             {error ? (
-              <span className="text-destructive">Not saved. {error}</span>
+              <span className="text-destructive">Not saved. {elsewhere && error === "Fix the fields in red." ? `Fix the fields in red on the ${PART_NAME[elsewhere]} tab.` : error}</span>
             ) : tried && blocked ? (
-              <span className="text-destructive">Not saved. Fix the fields in red.</span>
+              <span className="text-destructive">Not saved. Fix the fields in red{elsewhere ? ` on the ${PART_NAME[elsewhere]} tab` : ""}.</span>
             ) : (
               <span>
                 <b className="font-semibold">{n === 1 ? "1 change" : `${n} changes`}</b> not saved
@@ -240,9 +250,11 @@ type BodyProps = {
   /** Batch 11: the saved switch and whether Stripe is set up on the server. */
   online?: { savedOn: boolean; available: boolean };
   bones?: boolean;
+  /** Owner (batch 16c): General settings (shared by both forms) or Booking form (booking form only). */
+  part: FormPart;
 };
 
-function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, bones }: BodyProps) {
+function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, bones, part }: BodyProps) {
   const ch = (k: DraftKey) => changed.includes(k);
   const below = (...keys: DraftKey[]) => {
     const e = keys.map((k) => issues[k]).find(Boolean);
@@ -251,6 +263,8 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
 
   return (
     <>
+      {part === "general" && (
+      <>
       {/* Batch 16c: the look of both public forms (booking + transfer). */}
       <Section id="appearance" title="Appearance" aside={draft.appKnown ? undefined : <ComingSoon />}>
         {/* Owner: settings left (the page's normal row spacing), the preview right at the height of those 3 rows; stacked below lg. */}
@@ -276,6 +290,11 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </div>
       </Section>
 
+      </>
+      )}
+
+      {part === "booking" && (
+      <>
       <Section id="dates" title="Date and time">
         <Row label="Minimum notice" help="How long before the time a customer can still book." below={below("minNoticeHours")}>
           <NumberField id="min-notice" label="Minimum notice" unit="hours" value={draft.minNoticeHours} onChange={(v) => set?.("minNoticeHours", v)} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
@@ -321,6 +340,22 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         })}
       </Section>
 
+      <Section id="hold" title="Payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
+        {/* Batch 16 (spot-hold-contract): on the booking form the hold IS the time to pay. */}
+        <Row
+          label="Hold time"
+          help="How long we keep the spots while the customer pays. A new hold starts when they change the date, time or option. 5 to 60 minutes."
+          changed={ch("holdMinutes")}
+          below={below("holdMinutes")}
+        >
+          {(draft.payKnown && draft.holdKnown) || bones ? <NumberField id="hold-time" label="Hold time" unit="minutes" value={draft.holdMinutes} onChange={(v) => set?.("holdMinutes", v)} changed={ch("holdMinutes")} invalid={!!issues.holdMinutes} bones={bones} /> : <LockedNote />}
+        </Row>
+      </Section>
+      </>
+      )}
+
+      {part === "general" && (
+      <>
       <Section id="help" title="Help">
         <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button. Empty: the form hides the button." below={below("helpNumber")}>
           {bones ? (
@@ -362,19 +397,12 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         >
           {draft.payKnown && <PaymentRuleField id="pay-rule" value={draft.payRule} onChange={(v) => set?.("payRule", v)} changed={ch("payRule")} invalid={!!issues.payRule} bones={bones} />}
         </Row>
-        {/* Batch 16 (spot-hold-contract): on the booking form the hold IS the time to pay. */}
-        <Row
-          label="Hold time"
-          help="How long we keep the spots while the customer pays. A new hold starts when they change the date, time or option. Booking form only, 5 to 60 minutes."
-          changed={ch("holdMinutes")}
-          below={below("holdMinutes")}
-        >
-          {draft.payKnown && (draft.holdKnown || bones ? <NumberField id="hold-time" label="Hold time" unit="minutes" value={draft.holdMinutes} onChange={(v) => set?.("holdMinutes", v)} changed={ch("holdMinutes")} invalid={!!issues.holdMinutes} bones={bones} /> : <LockedNote />)}
-        </Row>
         <Row label="Time to pay (transfer form)" help="An unpaid transfer booking is cancelled after this time, and its seats are freed. 30 to 1440 minutes." changed={ch("timeToPay")} below={below("timeToPay")}>
           {draft.payKnown && <NumberField id="time-to-pay" label="Time to pay" unit="minutes" value={draft.timeToPay} onChange={(v) => set?.("timeToPay", v)} changed={ch("timeToPay")} invalid={!!issues.timeToPay} bones={bones} />}
         </Row>
       </Section>
+      </>
+      )}
     </>
   );
 }
@@ -488,11 +516,11 @@ function Toggle({ label, checked, onChange, changed, bones }: { label: string; c
 }
 
 /** The route's loader: the same header, note, sections and rows; every control is a bone. */
-/** The Settings | Forms | Transfer form bar while the route loads (loading.tsx has no tabs): same box, same size. */
+/** The Forms | General settings | Booking form | Transfer form bar while the route loads (loading.tsx has no tabs): same box, same size. */
 function TabsBone() {
   return (
     <div aria-hidden className="mb-4 inline-flex h-[calc(var(--aw-px)*30)] shrink-0 items-center gap-1 self-start rounded-(--radius-control) border bg-muted/50 p-0.5 max-md:mb-3 max-md:flex max-md:h-11 max-md:w-full">
-      {[56, 44, 104].map((w, i) => (
+      {[36, 92, 78, 104].map((w, i) => (
         <span key={i} className="grid h-full place-items-center px-2.5 max-md:flex-1">
           <Bone w={w} h={9} />
         </span>
@@ -506,7 +534,7 @@ export function FormSettingsLoader({ tabs }: { tabs?: ReactNode } = {}) {
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
       {tabs ?? <TabsBone />}
-      <Body draft={toDraft(normalize(DEFAULTS))} bones />
+      <Body part="general" draft={toDraft(normalize(DEFAULTS))} bones />
     </div>
   );
 }
