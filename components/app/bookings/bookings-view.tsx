@@ -118,10 +118,12 @@ type Filters = {
   categoryId: string;
   brandId: string;
   channelId: string;
+  /** Batch 17: a promo code (from Promo codes › See its bookings). */
+  promo: string;
 };
 /** Default (owner): no filter at all, every booking (any trip date). */
-const START: Filters = { status: "", search: "", range: "any", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "" };
-const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentStatus, f.assignedTo, f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
+const START: Filters = { status: "", search: "", range: "any", productId: "", paymentStatus: "", assignedTo: "", categoryId: "", brandId: "", channelId: "", promo: "" };
+const filterCount = (f: Filters) => [f.range !== "any", f.productId, f.paymentStatus, f.assignedTo, f.categoryId, f.brandId, f.channelId, f.promo].filter(Boolean).length;
 const moreCount = (f: Filters) => [f.categoryId, f.brandId, f.channelId].filter(Boolean).length;
 
 // ---------------- the status tabs (desktop) / chips (phone) ----------------
@@ -570,12 +572,12 @@ function MethodMark({ row }: { row: Pick<BookingRow, "paymentMethod"> }) {
   );
 }
 
-export function BookingsView({ loading, openId, userId = "", archive: archiveAtLoad = false }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string; /** ?view=archive: only DONE bookings, no tabs. */ archive?: boolean }) {
+export function BookingsView({ loading, openId, userId = "", archive: archiveAtLoad = false, promo: promoAtLoad = null }: { loading?: boolean; openId?: string | null; /** The download's remembered fields are per user. */ userId?: string; /** ?view=archive: only DONE bookings, no tabs. */ archive?: boolean; /** ?promo=<code>: only the bookings that used it. */ promo?: string | null }) {
   const router = useRouter();
   const phone = useIsMobile();
   // The archive (owner): its own URL (?view=archive), so Back returns to the list; switched here, no reload.
   const [archive, setArchive] = useState(archiveAtLoad);
-  const [f, setF] = useState<Filters>(START);
+  const [f, setF] = useState<Filters>(() => (promoAtLoad ? { ...START, promo: promoAtLoad.toUpperCase() } : START));
   const [page, setPage] = useState(1);
   const [data, setData] = useState<BookingPage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -615,8 +617,8 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
 
   const query = useMemo<BookingQuery>(() => {
     const { from, to } = rangeDates(f.range);
-    if (archive) return { archived: true, search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, page: page - 1, size: PAGE_SIZE };
-    return { status: f.status === "TO_CHECK" ? "" : f.status, toCheck: f.status === "TO_CHECK", search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, page: page - 1, size: PAGE_SIZE };
+    if (archive) return { archived: true, search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, promoCode: f.promo || undefined, page: page - 1, size: PAGE_SIZE };
+    return { status: f.status === "TO_CHECK" ? "" : f.status, toCheck: f.status === "TO_CHECK", search: f.search, from, to, productId: f.productId, paymentStatus: f.paymentStatus, assignedTo: f.assignedTo, categoryId: f.categoryId, brandId: f.brandId, channelId: f.channelId, promoCode: f.promo || undefined, page: page - 1, size: PAGE_SIZE };
   }, [f, page, archive]);
 
   // The list (mock or API). A newer query wins over an older answer.
@@ -951,6 +953,16 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
           </div>
         }
       />
+      {f.promo && (
+        <Chip
+          label="Promo"
+          value={f.promo}
+          onRemove={() => set({ promo: "" })}
+          open={chip === "promo"}
+          onOpenChange={(o) => setChip(o ? "promo" : null)}
+          popover={<p className="max-w-[calc(var(--aw-px)*230)] p-2 text-xs text-muted-foreground">Only the bookings that used this promo code. Remove the filter to see them all.</p>}
+        />
+      )}
       {filtered && (
         <button
           type="button"

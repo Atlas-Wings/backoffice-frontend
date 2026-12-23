@@ -309,6 +309,8 @@ type Seed = {
   flight?: string;
   vclass?: string;
   note?: string;
+  /** Batch 17: a promo used on the form (taken off the total). */
+  promo?: { code: string; type: "PERCENT" | "AMOUNT"; value: number };
   /** The customer's note from the booking form (formDetails.note). */
   customerNote?: string;
   seen?: boolean;
@@ -458,6 +460,14 @@ function build(s: Seed): Booking {
     history,
     warnings: [],
   };
+  if (s.promo) {
+    // The promo comes off the whole total (contract rule 2); the deposit follows the new total.
+    const before = b.price.total;
+    const discount = Math.round((s.promo.type === "PERCENT" ? (before * s.promo.value) / 100 : Math.min(before, s.promo.value)) * 100) / 100;
+    b.price.total = Math.round((before - discount) * 100) / 100;
+    if (b.price.depositDue) b.price.depositDue = Math.round(((b.price.depositDue * b.price.total) / before) * 100) / 100;
+    b.promo = { id: "promo-1", ...s.promo, discount };
+  }
   paid(b, s.pay);
   b.payments = seedPayments(b, s);
   b.cardText = cardText(b);
@@ -481,6 +491,7 @@ function seed(): Booking[] {
       ref: "AW-7K3P9", created: ago(2), trip: 5, time: "08:00", product: "p-ourika", option: "o-ourika-group", people: { adult: 2, child: 1 }, extras: [{ id: "x-guide", quantity: 1 }],
       name: "Emma Laurent", phone: "+33612489031", email: "emma.laurent@gmail.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false,
       note: "Asks for a child seat (4 years old).",
+      promo: { code: "SUMMER10", type: "PERCENT", value: 10 },
       customerNote: "Hello! We are coming with our daughter (4 years old), could you please bring a child seat? Our riad is at the end of a small street in the Medina, the driver can call us when he arrives at Bab Doukkala and my husband will walk out to meet him. Also, is it possible to stop at the argan cooperative on the way? Thank you very much, we are very excited!",
       history: [
         line(ago(1), "BOOKING_UPDATED", SARA, { people: "2 adults", total: 48 }, { people: "2 adults, 1 child", total: 70 }),
@@ -574,6 +585,7 @@ const toRow = (b: Booking): BookingRow => ({
   locked: b.locked,
   toCheck: b.toCheck,
   paymentMethod: latestMethod(b),
+  promoCode: b.promo?.code ?? null,
 });
 /** Batch 16b: the latest payment's method (not refunds); paid without a row = cash; nothing paid = null. */
 function latestMethod(b: Booking): PayMethod | null {
@@ -610,6 +622,7 @@ export async function list(q: BookingQuery): Promise<BookingPage> {
     if (q.categoryId && b.product.categoryPath[0] !== CATEGORIES.find((c) => c.id === q.categoryId)?.name) return false;
     if (q.brandId && b.brand?.id !== q.brandId) return false;
     if (q.channelId && b.channel?.id !== q.channelId) return false;
+    if (q.promoCode && b.promo?.code !== q.promoCode.toUpperCase()) return false;
     return true;
   });
   // The contract: the normal list never has DONE (counts.DONE = 0, counts.archived = the DONE ones);

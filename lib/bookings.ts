@@ -59,7 +59,14 @@ export type BookingRow = {
   toCheck: boolean;
   /** Batch 16b: how the latest payment was made (null = nothing paid; older servers: left out). */
   paymentMethod?: PayMethod | null;
+  /** Batch 17: the promo code used (null = none; older servers: left out). */
+  promoCode?: string | null;
 };
+/**
+ * Batch 17: the promo on a booking, as it was when booked (a later change to the code never changes it).
+ * `discount` = the € taken off; `price.total` is already the total after it. `id` = the code's id (null = deleted).
+ */
+export type BookingPromo = { id?: string | null; code: string; type: "PERCENT" | "AMOUNT"; value: number; discount: number };
 
 export type PriceLine = { code: string; label: string; count: number; unitPrice: number; basePrice: number; amount: number };
 export type ExtraLine = { id: string; name: string; type: string; pricing: "included" | "perPerson" | "perGroup"; quantity: number; amount: number };
@@ -141,6 +148,8 @@ export type Booking = Omit<BookingRow, "product" | "customerName" | "customerPho
   payments?: BookingPayment[];
   /** Batch 11 §7: the open payment link (one at a time), or null. */
   paymentLink?: PaymentLink | null;
+  /** Batch 17: the promo code used on the form (null or left out = none). */
+  promo?: BookingPromo | null;
   /** A transfer request (transfer.atlaswings.ma): its trip can't be edited in v1 (409 transfer_booking_edit). */
   transfer?: Record<string, unknown> | null;
   /** What the booking form sent that has no column (FORM bookings; absent for manual ones). Batch 16: `note` = the customer's note (max 500). */
@@ -210,6 +219,8 @@ export type BookingQuery = {
   categoryId?: string;
   brandId?: string;
   channelId?: string;
+  /** Batch 17: only the bookings that used this promo code ("See its bookings"). */
+  promoCode?: string;
   /** 0 = the first page. */
   page?: number;
   size?: number;

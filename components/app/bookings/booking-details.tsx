@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/api";
 import { BrandLogo } from "@/components/app/config/brand-logo";
 import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, methodText, openHoursText, paidText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PayMethod, type PaymentStatus } from "@/lib/bookings";
 import { MethodPicker, PayMethodLogo } from "./pay-method";
+import { IconPromo } from "@/components/app/promo/icons";
 import { actionLogUrl, todayKey } from "@/lib/config";
 import { dropoffText, guideText, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
@@ -778,7 +779,39 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
                 c={eur(b.price.guidePrice)}
               />
             )}
-            <PriceRow a={<b>Total</b>} c={eur(b.price.total)} strong />
+            {b.promo && (
+              <>
+                <PriceRow a={<span className="text-muted-foreground">Subtotal</span>} c={<span className="font-normal text-muted-foreground">{eur(round2(b.price.total + b.promo.discount))}</span>} />
+                <PriceRow
+                  a={
+                    // Batch 17: the promo as booked; the code opens Products › Promo codes on it.
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                      <IconPromo className="size-3.5" />
+                      Promo
+                      <Link href={`/products/promo-codes?search=${encodeURIComponent(b.promo.code)}`} className="truncate font-mono tracking-[0.03em] underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
+                        {b.promo.code}
+                      </Link>
+                      <span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal">{b.promo.type === "PERCENT" ? `−${b.promo.value}%` : `−${eur(b.promo.value)}`}</span>
+                    </span>
+                  }
+                  c={<span className="text-emerald-700 dark:text-emerald-400">−{eur(b.promo.discount)}</span>}
+                />
+              </>
+            )}
+            <PriceRow
+              a={<b>Total</b>}
+              c={
+                b.promo ? (
+                  <span className="inline-flex items-baseline justify-end gap-1.5">
+                    <s className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-normal text-muted-foreground">{eur(round2(b.price.total + b.promo.discount))}</s>
+                    {eur(b.price.total)}
+                  </span>
+                ) : (
+                  eur(b.price.total)
+                )
+              }
+              strong
+            />
             <PriceRow a={<span className="text-muted-foreground">Paid</span>} c={<span className="font-normal text-muted-foreground">{eur(b.price.amountPaid)}</span>} />
             {online.length > 0 && (
               <PriceRow
@@ -795,6 +828,12 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             />
             )}
           </div>
+          {b.promo && (
+            <p className="mt-2 flex items-start gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground">
+              <IconInfo className="mt-px size-3.5 shrink-0" />
+              The deposit was worked out on the total after the promo. The promo stays on this booking even if the code changes later.
+            </p>
+          )}
         </section>
 
         <LinkBlock b={b} actions={actions} locked={locked} />
@@ -969,6 +1008,9 @@ function LinkBlock({ b, actions, locked }: { b: Booking; actions: BookingActions
     </section>
   );
 }
+
+/** € to the cent (the subtotal before a promo). */
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 const STATUS_WORD: Record<BookingStatus, string> = { NEW: "New", AWAITING_PAYMENT: "Awaiting payment", CONFIRMED: "Confirmed", ASSIGNED: "Assigned", DONE: "Done", CANCELLED: "Cancelled" };
 
