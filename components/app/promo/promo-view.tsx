@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from "next/navigation";
 import * as Isx from "iconsax-react";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { PopoverSwitch } from "@/components/app/popover-switch";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
@@ -36,6 +37,7 @@ import {
   type PromoStatus,
 } from "@/lib/promo-codes";
 import { cn } from "@/lib/utils";
+import { PromoDetails } from "./promo-details";
 import { PromoSheet } from "./promo-sheet";
 
 type IconsaxIcon = ComponentType<{ variant?: "Bulk" | "Bold" | "Linear"; color?: string; className?: string; "aria-hidden"?: boolean }>;
@@ -81,7 +83,7 @@ const Discount = ({ p }: { p: Pick<PromoCode, "type" | "value"> }) => (
   <b className="inline-flex h-[calc(var(--aw-px)*22)] items-center rounded-full bg-emerald-600/12 px-2 text-[calc(var(--aw-px)*12)] font-semibold whitespace-nowrap text-emerald-700 tabular-nums dark:bg-emerald-400/15 dark:text-emerald-300">{discountText(p)}</b>
 );
 
-/** "12 / 100" + a small bar (red when used up), or "34 / ∞" + "no limit". */
+/** "12 / 100" + a small bar (red when used up), or "34 / ∞". */
 function Uses({ p }: { p: Pick<PromoCode, "uses" | "maxUses"> }) {
   const full = p.maxUses != null && p.uses >= p.maxUses;
   return (
@@ -89,18 +91,16 @@ function Uses({ p }: { p: Pick<PromoCode, "uses" | "maxUses"> }) {
       <span className="text-[calc(var(--aw-px)*12.5)] tabular-nums">
         <b className="font-semibold">{p.uses}</b> / {p.maxUses ?? "∞"}
       </span>
-      {p.maxUses != null ? (
+      {p.maxUses != null && (
         <span aria-hidden className="block h-1 w-16 overflow-hidden rounded-full bg-muted">
           <i className={cn("block h-full rounded-full", full ? "bg-destructive" : "bg-primary")} style={{ width: `${Math.min(100, (p.uses / Math.max(1, p.maxUses)) * 100)}%` }} />
         </span>
-      ) : (
-        <small className={SUB}>no limit</small>
       )}
     </span>
   );
 }
 
-type RowAct = "edit" | "copy" | "duplicate" | "bookings" | "toggle" | "delete";
+type RowAct = "edit" | "copy" | "duplicate" | "bookings" | "delete";
 function RowMenu({ p, canEdit, run }: { p: PromoCode; canEdit: boolean; run: (p: PromoCode, a: RowAct) => void }) {
   return (
     <DropdownMenu>
@@ -134,12 +134,6 @@ function RowMenu({ p, canEdit, run }: { p: PromoCode; canEdit: boolean; run: (p:
           See its bookings
         </DropdownMenuItem>
         {canEdit && (
-          <DropdownMenuItem onClick={() => run(p, "toggle")}>
-            {ic(p.active ? Isx.ToggleOffCircle : Isx.ToggleOnCircle)}
-            {p.active ? "Turn off" : "Turn on"}
-          </DropdownMenuItem>
-        )}
-        {canEdit && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={() => run(p, "delete")}>
@@ -170,7 +164,31 @@ function useWide() {
   );
 }
 
-function columns(sort: PromoSort, wide: boolean): DataTableColumn<PromoCode>[] {
+/**
+ * The Active switch (owner: the same as Brands, Channels, Categories): ON saves at once,
+ * OFF asks in the small popover; a toast says it. Then the list reloads (the status follows).
+ */
+function ActiveSwitch({ p, canEdit, say, onSaved }: { p: PromoCode; canEdit: boolean; say: (t: string) => void; onSaved: () => void }) {
+  return (
+    <PopoverSwitch
+      key={`${p.id}:${p.active}`}
+      value={p.active}
+      label={`${p.code} active`}
+      lockedReason={canEdit ? null : "You can't turn promo codes on or off"}
+      confirmTitle={`Turn off ${p.code}?`}
+      confirmText={`Customers can't use it on the forms.${p.uses ? ` Its ${p.uses} ${p.uses === 1 ? "booking keeps" : "bookings keep"} the promo.` : ""} You can turn it on again.`}
+      save={async (on) => {
+        await promoApi.setActive(p.id, on);
+        onSaved();
+      }}
+      onText={`${p.code} is on again.`}
+      offText={`${p.code} is off. Customers can't use it.`}
+      say={say}
+    />
+  );
+}
+
+function columns(sort: PromoSort, wide: boolean, active: (p: PromoCode) => ReactNode): DataTableColumn<PromoCode>[] {
   const all: DataTableColumn<PromoCode>[] = [
     {
       id: "code",
@@ -242,6 +260,14 @@ function columns(sort: PromoSort, wide: boolean): DataTableColumn<PromoCode>[] {
       ),
     },
     {
+      id: "active",
+      label: "Active",
+      width: "84px",
+      cell: (p) => active(p),
+      csv: [{ label: "Active", value: (p) => (p.active ? "Yes" : "No") }],
+      skeleton: () => <Bone w={32} h={18} r={9} />,
+    },
+    {
       id: "status",
       label: "Status",
       width: "116px",
@@ -252,7 +278,7 @@ function columns(sort: PromoSort, wide: boolean): DataTableColumn<PromoCode>[] {
   if (wide) return all;
   // Tablets: Code · Discount · Uses · Status in view, then Valid (with Applies to under it).
   const by = (id: string) => all.find((c) => c.id === id)!;
-  return [by("code"), by("discount"), by("uses"), by("status"), by("valid")];
+  return [by("code"), by("discount"), by("uses"), by("active"), by("status"), by("valid")];
 }
 
 // ---------------- the page ----------------
@@ -343,14 +369,6 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
       void navigator.clipboard.writeText(p.code).then(
         () => say(`${p.code} copied.`),
         () => say("Could not copy. Try again.")
-      );
-    else if (a === "toggle")
-      void promoApi.setActive(p.id, !p.active).then(
-        (x) => {
-          say(x.active ? `${x.code} is on again.` : `${x.code} is off. Customers can't use it.`);
-          void load();
-        },
-        (e) => say(errorMessage(e))
       );
   };
 
@@ -470,7 +488,12 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   );
   const pager = <Pager page={page} pageSize={PROMO_PAGE_SIZE} total={failed ? 0 : (data?.totalItems ?? 0)} noun={["code", "codes"]} href={() => "#"} onPage={setPage} loading={loading || !data} />;
   const wide = useWide();
-  const cols = useMemo(() => columns(f.sort, wide), [f.sort, wide]);
+  const active = useCallback((p: PromoCode) => <ActiveSwitch p={p} canEdit={canEdit} say={say} onSaved={() => void load()} />, [canEdit, say, load]);
+  const cols = useMemo(() => columns(f.sort, wide, active), [f.sort, wide, active]);
+  const details = (stacked: boolean) =>
+    function renderPromoDetails(p: PromoCode) {
+      return <PromoDetails p={p} canEdit={canEdit} onEdit={(x) => openSheet(x)} stacked={stacked} />;
+    };
 
   return (
     <>
@@ -485,7 +508,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           {statusChip("status-phone")}
           {appliesChip("applies-phone")}
         </div>
-        {message ?? <PhoneCards rows={rows} canEdit={canEdit} onOpen={(p) => canEdit && openSheet(p)} run={run} />}
+        {message ?? <PhoneCards rows={rows} canEdit={canEdit} active={active} details={details(true)} run={run} />}
         {data && data.totalItems > PROMO_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
@@ -496,7 +519,8 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           rows={message ? [] : rows}
           rowKey={(p) => p.id}
           message={message}
-          onRowClick={canEdit ? (p) => openSheet(p) : undefined}
+          renderDetails={details(false)}
+          rowClickOpens
           rowFaded={(p) => p.status === "expired" || p.status === "off"}
           rowTint={(p) => p.id === tint}
           renderRowActions={(p) => <RowMenu p={p} canEdit={canEdit} run={run} />}
@@ -549,49 +573,69 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   );
 }
 
-/** Phones: one card per code (code + discount, applies to, valid, uses, status). */
-function PhoneCards({ rows, canEdit, onOpen, run }: { rows: PromoCode[] | null; canEdit: boolean; onOpen: (p: PromoCode) => void; run: (p: PromoCode, a: RowAct) => void }) {
+/** Phones: one card per code (code + discount, applies to, valid, uses, status, the Active switch); a tap opens its details (like Users). */
+function PhoneCards({ rows, canEdit, active, details, run }: { rows: PromoCode[] | null; canEdit: boolean; active: (p: PromoCode) => ReactNode; details: (p: PromoCode) => ReactNode; run: (p: PromoCode, a: RowAct) => void }) {
+  const [opened, setOpened] = useState<string | null>(null);
   if (!rows)
     return (
       <ul className="space-y-2.5" aria-hidden>
         {[0, 1, 2, 3, 4].map((i) => (
-          <li key={i} className="space-y-2.5 rounded-[calc(var(--radius)*1.2)] border p-3.5">
-            <span className="flex justify-between">
-              <Bone w={110} h={22} r={6} />
-              <Bone w={44} h={14} />
+          <li key={i} className="rounded-[calc(var(--radius)*1.2)] border">
+            <span className="flex flex-col gap-2.5 p-3.5">
+              <span className="flex justify-between">
+                <Bone w={110} h={22} r={6} />
+                <Bone w={44} h={14} />
+              </span>
+              <Bone w="70%" h={10} />
+              <Bone w="50%" h={10} />
             </span>
-            <Bone w="70%" h={10} />
-            <Bone w="50%" h={10} />
+            <span className="flex items-center justify-between border-t px-3.5 py-2">
+              <Bone w={44} h={10} />
+              <Bone w={32} h={18} r={9} />
+            </span>
           </li>
         ))}
       </ul>
     );
   return (
     <ul className="space-y-2.5">
-      {rows.map((p) => (
-        <li key={p.id} className={cn("relative rounded-[calc(var(--radius)*1.2)] border bg-card", (p.status === "expired" || p.status === "off") && "[&>button>*]:opacity-60")}>
-          <button type="button" onClick={() => onOpen(p)} disabled={!canEdit} className="flex w-full flex-col gap-2 p-3.5 pr-12 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="flex min-w-0 items-center gap-2">
-              <CodeBox code={p.code} />
-              <Discount p={p} />
-            </span>
-            <span className="min-w-0 text-[calc(var(--aw-px)*13)]">
-              <span className="block truncate">{appliesText(p)}</span>
-              <small className={SUB}>{appliesSub(p)}</small>
-            </span>
-            <span className="flex items-end justify-between gap-3">
-              <span className="min-w-0">
-                <span className="block truncate text-[calc(var(--aw-px)*12.5)] tabular-nums">{validText(p)}</span>
-                <PromoBadge status={p.status} />
+      {rows.map((p) => {
+        const open = opened === p.id;
+        return (
+          <li key={p.id} className={cn("relative rounded-[calc(var(--radius)*1.2)] border bg-card", open && "bg-muted/40")}>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpened(open ? null : p.id)}
+              className={cn("flex w-full flex-col gap-2 p-3.5 pr-12 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", (p.status === "expired" || p.status === "off") && "*:opacity-60")}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <CodeBox code={p.code} />
+                <Discount p={p} />
               </span>
-              <Uses p={p} />
+              <span className="min-w-0 text-[calc(var(--aw-px)*13)]">
+                <span className="block truncate">{appliesText(p)}</span>
+                <small className={SUB}>{appliesSub(p)}</small>
+              </span>
+              <span className="flex items-end justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-[calc(var(--aw-px)*12.5)] tabular-nums">{validText(p)}</span>
+                  <PromoBadge status={p.status} />
+                </span>
+                <Uses p={p} />
+              </span>
+            </button>
+            <span className="absolute top-2.5 right-2.5">
+              <RowMenu p={p} canEdit={canEdit} run={run} />
             </span>
-          </button>
-          <span className="absolute top-2.5 right-2.5">
-            <RowMenu p={p} canEdit={canEdit} run={run} />
-          </span>
-        </li>
-      ))}
+            <div className="flex items-center gap-2 border-t px-3.5 py-2 text-[calc(var(--aw-px)*12.5)]">
+              <span className="text-muted-foreground">Active</span>
+              <span className="ml-auto">{active(p)}</span>
+            </div>
+            {open && <div className="border-t">{details(p)}</div>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
