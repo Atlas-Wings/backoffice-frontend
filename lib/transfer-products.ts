@@ -205,6 +205,7 @@ export function transferReasonKey(reason: string, prices: { vehicleClassId: stri
   if (path === "images") return "photos";
   if (path.startsWith("route")) return "route";
   if (path === "name") return "name";
+  if (path === "categoryId") return "category";
   if (path === "shortDescription") return "short";
   if (path === "rules.serviceHours") return "hours";
   if (path === "rules.minNoticeHours") return "minNotice";

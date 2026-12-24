@@ -118,7 +118,8 @@ function fromProduct(p: TransferProduct, o: TransferOptions): Draft {
     categoryId: p.categoryId,
     shortDescription: p.shortDescription ?? "",
     slug: p.slug,
-    route: { ...e.route, ...Object.fromEntries(Object.entries(p.route ?? {}).filter(([, v]) => v !== undefined)) } as Draft["route"],
+    // The other kinds' fields come back null: keep the page's defaults for them (e.g. bothWays on).
+    route: { ...e.route, ...Object.fromEntries(Object.entries(p.route ?? {}).filter(([, v]) => v != null)) } as Draft["route"],
     prices: ids.map((id) => {
       const x = stored.get(id);
       return { vehicleClassId: id, active: x?.active ?? false, oneWay: x?.oneWay == null ? "" : String(x.oneWay), roundTrip: x?.roundTrip == null ? null : String(x.roundTrip) };
@@ -170,8 +171,9 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
     labelIds: [],
     destinationIds: [],
     route,
+    // Only the classes with a one-way price (the server wants more than €0 on every row it gets).
     // A typed round trip is sent; an empty one = null (the form uses the settings discount).
-    prices: d.prices.map((x) => ({ vehicleClassId: x.vehicleClassId, active: x.active, oneWay: toNum(x.oneWay), roundTrip: d.roundTripOn && x.roundTrip != null && x.roundTrip.trim() ? toNum(x.roundTrip) : null })),
+    prices: d.prices.filter((x) => (toNum(x.oneWay) ?? 0) > 0).map((x) => ({ vehicleClassId: x.vehicleClassId, active: x.active, oneWay: toNum(x.oneWay), roundTrip: d.roundTripOn && x.roundTrip != null && x.roundTrip.trim() ? toNum(x.roundTrip) : null })),
     roundTripOn: d.roundTripOn,
     nightExtraOn: d.nightExtraOn,
     rules: {
@@ -188,6 +190,7 @@ type Problems = Partial<Record<string, string>>;
 function problems(d: Draft, publish: boolean): Problems {
   const p: Problems = {};
   if (!d.name.trim()) p.name = "Add a name.";
+  if (!d.categoryId) p.category = "Pick a category.";
   for (const x of d.prices) {
     const n = toNum(x.oneWay);
     if (x.oneWay.trim() && (n == null || Number.isNaN(n) || n <= 0 || n > TRANSFER_LIMITS.oneWayMax)) p[`price:${x.vehicleClassId}`] = "One way: more than €0, at most €100,000.";
@@ -216,7 +219,7 @@ function routeDone(d: Draft) {
   if (d.kind === "CITY_TO_CITY") return Boolean(r.fromAreaId && r.toAreaId && r.fromAreaId !== r.toAreaId);
   return Boolean(r.areaId);
 }
-const secOf = (key: string): SecId => (key === "name" || key === "photos" || key === "short" || key === "page" ? "info" : key === "route" ? "route" : key === "vehicles" || key.startsWith("price:") ? "vehicles" : "rules");
+const secOf = (key: string): SecId => (key === "name" || key === "category" || key === "photos" || key === "short" || key === "page" ? "info" : key === "route" ? "route" : key === "vehicles" || key.startsWith("price:") ? "vehicles" : "rules");
 // ---------------- small parts ----------------
 /** The teal chip: a value set once for all transfers, in Transfer settings. */
 function FromSettings() {
@@ -378,13 +381,14 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       return;
     }
     setPending(status);
+    const body = toBody(d, status);
     try {
       const files = d.photos.flatMap((f) => (f.file ? [f.file] : []));
       const kept = d.photos.flatMap((f) => (f.serverId ? [f.serverId] : []));
       const before = saved.photos.flatMap((f) => (f.serverId ? [f.serverId] : []));
       const removed = before.filter((x) => !kept.includes(x));
       const order = JSON.stringify(kept) !== JSON.stringify(before.filter((x) => kept.includes(x))) ? kept : null;
-      const out = await transferApi.save(d.id, toBody(d, status), { files, removed, order }, (newId) => {
+      const out = await transferApi.save(d.id, body, { files, removed, order }, (newId) => {
         // Created: the next save updates it (and the address shows the transfer's own page).
         setD((x) => ({ ...x, id: newId }));
         window.history.replaceState(window.history.state, "", transferHref(newId));
@@ -404,7 +408,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       if (reasons.length) {
         const map: Problems = {};
         for (const r of reasons) {
-          const k = transferReasonKey(r, d.prices);
+          // "prices[i]" counts the rows that were sent (only the priced ones).
+          const k = transferReasonKey(r, body.prices);
           const text = r.includes(":") ? r.slice(r.indexOf(":") + 1).trim() : r;
           map[k] = map[k] ? `${map[k]} ${text}` : text.charAt(0).toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : ".");
         }
@@ -490,8 +495,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               <p className={NOTE}>The kind decides the Route fields below. Golf stays a type in Transfer settings.</p>
             </div>
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-              <Field id="t-category" label="Category" optional>
-                <OptionSelect id="t-category" value={d.categoryId ?? ""} onChange={(v) => set("categoryId", v || null)} options={[{ value: "", label: "No category" }, ...categoryOptions(o.categories)]} label="Category" />
+              <Field id="t-category" label="Category" error={shown.category}>
+                <OptionSelect id="t-category" value={d.categoryId ?? ""} onChange={(v) => set("categoryId", v || null)} options={categoryOptions(o.categories)} label="Category" placeholder="Pick a category" invalid={Boolean(shown.category)} />
               </Field>
               <div className="flex min-w-0 flex-col gap-1.5">
                 <LabelRow label="Booking form" chip />
