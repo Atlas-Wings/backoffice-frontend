@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCan } from "@/components/app/permissions";
 import { Bone } from "@/components/app/data-table/parts";
@@ -69,6 +70,8 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
   const [tried, setTried] = useState(false);
   /** The server's own reasons (400 invalid_form_settings), by field, until that field changes. */
   const [server, setServer] = useState<Partial<Record<DraftKey, string>>>({});
+  /** 409 time_slots_conflict: product options that use times outside the new range (nothing was saved). */
+  const [conflicts, setConflicts] = useState<SlotConflict[]>([]);
 
   const savedDraft = useMemo(() => (saved ? toDraft(saved) : null), [saved]);
   const changed = draft && savedDraft ? changedKeys(draft, savedDraft) : [];
@@ -106,6 +109,10 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
     setDone(false);
     const k: DraftKey = key === "helpCountry" ? "helpNumber" : key;
     setServer((s) => (s[k] ? { ...s, [k]: undefined } : s));
+    if (key === "firstSlot" || key === "lastSlot" || key === "slotStepMinutes") {
+      setConflicts([]);
+      setError(null);
+    }
   };
 
   async function save() {
@@ -120,7 +127,15 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
       setDraft(toDraft(next));
       setTried(false);
       setDone(true);
+      setConflicts([]);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "time_slots_conflict") {
+        // Nothing is saved; the draft stays. The list shows under the Time slots row (Booking form tab).
+        setConflicts(toConflicts(err.data?.conflicts));
+        setError(part === "booking" ? "Some products use times outside the new range." : "Some products use times outside the new range. See Time slots on the Booking form tab.");
+        setPending(false);
+        return;
+      }
       const fields = serverReasons(err);
       setServer(fields);
       setError(Object.keys(fields).length ? "Fix the fields in red." : errorMessage(err));
@@ -133,6 +148,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
     setError(null);
     setTried(false);
     setServer({});
+    setConflicts([]);
   }
 
   // Each language switch counts as its own change.
@@ -159,7 +175,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
         </p>
       )}
       <fieldset disabled={!canEdit} className="min-w-0">
-        <Body part={part} draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} online={{ savedOn: saved.payment?.onlineEnabled ?? false, available: saved.onlinePaymentAvailable }} />
+        <Body part={part} draft={draft} savedLanguages={savedDraft.languages} set={set} changed={changed} issues={showIssues} online={{ savedOn: saved.payment?.onlineEnabled ?? false, available: saved.onlinePaymentAvailable }} conflicts={conflicts} />
       </fieldset>
 
       {canEdit && n > 0 && (
@@ -193,6 +209,63 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
     </div>
   );
 }
+
+/** 409 time_slots_conflict → one product option and the start times it uses outside the new range. */
+type SlotConflict = { productId: string; productName: string; optionId: string; optionName: string; times: string[] };
+function toConflicts(raw: unknown): SlotConflict[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object")
+    .map((c) => ({
+      productId: String(c.productId ?? ""),
+      productName: String(c.productName ?? "A product"),
+      optionId: String(c.optionId ?? ""),
+      optionName: String(c.optionName ?? "an option"),
+      times: Array.isArray(c.times) ? c.times.map(String) : [],
+    }));
+}
+
+const MAX_TIMES = 6;
+
+/** Under Time slots after a refused save: what blocks it, each product a link to its editor (new tab: the draft stays). */
+function SlotConflicts({ conflicts }: { conflicts: SlotConflict[] }) {
+  return (
+    <div role="alert" className="rounded-[calc(var(--radius)*1.1)] border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-[calc(var(--aw-px)*12.5)]">
+      <p className="flex items-start gap-2 font-medium text-destructive [&_svg]:mt-px [&_svg]:size-4 [&_svg]:shrink-0">
+        <IconDanger />
+        <span>Can&apos;t save: these products use times outside the new range.</span>
+      </p>
+      {conflicts.length > 0 && (
+        <ul className="mt-1.5 ml-6 flex flex-col gap-1">
+          {conflicts.map((c) => {
+            const shown = c.times.slice(0, MAX_TIMES).join(", ");
+            const more = c.times.length - MAX_TIMES;
+            return (
+              <li key={`${c.productId}:${c.optionId}`} className="min-w-0">
+                {c.productId ? (
+                  <Link href={`/products/${encodeURIComponent(c.productId)}`} target="_blank" className="rounded-sm font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                    {c.productName} › {c.optionName}
+                  </Link>
+                ) : (
+                  <span className="font-medium">
+                    {c.productName} › {c.optionName}
+                  </span>
+                )}
+                <span className="text-muted-foreground tabular-nums">
+                  : {shown}
+                  {more > 0 && ` and ${more} more`}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className="mt-1.5 ml-6 text-muted-foreground">Nothing is saved. Change the range here, or change those options first.</p>
+    </div>
+  );
+}
+
+const WHOLE_DAY = { first: "00:00", last: "23:45" };
 
 /** Server field paths → the page's fields. */
 const PATHS: Record<string, DraftKey> = {
@@ -259,10 +332,26 @@ type BodyProps = {
   bones?: boolean;
   /** Owner (batch 16c): General settings (shared by both forms) or Booking form (booking form only). */
   part: FormPart;
+  /** A refused save (409 time_slots_conflict): shown under Time slots. */
+  conflicts?: SlotConflict[];
 };
 
-function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, bones, part }: BodyProps) {
+function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, bones, part, conflicts = [] }: BodyProps) {
   const ch = (k: DraftKey) => changed.includes(k);
+  // Whole day = 00:00 to 23:45. Turning it off brings back the owner's own first and last times.
+  const wholeDay = draft.firstSlot === WHOLE_DAY.first && draft.lastSlot === WHOLE_DAY.last;
+  const [ownTimes, setOwnTimes] = useState<{ first: string; last: string } | null>(null);
+  const setWholeDay = (on: boolean) => {
+    if (on) {
+      setOwnTimes({ first: draft.firstSlot, last: draft.lastSlot });
+      set?.("firstSlot", WHOLE_DAY.first);
+      set?.("lastSlot", WHOLE_DAY.last);
+    } else {
+      const own = ownTimes ?? { first: DEFAULTS.dates.firstSlot, last: DEFAULTS.dates.lastSlot };
+      set?.("firstSlot", own.first);
+      set?.("lastSlot", own.last);
+    }
+  };
   const below = (...keys: DraftKey[]) => {
     const e = keys.map((k) => issues[k]).find(Boolean);
     return e ? <ErrorLine text={e} /> : undefined;
@@ -332,12 +421,37 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         <Row label="Book up to" help="How far ahead a customer can book." below={below("maxMonthsAhead")}>
           <NumberField id="max-ahead" label="Book up to" unit="months" value={draft.maxMonthsAhead} onChange={(v) => set?.("maxMonthsAhead", v)} changed={ch("maxMonthsAhead")} invalid={!!issues.maxMonthsAhead} bones={bones} />
         </Row>
-        <Row label="Time slots" help="The times a customer can choose, from the first to the last." below={below("firstSlot", "lastSlot", "slotStepMinutes")}>
+        <Row
+          label="Time slots"
+          help="The start times you can give a product option, from the first to the last."
+          below={
+            conflicts.length ? (
+              <div className="flex flex-col gap-2">
+                <SlotConflicts conflicts={conflicts} />
+                {below("firstSlot", "lastSlot", "slotStepMinutes")}
+              </div>
+            ) : (
+              below("firstSlot", "lastSlot", "slotStepMinutes")
+            )
+          }
+        >
           <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
+            {bones ? (
+              <span className={cn(BONE, "mr-2 block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*92)] rounded-[calc(var(--aw-px)*6)] max-md:col-span-2")} />
+            ) : (
+              <span className={cn("mr-2 inline-flex items-center gap-2 text-foreground max-md:col-span-2 max-md:mr-0 max-md:h-9")}>
+                <span className={cn("inline-flex rounded-[calc(var(--aw-px)*10)]", (ch("firstSlot") || ch("lastSlot")) && "ring-3 ring-amber-500/25")}>
+                  <Switch id="whole-day" checked={wholeDay} onCheckedChange={setWholeDay} />
+                </span>
+                <label htmlFor="whole-day" className="cursor-pointer select-none">
+                  Whole day
+                </label>
+              </span>
+            )}
             <span className="md:sr-only">From</span>
-            <Select id="first-slot" label="First time" value={draft.firstSlot} onChange={(v) => set?.("firstSlot", v)} options={TIME_OPTIONS} changed={ch("firstSlot")} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
+            <Select id="first-slot" label="First time" value={draft.firstSlot} onChange={(v) => set?.("firstSlot", v)} options={TIME_OPTIONS} changed={ch("firstSlot")} disabled={wholeDay} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
             <span>to</span>
-            <Select id="last-slot" label="Last time" value={draft.lastSlot} onChange={(v) => set?.("lastSlot", v)} options={TIME_OPTIONS} changed={ch("lastSlot")} invalid={!!issues.lastSlot} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
+            <Select id="last-slot" label="Last time" value={draft.lastSlot} onChange={(v) => set?.("lastSlot", v)} options={TIME_OPTIONS} changed={ch("lastSlot")} invalid={!!issues.lastSlot} disabled={wholeDay} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
             <span>every</span>
             <Select id="slot-step" label="Time between slots" value={String(draft.slotStepMinutes)} onChange={(v) => set?.("slotStepMinutes", Number(v))} options={STEP_OPTIONS} changed={ch("slotStepMinutes")} bones={bones} className="w-[calc(var(--aw-px)*96)] max-md:w-full" />
           </span>
@@ -516,6 +630,7 @@ function Select({
   options,
   changed,
   invalid,
+  disabled,
   bones,
   className,
 }: {
@@ -526,11 +641,13 @@ function Select({
   options: SelectOption[];
   changed?: boolean;
   invalid?: boolean;
+  /** Greyed out but still shown (e.g. Whole day on). */
+  disabled?: boolean;
   bones?: boolean;
   className?: string;
 }) {
   if (bones) return <span className={cn(BONE, className, "block h-8 rounded-(--radius-control) max-md:h-11")} />;
-  return <OptionSelect id={id} label={label} value={value} onChange={onChange} options={options} invalid={invalid} className={cn(className, changed && CHANGED)} />;
+  return <OptionSelect id={id} label={label} value={value} onChange={onChange} options={options} invalid={invalid} disabled={disabled} className={cn(className, changed && CHANGED, disabled && "opacity-60")} />;
 }
 
 const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
