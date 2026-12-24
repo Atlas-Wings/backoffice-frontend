@@ -9,6 +9,7 @@ import { ITEM_MAX } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconActivity, IconAddSquare, IconDocText, IconInfoCircle, IconBadge, IconClock, IconCross, IconFaq, IconGallery, IconLayer, IconMenu, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
 import { newKey, type Draft, type Problems, type SectionId, type TextItem } from "./product-model";
+import { ALL_DAY, inRange, inSlots, slotTimes, slotsText, type TimeSlots } from "./time-slots";
 
 // The product page's building blocks: the section card, a field, number and money
 // boxes, the start-time chips, and the short-list editor (type + ↵, drag, ×).
@@ -227,7 +228,41 @@ export function MoneyBox({ value, onChange, invalid, changed, label, placeholder
   );
 }
 
-const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, "0")}:${String((i % 4) * 15).padStart(2, "0")}`);
+/** Small amber line under a time field: some times are outside Form settings › Time slots. */
+export function OutsideSlots({ slots, count }: { slots: TimeSlots; count?: number }) {
+  return (
+    <p role="note" className="inline-flex items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-amber-700 dark:text-amber-400">
+      <IconDanger className="size-3.5 shrink-0" />
+      {count === undefined ? "Outside" : count === 1 ? "1 time is outside" : `${count} times are outside`} the booking time slots ({slotsText(slots)}). Saving still works.
+    </p>
+  );
+}
+
+/**
+ * One time from the slot list (`slots`, or the whole day every 15 min). A saved time that is
+ * not in the list stays shown and picked, in amber.
+ */
+export function TimeSelect({ value, onChange, slots, rangeOnly, label, invalid, className }: { value: string; onChange: (v: string) => void; slots: TimeSlots | null; rangeOnly?: boolean; label: string; invalid?: boolean; className?: string }) {
+  const list = slotTimes(slots ?? ALL_DAY);
+  // Open hours: only the range counts (the server checks no grid there).
+  const ok = (t: string) => !slots || (rangeOnly ? inRange(t, slots) : inSlots(t, slots));
+  const outside = Boolean(value && !ok(value));
+  const items = (value && !list.includes(value) ? [...list, value].sort() : list).map((t) => ({ value: t, label: t }));
+  return (
+    <Select<string> value={value || null} items={items} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger aria-label={label} aria-invalid={invalid || undefined} className={cn("tabular-nums", outside && "border-amber-500/70 text-amber-700 dark:text-amber-400", className)}>
+        <SelectValue placeholder="--:--" />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((t) => (
+          <SelectItem key={t.value} value={t.value}>
+            <span className={cn("tabular-nums", !ok(t.value) && "text-amber-700 dark:text-amber-400")}>{t.value}</span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 // ---------------- chip field (Start times, Labels) ----------------
 
@@ -252,14 +287,20 @@ export function RemovableChip({ text, lead, onRemove, className }: { text: strin
 /** The dashed "+ Add …" button at the end of a chip field. */
 export const CHIP_ADD = "h-8 w-auto gap-1.5 rounded-full border-dashed pr-2.5 pl-2.5 text-[calc(var(--aw-px)*13)] text-muted-foreground max-md:h-10";
 
-/** Start times as chips (× removes), "+ Add a time" picks one of the 15-minute times. */
-export function TimeChips({ value, onChange, changed, label = "Add a start time" }: { value: string[]; onChange: (next: string[]) => void; changed?: boolean; label?: string }) {
-  const free = TIMES.filter((t) => !value.includes(t));
+/**
+ * Start times as chips (× removes), "+ Add a time" picks one of the slot times (Form settings ›
+ * Time slots; the whole day every 15 min without them). Saved times outside them stay, in amber.
+ */
+export function TimeChips({ value, onChange, changed, slots = null, label = "Add a start time" }: { value: string[]; onChange: (next: string[]) => void; changed?: boolean; slots?: TimeSlots | null; label?: string }) {
+  const free = slotTimes(slots ?? ALL_DAY).filter((t) => !value.includes(t));
+  const outside = slots ? value.filter((t) => !inSlots(t, slots)) : [];
   return (
+    <div className="flex flex-col gap-1.5">
     <ChipField changed={changed}>
-      {value.map((t) => (
-        <RemovableChip key={t} text={t} onRemove={() => onChange(value.filter((x) => x !== t))} />
-      ))}
+      {value.map((t) => {
+        const off = outside.includes(t);
+        return <RemovableChip key={t} text={t} onRemove={() => onChange(value.filter((x) => x !== t))} className={off ? "border-amber-500/70 bg-amber-500/10 text-amber-800 dark:text-amber-300" : undefined} />;
+      })}
       <Select<string> value={null} items={free.map((t) => ({ value: t, label: t }))} onValueChange={(v) => v && onChange([...value, v].sort())}>
         <SelectTrigger aria-label={label} className={CHIP_ADD}>
           <IconPlus className="size-3.5" />
@@ -274,6 +315,8 @@ export function TimeChips({ value, onChange, changed, label = "Add a start time"
         </SelectContent>
       </Select>
     </ChipField>
+    {slots && outside.length > 0 && <OutsideSlots slots={slots} count={outside.length} />}
+    </div>
   );
 }
 

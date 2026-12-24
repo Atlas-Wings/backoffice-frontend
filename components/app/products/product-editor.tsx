@@ -26,6 +26,7 @@ import { AccessSection, AccessSkeleton } from "./product-access";
 import { PerksSection } from "./product-perks";
 import { AdditionalInfoSection } from "./product-additional";
 import { OptionsSection } from "./product-options";
+import { TimeSlotsContext, parseSlots } from "./time-slots";
 import {
   CancelSection,
   DepositSection,
@@ -87,6 +88,8 @@ export function ProductEditor({ id, loading: forceLoading, owner = false }: { id
 }
 
 function Editor({ product, options, isNew, owner }: { product: Product; options: ProductOptions; isNew: boolean; owner: boolean }) {
+  // Form settings › Time slots: the start times the options may use (GET /products/options).
+  const slots = useMemo(() => parseSlots(options.timeSlots), [options.timeSlots]);
   const router = useRouter();
   const defs = options.peopleTypes;
   const roots = options.categories;
@@ -405,7 +408,9 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
               <AdditionalInfoSection {...props} />
             </div>
             <div className={only("options")}>
-              <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+              <TimeSlotsContext value={slots}>
+                <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+              </TimeSlotsContext>
             </div>
             <div className={only("deposit")}>
               <DepositSection {...props} />

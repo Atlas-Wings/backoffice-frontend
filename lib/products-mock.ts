@@ -236,7 +236,7 @@ export async function brands(): Promise<LinkBrand[]> {
 
 export async function options(): Promise<ProductOptions> {
   await wait(250);
-  return clone({ categories: CATEGORIES, peopleTypes: PEOPLE, trustSignals: TRUST, freeCancellationHours: [24, 48, 72], infantsCountTowardMax: true, currency: "EUR" as const });
+  return clone({ categories: CATEGORIES, peopleTypes: PEOPLE, trustSignals: TRUST, freeCancellationHours: [24, 48, 72], infantsCountTowardMax: true, currency: "EUR" as const, timeSlots: { firstSlot: "08:00", lastSlot: "20:00", slotStepMinutes: 15 } });
 }
 export async function list(year: number): Promise<ProductRow[]> {
   await wait();

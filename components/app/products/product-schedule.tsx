@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { TICKET_RANGES_MAX, VEHICLE_PRICE_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
-import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, TimeChips } from "./product-fields";
+import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, OutsideSlots, TimeChips, TimeSelect } from "./product-fields";
 import { PriceTag } from "./parts";
 import { Segmented } from "./product-option-more";
+import { inRange, inSlots, slotTimes, useTimeSlots } from "./time-slots";
 import { cardStart, generatedTimes, newKey, newSeatRange, newVehicleCard, num, seatFroms, type AgeRow, type OptionRow, type PriceCell, type SeatRangeRow, type VehicleCard } from "./product-model";
 
 // design/option-schedule-people-info: each option's start times (weekdays + fixed times or repeating
@@ -34,14 +34,23 @@ function Head({ icon, title, sub, aside }: { icon: ReactNode; title: string; sub
 export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
   const e = (f: string) => issues[`opt:${o.key}:${f}`];
   const toggleDay = (d: Weekday) => onChange({ weekdays: o.weekdays.includes(d) ? o.weekdays.filter((x) => x !== d) : [...o.weekdays, d] });
+  // Form settings › Time slots: the times offered here (null = the whole day, every 15 min).
+  const slots = useTimeSlots();
+  /** A default time moved onto the nearest slot time (unchanged without slots). */
+  const fit = (t: string) => {
+    if (!slots || inSlots(t, slots)) return t;
+    const list = slotTimes(slots);
+    return list.find((x) => x >= t) ?? list[list.length - 1];
+  };
   const setWin = (key: string, change: { from?: string; to?: string }) => onChange({ windows: o.windows.map((w) => (w.key === key ? { ...w, ...change } : w)) });
   const addWin = () => {
     const last = o.windows[o.windows.length - 1];
-    const from = last?.to && last.to < "22:00" ? `${String(Math.min(23, Number(last.to.slice(0, 2)) + 1)).padStart(2, "0")}:00` : "09:00";
-    const to = `${String(Math.min(23, Number(from.slice(0, 2)) + 3)).padStart(2, "0")}:00`;
+    const from = fit(last?.to && last.to < "22:00" ? `${String(Math.min(23, Number(last.to.slice(0, 2)) + 1)).padStart(2, "0")}:00` : "09:00");
+    const to = fit(`${String(Math.min(23, Number(from.slice(0, 2)) + 3)).padStart(2, "0")}:00`);
     onChange({ windows: [...o.windows, { key: newKey(), from, to }] });
   };
   const times = o.schedMode === "repeating" ? generatedTimes(o) : [];
+  const timesOutside = slots ? times.filter((t) => !inSlots(t, slots)).length : 0;
   return (
     <div className="flex flex-col gap-3">
       <Head icon={<IconClock className="size-4 text-muted-foreground" />} title="Start times" sub="The same times on every ticked day. Unticked days are closed for this option." />
@@ -85,11 +94,11 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
         {e("days") && <Err text={e("days")!} />}
       </div>
-      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...(schedMode !== "fixed" && !o.windows.length ? { windows: [{ key: newKey(), from: "09:00", to: schedMode === "open" ? "17:00" : "12:00" }] } : {}) })} className="self-start max-md:self-stretch" />
+      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...(schedMode !== "fixed" && !o.windows.length ? { windows: [{ key: newKey(), from: fit("09:00"), to: fit(schedMode === "open" ? "17:00" : "12:00") }] } : {}) })} className="self-start max-md:self-stretch" />
       {o.schedMode === "fixed" ? (
         <div className="flex flex-col gap-1">
           <p className={NOTE}>The customer chooses one of these times.</p>
-          <TimeChips value={o.startTimes} onChange={(startTimes) => onChange({ startTimes })} />
+          <TimeChips value={o.startTimes} slots={slots} onChange={(startTimes) => onChange({ startTimes })} />
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -100,9 +109,9 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
               <div key={w.key} className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-[calc(var(--aw-px)*72)] text-xs text-muted-foreground max-md:w-full">Window {i + 1}</span>
-                  <Input type="time" step={900} value={w.from} onChange={(ev) => setWin(w.key, { from: ev.target.value })} aria-label={`Window ${i + 1} from`} aria-invalid={we ? true : undefined} className="w-[calc(var(--aw-px)*116)] tabular-nums max-md:flex-1" />
+                  <TimeSelect value={w.from} slots={slots} rangeOnly={o.schedMode === "open"} onChange={(from) => setWin(w.key, { from })} label={`Window ${i + 1} from`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
                   <span className="text-xs text-muted-foreground">to</span>
-                  <Input type="time" step={900} value={w.to} onChange={(ev) => setWin(w.key, { to: ev.target.value })} aria-label={`Window ${i + 1} to`} aria-invalid={we ? true : undefined} className="w-[calc(var(--aw-px)*116)] tabular-nums max-md:flex-1" />
+                  <TimeSelect value={w.to} slots={slots} rangeOnly={o.schedMode === "open"} onChange={(to) => setWin(w.key, { to })} label={`Window ${i + 1} to`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
                   <Tip label="Delete this window">
                     <button type="button" aria-label={`Delete window ${i + 1}`} onClick={() => onChange({ windows: o.windows.filter((x) => x.key !== w.key) })} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
                       <IconTrash className="size-4" />
@@ -110,9 +119,12 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                   </Tip>
                 </div>
                 {we && <Err text={we} />}
+                {/* Open hours: the range only. Repeating: the times it makes (the note under the list). */}
+                {!we && slots && o.schedMode === "open" && (!inRange(w.from, slots) || !inRange(w.to, slots)) && <OutsideSlots slots={slots} />}
               </div>
             );
           })}
+          {o.schedMode === "repeating" && slots && timesOutside > 0 && <OutsideSlots slots={slots} count={timesOutside} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
             {o.windows.length < WINDOWS_MAX ? (
               <button type="button" onClick={addWin} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed px-2.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-10">

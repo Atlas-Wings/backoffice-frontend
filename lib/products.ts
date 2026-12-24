@@ -52,6 +52,8 @@ export type ProductOptions = {
   /** design/perks (V45): the catalog and the pricings. */
   perkTypes?: PerkTypeDef[];
   perkPricings?: string[];
+  /** Form settings › Time slots: the start times an option may use (missing = the whole day). */
+  timeSlots?: { firstSlot: string; lastSlot: string; slotStepMinutes: number };
 };
 
 export type ProductRow = {
