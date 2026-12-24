@@ -28,8 +28,14 @@ export function keyError(err: unknown): string {
     }
     if (err.code === "locked") return "Too many wrong passwords: your account is locked for a while.";
     if (err.code === "key_not_found") return "This key is gone. Refresh the page.";
+    if (err.code === "slot_active") return "This slot is in use. Switch to the other slot first.";
     const reasons = err.data?.reasons;
-    if (err.code === "invalid_key" && Array.isArray(reasons) && reasons.length) return reasons.map((r) => sentence(String(r))).join(" ");
+    if (err.code === "slot_incomplete") {
+      // reasons: ["publishable_key: missing", …]
+      const kinds = Array.isArray(reasons) ? reasons.map((r) => String(r).split(":")[0].replace(/_/g, " ")) : [];
+      return kinds.length ? `This slot is missing the ${kinds.join(" and ")}. Add it first.` : "This slot is missing a key. Add it first.";
+    }
+    if (["invalid_key", "invalid_limits", "invalid_order"].includes(err.code) && Array.isArray(reasons) && reasons.length) return reasons.map((r) => sentence(String(r))).join(" ");
   }
   return errorMessage(err);
 }
@@ -40,7 +46,7 @@ const sentence = (r: string) => {
 };
 
 /** A dialog with a form (design/dialogs.md): md, the shared X, Cancel + the main action. */
-function FormDialog({
+export function FormDialog({
   title,
   text,
   logo,
@@ -57,7 +63,7 @@ function FormDialog({
   title: string;
   text: ReactNode;
   /** The service (its logo before the title). */
-  logo?: ServiceCatalog;
+  logo?: { label: string; logoUrl?: string | null };
   pending: boolean;
   error: string | null;
   icon?: ReactNode;
@@ -108,7 +114,7 @@ function FormDialog({
 }
 
 /** Pending + error + "tried" (field messages show after the first click), around one async save. */
-function useSave(onClose: () => void) {
+export function useSave(onClose: () => void) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -130,7 +136,7 @@ function useSave(onClose: () => void) {
 }
 
 /** "Your password": every add, replace, on/off and remove asks for it (contract). */
-function PasswordField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string | null }) {
+export function PasswordField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string | null }) {
   return (
     <Field id={id} label="Your password" help="To confirm it is you. Written to the Action log." error={error}>
       <PasswordInput id={id} autoComplete="current-password" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={Boolean(error)} />
@@ -139,7 +145,7 @@ function PasswordField({ id, value, onChange, error }: { id: string; value: stri
 }
 
 /** The value: hidden with an eye for secrets; plain for ids shown in full. */
-function ValueField({ id, kind, label, value, onChange, help, error }: { id: string; kind: KindInfo; label: string; value: string; onChange: (v: string) => void; help: string; error?: string | null }) {
+export function ValueField({ id, kind, label, value, onChange, help, error }: { id: string; kind: KindInfo; label: string; value: string; onChange: (v: string) => void; help: string; error?: string | null }) {
   const props = { id, autoComplete: "off", spellCheck: false, value, onChange: (e: { target: { value: string } }) => onChange(e.target.value), "aria-invalid": Boolean(error), className: KEY_INPUT };
   return (
     <Field id={id} label={label} help={help} error={error}>

@@ -1,18 +1,11 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
-import { FillPage } from "@/components/app/data-table/fill-page";
 import { IntegrationsView } from "@/components/app/integrations/integrations-view";
-import { toService } from "@/lib/integrations";
 
 export const metadata: Metadata = { title: "Integrations" };
 
-/** Settings › Integrations (design/batch-14/integrations/v3). Owner only: others get "No access", even by URL. */
-export default async function IntegrationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** Settings › Integrations v2 (design/batch-24): one page, one card per service. Owner only: others get "No access", even by URL. */
+export default async function IntegrationsPage() {
   await requireRole(["OWNER"]);
-  const { tab } = await searchParams;
-  return (
-    <FillPage>
-      <IntegrationsView initialTab={toService(tab)} />
-    </FillPage>
-  );
+  return <IntegrationsView />;
 }

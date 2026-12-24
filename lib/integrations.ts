@@ -9,7 +9,7 @@ import * as mock from "./integrations-mock";
 
 export const INTEGRATIONS_MOCK = false;
 
-/** The tabs, in page order. */
+/** The services of the batch-15 API (v2 page order: lib/integrations-v2.ts CARDS). */
 export const SERVICES = ["stripe", "resend", "maps", "turnstile", "whatsapp"] as const;
 export type ServiceId = (typeof SERVICES)[number];
 
@@ -48,9 +48,6 @@ export type AddKeyInput = { service: ServiceId; kind: string; name: string; valu
 
 /** "Secret key" → "secret key", but "API key" and "WhatsApp Business Account ID" keep their capitals (in a sentence). */
 export const inSentence = (label: string) => (/^[A-Z][a-z]/.test(label) && !/^WhatsApp/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label);
-
-/** A wrong or missing ?tab= → Stripe. */
-export const toService = (v: unknown): ServiceId => (typeof v === "string" && (SERVICES as readonly string[]).includes(v) ? (v as ServiceId) : "stripe");
 
 // ---------------- our words per service (not in the API) ----------------
 
@@ -137,9 +134,6 @@ export const CATALOG: ServiceCatalog[] = [
     ],
   },
 ];
-
-/** The tab's name (short): the catalog says "WhatsApp Business", the tab says "WhatsApp" (pilot). */
-export const TAB_LABEL: Partial<Record<ServiceId, string>> = { whatsapp: "WhatsApp" };
 
 /** Kinds the server only checks for format: no online test (contract). */
 const FORMAT_ONLY = new Set(["stripe.webhook_secret", "stripe.publishable_key", "turnstile.site_key", "whatsapp.app_secret", "whatsapp.business_account_id"]);

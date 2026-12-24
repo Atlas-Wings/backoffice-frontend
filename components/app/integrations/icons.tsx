@@ -30,3 +30,6 @@ export const IconOk = make(Isx.TickCircle, "Bold");
 export const IconNotSet = make(Isx.Slash);
 export const IconAddLine = make(Isx.Add, "Linear");
 export const IconLockB = make(Isx.Lock1);
+export const IconDragHandle = make(Isx.Menu, "Linear");
+export const IconMoveUp = make(Isx.ArrowUp2, "Linear");
+export const IconMoveDown = make(Isx.ArrowDown2, "Linear");
