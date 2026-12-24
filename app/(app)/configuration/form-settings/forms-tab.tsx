@@ -70,7 +70,6 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
             className="h-full rounded-[max(0px,calc(var(--radius-control)-calc(var(--aw-px)*3)))] px-2.5 py-0 text-xs font-normal text-muted-foreground data-active:font-semibold max-md:text-[calc(var(--aw-px)*13)] dark:data-active:border-transparent dark:data-active:bg-background"
           >
             {label}
-            {k === "transfer" && <span className="ml-1.5 inline-flex h-4 items-center rounded-full bg-primary/10 px-1.5 text-[calc(var(--aw-px)*10)] font-semibold text-primary">New</span>}
           </TabsTrigger>
         ))}
       </TabsList>
