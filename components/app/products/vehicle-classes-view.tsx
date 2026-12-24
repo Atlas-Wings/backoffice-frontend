@@ -36,6 +36,8 @@ import { actionLogUrl } from "@/lib/config";
 import { CLASS_IMAGES_MAX, VEHICLE_CAPACITY_MAX, imageError, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
 import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
 import { ImageGallery, fileItems } from "./image-gallery";
+import { withBackdrop, type CarBackdrop } from "./car-backdrop";
+import { CarPreviewDialog } from "./car-preview-dialog";
 import type { ImageItem } from "./product-model";
 import { cn } from "@/lib/utils";
 import { IconArrowLeft, IconArrowRight, IconVehicleClasses } from "./icons";
@@ -376,8 +378,37 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
       );
     }
   };
+  // Owner: every car gets the same green panel behind it. Each picked or dropped image is drawn in the
+  // browser first (car-backdrop.ts) and shown in a preview; "Add" uploads the result (a 600×400 PNG).
+  const [preview, setPreview] = useState<{ count: number; results: CarBackdrop[] | null; opts?: { cover?: boolean } } | null>(null);
+  const previewSeq = useRef(0);
+  const closePreview = () => {
+    preview?.results?.forEach((r) => URL.revokeObjectURL(r.url));
+    previewSeq.current++;
+    setPreview(null);
+  };
+  const addFiles = (files: File[], opts?: { cover?: boolean }) => {
+    const pics = files.filter((f) => f.type.startsWith("image/"));
+    const other = files.filter((f) => !f.type.startsWith("image/"));
+    if (other.length) upload(other, opts); // not an image: the gallery shows why
+    if (!pics.length) return;
+    const mine = ++previewSeq.current;
+    setPreview({ count: pics.length, results: null, opts });
+    void Promise.all(pics.map(withBackdrop)).then((results) => {
+      if (mine === previewSeq.current) setPreview((p) => (p ? { ...p, results } : p));
+      else results.forEach((r) => URL.revokeObjectURL(r.url));
+    });
+  };
+  const addPreviewed = () => {
+    if (!preview?.results) return;
+    const { results, opts } = preview;
+    results.forEach((r) => URL.revokeObjectURL(r.url));
+    previewSeq.current++;
+    setPreview(null);
+    upload(results.map((r) => r.file), opts);
+  };
   // Files dropped anywhere while the sheet is open are added (the same overlay as the product page).
-  const dropping = useWindowFileDrop((files) => upload(files.filter((f) => f.type.startsWith("image/"))), open);
+  const dropping = useWindowFileDrop((files) => addFiles(files.filter((f) => f.type.startsWith("image/"))), open && !preview);
   const uploading = images.some((i) => i.state === "uploading");
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -460,8 +491,9 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
         </Field>
       </Section>
       <Section title="Images">
-        <ImageGallery list={images} setList={setImages} upload={upload} canUpload={Boolean(item)} max={CLASS_IMAGES_MAX} createWord="the class" hideTitle />
+        <ImageGallery list={images} setList={setImages} upload={addFiles} canUpload={Boolean(item)} max={CLASS_IMAGES_MAX} createWord="the class" hideTitle />
       </Section>
+      {preview && <CarPreviewDialog count={preview.count} results={preview.results} onCancel={closePreview} onAdd={addPreviewed} />}
       <FileDropOverlay show={dropping} title="Drop images to add them to the class" sub={`JPG, PNG or WebP · 5 MB each · ${CLASS_IMAGES_MAX} at most${item ? "" : " · they upload when you create the class"}`} />
     </ConfigSheet>
   );
