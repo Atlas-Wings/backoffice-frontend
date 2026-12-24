@@ -54,7 +54,8 @@ export function NoticeField({
         label={`${label}: unit`}
         value={unit}
         onChange={(v) => onUnit(v as NoticeUnit)}
-        options={NOTICE_UNIT_OPTIONS}
+        // "1 Day" / "1 Hour"; any other number: "Days" / "Hours".
+        options={Number(value) === 1 ? NOTICE_UNIT_OPTIONS.map((o) => ({ ...o, label: o.label.slice(0, -1) })) : NOTICE_UNIT_OPTIONS}
         className={cn("w-[calc(var(--aw-px)*88)] max-md:w-[calc(var(--aw-px)*110)]", changed && CHANGED)}
       />
     </span>
