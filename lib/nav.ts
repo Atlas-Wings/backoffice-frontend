@@ -61,6 +61,8 @@ export type NavItem = {
   children?: NavLeaf[];
   /** Permissions: shown only with "<perm>.view" (a list = any of them). */
   perm?: PagePerm;
+  /** One action key instead (e.g. "products.edit"): shown only with it. */
+  permKey?: string;
 };
 
 export type NavCategory = {
@@ -91,7 +93,7 @@ const NAV: NavCategory[] = [
     label: "Workspace",
     roles: OFFICE,
     items: [
-      // Owner order: Calendar, Bookings, Billing, Products.
+      // Owner order: Calendar, Bookings, Billing, Products, Promo codes.
       { id: "calendar", label: "Calendar", icon: IconCalendar, href: "/calendar", perm: "calendar" },
       // New booking, a booking's page and its edit page stay under Bookings.
       { id: "bookings", label: "Bookings", icon: IconBookings, href: "/bookings", match: [/^\/bookings\/[^/]+(\/edit)?$/], perm: "bookings" },
@@ -117,10 +119,11 @@ const NAV: NavCategory[] = [
           { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", perm: "categories" },
           { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", perm: "vehicle-classes" },
           { id: "products-labels", label: "Labels & destinations", icon: IconLabels, href: "/products/labels", perm: ["labels", "destinations"] },
-          // Batch 17: owner + managers who can edit products (the contract); last sub-item.
-          { id: "products-promo-codes", label: "Promo codes", icon: IconPromo, href: "/products/promo-codes", roles: ["OWNER", "MANAGER"], perm: "products", permKey: "products.edit" },
         ],
       },
+      // Batch 17: owner + managers who can edit products (the contract). Its own item
+      // right under Products (owner); the page stays at /products/promo-codes.
+      { id: "promo-codes", label: "Promo codes", icon: IconPromo, href: "/products/promo-codes", roles: OFFICE, perm: "products", permKey: "products.edit" },
     ],
   },
   {
