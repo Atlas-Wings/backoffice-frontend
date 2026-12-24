@@ -16,7 +16,7 @@ import { integrationsApi, shownValue, statusOf, testable, type IntegrationKey, t
 import { CARD_LABEL, CARDS, cardsApi, kindOf, missingLabels, shownOf, SLOT_LABEL, SLOTS, slotTest, type Card, type CardId, type MapsCard, type ResendUsage, type Slot, type SlotCard, type SlotId, type SlotService, type SlotValue, normalizeOrder } from "@/lib/integrations-v2";
 import { cn } from "@/lib/utils";
 import { IconAddLine, IconChevron, IconClock, IconDanger, IconInfo, IconKey, IconOk, IconRename, IconReplace, IconShield, IconTest, IconTrash, IconDragHandle } from "./icons";
-import { AddKeyDialog, keyError, RemoveKeyDialog, RenameKeyDialog, ReplaceKeyDialog, SwitchKeyDialog, type AddKeyValues } from "./key-dialogs";
+import { AddKeyDialog, keyError, RenameKeyDialog, ReplaceKeyDialog, SwitchKeyDialog, type AddKeyValues } from "./key-dialogs";
 import { ServiceLogo } from "./logos";
 import { RemoveSlotValueDialog, ResendLimitsDialog, SetSlotValueDialog, SwitchSlotDialog } from "./slot-dialogs";
 
@@ -288,7 +288,6 @@ function MapsList({
   onSwitch,
   onReplace,
   onRename,
-  onRemove,
   onTest,
   onAdd,
   testing,
@@ -297,7 +296,6 @@ function MapsList({
   onSwitch: (k: IntegrationKey, on: boolean) => void;
   onReplace: (k: IntegrationKey) => void;
   onRename: (k: IntegrationKey) => void;
-  onRemove: (k: IntegrationKey) => void;
   onTest: (k: IntegrationKey) => void;
   onAdd: () => void;
   testing: string | null;
@@ -320,9 +318,8 @@ function MapsList({
   const menu = (k: IntegrationKey): MenuItem[] => [
     { label: "Replace the key…", icon: <IconReplace />, onClick: () => onReplace(k) },
     { label: "Rename", icon: <IconRename />, onClick: () => onRename(k) },
+    // Owner rule: no Delete in the back office. A key is turned off with its switch.
     testable(k) ? { label: "Test this key", icon: <IconTest />, onClick: () => onTest(k) } : { label: "Test this key", icon: <IconTest />, disabled: true, reason: "Can't be tested online." },
-    "separator",
-    { label: "Remove…", icon: <IconTrash />, destructive: true, onClick: () => onRemove(k) },
   ];
   return (
     <>
@@ -579,7 +576,6 @@ type Dlg =
   | { kind: "add" }
   | { kind: "replace"; k: IntegrationKey }
   | { kind: "rename"; k: IntegrationKey }
-  | { kind: "remove"; k: IntegrationKey }
   | { kind: "switch"; k: IntegrationKey; on: boolean; from: IntegrationKey | null }
   | null;
 
@@ -712,7 +708,6 @@ export function IntegrationsView({ skeleton }: { /** The route's loader: the sam
             onSwitch={(k, on) => setDlg({ kind: "switch", k, on, from: on ? (c.keys.find((x) => x.active && x.kind === k.kind && x.id !== k.id) ?? null) : null })}
             onReplace={(k) => setDlg({ kind: "replace", k })}
             onRename={(k) => setDlg({ kind: "rename", k })}
-            onRemove={(k) => setDlg({ kind: "remove", k })}
             onTest={(k) => void testMapsKey(k)}
           />
         </>
@@ -940,17 +935,6 @@ export function IntegrationsView({ skeleton }: { /** The route's loader: the sam
             await integrationsApi.rename(dlg.k.id, name);
             await reloadMaps();
             say(`Renamed to ${quote(name)}.`);
-          }}
-        />
-      )}
-      {dlg?.kind === "remove" && (
-        <RemoveKeyDialog
-          k={dlg.k}
-          onClose={() => setDlg(null)}
-          onRemove={async (password) => {
-            await integrationsApi.remove(dlg.k.id, password);
-            await reloadMaps();
-            say(`${quote(dlg.k.name)} is removed.`);
           }}
         />
       )}

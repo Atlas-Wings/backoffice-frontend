@@ -461,6 +461,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
         <Row label="Extras" help="Shown in step 2 of the form, charged once per request. Price 0 = free." changed={chAny("extras")} below={<>
           <MiniTable
             cols={[["Extra", "minmax(calc(var(--aw-px)*160),1fr)"], ["Price", px(112)], ["Max", px(80)], ["On", px(56)], ["", px(36)]]}
+            /* Owner rule: no Delete. A saved extra is turned off with its switch; only a new row that is not saved yet can be taken out. */
             add={d.extras.length < TF_LIMITS.extras ? { label: "Add an extra", onClick: () => set?.({ extras: [...d.extras, { key: newKey(), name: "", price: "0", maxQuantity: "1", active: true }] }) } : undefined}
             bones={bones}
             rows={d.extras.map((x, i) => {
@@ -475,7 +476,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
                   <Cell key="p" label={`${x.name || "Extra"} price`} pre="€" value={x.price} onChange={(v) => up({ price: money(v) })} changed={ch(`${at}.price`)} invalid={!!issues[`${at}.price`]} bones={bones} numeric />,
                   <Cell key="m" label={`${x.name || "Extra"} max quantity`} value={x.maxQuantity} onChange={(v) => up({ maxQuantity: v.replace(/\D/g, "").slice(0, 2) })} changed={ch(`${at}.maxQuantity`)} invalid={!!issues[`${at}.maxQuantity`]} bones={bones} numeric />,
                   <Toggle key="o" label={`${x.name || "Extra"} on`} checked={x.active} onChange={(v) => up({ active: v })} changed={ch(`${at}.active`)} bones={bones} />,
-                  <Remove key="r" name={x.name || "this extra"} bones={bones} onRemove={() => set?.({ extras: d.extras.filter((e) => e.key !== x.key) }, at)} />,
+                  x.id ? <span key="r" /> : <Remove key="r" name={x.name || "this new extra"} bones={bones} onRemove={() => set?.({ extras: d.extras.filter((e) => e.key !== x.key) }, at)} />,
                 ],
               };
             })}
