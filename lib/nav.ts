@@ -236,6 +236,7 @@ export function activePlace(pathname: string, role: string): ActivePlace {
 function extraCrumb(pathname: string): string | null {
   if (pathname === "/users/invite") return "Invite";
   if (pathname === "/products/new") return "New product";
+  if (pathname === "/products/new-transfer") return "New transfer";
   if (pathname === "/bookings/new") return "New booking";
   if (pathname === "/bookings/unfinished") return "Unfinished bookings";
   if (pathname === "/configuration/legal-pages/new") return "New legal page";

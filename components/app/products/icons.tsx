@@ -79,3 +79,12 @@ export const IconEdit = make(Isx.Edit2);
 export const IconEye = make(Isx.Eye);
 export const IconArrowDown = make(Isx.ArrowDown2);
 export const IconArrowUp = make(Isx.ArrowUp2);
+
+// Transfer products (design/transfer-product).
+export const IconAirplane = make(Isx.Airplane);
+export const IconMoon = make(Isx.Moon);
+export const IconRepeat = make(Isx.Repeat);
+export const IconSend = make(Isx.Send2);
+export const IconRules = make(Isx.TaskSquare);
+export const IconBag = make(Isx.Bag2);
+export const IconBuildings = make(Isx.Buildings2);
