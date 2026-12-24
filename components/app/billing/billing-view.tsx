@@ -149,7 +149,7 @@ function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = t
     {
       id: "receipt",
       label: "Receipt",
-      width: "176px",
+      width: "200px",
       csv: [{ label: "Receipt", value: (r) => r.receipt?.number ?? "" }],
       cell: (r) => (r.receipt ? <DocLinks doc={r.receipt} kind="Receipt" /> : <span className="text-muted-foreground">—</span>),
       skeleton: () => <DocBone />,
@@ -157,7 +157,7 @@ function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = t
     {
       id: "invoice",
       label: "Invoice",
-      width: "176px",
+      width: "200px",
       csv: [{ label: "Invoice", value: (r) => r.invoice?.number ?? "" }],
       cell: (r) => <InvoiceCell r={r} canCreate={canCreate} onCreate={onCreate} />,
       skeleton: (i) => (i % 3 === 0 ? <DocBone /> : <Bone w={112} h={26} r={6} />),

@@ -7,6 +7,7 @@ import { StatusPill } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api";
+import { peopleText } from "@/lib/bookings";
 import { billingApi, docMoney, issuedText, openPdf, type BillingDoc, type BillingDocument, type BillingRow } from "@/lib/billing";
 import { cn } from "@/lib/utils";
 import { IconDownloadDoc, IconInvoice, IconReceipt, IconView } from "./icons";
@@ -20,7 +21,6 @@ const NUM = "text-right tabular-nums whitespace-nowrap";
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const tripDay = (d: string) => dayFmt.format(new Date(`${d}T00:00:00Z`));
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Casablanca" });
-const peopleText = (list: { label: string; count: number }[]) => list.map((p) => `${p.count} ${p.label}`).join(", ");
 
 type Kind = "invoice" | "receipt";
 type Loaded = { id: string; doc: BillingDocument } | { id: string; error: string };
