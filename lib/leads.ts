@@ -63,7 +63,6 @@ export const LEAD_PATHS = {
     return `/bookings/leads?${p}`;
   },
   one: (id: string) => `/bookings/leads/${enc(id)}`,
-  bulkDelete: "/bookings/leads/delete",
 };
 
 export const leadsApi = {
@@ -75,14 +74,6 @@ export const leadsApi = {
   },
   setStatus: (id: string, status: Exclude<LeadStatus, "CONVERTED">): Promise<BookingLead> =>
     LEADS_MOCK ? mock.setStatus(id, status) : api<BookingLead>(LEAD_PATHS.one(id), { method: "PATCH", body: { status } }),
-  remove: (id: string): Promise<void> => (LEADS_MOCK ? mock.remove(id) : api<void>(LEAD_PATHS.one(id), { method: "DELETE" })),
-  /** Bulk delete: POST /bookings/leads/delete {ids} (1..200 a call) → {deleted}. */
-  removeMany: async (ids: string[]): Promise<number> => {
-    if (LEADS_MOCK) return mock.removeMany(ids);
-    let deleted = 0;
-    for (let i = 0; i < ids.length; i += 200) deleted += (await api<{ deleted: number }>(LEAD_PATHS.bulkDelete, { method: "POST", body: { ids: ids.slice(i, i + 200) } })).deleted;
-    return deleted;
-  },
 };
 
 /** "2 adults, 1 child" from the lead's people. */

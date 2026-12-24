@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import * as Isx from "iconsax-react";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
@@ -19,8 +18,8 @@ import { ReloadButton } from "@/components/app/reload-button";
 import { Tip } from "@/components/app/tip";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ApiError, errorMessage } from "@/lib/api";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { errorMessage } from "@/lib/api";
 import {
   PROMO_PAGE_SIZE,
   PROMO_STATUSES,
@@ -100,7 +99,8 @@ function Uses({ p }: { p: Pick<PromoCode, "uses" | "maxUses"> }) {
   );
 }
 
-type RowAct = "edit" | "copy" | "duplicate" | "bookings" | "delete";
+/** Owner rule: no Delete anywhere. The Active switch turns a code off. */
+type RowAct = "edit" | "copy" | "duplicate" | "bookings";
 function RowMenu({ p, canEdit, run }: { p: PromoCode; canEdit: boolean; run: (p: PromoCode, a: RowAct) => void }) {
   return (
     <DropdownMenu>
@@ -133,15 +133,6 @@ function RowMenu({ p, canEdit, run }: { p: PromoCode; canEdit: boolean; run: (p:
           {ic(Isx.Ticket)}
           See its bookings
         </DropdownMenuItem>
-        {canEdit && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => run(p, "delete")}>
-              {ic(Isx.Trash)}
-              Delete…
-            </DropdownMenuItem>
-          </>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -312,13 +303,6 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const say = useCallback((text: ReactNode) => setToast({ id: ++tid.current, text }), []);
   const [sheet, setSheet] = useState<{ key: number; edit: PromoCode | null; copyOf: PromoCode | null } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [del, setDelRaw] = useState<PromoCode | null>(null);
-  const [usedNow, setUsedNow] = useState(false);
-  const setDel = (p: PromoCode | null) => {
-    setDelRaw(p);
-    setUsedNow(false);
-  };
-  const used = Boolean(del && (del.uses > 0 || usedNow));
   const [tint, setTint] = useState<string | null>(null);
   const seq = useRef(0);
 
@@ -363,7 +347,6 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const run = (p: PromoCode, a: RowAct) => {
     if (a === "edit") openSheet(p);
     else if (a === "duplicate") openSheet(null, p);
-    else if (a === "delete") setDel(p);
     else if (a === "bookings") router.push(`/bookings?promoCode=${encodeURIComponent(p.code)}`);
     else if (a === "copy")
       void navigator.clipboard.writeText(p.code).then(
@@ -532,42 +515,6 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
         />
       </div>
       {sheet && <PromoSheet key={sheet.key} open={sheetOpen} onOpenChange={setSheetOpen} edit={sheet.edit} copyOf={sheet.copyOf} onSaved={onSaved} />}
-      {/* A used code can't be deleted (409 promo_used): the dialog offers Turn off instead. */}
-      <ConfirmDialog
-        open={Boolean(del)}
-        onOpenChange={(o) => !o && setDel(null)}
-        destructive={!used}
-        title={used ? `${del?.code ?? ""} was used` : `Delete ${del?.code ?? ""}?`}
-        description={
-          used
-            ? `${del?.uses ? `It is on ${del.uses} ${del.uses === 1 ? "booking" : "bookings"}, so it can't be deleted. ` : "It is on bookings, so it can't be deleted. "}Turn it off instead: customers can't use it any more, and the bookings keep their promo.`
-            : "It stops working on the forms at once. This can't be undone."
-        }
-        confirmLabel={used ? (del?.active ? "Turn off" : "Close") : "Delete"}
-        pendingLabel={used ? "Turning off…" : "Deleting…"}
-        onConfirm={async () => {
-          if (!del) return;
-          if (used) {
-            if (!del.active) return;
-            await promoApi.setActive(del.id, false);
-            say(`${del.code} is off. Customers can't use it.`);
-            void load();
-            return;
-          }
-          try {
-            await promoApi.remove(del.id);
-          } catch (e) {
-            // Used since the list loaded: show the Turn off choice.
-            if (e instanceof ApiError && e.code === "promo_used") {
-              setUsedNow(true);
-              throw new Error("It was used, so it can't be deleted. Turn it off instead.");
-            }
-            throw e;
-          }
-          say(`${del.code} is deleted.`);
-          void load();
-        }}
-      />
       <TableToast toast={toast} onClose={() => setToast(null)} />
     </>
   );

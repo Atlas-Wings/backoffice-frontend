@@ -1,6 +1,6 @@
 // Batch 17 · the promo codes in memory (PROMO_MOCK), the FINAL API's shapes and rules: unique code (any
 // case), percent 1..100 or fixed € > 0, a product / category when chosen, "none" needs transfers,
-// until ≥ from, 409 promo_used when a used code is deleted.
+// until ≥ from. No delete (owner rule): a code is turned off.
 
 import { ApiError } from "./api";
 import type { PromoCode, PromoCounts, PromoInput, PromoNamed, PromoPage, PromoQuery, PromoStatus } from "./promo-codes";
@@ -195,13 +195,6 @@ export async function setActive(id: string, active: boolean): Promise<PromoCode>
   p.status = statusOf(p);
   p.updatedAt = new Date().toISOString();
   return clone(p);
-}
-
-export async function remove(id: string): Promise<void> {
-  await wait(250);
-  const p = find(id);
-  if (p.uses > 0) throw fail(409, "promo_used", "Turn it off instead");
-  DB = db().filter((x) => x.id !== id);
 }
 
 export async function generate(): Promise<string> {

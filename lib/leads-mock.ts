@@ -104,15 +104,3 @@ export async function setStatus(id: string, status: LeadStatus): Promise<Booking
   l.updatedBy = { id: "u-owner", name: "Owner" };
   return clone(l);
 }
-export async function remove(id: string): Promise<void> {
-  await wait(180);
-  find(id);
-  DB = db().filter((x) => x.id !== id);
-}
-export async function removeMany(ids: string[]): Promise<number> {
-  await wait(250);
-  if (ids.length < 1 || ids.length > 200) throw new ApiError(400, "invalid_request", "Choose 1 to 200 rows.");
-  const before = db().length;
-  DB = db().filter((x) => !ids.includes(x.id));
-  return before - DB.length;
-}

@@ -100,8 +100,6 @@ export const promoApi = {
   update: (id: string, body: PromoInput): Promise<PromoCode> => (PROMO_MOCK ? mock.update(id, body) : api<PromoCode>(PROMO_PATHS.one(id), { method: "PUT", body })),
   /** Turn off / on. */
   setActive: (id: string, active: boolean): Promise<PromoCode> => (PROMO_MOCK ? mock.setActive(id, active) : api<PromoCode>(PROMO_PATHS.active(id), { method: "PATCH", body: { active } })),
-  /** 409 promo_used when it was used: turn it off instead. */
-  remove: (id: string): Promise<void> => (PROMO_MOCK ? mock.remove(id) : api<void>(PROMO_PATHS.one(id), { method: "DELETE" })),
   /** A free code like "K7Q2-MX4P" (not saved). */
   generate: async (): Promise<string> => (PROMO_MOCK ? mock.generate() : (await api<{ code: string }>(PROMO_PATHS.generate)).code),
   /** The product and category pickers: the Bookings lists (names and ids). */

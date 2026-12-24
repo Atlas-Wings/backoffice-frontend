@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import * as Isx from "iconsax-react";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
@@ -236,7 +235,7 @@ const CONTACT_OPTIONS = [
 /**
  * Bookings › Unfinished bookings (batch 21): clients who chose a trip on the booking form (step 2) and left
  * before sending. The owner decides who to contact: status (New / Contacted / Not contacting), WhatsApp and
- * email links, delete one or several. Sent requests leave the list. `loading` = the skeleton (loading.tsx).
+ * email links. No Delete (owner rule): "Not contacting" sets one aside. Sent requests leave the list. `loading` = the skeleton (loading.tsx).
  */
 export function LeadsView({ loading }: { loading?: boolean }) {
   const canEdit = useCan("bookings.edit");
@@ -245,8 +244,6 @@ export function LeadsView({ loading }: { loading?: boolean }) {
   const [data, setData] = useState<LeadPage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [chip, setChip] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [del, setDel] = useState<BookingLead[] | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   // A new id per toast without a ref (the columns get `say` through setStatus).
   const say = useCallback((text: ReactNode) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
@@ -270,7 +267,6 @@ export function LeadsView({ loading }: { loading?: boolean }) {
   const set = (patch: Partial<Filters>) => {
     setF((x) => ({ ...x, ...patch }));
     setPage(1);
-    setPicked(new Set());
   };
   const setStatus = useCallback(
     (l: BookingLead, s: Open) => {
@@ -360,14 +356,6 @@ export function LeadsView({ loading }: { loading?: boolean }) {
       }
     />
   );
-  const pickedRows = (data?.items ?? []).filter((l) => picked.has(l.id));
-  const bulk =
-    canEdit && picked.size > 0 ? (
-      <Button variant="outline" size="sm" className="h-[calc(var(--aw-px)*30)] text-destructive hover:text-destructive" onClick={() => setDel(pickedRows)}>
-        {ic(Isx.Trash, "size-3.5")}
-        Delete selected ({picked.size})
-      </Button>
-    ) : undefined;
   const pager = <Pager page={page} pageSize={LEAD_PAGE_SIZE} total={failed ? 0 : (data?.totalItems ?? 0)} noun={["unfinished booking", "unfinished bookings"]} href={() => "#"} onPage={setPage} loading={loading || !data} />;
 
   return (
@@ -391,7 +379,7 @@ export function LeadsView({ loading }: { loading?: boolean }) {
           {statusChip("status-phone")}
           {contactChip("contact-phone")}
         </div>
-        {message ?? <LeadCards rows={rows} canEdit={canEdit} setStatus={setStatus} onDelete={(l) => setDel([l])} />}
+        {message ?? <LeadCards rows={rows} canEdit={canEdit} setStatus={setStatus} />}
         {data && data.totalItems > LEAD_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
@@ -404,23 +392,6 @@ export function LeadsView({ loading }: { loading?: boolean }) {
           message={message}
           rowFaded={(l) => l.status === "NOT_CONTACTING"}
           rowClassName={(l) => (l.status === "NEW" ? "[&>td]:bg-amber-500/[0.05]" : undefined)}
-          renderRowActions={
-            canEdit
-              ? (l) => (
-                  <TableTip label="Delete" side="left">
-                    <button
-                      type="button"
-                      aria-label={`Delete the unfinished booking of ${l.fullName ?? "this client"}`}
-                      onClick={() => setDel([l])}
-                      className="inline-grid size-7 place-items-center rounded-(--radius-control) text-muted-foreground opacity-60 outline-none group-hover/row:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {ic(Isx.Trash, "size-4")}
-                    </button>
-                  </TableTip>
-                )
-              : undefined
-          }
-          selection={canEdit ? { selected: picked, onChange: setPicked } : undefined}
           filters={
             <>
               <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Name, email or phone" className="w-[calc(var(--aw-px)*260)] max-lg:w-[calc(var(--aw-px)*190)]" />
@@ -428,35 +399,18 @@ export function LeadsView({ loading }: { loading?: boolean }) {
               {contactChip("contact")}
             </>
           }
-          actions={bulk}
           onReload={load}
           footer={pager}
           rowHeight={{ comfortable: 58, compact: 48 }}
         />
       </div>
-      <ConfirmDialog
-        open={Boolean(del)}
-        onOpenChange={(o) => !o && setDel(null)}
-        destructive
-        title={del && del.length > 1 ? `Delete ${del.length} unfinished bookings?` : "Delete this unfinished booking?"}
-        description={del && del.length > 1 ? "They leave the list for everyone. This can't be undone." : `${del?.[0]?.fullName ?? "The client"}'s trip choice leaves the list. This can't be undone.`}
-        confirmLabel="Delete"
-        pendingLabel="Deleting…"
-        onConfirm={async () => {
-          if (!del) return;
-          await leadsApi.removeMany(del.map((l) => l.id));
-          say(del.length > 1 ? `${del.length} unfinished bookings deleted.` : "Unfinished booking deleted.");
-          setPicked(new Set());
-          void load();
-        }}
-      />
       <TableToast toast={toast} onClose={() => setToast(null)} />
     </>
   );
 }
 
 /** Phones: one card per lead. */
-function LeadCards({ rows, canEdit, setStatus, onDelete }: { rows: BookingLead[] | null; canEdit: boolean; setStatus: (l: BookingLead, s: Open) => void; onDelete: (l: BookingLead) => void }) {
+function LeadCards({ rows, canEdit, setStatus }: { rows: BookingLead[] | null; canEdit: boolean; setStatus: (l: BookingLead, s: Open) => void }) {
   if (!rows)
     return (
       <ul className="space-y-2.5" aria-hidden>
@@ -491,11 +445,6 @@ function LeadCards({ rows, canEdit, setStatus, onDelete }: { rows: BookingLead[]
               <span className="flex-1 text-sm">{LEAD_STATUS_LABEL[l.status]}</span>
             )}
             <ContactLinks l={l} />
-            {canEdit && (
-              <Button variant="outline" size="icon" aria-label="Delete" className="size-10 text-muted-foreground hover:text-destructive" onClick={() => onDelete(l)}>
-                {ic(Isx.Trash, "size-4")}
-              </Button>
-            )}
           </span>
         </li>
       ))}
