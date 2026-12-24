@@ -5,7 +5,7 @@
 import { ApiError, api } from "./api";
 import { productsApi, type CategoryOption, type ProductImage } from "./products";
 
-export const TRANSFER_MOCK = true;
+export const TRANSFER_MOCK = false;
 
 export type TransferKind = "AIRPORT" | "CITY_TO_CITY" | "IN_CITY";
 export type TransferDirection = "BOTH" | "FROM_AIRPORT" | "TO_AIRPORT";
@@ -29,8 +29,6 @@ export type TransferRoute = {
   /** CITY_TO_CITY (owner question 4, proposal): both ways, default on. */
   bothWays?: boolean;
   areaId?: string | null;
-  /** Response only: an id later removed from Transfer settings (publishing is refused). */
-  missing?: boolean;
 };
 export type TransferPrice = { vehicleClassId: string; active: boolean; oneWay: number | null; roundTrip: number | null };
 /** null = "Same as settings" (follows later changes). */
@@ -58,19 +56,28 @@ export type TransferRequest = {
   nightExtraOn: boolean;
   rules: TransferRules;
 };
-/** GET / POST / PUT response. */
-export type TransferProduct = TransferRequest & {
+/** GET / POST / PUT response (Backend a8c7721). */
+export type TransferProduct = Omit<TransferRequest, "labelIds" | "destinationIds"> & {
   id: string;
   type: "TRANSFER";
   slug: string | null;
-  images: ProductImage[];
+  labels?: { id: string }[];
+  destinations?: { id: string }[];
+  images: Pick<ProductImage, "id" | "url" | "position">[];
+  /**
+   * Field paths whose value was removed from Transfer settings, or whose car class is off:
+   * "route.airportId", "route.areaIds[1]", "prices[0].vehicleClassId". Publishing is refused.
+   */
+  missing?: string[];
   warnings?: string[];
+  createdAt?: string | null;
   updatedAt?: string | null;
 };
 
 /** GET /transfer-products/options (contract §4): Managers can't read /config. */
 export type TransferOptions = {
   kinds: TransferKind[];
+  directions?: TransferDirection[];
   formActive: boolean;
   airports: { id: string; code: string; name: string; fee: number }[];
   areas: { id: string; name: string }[];
@@ -80,6 +87,8 @@ export type TransferOptions = {
     minNoticeHours: number;
     freeCancellationHours: number | null;
     flightRequired: boolean;
+    /** Round trips on in Transfer settings (off = no round trip anywhere). */
+    roundTrip: boolean;
     roundTripDiscountPercent: number;
     roundingStep: number;
     night: { enabled: boolean; from: string; to: string; type: "percent" | "fixed"; value: number };
@@ -93,7 +102,10 @@ export const TRANSFER_PATHS = {
   create: "/transfer-products",
   one: (id: string) => `/transfer-products/${encodeURIComponent(id)}`,
   activate: (id: string) => `/products/${encodeURIComponent(id)}/activate`,
+  deactivate: (id: string) => `/products/${encodeURIComponent(id)}/deactivate`,
 };
+/** The transfer page of a saved transfer (the day-trip editor answers 409 wrong_product_type). */
+export const transferHref = (id: string) => `/products/transfer/${encodeURIComponent(id)}`;
 export const transferLink = (slug: string) => `transfer.atlaswings.ma/?p=${slug}`;
 
 /** one way × 2 − the round-trip discount, rounded with the settings step (contract §3 "prices"). */
@@ -126,6 +138,7 @@ async function mockOptions(): Promise<TransferOptions> {
       minNoticeHours: 12,
       freeCancellationHours: 24,
       flightRequired: true,
+      roundTrip: true,
       roundTripDiscountPercent: 10,
       roundingStep: 1,
       night: { enabled: true, from: "22:00", to: "06:00", type: "percent", value: 20 },
@@ -148,27 +161,35 @@ async function mockSave(id: string | null, body: TransferRequest, images: number
     if (!body.prices.some((p) => p.active && p.oneWay)) reasons.push("prices: turn on at least one car class with a price");
     if (reasons.length) throw new ApiError(400, "cannot_publish", "This transfer is not ready to publish.", { code: "cannot_publish", reasons });
   }
-  return { ...body, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: [], warnings: ["transfer_form_off"] };
+  return { ...body, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: [], missing: [], warnings: ["transfer_form_off"] };
 }
 
 export const transferApi = {
   options: (): Promise<TransferOptions> => (TRANSFER_MOCK ? mockOptions() : api<TransferOptions>(TRANSFER_PATHS.options)),
   get: (id: string): Promise<TransferProduct> => api<TransferProduct>(TRANSFER_PATHS.one(id)),
   /**
-   * Save, then upload the new photos (shared with day trips: POST /products/{id}/images). A new transfer
-   * saved as Published is created as a draft first, so its cover photo is there when it is activated.
+   * Save with the photos (shared with day trips: /products/{id}/images). New photos must be there before
+   * a publish (the cover is checked), so: an existing transfer gets its photo changes first, then the PUT;
+   * a new one is created as a draft, gets its photos, then is published (POST /products/{id}/activate).
    */
-  save: async (id: string | null, body: TransferRequest, files: File[], progress: (pct: number) => void = () => {}): Promise<TransferProduct> => {
-    if (TRANSFER_MOCK) return mockSave(id, body, files.length);
-    const later = !id && body.status === "PUBLISHED" && files.length > 0;
-    const first = { ...body, status: later ? ("DRAFT" as const) : body.status };
-    let out = id ? await api<TransferProduct>(TRANSFER_PATHS.one(id), { method: "PUT", body: first }) : await api<TransferProduct>(TRANSFER_PATHS.create, { method: "POST", body: first });
-    for (const f of files) await productsApi.upload(out.id, f, progress);
-    if (later) {
-      await api(TRANSFER_PATHS.activate(out.id), { method: "POST" });
-      out = await api<TransferProduct>(TRANSFER_PATHS.one(out.id));
+  save: async (id: string | null, body: TransferRequest, photos: { files: File[]; removed: string[]; order: string[] | null }, onCreated: (id: string) => void = () => {}, progress: (pct: number) => void = () => {}): Promise<TransferProduct> => {
+    if (TRANSFER_MOCK) return mockSave(id, body, photos.files.length + (photos.order?.length ?? 0));
+    const publishLater = !id && body.status === "PUBLISHED";
+    let pid = id;
+    if (!pid) {
+      pid = (await api<TransferProduct>(TRANSFER_PATHS.create, { method: "POST", body: { ...body, status: "DRAFT" } })).id;
+      // Known at once: if a photo upload fails next, the next save updates this transfer (no second one).
+      onCreated(pid);
     }
-    return out;
+    for (const imageId of photos.removed) await productsApi.removeImage(pid, imageId);
+    const added: string[] = [];
+    for (const f of photos.files) added.push((await productsApi.upload(pid, f, progress)).id);
+    // The order the owner set (the server's ids, then the new ones as uploaded).
+    const order = [...(photos.order ?? []), ...added];
+    if (order.length > 1 && (added.length || photos.order)) await productsApi.orderImages(pid, order);
+    if (id || !publishLater) return api<TransferProduct>(TRANSFER_PATHS.one(pid), { method: "PUT", body });
+    await api(TRANSFER_PATHS.activate(pid), { method: "POST" });
+    return api<TransferProduct>(TRANSFER_PATHS.one(pid));
   },
 };
 

@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { slugify } from "@/lib/products";
 import { ApiError } from "@/lib/api";
-import { TRANSFER_KINDS, TRANSFER_LIMITS, autoRoundTrip, transferApi, transferLink, transferReasonKey, type TransferDirection, type TransferKind, type TransferOptions, type TransferRequest, type TransferRoute, type TransferStatus } from "@/lib/transfer-products";
+import { TRANSFER_KINDS, transferHref, TRANSFER_LIMITS, autoRoundTrip, transferApi, transferLink, transferReasonKey, type TransferDirection, type TransferKind, type TransferOptions, type TransferProduct, type TransferRequest, type TransferRoute, type TransferStatus } from "@/lib/transfer-products";
 import { cn } from "@/lib/utils";
 import {
   IconAddSquare,
@@ -62,7 +62,8 @@ const SETTINGS_HREF = "/configuration/form-settings?tab=transfer";
 
 // ---------------- draft ----------------
 type PriceDraft = { vehicleClassId: string; active: boolean; oneWay: string; /** null = follows one way × 2 − the discount. */ roundTrip: string | null };
-type Photo = { key: string; url: string; file?: File };
+/** A server photo (serverId) or a new one to upload (file). */
+type Photo = { key: string; url: string; file?: File; serverId?: string };
 type Draft = {
   id: string | null;
   status: TransferStatus;
@@ -102,6 +103,51 @@ function emptyDraft(o: TransferOptions): Draft {
     flightRequired: o.defaults.flightRequired,
     photos: [],
   };
+}
+/** A saved transfer → the page's draft (prices: one row per active car class, plus any stored one). */
+function fromProduct(p: TransferProduct, o: TransferOptions): Draft {
+  const e = emptyDraft(o);
+  const stored = new Map(p.prices.map((x) => [x.vehicleClassId, x]));
+  const ids = [...e.prices.map((x) => x.vehicleClassId), ...p.prices.map((x) => x.vehicleClassId).filter((id) => !e.prices.some((x) => x.vehicleClassId === id))];
+  const r = p.rules;
+  return {
+    id: p.id,
+    status: p.status,
+    name: p.name,
+    kind: p.kind,
+    categoryId: p.categoryId,
+    shortDescription: p.shortDescription ?? "",
+    slug: p.slug,
+    route: { ...e.route, ...Object.fromEntries(Object.entries(p.route ?? {}).filter(([, v]) => v !== undefined)) } as Draft["route"],
+    prices: ids.map((id) => {
+      const x = stored.get(id);
+      return { vehicleClassId: id, active: x?.active ?? false, oneWay: x?.oneWay == null ? "" : String(x.oneWay), roundTrip: x?.roundTrip == null ? null : String(x.roundTrip) };
+    }),
+    roundTripOn: p.roundTripOn,
+    nightExtraOn: p.nightExtraOn,
+    serviceHours: r?.serviceHours ?? null,
+    minNoticeHours: r?.minNoticeHours == null ? null : String(r.minNoticeHours),
+    freeCancellationHours: r?.freeCancellation == null ? null : String(r.freeCancellation.hours ?? ""),
+    flightRequired: r?.flightRequired ?? o.defaults.flightRequired,
+    photos: [...p.images].sort((a, b) => a.position - b.position).map((im) => ({ key: im.id, url: im.url, serverId: im.id })),
+  };
+}
+/** `missing` paths → what the page marks: the route fields and the car class / city ids at those places. */
+type Missing = { route: Set<string>; areas: Set<string>; classes: Set<string> };
+function missingOf(p: TransferProduct | null): Missing {
+  const m: Missing = { route: new Set(), areas: new Set(), classes: new Set() };
+  for (const path of p?.missing ?? []) {
+    const area = /^route\.areaIds\[(\d+)\]/.exec(path);
+    const price = /^prices\[(\d+)\]/.exec(path);
+    if (area) {
+      const id = p!.route.areaIds?.[Number(area[1])];
+      if (id) m.areas.add(id);
+    } else if (price) {
+      const id = p!.prices[Number(price[1])]?.vehicleClassId;
+      if (id) m.classes.add(id);
+    } else if (path.startsWith("route.")) m.route.add(path.slice(6));
+  }
+  return m;
 }
 type Round = { discount: number; step: number };
 /** The round trip the form uses when the owner types none (one way × 2 − the discount, the settings rounding). */
@@ -257,29 +303,40 @@ function RuleRow({ title, line, children, error }: { title: string; line: string
 }
 
 // ---------------- page ----------------
-export function TransferEditor() {
+/** New (no id) or a saved transfer (/products/transfer/{id}). */
+export function TransferEditor({ id = null }: { id?: string | null }) {
   const options = useLoad<TransferOptions>(() => transferApi.options());
-  if (options.error)
+  const product = useLoad<TransferProduct | null>(() => (id ? transferApi.get(id) : Promise.resolve(null)), [id]);
+  const failed = options.error ?? product.error;
+  if (failed)
     return (
       <div className="grid min-h-[50vh] place-items-center">
         <div className="flex max-w-sm flex-col items-center gap-3 text-center">
           <IconLoadError className="size-8 text-muted-foreground" />
           <p className="font-semibold">Could not load the transfer page</p>
-          <p className="text-sm text-muted-foreground">{options.error}</p>
-          <Button variant="outline" onClick={options.reload}>
+          <p className="text-sm text-muted-foreground">{failed}</p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              options.reload();
+              product.reload();
+            }}
+          >
             <IconRefresh />
             Try again
           </Button>
         </div>
       </div>
     );
-  if (!options.data) return <TransferSkeleton />;
-  return <Editor o={options.data} />;
+  if (!options.data || (id && !product.data)) return <TransferSkeleton />;
+  return <Editor key={product.data?.id ?? "new"} o={options.data} product={product.data} />;
 }
 
-function Editor({ o }: { o: TransferOptions }) {
+function Editor({ o, product }: { o: TransferOptions; product: TransferProduct | null }) {
   const router = useRouter();
-  const start = useMemo(() => emptyDraft(o), [o]);
+  const start = useMemo(() => (product ? fromProduct(product, o) : emptyDraft(o)), [o, product]);
+  // Removed from Transfer settings or the car class is off (field paths, Backend a8c7721).
+  const [missing, setMissing] = useState<Missing>(() => missingOf(product));
   const [d, setD] = useState<Draft>(start);
   const [saved, setSaved] = useState<Draft>(start);
   const [tried, setTried] = useState<"draft" | "publish" | null>(null);
@@ -323,12 +380,22 @@ function Editor({ o }: { o: TransferOptions }) {
     setPending(status);
     try {
       const files = d.photos.flatMap((f) => (f.file ? [f.file] : []));
-      const out = await transferApi.save(d.id, toBody(d, status), files);
-      // The uploaded photos are the server's now (no file left to send).
-      const next: Draft = { ...d, id: out.id, slug: out.slug, status: out.status, photos: out.images.length ? out.images.map((im) => ({ key: im.id, url: im.url })) : d.photos.map((f) => ({ key: f.key, url: f.url })) };
+      const kept = d.photos.flatMap((f) => (f.serverId ? [f.serverId] : []));
+      const before = saved.photos.flatMap((f) => (f.serverId ? [f.serverId] : []));
+      const removed = before.filter((x) => !kept.includes(x));
+      const order = JSON.stringify(kept) !== JSON.stringify(before.filter((x) => kept.includes(x))) ? kept : null;
+      const out = await transferApi.save(d.id, toBody(d, status), { files, removed, order }, (newId) => {
+        // Created: the next save updates it (and the address shows the transfer's own page).
+        setD((x) => ({ ...x, id: newId }));
+        window.history.replaceState(window.history.state, "", transferHref(newId));
+      });
+      // The server's view is the truth now (its photo ids, the stored rules, the missing fields).
+      const next = fromProduct(out, o);
       setD(next);
       setSaved(next);
+      setMissing(missingOf(out));
       setTried(null);
+      if (!d.id) window.history.replaceState(window.history.state, "", transferHref(out.id));
       const off = out.warnings?.includes("transfer_form_off") ? " The Transfer form is off in Form settings, so customers can't book it yet." : "";
       say(`${status === "PUBLISHED" ? `“${next.name}” is published.` : `“${next.name}” is saved as a draft.`}${off}`);
     } catch (e) {
@@ -450,13 +517,29 @@ function Editor({ o }: { o: TransferOptions }) {
 
           {/* ---- Route ---- */}
           <Card id="route" title="Route" icon={IconRoute} sub={SECS[1].sub} bad={badBy.route} error={shown.route}>
+            {(missing.route.size > 0 || missing.areas.size > 0) && (
+              <p role="note" className="flex items-start gap-2 rounded-[calc(var(--radius)*1.1)] border border-amber-500/40 bg-amber-500/8 px-3 py-2 text-[calc(var(--aw-px)*12.5)] text-amber-800 dark:text-amber-300">
+                <IconDanger className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  {[
+                    missing.route.has("airportId") && "the airport",
+                    missing.areas.size > 0 && (missing.areas.size === 1 ? "1 city" : `${missing.areas.size} cities`),
+                    (missing.route.has("fromAreaId") || missing.route.has("toAreaId") || missing.route.has("areaId")) && "a city",
+                  ]
+                    .filter(Boolean)
+                    .join(" and ")
+                    .replace(/^./, (c) => c.toUpperCase())}{" "}
+                  {missing.route.size + missing.areas.size === 1 ? "was" : "were"} removed from Transfer settings. Pick others (or remove them) before you publish.
+                </span>
+              </p>
+            )}
             {d.kind === "AIRPORT" ? (
               <>
                 <div className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <LabelRow label="Airport" chip htmlFor="t-airport" />
                     <OptionSelect id="t-airport" value={d.route.airportId ?? ""} onChange={(v) => setRoute({ airportId: v || null })} options={o.airports.map((a) => ({ value: a.id, label: `${a.name} · ${a.code}` }))} label="Airport" placeholder="Pick an airport" />
-                    {airport && <p className={NOTE}>{airport.fee ? `Airport fee €${airport.fee} (Transfer settings): included in the prices below.` : "No airport fee (set in Transfer settings)."}</p>}
+                    {airport && <p className={NOTE}>{airport.fee ? `Airport fee €${airport.fee} (Transfer settings) is not added: the fixed price is what the customer pays.` : "No airport fee (set in Transfer settings)."}</p>}
                   </div>
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <LabelRow label="Direction" />
@@ -475,7 +558,7 @@ function Editor({ o }: { o: TransferOptions }) {
                 </div>
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <LabelRow label="Cities served" chip />
-                  <CityChips value={d.route.areaIds} options={o.areas} onChange={(areaIds) => setRoute({ areaIds })} />
+                  <CityChips value={d.route.areaIds} options={o.areas} gone={missing.areas} onChange={(areaIds) => setRoute({ areaIds })} />
                   <p className={NOTE}>Only cities from the service area. A place outside them shows “Ask us on WhatsApp”.</p>
                 </div>
               </>
@@ -519,12 +602,12 @@ function Editor({ o }: { o: TransferOptions }) {
 
           {/* ---- Vehicles and prices ---- */}
           <Card id="vehicles" title="Vehicles and prices" icon={IconVehicleClasses} sub={SECS[2].sub} bad={badBy.vehicles} error={shown.vehicles}>
-            <PriceTable d={d} o={o} round={round} setPrice={setPrice} shown={shown} />
+            <PriceTable d={d} o={o} round={round} setPrice={setPrice} shown={shown} gone={missing.classes} />
             <OptionRow
               icon={<IconRepeat className="size-4" />}
               title="Round trip"
-              line={`Round trip prices: one way × 2 – ${s.roundTripDiscountPercent}% (Transfer settings). Type your own to change one.`}
-              control={<Switch checked={d.roundTripOn} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
+              line={s.roundTrip ? `Round trip prices: one way × 2 – ${s.roundTripDiscountPercent}% (Transfer settings). Type your own to change one.` : "Off in Transfer settings: no round trips on the form."}
+              control={<Switch checked={s.roundTrip && d.roundTripOn} disabled={!s.roundTrip} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
             />
             <OptionRow icon={<IconMoon className="size-4" />} title="Night extra" chip line={nightLine} control={<Switch checked={s.night.enabled && d.nightExtraOn} disabled={!s.night.enabled} onCheckedChange={(v) => set("nightExtraOn", v)} aria-label="Night extra" />} />
             <OptionRow
@@ -708,14 +791,16 @@ function SameOrOwn({ label, same, value, fallback, unit, onChange, invalid }: { 
 }
 
 /** Cities served: chips (× removes) and "+ Add a city" from the service area. */
-function CityChips({ value, options, onChange }: { value: string[]; options: { id: string; name: string }[]; onChange: (v: string[]) => void }) {
+function CityChips({ value, options, gone, onChange }: { value: string[]; options: { id: string; name: string }[]; gone: Set<string>; onChange: (v: string[]) => void }) {
   const free = options.filter((a) => !value.includes(a.id));
   return (
     <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border px-2 py-1.5">
       {value.map((id) => {
-        const name = options.find((a) => a.id === id)?.name ?? id;
+        const found = options.find((a) => a.id === id);
+        const removed = gone.has(id) || !found;
+        const name = found?.name ?? "Removed city";
         return (
-          <span key={id} className="inline-flex h-7 items-center gap-1 rounded-md bg-muted pr-1 pl-2.5 text-[calc(var(--aw-px)*12.5)] font-medium max-md:h-9">
+          <span key={id} title={removed ? "Removed from Transfer settings" : undefined} className={cn("inline-flex h-7 items-center gap-1 rounded-md pr-1 pl-2.5 text-[calc(var(--aw-px)*12.5)] font-medium max-md:h-9", removed ? "border border-amber-500/60 bg-amber-500/10 text-amber-800 dark:text-amber-300" : "bg-muted")}>
             {name}
             <button type="button" aria-label={`Remove ${name}`} onClick={() => onChange(value.filter((x) => x !== id))} className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground max-md:size-7">
               <IconCross className="size-3" />
@@ -780,8 +865,10 @@ function Photos({ files, onChange, error }: { files: Photo[]; onChange: (f: Phot
 }
 
 /** Car classes: on/off, people, bags, one way and round trip (cards on phones). */
-function PriceTable({ d, o, round, setPrice, shown }: { d: Draft; o: TransferOptions; round: Round; setPrice: (id: string, c: Partial<PriceDraft>) => void; shown: Problems }) {
-  const rows = d.prices.map((p) => ({ p, v: o.vehicleClasses.find((v) => v.id === p.vehicleClassId) })).filter((r) => r.v);
+function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: TransferOptions; round: Round; setPrice: (id: string, c: Partial<PriceDraft>) => void; shown: Problems; gone: Set<string> }) {
+  // A stored class no longer in the list (removed) still shows, so its price can be switched off.
+  const rows = d.prices.map((p) => ({ p, v: o.vehicleClasses.find((v) => v.id === p.vehicleClassId) ?? { id: p.vehicleClassId, name: "Removed car class", active: false, maxPeople: null, maxBags: null, imageUrl: null } }));
+  const roundOn = d.roundTripOn && o.defaults.roundTrip;
   const money = (p: PriceDraft, which: "oneWay" | "roundTrip", label: string) => {
     const value = which === "oneWay" ? p.oneWay : (p.roundTrip ?? autoRound(p.oneWay, round));
     return (
@@ -789,9 +876,9 @@ function PriceTable({ d, o, round, setPrice, shown }: { d: Draft; o: TransferOpt
         value={value}
         onChange={(v) => setPrice(p.vehicleClassId, which === "oneWay" ? { oneWay: v } : { roundTrip: v })}
         label={label}
-        disabled={!p.active || (which === "roundTrip" && !d.roundTripOn)}
+        disabled={!p.active || (which === "roundTrip" && !roundOn)}
         invalid={which === "oneWay" && Boolean(shown[`price:${p.vehicleClassId}`])}
-        placeholder={which === "roundTrip" && !d.roundTripOn ? "Off" : "0"}
+        placeholder={which === "roundTrip" && !roundOn ? "Off" : "0"}
       />
     );
   };
@@ -845,11 +932,16 @@ function PriceTable({ d, o, round, setPrice, shown }: { d: Draft; o: TransferOpt
               {money(p, "roundTrip", `${v!.name}, round trip price`)}
             </span>
           </div>
-          {shown[`price:${p.vehicleClassId}`] && (
+          {shown[`price:${p.vehicleClassId}`] ? (
             <div className="px-3.5 pb-2.5">
               <Err text={shown[`price:${p.vehicleClassId}`]!} />
             </div>
-          )}
+          ) : gone.has(p.vehicleClassId) || !v!.active ? (
+            <p role="note" className="flex items-center gap-1.5 px-3.5 pb-2.5 text-[calc(var(--aw-px)*11.5)] text-amber-700 dark:text-amber-400">
+              <IconDanger className="size-3.5 shrink-0" />
+              This car class was removed or is off in Vehicle classes. Switch it off here, or turn it back on there.
+            </p>
+          ) : null}
         </div>
       ))}
       <p className={cn(NOTE, "flex items-center gap-1.5 border-t bg-muted/20 px-3.5 py-2")}>

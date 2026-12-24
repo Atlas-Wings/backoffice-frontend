@@ -42,6 +42,7 @@ import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductSt
 import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
 import { useBookingLink } from "./booking-link";
 import { NewProductMenu } from "./new-product-menu";
+import { transferHref, transferLink } from "@/lib/transfer-products";
 import { IconCalendarB, IconLink, IconProducts, IconTick, IconTrash } from "./icons";
 import { ColourDot, LabelChips } from "./labels";
 import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, useOptions } from "./parts";
@@ -153,7 +154,27 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
   const link = useBookingLink(say, { preload: owner });
   // Owner: "Open booking form" (icon only; the tooltip shows the URL), in the table and on phone cards.
-  const linkButton = (p: ProductRow, phone = false) => (
+  // A transfer opens the Transfer form with its slug (Backend a8c7721); a draft one has no working link yet.
+  const linkButton = (p: ProductRow, phone = false) =>
+    p.type === "TRANSFER" ? (
+      p.slug ? (
+        <Tip label={`https://${transferLink(p.slug)}`}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Open the transfer form for ${p.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              window.open(`https://${transferLink(p.slug!)}`, "_blank", "noopener");
+            }}
+            className={cn("text-muted-foreground hover:text-foreground", phone && "size-10")}
+          >
+            <IconLink />
+          </Button>
+        </Tip>
+      ) : null
+    ) : (
     <Tip label={link.urlFor(p.id) ?? "Open booking form"}>
       <Button
         type="button"
@@ -169,7 +190,9 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
         <IconLink />
       </Button>
     </Tip>
-  );
+    );
+  /** A transfer opens its own page (the day-trip editor answers 409 wrong_product_type). */
+  const editHref = (p: ProductRow) => (p.type === "TRANSFER" ? transferHref(p.id) : `/products/${p.id}`);
 
   const roots = useMemo(() => opts.data?.categories ?? [], [opts.data]);
   const inCat = useMemo(() => (cat ? insideIds(roots, cat) : null), [roots, cat]);
@@ -198,9 +221,10 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   );
 
   const menu = (p: ProductRow): MenuItem[] => [
-    { label: "Edit", icon: <IconEdit />, onClick: () => router.push(`/products/${p.id}`) },
-    { label: "Calendar", icon: <IconCalendarB />, onClick: () => router.push(`/products/${p.id}/calendar`) },
-    ...(owner ? [{ label: "Copy booking link", icon: <IconLink />, onClick: () => void link.copy(p) }] : []),
+    { label: "Edit", icon: <IconEdit />, onClick: () => router.push(editHref(p)) },
+    // Transfers: no calendar and no day-trip booking link (the transfer page has its own link).
+    ...(p.type === "TRANSFER" ? [] : [{ label: "Calendar", icon: <IconCalendarB />, onClick: () => router.push(`/products/${p.id}/calendar`) }]),
+    ...(owner && p.type !== "TRANSFER" ? [{ label: "Copy booking link", icon: <IconLink />, onClick: () => void link.copy(p) }] : []),
     { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(p.id)) },
     "separator",
     {
@@ -377,14 +401,16 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
         <h3 className={HEAD}>Overview</h3>
         <p className="leading-normal text-muted-foreground">{p.overview || "—"}</p>
         <span className="mt-2.5 flex gap-1.5">
-          <Button size="sm" variant="outline" onClick={() => router.push(`/products/${p.id}`)}>
+          <Button size="sm" variant="outline" onClick={() => router.push(editHref(p))}>
             <IconEdit />
             Edit
           </Button>
-          <Button size="sm" variant="outline" onClick={() => router.push(`/products/${p.id}/calendar`)}>
-            <IconCalendarB />
-            Calendar
-          </Button>
+          {p.type !== "TRANSFER" && (
+            <Button size="sm" variant="outline" onClick={() => router.push(`/products/${p.id}/calendar`)}>
+              <IconCalendarB />
+              Calendar
+            </Button>
+          )}
         </span>
       </section>
     </div>

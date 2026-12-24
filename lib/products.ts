@@ -58,6 +58,8 @@ export type ProductOptions = {
 
 export type ProductRow = {
   id: string;
+  /** Backend a8c7721: DAY_TRIP or TRANSFER (an older server leaves it out = a day trip). */
+  type?: "DAY_TRIP" | "TRANSFER";
   name: string;
   overview: string;
   categoryId: string;

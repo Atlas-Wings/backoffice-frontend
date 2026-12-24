@@ -114,7 +114,7 @@ const NAV: NavCategory[] = [
             href: "/products",
             isDefault: true,
             perm: "products",
-            match: [/^\/products\/(?!categories$|vehicle-classes$|labels$|promo-codes$)[^/]+(\/calendar)?$/],
+            match: [/^\/products\/(?!categories$|vehicle-classes$|labels$|promo-codes$)[^/]+(\/calendar)?$/, /^\/products\/transfer\/[^/]+$/],
           },
           { id: "products-categories", label: "Categories", icon: IconCategories, href: "/products/categories", perm: "categories" },
           { id: "products-vehicle-classes", label: "Vehicle classes", icon: IconVehicleClasses, href: "/products/vehicle-classes", perm: "vehicle-classes" },
@@ -237,6 +237,7 @@ function extraCrumb(pathname: string): string | null {
   if (pathname === "/users/invite") return "Invite";
   if (pathname === "/products/new") return "New product";
   if (pathname === "/products/new-transfer") return "New transfer";
+  if (/^\/products\/transfer\/[^/]+$/.test(pathname)) return "Transfer";
   if (pathname === "/bookings/new") return "New booking";
   if (pathname === "/bookings/unfinished") return "Unfinished bookings";
   if (pathname === "/configuration/legal-pages/new") return "New legal page";
