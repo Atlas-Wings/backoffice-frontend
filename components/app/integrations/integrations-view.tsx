@@ -586,8 +586,9 @@ type Dlg =
 const isMaps = (c: Card | undefined): c is MapsCard => Boolean(c && !c.slotted);
 
 /**
- * Settings › Integrations (owner redesign of v2): ONE card that fills the screen height and never
- * makes the page scroll. Each service is one accordion row (drag ⠿, logo, name, one status, the keys
+ * Settings › Integrations (owner redesign of v2): ONE card that always reaches the bottom of the
+ * screen (FillPage) and never makes the page scroll. The open row takes all the height left; the
+ * closed rows after it sit at the bottom of the card. Each service is one accordion row (drag ⠿, logo, name, one status, the keys
  * in use, chevron); one row is open at a time, the first in the user's own order on load. The open
  * row's panel scrolls inside when it is taller than the space left. Stripe, Resend, Turnstile and
  * WhatsApp: the Keys in use switch, then the Test and Live slots side by side (stacked on phones).
@@ -754,7 +755,7 @@ export function IntegrationsView({ skeleton }: { /** The route's loader: the sam
         <>
           <RowBones i={i} />
           {open && (
-            <div className="border-t">
+            <div className="min-h-0 flex-1 overflow-hidden border-t">
               {id === "maps" ? (
                 <div className="px-4 pt-3 pb-4">
                   <MapsBones />
@@ -816,7 +817,7 @@ export function IntegrationsView({ skeleton }: { /** The route's loader: the sam
           <IconChevron className={cn("size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")} />
         </div>
         {open && (
-          <div id={`int-panel-${id}`} role="region" aria-labelledby={`int-${id}`} className="@container min-h-0 overflow-y-auto overscroll-contain border-t px-4 pt-3 pb-4 max-md:px-3">
+          <div id={`int-panel-${id}`} role="region" aria-labelledby={`int-${id}`} className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain border-t px-4 pt-3 pb-4 max-md:px-3">
             {panel(id)}
           </div>
         )}
@@ -834,8 +835,8 @@ export function IntegrationsView({ skeleton }: { /** The route's loader: the sam
       {failed ? (
         <LoadFailed what="integrations" onRetry={() => void load()} />
       ) : (
-        <section aria-label="Services" aria-busy={loading || undefined} className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card">
-          <ul ref={listRef} className="flex min-h-0 flex-col divide-y">
+        <section aria-label="Services" aria-busy={loading || undefined} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
+          <ul ref={listRef} className="flex min-h-0 flex-1 flex-col divide-y">
             {order.map((id, i) => {
               const over = dragOver;
               const dragged = over?.key === id;
@@ -843,7 +844,7 @@ export function IntegrationsView({ skeleton }: { /** The route's loader: the sam
               // The drop line sits on the line above the row (moving up) or below it (moving down).
               const line = over && !dragged && over.to === i ? (over.to < from ? "top" : "bottom") : null;
               return (
-                <li key={id} data-drag-row="" className={cn("relative flex flex-col", openId === id ? "min-h-0" : "shrink-0", dragged && "bg-muted/60 opacity-70")}>
+                <li key={id} data-drag-row="" className={cn("relative flex flex-col", openId === id ? "min-h-0 flex-1" : "shrink-0", dragged && "bg-muted/60 opacity-70")}>
                   {line && <span aria-hidden className={cn("absolute inset-x-0 z-20 h-[calc(var(--aw-px)*3)] bg-primary", line === "top" ? "-top-[calc(var(--aw-px)*2)]" : "-bottom-[calc(var(--aw-px)*2)]")} />}
                   {row(id, i)}
                 </li>
