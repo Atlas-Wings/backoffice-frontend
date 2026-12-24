@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTION_DESCRIPTION_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText } from "@/lib/products";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { TierChip, TierSelect } from "./option-tier";
 import { IconChevronDown } from "@/components/app/icons";
 import { IconAddSquare, IconClock, IconCopy, IconCross, IconMenu, IconMore, IconPeople, IconPlus, IconTick, IconTrash } from "./icons";
 import { PickupBlock, pickupLine } from "./product-pickup";
@@ -132,8 +133,11 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                 <IconMenu aria-hidden className="size-3.5 shrink-0 cursor-grab text-muted-foreground/60" />
                 <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-[calc(var(--aw-px)*12)] font-semibold tabular-nums">{i + 1}</span>
                 <button type="button" aria-expanded={isOpen} onClick={() => toggle(o.key)} className={cn("flex min-w-0 flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", !o.active && "opacity-55")}>
-                  <span className="truncate text-[calc(var(--aw-px)*13.5)] font-semibold" title={o.name}>
-                    {o.name.trim() || <span className="font-normal text-muted-foreground">New option</span>}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[calc(var(--aw-px)*13.5)] font-semibold" title={o.name}>
+                      {o.name.trim() || <span className="font-normal text-muted-foreground">New option</span>}
+                    </span>
+                    {o.tier && <TierChip tier={o.tier} />}
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[calc(var(--aw-px)*12)] text-muted-foreground">
                     {!o.active && <span className="max-w-full shrink-0 truncate rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 font-medium text-foreground/80">Hidden from the form</span>}
@@ -183,16 +187,22 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                       spanning both rows (as tall as the two together). Phones: stacked. */}
                   <BlockTitle icon={<IconClock className="size-4 text-muted-foreground" />} title="Name and duration" />
                   <div className="grid grid-cols-3 items-stretch gap-x-4 gap-y-3 max-md:grid-cols-1">
-                    <Field id={`o-name-${o.key}`} label="Option name" error={e("name")} className="col-start-1 row-start-1 max-md:row-auto">
-                      <Input
-                        id={`o-name-${o.key}`}
-                        value={o.name}
-                        maxLength={100}
-                        placeholder="e.g. Guided group tour + lunch"
-                        onChange={(ev) => edit(o.key, { name: ev.target.value })}
-                        aria-invalid={e("name") ? true : undefined}
-                      />
-                    </Field>
+                    {/* Option tiers (owner): the Tier select right next to the name. */}
+                    <div className="col-start-1 row-start-1 grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*136)] items-start gap-2 max-md:row-auto max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*140)]">
+                      <Field id={`o-name-${o.key}`} label="Option name" error={e("name")}>
+                        <Input
+                          id={`o-name-${o.key}`}
+                          value={o.name}
+                          maxLength={100}
+                          placeholder="e.g. Guided group tour + lunch"
+                          onChange={(ev) => edit(o.key, { name: ev.target.value })}
+                          aria-invalid={e("name") ? true : undefined}
+                        />
+                      </Field>
+                      <Field id={`o-tier-${o.key}`} label="Tier">
+                        <TierSelect id={`o-tier-${o.key}`} value={o.tier} onChange={(tier) => edit(o.key, { tier })} />
+                      </Field>
+                    </div>
                     <Field label="Duration" help={`Days or hours. ${DURATION_DAYS_MAX} days (${DURATION_HOURS_MAX} h) at most.`} error={e("duration")} className="col-start-1 row-start-2 max-md:row-auto">
                       <span className="flex flex-wrap items-center gap-2">
                         <Segmented label="Duration unit" value={o.durUnit} options={UNIT_CHOICES} onChange={(u) => edit(o.key, switchUnit(o, u))} className="shrink-0 max-md:w-auto" />

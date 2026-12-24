@@ -149,10 +149,11 @@ let PRODUCTS: Product[] = [
     "c-ourika",
     [
       option("Guided group tour + lunch", "Small group (up to 15), shared vehicle, lunch in a Berber house.", 480, ["08:00", "09:30", "14:00"], { adult: [20, 24], child: [10, null], infant: [0, null] }, {
+        tier: "MOST_POPULAR",
         included: ["Lunch in a Berber house", "English or French guide"],
         notIncluded: ["Private vehicle", "Drinks at lunch"],
       }),
-      option("Guided private tour + lunch", "Your own car and guide, at your pace.", 480, ["08:00"], { adult: [45, 55], child: [25, null], infant: [0, null] }, { included: ["Private vehicle", "Lunch in a Berber house"] }),
+      option("Guided private tour + lunch", "Your own car and guide, at your pace.", 480, ["08:00"], { adult: [45, 55], child: [25, null], infant: [0, null] }, { tier: "PREMIUM", included: ["Private vehicle", "Lunch in a Berber house"] }),
     ],
     214,
     true,

@@ -96,9 +96,22 @@ export type PeopleTypeSetting = {
   infant?: boolean;
 };
 export type OptionPrice = { peopleType: string; price: number; oldPrice: number | null; discountPercent?: number | null };
+/** Option tiers (design/option-tiers, owner): a level on the form's ticket. null = no tier. Two options may share one. */
+export type OptionTier = "STARTER" | "CLASSIC" | "MOST_POPULAR" | "PREMIUM" | "ULTIMATE";
+/** In order (level 1 to 5); Most popular is the highlighted one. Plain text labels (they may change later). */
+export const OPTION_TIERS: { value: OptionTier; label: string }[] = [
+  { value: "STARTER", label: "Starter" },
+  { value: "CLASSIC", label: "Classic" },
+  { value: "MOST_POPULAR", label: "Most popular" },
+  { value: "PREMIUM", label: "Premium" },
+  { value: "ULTIMATE", label: "Ultimate" },
+];
+
 export type ProductOptionItem = {
   id?: string;
   name: string;
+  /** Option tiers: null or left out = no tier. */
+  tier?: OptionTier | null;
   /** Owner (spot-hold): false = not on the booking forms (staff still see it; bookings stay). Left out = true. */
   active?: boolean;
   description: string | null;

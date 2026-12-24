@@ -63,6 +63,7 @@ import {
   PICKUP_RADIUS_MAX_KM,
   PICKUP_RINGS_MAX,
   type OptionPickup,
+  type OptionTier,
   DROPOFF_ADDRESS_MAX,
   DROPOFF_NAME_MAX,
   OPTION_MAX_PEOPLE,
@@ -148,6 +149,8 @@ export type OptionRow = {
   /** Shown on the booking forms (options[i].active; an older server leaves it out = true). */
   active: boolean;
   name: string;
+  /** Option tiers (options[i].tier): null = no tier. */
+  tier: OptionTier | null;
   description: string;
   /** Update 2: "Is this option private?" (null = migrated, the owner must pick). */
   privacy: OptionPrivacy | null;
@@ -441,7 +444,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", tier: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -486,6 +489,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       guide: guideDraft(x.guide),
       dropoff: dropoffDraft(x.dropoff),
       active: x.active !== false,
+      tier: x.tier ?? null,
       safety: safetyDraft(x.safety),
       itinerary: itineraryDraft(x.itinerary),
       prices: { ...Object.fromEntries(x.prices.map((c) => [c.peopleType, { price: str(c.price), old: str(c.oldPrice) }])), ...travelerCell(x) },
@@ -594,6 +598,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
     options: d.options.map((o) => ({
       ...(o.id ? { id: o.id } : {}),
       active: o.active,
+      tier: o.tier,
       name: o.name.trim(),
       description: o.description.trim() || null,
       privacy: o.privacy,
@@ -652,7 +657,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.active, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
