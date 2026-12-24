@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconDanger } from "@/components/app/icons";
 import { usePrefs } from "@/components/app/preferences-provider";
 import { Tip } from "@/components/app/tip";
@@ -69,19 +69,15 @@ function switchUnit(o: OptionRow, unit: OptionRow["durUnit"]): Partial<OptionRow
 }
 
 export function OptionsSection({ draft, set, issues, changed, bad, productId }: SectionProps & { bad: number; /** The saved product (the itinerary's route Retry). */ productId?: string | null }) {
-  const [open, setOpen] = useState<Set<string>>(() => new Set(draft.options.slice(0, 1).map((o) => o.key)));
-  // Owner (batch 15): one option open at a time; closing one opens the next (none after the last). Settings ›
+  // Owner: every option starts closed (add and edit pages); the owner opens the one they want.
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Owner: one option open at a time; opening one closes the other, clicking the open one closes it. Settings ›
   // General › Comfort can turn it off: pref "optionsAccordion" (left out = on, until that switch exists).
   const accordion = (usePrefs().prefs as { optionsAccordion?: boolean }).optionsAccordion !== false;
   const toggle = (key: string, to?: boolean) =>
     setOpen((s) => {
       const opening = to ?? !s.has(key);
-      if (accordion) {
-        if (opening) return new Set([key]);
-        const at = draft.options.findIndex((o) => o.key === key);
-        const next = at >= 0 ? draft.options[at + 1] : undefined;
-        return new Set(next ? [next.key] : []);
-      }
+      if (accordion) return new Set(opening ? [key] : []);
       const n = new Set(s);
       if (opening) n.add(key);
       else n.delete(key);
@@ -109,8 +105,22 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
     });
     toggle(copy.key, true);
   };
-  // Any option with a problem opens, so its red fields show.
-  const openNow = new Set([...open, ...draft.options.filter((o) => optionProblems(issues, o.key)).map((o) => o.key)]);
+  // After a failed save (new problems show up), the first option with a problem opens and scrolls into view,
+  // so nothing is hidden. Fixing problems never moves the page (only new ones do).
+  const badKeys = draft.options.filter((o) => optionProblems(issues, o.key)).map((o) => o.key);
+  const badSig = badKeys.join(",");
+  const seenBad = useRef<string[]>([]);
+  useEffect(() => {
+    const now = badSig ? badSig.split(",") : [];
+    const fresh = now.some((k) => !seenBad.current.includes(k));
+    seenBad.current = now;
+    if (!fresh) return;
+    const first = now[0];
+    setOpen((s) => (accordion ? new Set([first]) : new Set([...s, first])));
+    // After the open option renders.
+    requestAnimationFrame(() => document.getElementById(`opt-${first}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }, [badSig, accordion]);
+  const openNow = open;
 
   return (
     <Card
@@ -126,7 +136,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
           const nBad = optionProblems(issues, o.key);
           const e = (f: string) => issues[`opt:${o.key}:${f}`];
           return (
-            <div key={o.key} className={cn("rounded-[calc(var(--radius)*1.1)] border bg-card", isOpen && "shadow-sm", nBad && "border-destructive/50", order.over === i && "ring-3 ring-primary/40")}>
+            <div key={o.key} id={`opt-${o.key}`} className={cn("scroll-mt-(--sec-offset) rounded-[calc(var(--radius)*1.1)] border bg-card", isOpen && "shadow-sm", nBad && "border-destructive/50", order.over === i && "ring-3 ring-primary/40")}>
               {/* The head: drag handle, number, name + line, on/off (owner: just before ⋯), ⋯, open / close. Off = not on
                   the booking forms: the name and line are dimmed with "Hidden from the form". */}
               <div {...order.handlers(i)} className="flex min-h-14 items-center gap-2.5 py-2 pr-2 pl-3">
