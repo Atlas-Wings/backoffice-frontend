@@ -25,8 +25,8 @@ function make(Icon: unknown, variant: "Bulk" | "Linear" | "Bold" = "Bulk") {
 }
 export const IconTicket = make(Isx.Ticket);
 export const IconArchive = make(Isx.ArchiveBox);
-/** Batch 21: unfinished bookings (a trip chosen on the form, not sent). */
-export const IconUnfinished = make(Isx.ShoppingCart);
+/** Batch 21: unfinished bookings (a trip chosen on the form, not sent). Owner: the spam sign (Iconsax Warning2, the octagon). */
+export const IconUnfinished = make(Isx.Warning2);
 export const IconNew = make(Isx.Flash);
 export const IconTick = make(Isx.TickCircle);
 export const IconDriving = make(Isx.Driving);
