@@ -4,7 +4,7 @@ import { IntegrationsView } from "@/components/app/integrations/integrations-vie
 
 export const metadata: Metadata = { title: "Integrations" };
 
-/** Settings › Integrations v2 (design/batch-24): one page, one card per service. Owner only: others get "No access", even by URL. */
+/** Settings › Integrations (design/batch-24 API): one card, one accordion row per service. Owner only: others get "No access", even by URL. */
 export default async function IntegrationsPage() {
   await requireRole(["OWNER"]);
   return <IntegrationsView />;

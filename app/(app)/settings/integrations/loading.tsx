@@ -1,6 +1,6 @@
 import { IntegrationsView } from "@/components/app/integrations/integrations-view";
 
-// Loader rule: the page itself (title, cards, slot heads, value labels) with bones for the values.
+// Loader rule: the same one card as the page (the first row open), with bones for every value.
 export default function IntegrationsLoading() {
   return <IntegrationsView skeleton />;
 }

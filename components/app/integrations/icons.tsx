@@ -33,3 +33,5 @@ export const IconLockB = make(Isx.Lock1);
 export const IconDragHandle = make(Isx.Menu, "Linear");
 export const IconMoveUp = make(Isx.ArrowUp2, "Linear");
 export const IconMoveDown = make(Isx.ArrowDown2, "Linear");
+export const IconChevron = make(Isx.ArrowDown2, "Linear");
+export const IconClock = make(Isx.Clock);
