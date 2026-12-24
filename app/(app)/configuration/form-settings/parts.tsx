@@ -1,4 +1,5 @@
 import { ruleBody, ruleDraft, ruleKey, ruleOf, ruleProblem, type PaymentRule, type RuleDraft } from "@/lib/payment-rule";
+import { noticeFromHours, noticeHours, noticeKey, noticeProblem, type NoticeUnit } from "@/lib/notice";
 import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from "libphonenumber-js/min";
 
 // Shared by the page and its loader (design/configuration/SPEC.md §7, adapted to the
@@ -135,7 +136,9 @@ export const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i
 // ---------- the page's draft (what the controls hold) ----------
 
 export type Draft = {
+  /** In the unit shown (hours or days); saved as hours. */
   minNoticeHours: string;
+  minNoticeUnit: NoticeUnit;
   maxMonthsAhead: string;
   firstSlot: string;
   lastSlot: string;
@@ -212,7 +215,8 @@ export function normalize(raw: unknown): FormSettings {
 export function toDraft(s: FormSettings): Draft {
   const p = s.help.whatsappNumber ? parsePhoneNumberFromString(s.help.whatsappNumber) : undefined;
   return {
-    minNoticeHours: String(s.dates.minNoticeHours),
+    minNoticeHours: noticeFromHours(s.dates.minNoticeHours).value,
+    minNoticeUnit: noticeFromHours(s.dates.minNoticeHours).unit,
     maxMonthsAhead: String(s.dates.maxMonthsAhead),
     firstSlot: s.dates.firstSlot,
     lastSlot: s.dates.lastSlot,
@@ -253,7 +257,7 @@ export function toBody(d: Draft) {
   return {
     version: d.payKnown ? FORMAT_VERSION : OLD_FORMAT_VERSION,
     dates: {
-      minNoticeHours: Number(d.minNoticeHours),
+      minNoticeHours: noticeHours(d.minNoticeHours, d.minNoticeUnit),
       maxMonthsAhead: Number(d.maxMonthsAhead),
       firstSlot: d.firstSlot,
       lastSlot: d.lastSlot,
@@ -284,9 +288,11 @@ export function toBody(d: Draft) {
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
   const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter(
-    (k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "cornersKnown", "backgroundKnown", "payRule"].includes(k)
+    (k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "cornersKnown", "backgroundKnown", "payRule", "minNoticeHours", "minNoticeUnit"].includes(k)
   );
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
+  // Minimum notice: the same number of hours is no change (24 hours = 1 day).
+  if (noticeKey(d.minNoticeHours, d.minNoticeUnit) !== noticeKey(saved.minNoticeHours, saved.minNoticeUnit)) out.push("minNoticeHours");
   if (ruleKey(d.payRule) !== ruleKey(saved.payRule)) out.push("payRule");
   const now = helpE164(d);
   if ((now === undefined ? d.helpNumber.trim() : now) !== helpE164(saved)) out.push("helpNumber");
@@ -303,7 +309,8 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
     const [lo, hi] = LIMITS[k];
     if (!(n >= lo && n <= hi)) p[k] = `Enter a whole number from ${lo} to ${hi} ${unit}.`;
   };
-  range("minNoticeHours", "hours");
+  const notice = noticeProblem(d.minNoticeHours, d.minNoticeUnit);
+  if (notice) p.minNoticeHours = notice;
   range("maxMonthsAhead", "months");
   range("maxPerBooking", "tickets");
   if (d.firstSlot >= d.lastSlot) p.lastSlot = "The last time must be after the first time.";

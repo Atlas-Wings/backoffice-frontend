@@ -3,6 +3,7 @@
 // "draft" (numbers as typed) and sends the full object back. EUR only (owner decision).
 
 import { ApiError } from "./api";
+import { noticeFromHours, noticeHours, noticeKey, noticeProblem, type NoticeUnit } from "@/lib/notice";
 import { ruleBody, ruleDraft, ruleKey, ruleOf, ruleProblem, type PaymentRule, type RuleDraft } from "./payment-rule";
 
 export const TRANSFER_PATH = "/config/transfer-settings";
@@ -171,7 +172,9 @@ export type TransferDraft = {
   roundTrip: boolean;
   discount: string;
   roundingStep: number;
+  /** In the unit shown (hours or days); saved as hours. */
   minNoticeHours: string;
+  minNoticeUnit: NoticeUnit;
   maxMonthsAhead: string;
   allDay: boolean;
   hoursFrom: string;
@@ -215,7 +218,8 @@ export function toTransferDraft(s: TransferSettings, bags: Record<string, number
     roundTrip: s.general.roundTrip,
     discount: String(s.general.roundTripDiscountPercent),
     roundingStep: s.general.roundingStep,
-    minNoticeHours: String(s.window.minNoticeHours),
+    minNoticeHours: noticeFromHours(s.window.minNoticeHours).value,
+    minNoticeUnit: noticeFromHours(s.window.minNoticeHours).unit,
     maxMonthsAhead: String(s.window.maxMonthsAhead),
     allDay: ALL_DAY(hours.from, hours.to),
     hoursFrom: ALL_DAY(hours.from, hours.to) ? "06:00" : hours.from,
@@ -262,7 +266,7 @@ export function toTransferBody(d: TransferDraft) {
     version: TRANSFER_VERSION,
     general: { active: d.active, offMessage: d.offMessage.trim(), types: d.types, roundTrip: d.roundTrip, roundTripDiscountPercent: Number(d.discount), roundingStep: d.roundingStep },
     window: {
-      minNoticeHours: Number(d.minNoticeHours),
+      minNoticeHours: noticeHours(d.minNoticeHours, d.minNoticeUnit),
       maxMonthsAhead: Number(d.maxMonthsAhead),
       serviceHours: d.allDay ? { from: "00:00", to: "23:59" } : { from: d.hoursFrom, to: d.hoursTo },
     },
@@ -305,6 +309,10 @@ export function transferChanges(d: TransferDraft, saved: TransferDraft): Set<str
       for (const id of new Set([...Object.keys(x), ...Object.keys(y)])) if ((x[id] ?? "") !== (y[id] ?? "")) out.add(`${k}.${id}`);
     } else if (JSON.stringify(a) !== JSON.stringify(b)) out.add(k);
   }
+  // Minimum notice: the same number of hours is no change (24 hours = 1 day).
+  out.delete("minNoticeUnit");
+  out.delete("minNoticeHours");
+  if (noticeKey(d.minNoticeHours, d.minNoticeUnit) !== noticeKey(saved.minNoticeHours, saved.minNoticeUnit)) out.add("minNoticeHours");
   // Service hours: the times only count while "Set hours" is picked.
   if (d.allDay && saved.allDay) {
     out.delete("hoursFrom");
@@ -327,7 +335,8 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
   };
   if (d.offMessage.trim().length > TF_LIMITS.offMessage) p.offMessage = `Use ${TF_LIMITS.offMessage} characters or fewer.`;
   whole("discount", d.discount, TF_LIMITS.discount, "%");
-  whole("minNoticeHours", d.minNoticeHours, TF_LIMITS.minNoticeHours, "hours");
+  const notice = noticeProblem(d.minNoticeHours, d.minNoticeUnit);
+  if (notice) p.minNoticeHours = notice;
   whole("maxMonthsAhead", d.maxMonthsAhead, TF_LIMITS.maxMonthsAhead, "months");
   if (!d.allDay && d.hoursFrom >= d.hoursTo) p.hoursTo = "The last time must be after the first time.";
   whole("inCityMaxKm", d.inCityMaxKm, TF_LIMITS.inCityMaxKm, "km");

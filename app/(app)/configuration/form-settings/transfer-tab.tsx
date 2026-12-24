@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { NoticeField } from "./notice-field";
 import Link from "next/link";
 import * as Isx from "iconsax-react";
 import { RowMenu } from "@/components/app/config/kit";
@@ -348,7 +349,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
 
       <Section id="tf-window" title="Booking window">
         <Row label="Minimum notice" help="How long before the pickup a customer can still book." changed={ch("minNoticeHours")} below={err("minNoticeHours")}>
-          <Num id="tf-notice" label="Minimum notice" unit="hours" value={d.minNoticeHours} onChange={(v) => set?.({ minNoticeHours: v })} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
+          <NoticeField id="tf-notice" label="Minimum notice" value={d.minNoticeHours} unit={d.minNoticeUnit} onValue={(v) => set?.({ minNoticeHours: v })} onUnit={(u) => set?.({ minNoticeUnit: u })} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
         </Row>
         <Row label="Book up to" help="How far ahead a customer can book." changed={ch("maxMonthsAhead")} below={err("maxMonthsAhead")}>
           <Num id="tf-ahead" label="Book up to" unit="months" value={d.maxMonthsAhead} onChange={(v) => set?.({ maxMonthsAhead: v })} changed={ch("maxMonthsAhead")} invalid={!!issues.maxMonthsAhead} bones={bones} />

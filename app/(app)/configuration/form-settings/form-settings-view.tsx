@@ -17,6 +17,7 @@ import { BONE, NOTE_LINE, ROWS, Row, Section } from "../../settings/general/part
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
+import { NoticeField } from "./notice-field";
 import { PhoneField } from "./phone-field";
 import { AccentField, ChoiceField, CornerIcon, FontSelect, FormPreview, SizeField } from "./appearance-fields";
 import { Segmented } from "@/components/app/products/product-option-more";
@@ -416,7 +417,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
       <>
       <Section id="dates" title="Date and time">
         <Row label="Minimum notice" help="How long before the time a customer can still book." below={below("minNoticeHours")}>
-          <NumberField id="min-notice" label="Minimum notice" unit="hours" value={draft.minNoticeHours} onChange={(v) => set?.("minNoticeHours", v)} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
+          <NoticeField id="min-notice" label="Minimum notice" value={draft.minNoticeHours} unit={draft.minNoticeUnit} onValue={(v) => set?.("minNoticeHours", v)} onUnit={(u) => set?.("minNoticeUnit", u)} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
         </Row>
         <Row label="Book up to" help="How far ahead a customer can book." below={below("maxMonthsAhead")}>
           <NumberField id="max-ahead" label="Book up to" unit="months" value={draft.maxMonthsAhead} onChange={(v) => set?.("maxMonthsAhead", v)} changed={ch("maxMonthsAhead")} invalid={!!issues.maxMonthsAhead} bones={bones} />
