@@ -24,6 +24,39 @@ export type BillingRow = {
   invoice: BillingDoc | null;
 };
 
+/** A line of a document (TTC: tax included). The promo is not a line: it is `discount`. */
+export type BillingLine = { label: string; detail: string | null; quantity: number; unitPrice: number; total: number };
+export type BillingCurrency = "EUR" | "MAD";
+/**
+ * GET /api/billing/documents/{id} (Backend 600f954): the stored snapshot, read only. Nulls = not known or
+ * not stored (issuer: null today; customer address / country: null today; payments: empty today).
+ * `booking.status` = the booking's status now (null = the booking is gone). `total` = subtotal − discount;
+ * `tax` = the TVA included in it; `paid` / `due` = at issue time.
+ */
+export type BillingDocument = {
+  id: string;
+  type: BillingDocType;
+  number: string;
+  issuedAt: string;
+  issuedBy: { id: string; name: string } | null;
+  source: "booking" | "backfill";
+  booking: { id: string; reference: string; status: BookingStatus | null };
+  brand: { id: string; name: string } | null;
+  issuer: { name: string; address?: string | null; legalIds?: { label: string; value: string }[] | null } | null;
+  customer: { name: string; email: string | null; phone: string | null; address: string | null; country: string | null };
+  trip: { product: string; option: string | null; date: string; startTime: string | null; people: { label: string; count: number }[]; pickup: string | null; dropoff: string | null };
+  lines: BillingLine[];
+  currency: BillingCurrency;
+  subtotal: number;
+  discount: { code: string | null; amount: number } | null;
+  taxRate: number | null;
+  tax: number | null;
+  total: number;
+  paid: number;
+  due: number;
+  payments: { at: string; method: string | null; amount: number }[];
+};
+
 export const productName = (r: BillingRow) => (typeof r.booking.product === "string" ? r.booking.product : r.booking.product.name);
 
 export type InvoiceFilter = "" | "yes" | "no";
@@ -48,9 +81,12 @@ export const BILLING_PATHS = {
   /** The PDF: inline (view) or ?download=1 (attachment, filename = number.pdf). Same-origin /api proxy. */
   pdf: (id: string, download?: boolean) => `/api/billing/documents/${enc(id)}/pdf${download ? "?download=1" : ""}`,
   createInvoice: (bookingId: string) => `/bookings/${enc(bookingId)}/invoice`,
+  document: (id: string) => `/billing/documents/${enc(id)}`,
 };
 
 export const billingApi = {
+  /** One document's snapshot (404 document_not_found). */
+  document: (id: string): Promise<BillingDocument> => (BILLING_MOCK ? mock.document(id) : api<BillingDocument>(BILLING_PATHS.document(id))),
   list: (q: BillingQuery): Promise<BillingPage> => (BILLING_MOCK ? mock.list(q) : api<BillingPage>(BILLING_PATHS.list(q))),
   /** 201 the invoice (owner only); 409 invoice_exists {number} when it has one already; 404 booking_not_found. */
   createInvoice: (bookingId: string): Promise<BillingDoc> => (BILLING_MOCK ? mock.createInvoice(bookingId) : api<BillingDoc>(BILLING_PATHS.createInvoice(bookingId), { method: "POST" })),
@@ -73,6 +109,10 @@ export function openPdf(doc: BillingDoc, download?: boolean) {
   a.click();
   a.remove();
 }
+
+/** "€1,240.00" / "MAD 1,240.00" (always 2 decimals on documents). */
+export const docMoney = (n: number, currency: BillingCurrency = "EUR") =>
+  new Intl.NumberFormat("en-GB", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
 const issuedFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Casablanca" });
 /** "23 Dec 2026" (Casablanca, like the number's year). */

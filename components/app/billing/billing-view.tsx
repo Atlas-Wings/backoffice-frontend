@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { DataTable } from "@/components/app/data-table/data-table";
+import { IconChevronRight } from "@/components/app/icons";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
 import { Pager } from "@/components/app/data-table/pager";
@@ -20,6 +21,7 @@ import { BILLING_PAGE_SIZE, billingApi, productName, type BillingPage, type Bill
 import { eur } from "@/lib/bookings";
 import { addDays, todayKey } from "@/lib/config";
 import { cn } from "@/lib/utils";
+import { BillingDetails } from "./billing-details";
 import { CreateInvoiceDialog, DocLinks, useCanInvoice } from "./doc-links";
 import { IconBilling, IconInvoiceAdd } from "./icons";
 
@@ -341,6 +343,8 @@ export function BillingView({ loading }: { loading?: boolean }) {
           rowKey={(r) => r.booking.id}
           message={message}
           rowFaded={(r) => r.booking.status === "CANCELLED"}
+          renderDetails={renderDetails}
+          rowClickOpens
           filters={
             <>
               <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder={searchHint} className="w-[calc(var(--aw-px)*260)] max-lg:w-[calc(var(--aw-px)*190)]" />
@@ -370,8 +374,13 @@ export function BillingView({ loading }: { loading?: boolean }) {
   );
 }
 
-/** Phones: one card per booking. */
+function renderDetails(r: BillingRow) {
+  return <BillingDetails row={r} />;
+}
+
+/** Phones: one card per booking; "Details" opens its documents under it. */
 function BillingCards({ rows, canCreate, onCreate }: { rows: BillingRow[] | null; canCreate: boolean; onCreate: (r: BillingRow) => void }) {
+  const [opened, setOpened] = useState<string | null>(null);
   if (!rows)
     return (
       <ul className="space-y-2.5" aria-hidden>
@@ -386,35 +395,54 @@ function BillingCards({ rows, canCreate, onCreate }: { rows: BillingRow[] | null
     );
   return (
     <ul className="space-y-2.5">
-      {rows.map((r) => (
-        <li key={r.booking.id} className={cn("space-y-2.5 rounded-(--radius) border bg-card p-3.5", r.booking.status === "CANCELLED" && "opacity-70")}>
-          <span className="flex items-start justify-between gap-2">
-            <span className={TWO}>
-              <Link href={`/bookings/${encodeURIComponent(r.booking.id)}`} className="w-fit">
-                <RefText reference={r.booking.reference} />
-              </Link>
-              <b className="truncate font-semibold">{r.booking.customerName}</b>
-              <small className={SUB}>
-                {productName(r)} · {tripDay(r.booking.tripDate)}
-              </small>
-            </span>
-            <span className="flex shrink-0 flex-col items-end gap-1">
-              <b className="tabular-nums">{eur(r.booking.total)}</b>
-              {r.booking.status === "CANCELLED" && <small className={SUB}>Booking cancelled</small>}
-            </span>
-          </span>
-          <span className="grid grid-cols-2 gap-2 border-t pt-2.5 text-sm">
-            <span className="min-w-0">
-              <small className={cn(SUB, "block")}>Receipt</small>
-              {r.receipt ? <DocLinks doc={r.receipt} kind="Receipt" date={false} /> : "—"}
-            </span>
-            <span className="min-w-0">
-              <small className={cn(SUB, "block")}>Invoice</small>
-              <InvoiceCell r={r} canCreate={canCreate} onCreate={onCreate} />
-            </span>
-          </span>
-        </li>
-      ))}
+      {rows.map((r) => {
+        const open = opened === r.booking.id;
+        return (
+          <li key={r.booking.id} className={cn("rounded-(--radius) border bg-card", open && "bg-muted/40")}>
+            <div className={cn("space-y-2.5 p-3.5 pb-2", r.booking.status === "CANCELLED" && "opacity-70")}>
+              <span className="flex items-start justify-between gap-2">
+                <span className={TWO}>
+                  <Link href={`/bookings/${encodeURIComponent(r.booking.id)}`} className="w-fit">
+                    <RefText reference={r.booking.reference} />
+                  </Link>
+                  <b className="truncate font-semibold">{r.booking.customerName}</b>
+                  <small className={SUB}>
+                    {productName(r)} · {tripDay(r.booking.tripDate)}
+                  </small>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <b className="tabular-nums">{eur(r.booking.total)}</b>
+                  {r.booking.status === "CANCELLED" && <small className={SUB}>Booking cancelled</small>}
+                </span>
+              </span>
+              <span className="grid grid-cols-2 gap-2 border-t pt-2.5 text-sm">
+                <span className="min-w-0">
+                  <small className={cn(SUB, "block")}>Receipt</small>
+                  {r.receipt ? <DocLinks doc={r.receipt} kind="Receipt" date={false} /> : "—"}
+                </span>
+                <span className="min-w-0">
+                  <small className={cn(SUB, "block")}>Invoice</small>
+                  <InvoiceCell r={r} canCreate={canCreate} onCreate={onCreate} />
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpened(open ? null : r.booking.id)}
+              className="flex h-11 w-full items-center justify-center gap-1.5 border-t text-[calc(var(--aw-px)*13)] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              {open ? "Hide details" : "Details"}
+              <IconChevronRight className={cn("size-3.5 transition-transform motion-reduce:transition-none", open ? "-rotate-90" : "rotate-90")} />
+            </button>
+            {open && (
+              <div className="border-t">
+                <BillingDetails row={r} stacked />
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

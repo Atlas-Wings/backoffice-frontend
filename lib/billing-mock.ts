@@ -6,27 +6,70 @@ import { ApiError } from "./api";
 import type { Booking } from "./bookings";
 import { billingBookings } from "./bookings-mock";
 // Types only: a value import of ./billing would loop (bookings → bookings-mock → here → billing → bookings).
-import type { BillingDoc, BillingDocType, BillingPage, BillingQuery, BillingRow, BookingBilling } from "./billing";
+import type { BillingDoc, BillingDocType, BillingDocument, BillingLine, BillingPage, BillingQuery, BillingRow, BookingBilling } from "./billing";
 
 const wait = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 const clone = <T,>(x: T): T => structuredClone(x);
 const yearOf = (iso: string) => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Casablanca", year: "numeric" }).format(new Date(iso)));
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Casablanca" }).format(new Date(iso));
 
-type Snapshot = { reference: string; customer: string; product: string; option: string | null; date: string; total: number; paid: number };
-type Doc = BillingDoc & { type: BillingDocType; bookingId: string; snapshot: Snapshot };
+type Snapshot = Omit<BillingDocument, "id" | "type" | "number" | "issuedAt" | "issuedBy" | "source">;
+type Doc = BillingDoc & { type: BillingDocType; bookingId: string; source: BillingDocument["source"]; snapshot: Snapshot };
 
 const DOCS: Doc[] = [];
 const counters = new Map<string, number>();
 let seeded = false;
 
-const snap = (b: Booking): Snapshot => ({ reference: b.reference, customer: b.customer.fullName, product: b.product.name, option: b.optionName, date: b.tripDate, total: b.price.total, paid: b.price.amountPaid });
-function issue(type: BillingDocType, b: Booking, issuedAt: string): Doc {
+const r2 = (n: number) => Math.round(n * 100) / 100;
+/** The backend's snapshot rules: TTC lines, the promo as `discount`, TVA 10% included, paid / due at issue time. */
+function snap(b: Booking): Snapshot {
+  const p = b.price;
+  const line = (label: string, detail: string | null, quantity: number, total: number): BillingLine => ({ label, detail, quantity, unitPrice: r2(total / Math.max(1, quantity)), total: r2(total) });
+  const lines: BillingLine[] = [
+    ...p.people.filter((x) => x.count > 0).map((x) => ({ label: x.label, detail: b.optionName || null, quantity: x.count, unitPrice: x.unitPrice, total: x.amount })),
+    ...p.extras.filter((x) => x.amount > 0).map((x) => line(x.name, x.pricing === "perPerson" ? "per person" : null, x.quantity, x.amount)),
+    ...(p.safety ?? []).map((x) => ({ label: x.name, detail: null, quantity: x.quantity, unitPrice: x.unitPrice, total: x.amount })),
+    ...(p.guidePrice ? [line("Guide", null, 1, p.guidePrice)] : []),
+    ...(p.pickupPrice ? [line("Pickup", b.pickupZone?.zone ?? null, 1, p.pickupPrice)] : []),
+    ...(p.dropoffPrice ? [line("Drop-off", null, 1, p.dropoffPrice)] : []),
+  ];
+  const discount = p.promo ? { code: p.promo.code, amount: r2(p.promo.discount) } : null;
+  const total = p.total;
+  const subtotal = r2(total + (discount?.amount ?? 0));
+  // A price agreed by hand: one line with the agreed total (the lines would not add up).
+  const shown = p.customTotal != null || Math.abs(lines.reduce((n, l) => n + l.total, 0) - subtotal) > 0.01 ? [line(b.product.name, b.optionName || null, 1, subtotal)] : lines;
+  return {
+    booking: { id: b.id, reference: b.reference, status: b.status },
+    brand: b.brand ? { id: b.brand.id, name: b.brand.name } : null,
+    issuer: null,
+    customer: { name: b.customer.fullName, email: b.customer.email, phone: b.customer.phone || null, address: null, country: null },
+    trip: {
+      product: b.product.name,
+      option: b.optionName || null,
+      date: b.tripDate,
+      startTime: b.startTime,
+      people: b.people.filter((x) => x.count > 0).map((x) => ({ label: x.label, count: x.count })),
+      pickup: b.pickupAddress ?? b.pickupZone?.zone ?? null,
+      dropoff: b.dropoff?.address ?? b.dropoff?.place?.name ?? null,
+    },
+    lines: shown,
+    currency: "EUR",
+    subtotal,
+    discount,
+    taxRate: 10,
+    tax: r2(total - total / 1.1),
+    total,
+    paid: p.amountPaid,
+    due: r2(Math.max(0, total - p.amountPaid)),
+    payments: [],
+  };
+}
+function issue(type: BillingDocType, b: Booking, issuedAt: string, source: BillingDocument["source"] = "booking"): Doc {
   const year = yearOf(issuedAt);
   const key = `${type}-${year}`;
   const n = (counters.get(key) ?? 0) + 1;
   counters.set(key, n);
-  const doc: Doc = { id: `doc-${type === "RECEIPT" ? "r" : "f"}-${year}-${n}`, number: `${type === "RECEIPT" ? "R" : "F"}-${year}-${String(n).padStart(4, "0")}`, issuedAt, type, bookingId: b.id, snapshot: snap(b) };
+  const doc: Doc = { id: `doc-${type === "RECEIPT" ? "r" : "f"}-${year}-${n}`, number: `${type === "RECEIPT" ? "R" : "F"}-${year}-${String(n).padStart(4, "0")}`, issuedAt, type, bookingId: b.id, source, snapshot: snap(b) };
   DOCS.push(doc);
   return doc;
 }
@@ -35,7 +78,7 @@ function issue(type: BillingDocType, b: Booking, issuedAt: string): Doc {
 function sync() {
   const all = [...billingBookings()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const has = new Set(DOCS.filter((d) => d.type === "RECEIPT").map((d) => d.bookingId));
-  for (const b of all) if (!has.has(b.id)) issue("RECEIPT", b, b.createdAt);
+  for (const b of all) if (!has.has(b.id)) issue("RECEIPT", b, b.createdAt, seeded ? "booking" : "backfill");
   if (seeded) return;
   seeded = true;
   // Invoices the owner made earlier: every 3rd paid booking, a day after it was created.
@@ -93,6 +136,25 @@ export async function createInvoice(bookingId: string): Promise<BillingDoc> {
   return short(d)!;
 }
 
+/** GET /billing/documents/{id}: the snapshot; the booking's status is today's (null when it is gone). */
+export async function document(id: string): Promise<BillingDocument> {
+  await wait(260);
+  sync();
+  const d = DOCS.find((x) => x.id === id);
+  if (!d) throw new ApiError(404, "document_not_found", "This document was not found.");
+  const now = billingBookings().find((b) => b.id === d.bookingId);
+  return clone({
+    id: d.id,
+    type: d.type,
+    number: d.number,
+    issuedAt: d.issuedAt,
+    issuedBy: d.type === "INVOICE" ? { id: "u-owner", name: "Owner" } : null,
+    source: d.source,
+    ...d.snapshot,
+    booking: { ...d.snapshot.booking, status: now ? now.status : null },
+  });
+}
+
 // ---------------- a small PDF made in the browser (mock only) ----------------
 const ascii = (s: string) => s.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").replace(/[\\()]/g, "\\$&");
 const money = (n: number) => `EUR ${n.toFixed(2)}`;
@@ -132,13 +194,15 @@ export function pdfUrl(doc: BillingDoc): string {
     { text: "Company details: coming later", size: 9 },
     { text: `${d.type === "RECEIPT" ? "Receipt" : "Invoice"} ${d.number}`, size: 15, gap: 40 },
     { text: `Issued ${dayOf(d.issuedAt)}` },
-    { text: `Booking ${s.reference}`, gap: 30 },
-    { text: `Customer: ${s.customer}` },
-    { text: `Trip: ${s.product}${s.option ? ` - ${s.option}` : ""}` },
-    { text: `Date: ${s.date}` },
+    { text: `Booking ${s.booking.reference}`, gap: 30 },
+    { text: `Customer: ${s.customer.name}` },
+    { text: `Trip: ${s.trip.product}${s.trip.option ? ` - ${s.trip.option}` : ""}` },
+    { text: `Date: ${s.trip.date}` },
+    ...s.lines.map((l) => ({ text: `${l.quantity} x ${l.label}: ${money(l.total)}` })),
+    ...(s.discount ? [{ text: `Discount${s.discount.code ? ` ${s.discount.code}` : ""}: -${money(s.discount.amount)}` }] : []),
     { text: `Total: ${money(s.total)}`, gap: 30 },
     { text: `Paid: ${money(s.paid)}` },
-    { text: `Left to pay: ${money(Math.max(0, s.total - s.paid))}` },
+    { text: `Left to pay: ${money(s.due)}` },
     { text: "Mock document (no backend).", size: 8, gap: 40 },
   ]);
   return URL.createObjectURL(blob);
