@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 
 // Option tiers (design/option-tiers, owner): a "Tier" select beside the option name and a chip in the
 // option's header. No icons (owner); level dots show where a tier sits (1 to 5). Most popular = highlighted.
+// Owner rule: every option has a tier (no "No tier"); a new option starts empty with "Choose a tier".
 
-const NONE = "NONE";
 const level = (t: OptionTier) => OPTION_TIERS.findIndex((x) => x.value === t) + 1;
 export const tierLabel = (t: OptionTier) => OPTION_TIERS.find((x) => x.value === t)?.label ?? t;
 
@@ -40,17 +40,13 @@ function Dots({ tier }: { tier: OptionTier }) {
   );
 }
 
-export function TierSelect({ id, value, onChange }: { id?: string; value: OptionTier | null; onChange: (t: OptionTier | null) => void }) {
-  const items = [{ value: NONE, label: "No tier" }, ...OPTION_TIERS];
+export function TierSelect({ id, value, onChange, invalid }: { id?: string; value: OptionTier | null; onChange: (t: OptionTier) => void; invalid?: boolean }) {
   return (
-    <Select<string> value={value ?? NONE} items={items} onValueChange={(v) => onChange(!v || v === NONE ? null : (v as OptionTier))}>
-      <SelectTrigger id={id} aria-label="Tier" className="w-full">
-        <SelectValue>{(v: string) => (v && v !== NONE ? <TierChip tier={v as OptionTier} /> : <span className="text-muted-foreground">No tier</span>)}</SelectValue>
+    <Select<string> value={value} items={OPTION_TIERS} onValueChange={(v) => v && onChange(v as OptionTier)}>
+      <SelectTrigger id={id} aria-label="Tier" aria-invalid={invalid || undefined} className="w-full">
+        <SelectValue placeholder="Choose a tier">{(v: string | null) => (v ? <TierChip tier={v as OptionTier} /> : <span className="text-muted-foreground">Choose a tier</span>)}</SelectValue>
       </SelectTrigger>
       <SelectContent className="min-w-[calc(var(--aw-px)*260)]">
-        <SelectItem value={NONE}>
-          <span className="text-muted-foreground">No tier</span>
-        </SelectItem>
         {OPTION_TIERS.map((t) => (
           <SelectItem key={t.value} value={t.value}>
             <span className="flex w-full min-w-0 items-center gap-3">
@@ -62,7 +58,7 @@ export function TierSelect({ id, value, onChange }: { id?: string; value: Option
           </SelectItem>
         ))}
         <SelectSeparator />
-        <p className="max-w-[calc(var(--aw-px)*260)] px-2 py-1.5 text-[calc(var(--aw-px)*11.5)] leading-snug whitespace-normal text-muted-foreground">Two options can share a tier. “No tier” shows the plain ticket.</p>
+        <p className="max-w-[calc(var(--aw-px)*260)] px-2 py-1.5 text-[calc(var(--aw-px)*11.5)] leading-snug whitespace-normal text-muted-foreground">Two options can share a tier.</p>
       </SelectContent>
     </Select>
   );

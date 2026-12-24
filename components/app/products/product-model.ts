@@ -987,6 +987,8 @@ export function problems(d: Draft): Problems {
     const n = o.name.trim().toLowerCase();
     if (!n) p[`${k}:name`] = "Enter a name.";
     else if (o.name.trim().length > OPTION_NAME_MAX) p[`${k}:name`] = `Use ${OPTION_NAME_MAX} characters or fewer.`;
+    // Owner rule: every option has a tier (older options without one are asked on the next save).
+    if (!o.tier) p[`${k}:tier`] = "Choose a tier.";
     else if (names.has(n)) p[`${k}:name`] = "Another option has this name.";
     names.add(n);
     if (o.description.trim().length > OPTION_DESCRIPTION_MAX) p[`${k}:description`] = `Use ${OPTION_DESCRIPTION_MAX} characters or fewer.`;
@@ -1110,7 +1112,7 @@ export function serverProblems(err: unknown, d: Draft): Problems {
       const sub = parts[1]?.replace(/\[.*\]$/, "");
       const pi = /\[(\d+)\]/.exec(parts[1] ?? "")?.[1];
       if (!o) key = "section:options";
-      else if (sub === "name" || sub === "description") key = `opt:${o.key}:${sub}`;
+      else if (sub === "name" || sub === "description" || sub === "tier") key = `opt:${o.key}:${sub}`;
       else if (sub === "durationMinutes") key = `opt:${o.key}:duration`;
       else if (sub === "startTimes" || sub === "schedule") key = parts[2] === "weekdays" ? `opt:${o.key}:days` : `opt:${o.key}:times`;
       else if (sub === "people") key = peopleKey(o, parts.slice(2));

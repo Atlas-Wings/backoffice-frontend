@@ -209,8 +209,8 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                           aria-invalid={e("name") ? true : undefined}
                         />
                       </Field>
-                      <Field id={`o-tier-${o.key}`} label="Tier">
-                        <TierSelect id={`o-tier-${o.key}`} value={o.tier} onChange={(tier) => edit(o.key, { tier })} />
+                      <Field id={`o-tier-${o.key}`} label="Tier" error={e("tier")}>
+                        <TierSelect id={`o-tier-${o.key}`} value={o.tier} onChange={(tier) => edit(o.key, { tier })} invalid={Boolean(e("tier"))} />
                       </Field>
                     </div>
                     <Field label="Duration" help={`Days or hours. ${DURATION_DAYS_MAX} days (${DURATION_HOURS_MAX} h) at most.`} error={e("duration")} className="col-start-1 row-start-2 max-md:row-auto">
