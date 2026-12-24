@@ -210,7 +210,7 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
               <dd className="min-w-0 truncate font-medium">{f.name}</dd>
               <dt className="text-muted-foreground">Description</dt>
               <dd className="min-w-0 truncate">{f.description || none}</dd>
-              <dt className="text-muted-foreground">Key</dt>
+              <dt className="text-muted-foreground">Form key</dt>
               <dd className="min-w-0">
                 <KeyChip k={f.key} />
               </dd>
@@ -316,6 +316,7 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
         message={message}
         renderRowActions={(f) => (menu(f).length ? <RowMenu name={f.name} items={menu(f)} /> : null)}
         renderDetails={details(false)}
+        rowClickOpens
         rowFaded={(f) => !f.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}

@@ -262,6 +262,7 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
         message={message}
         renderRowActions={(l) => <RowMenu name={l.title} items={menu(l)} />}
         renderDetails={details(false)}
+        rowClickOpens
         rowFaded={(l) => !l.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
