@@ -21,7 +21,7 @@ export function CarPreviewDialog({ count, results, onCancel, onAdd }: { count: n
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{n === 1 ? "Add this car image?" : `Add these ${n} car images?`}</DialogTitle>
-          <DialogDescription>The green panel is added behind the car, so it matches the other vehicle images. This is how it will look.</DialogDescription>
+          <DialogDescription>The panel in your accent colour is added behind the car, so it matches the other vehicle images. This is how it will look.</DialogDescription>
         </DialogHeader>
         <ul className={cn("grid gap-3", n > 1 && "sm:grid-cols-2")} aria-busy={!results || undefined}>
           {(results ?? Array.from({ length: count }, () => null)).map((r, i) => (
@@ -36,9 +36,9 @@ export function CarPreviewDialog({ count, results, onCancel, onAdd }: { count: n
               </div>
               {r && <span className={cn("truncate text-muted-foreground", T(11.5))}>{r.file.name}</span>}
               {r && !r.failed && !r.hadPanel && !r.transparent && (
-                <p className={cn("rounded-md bg-muted px-2.5 py-1.5 text-muted-foreground", T(12))}>Use a PNG with a transparent background so the green panel shows behind the car.</p>
+                <p className={cn("rounded-md bg-muted px-2.5 py-1.5 text-muted-foreground", T(12))}>Use a PNG with a transparent background so the panel shows behind the car.</p>
               )}
-              {r?.hadPanel && <p className={cn("rounded-md bg-muted px-2.5 py-1.5 text-muted-foreground", T(12))}>This image already has the green panel, so it goes up as it is.</p>}
+              {r?.hadPanel && <p className={cn("rounded-md bg-muted px-2.5 py-1.5 text-muted-foreground", T(12))}>This image already has the panel, so it goes up as it is.</p>}
               {r?.failed && <p className={cn("rounded-md bg-muted px-2.5 py-1.5 text-muted-foreground", T(12))}>Could not read this file here. It goes up as it is.</p>}
             </li>
           ))}

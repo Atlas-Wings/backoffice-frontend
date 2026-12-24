@@ -36,7 +36,7 @@ import { actionLogUrl } from "@/lib/config";
 import { CLASS_IMAGES_MAX, VEHICLE_CAPACITY_MAX, imageError, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
 import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
 import { ImageGallery, fileItems } from "./image-gallery";
-import { withBackdrop, type CarBackdrop } from "./car-backdrop";
+import { panelColour, withBackdrop, type CarBackdrop } from "./car-backdrop";
 import { CarPreviewDialog } from "./car-preview-dialog";
 import type { ImageItem } from "./product-model";
 import { cn } from "@/lib/utils";
@@ -394,7 +394,10 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
     if (!pics.length) return;
     const mine = ++previewSeq.current;
     setPreview({ count: pics.length, results: null, opts });
-    void Promise.all(pics.map(withBackdrop)).then((results) => {
+    // The panel colour = the Form settings accent, read now (so a changed accent is used at once).
+    void panelColour()
+      .then((colour) => Promise.all(pics.map((f) => withBackdrop(f, colour))))
+      .then((results) => {
       if (mine === previewSeq.current) setPreview((p) => (p ? { ...p, results } : p));
       else results.forEach((r) => URL.revokeObjectURL(r.url));
     });

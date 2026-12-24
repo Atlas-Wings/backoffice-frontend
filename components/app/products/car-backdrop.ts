@@ -1,14 +1,34 @@
-// Vehicle class images (owner): every car sits on the same green panel. The back office draws it in
-// the browser before upload, so no backend change. Measured on a live image (600×400 PNG):
-// transparent background, a green (#00876A) panel x 91 to 373, full height, corners ~28 px; the car
-// (its empty edges cut) fitted in x 24 to 575, y 44 to 355, centred, over both sides of the panel.
+import { api } from "@/lib/api";
+
+// Vehicle class images (owner): every car sits on the same panel, in the Form settings accent colour.
+// The back office draws it in the browser before upload, so no backend change. Measured on a live
+// image (600×400 PNG): transparent background, a panel x 91 to 373, full height, corners ~28 px (green
+// #00876A there, the forms' default accent); the car (its empty edges cut) fitted in x 24 to 575,
+// y 44 to 355, centred, over both sides of the panel.
 
 export const CAR_IMAGE = {
   w: 600,
   h: 400,
-  panel: { x: 91, y: 0, w: 283, h: 400, r: 28, color: "#00876a" },
+  panel: { x: 91, y: 0, w: 283, h: 400, r: 28 },
   fit: { x: 24, y: 44, w: 552, h: 312 },
 } as const;
+
+/** The panel colour when Form settings has no accent (the forms' default teal, as in the live images). */
+export const PANEL_FALLBACK = "#008768";
+
+/**
+ * Owner: the panel is the accent colour set in Form settings › General settings › Appearance (the
+ * workspace's one, not the per-user back office accent), read at upload time.
+ */
+export async function panelColour(): Promise<string> {
+  try {
+    const s = await api<{ appearance?: { accent?: unknown } | null }>("/config/form-settings");
+    const a = s?.appearance?.accent;
+    return typeof a === "string" && /^#[0-9a-f]{6}$/i.test(a.trim()) ? a.trim().toLowerCase() : PANEL_FALLBACK;
+  } catch {
+    return PANEL_FALLBACK;
+  }
+}
 
 export type CarBackdrop = {
   /** What goes up: the 600×400 PNG, or the file as it is (already has the panel / could not be read). */
@@ -36,14 +56,16 @@ function canvas(w: number, h: number) {
 
 const near = (d: Uint8ClampedArray, i: number, [r, g, b]: [number, number, number]) => d[i + 3] > 240 && Math.abs(d[i] - r) < 14 && Math.abs(d[i + 1] - g) < 14 && Math.abs(d[i + 2] - b) < 14;
 
-/** The green panel is already in the picture: 3:2, see-through corners, panel green in its top and bottom bands (the car never covers those). */
+/** A panel is already in the picture: 3:2, see-through corners, one solid colour in the panel's top and bottom bands (the car never covers those). Any colour: the accent may have changed since. */
 function hasPanel(ctx: CanvasRenderingContext2D, w: number, h: number) {
   if (Math.abs(w / h - CAR_IMAGE.w / CAR_IMAGE.h) > 0.02) return false;
   const d = ctx.getImageData(0, 0, w, h).data;
   const at = (x: number, y: number) => (Math.min(h - 1, Math.round((y / CAR_IMAGE.h) * h)) * w + Math.min(w - 1, Math.round((x / CAR_IMAGE.w) * w))) * 4;
-  const green: [number, number, number] = [0, 135, 106];
   const clear = (x: number, y: number) => d[at(x, y) + 3] < 16;
-  return clear(2, 2) && clear(597, 2) && [at(232, 6), at(232, 394), at(110, 22), at(355, 22), at(110, 380), at(355, 380)].every((i) => near(d, i, green));
+  const ref = at(232, 6);
+  if (d[ref + 3] < 240) return false;
+  const colour: [number, number, number] = [d[ref], d[ref + 1], d[ref + 2]];
+  return clear(2, 2) && clear(597, 2) && [at(232, 394), at(110, 22), at(355, 22), at(110, 380), at(355, 380)].every((i) => near(d, i, colour));
 }
 
 /** The box of the pixels that are not see-through (the whole picture when none is). */
@@ -61,7 +83,7 @@ function solidBox(d: Uint8ClampedArray, w: number, h: number) {
 }
 
 /** The uploaded car → the same look as the live images (transparent 600×400 PNG, green panel, car on top). */
-export async function withBackdrop(file: File): Promise<CarBackdrop> {
+export async function withBackdrop(file: File, colour: string = PANEL_FALLBACK): Promise<CarBackdrop> {
   let bmp: ImageBitmap;
   try {
     bmp = await createImageBitmap(file);
@@ -90,7 +112,7 @@ export async function withBackdrop(file: File): Promise<CarBackdrop> {
 
   const out = canvas(CAR_IMAGE.w, CAR_IMAGE.h);
   const { panel, fit } = CAR_IMAGE;
-  out.ctx.fillStyle = panel.color;
+  out.ctx.fillStyle = colour;
   out.ctx.beginPath();
   out.ctx.roundRect(panel.x, panel.y, panel.w, panel.h, panel.r);
   out.ctx.fill();
