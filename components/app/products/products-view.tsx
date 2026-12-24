@@ -15,7 +15,6 @@ import {
   IconLogB,
   IconSearchStatus,
   KV,
-  MainButton,
   PAGE_SIZE,
   RowMenu,
   SMALL,
@@ -42,6 +41,7 @@ import { destinationsApi, labelsApi } from "@/lib/labels";
 import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductStatsLine } from "@/lib/products";
 import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
 import { useBookingLink } from "./booking-link";
+import { NewProductMenu } from "./new-product-menu";
 import { IconCalendarB, IconLink, IconProducts, IconTick, IconTrash } from "./icons";
 import { ColourDot, LabelChips } from "./labels";
 import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, useOptions } from "./parts";
@@ -390,7 +390,8 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     </div>
   );
 
-  const newButton = <MainButton label="New product" onClick={() => router.push("/products/new")} />;
+  // Owner: a small menu (Day trip / Transfer).
+  const newButton = <NewProductMenu />;
   const busy = products.loading;
   const message = busy ? undefined : products.error ? (
     <TableMessage
