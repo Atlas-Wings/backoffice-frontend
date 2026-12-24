@@ -22,9 +22,10 @@ export const TYPES: { id: TransferType; name: string; help: string }[] = [
 export const ROUNDING_STEPS = [0.01, 0.5, 1, 5, 10] as const;
 
 type Pin = { lat: number; lng: number };
-export type Airport = Pin & { id?: string; code: string; name: string; fee: number };
-export type GolfCourse = Pin & { id?: string; name: string };
-export type ServiceArea = Pin & { id?: string; name: string; radiusKm: number };
+/** `active` (backend 09761ee): off = kept but not offered on the form; missing/null = on. */
+export type Airport = Pin & { id?: string; code: string; name: string; fee: number; active: boolean };
+export type GolfCourse = Pin & { id?: string; name: string; active: boolean };
+export type ServiceArea = Pin & { id?: string; name: string; radiusKm: number; active: boolean };
 export type PriceRow = { vehicleClassId: string; baseFare: number; perKm: number; minimumFare: number; active: boolean };
 export type Extra = { id?: string; name: string; price: number; maxQuantity: number; active: boolean };
 
@@ -62,11 +63,11 @@ export const TRANSFER_DEFAULTS: TransferSettings = {
   window: { minNoticeHours: 6, maxMonthsAhead: 12, serviceHours: { from: "00:00", to: "23:59" } },
   places: {
     airports: [
-      { code: "RAK", name: "Marrakech Menara", lat: 31.6069, lng: -8.0363, fee: 0 },
-      { code: "CMN", name: "Casablanca Mohammed V", lat: 33.3675, lng: -7.5898, fee: 0 },
+      { code: "RAK", name: "Marrakech Menara", lat: 31.6069, lng: -8.0363, fee: 0, active: true },
+      { code: "CMN", name: "Casablanca Mohammed V", lat: 33.3675, lng: -7.5898, fee: 0, active: true },
     ],
     golfCourses: [],
-    serviceArea: [{ name: "Marrakech", lat: 31.63, lng: -8.0, radiusKm: 40 }],
+    serviceArea: [{ name: "Marrakech", lat: 31.63, lng: -8.0, radiusKm: 40, active: true }],
     inCityMaxKm: 25,
   },
   prices: [],
@@ -135,9 +136,9 @@ export function normalizeTransfer(raw: unknown): TransferSettings {
       serviceHours: { from: str(w.serviceHours?.from, "00:00"), to: str(w.serviceHours?.to, "23:59") },
     },
     places: {
-      airports: arr(p.airports).map((a) => ({ id: a.id, code: str(a.code), name: str(a.name), lat: num(a.lat, 0), lng: num(a.lng, 0), fee: num(a.fee, 0) })),
-      golfCourses: arr(p.golfCourses).map((a) => ({ id: a.id, name: str(a.name), lat: num(a.lat, 0), lng: num(a.lng, 0) })),
-      serviceArea: arr(p.serviceArea).map((a) => ({ id: a.id, name: str(a.name), lat: num(a.lat, 0), lng: num(a.lng, 0), radiusKm: num(a.radiusKm, 40) })),
+      airports: arr(p.airports).map((a) => ({ id: a.id, code: str(a.code), name: str(a.name), lat: num(a.lat, 0), lng: num(a.lng, 0), fee: num(a.fee, 0), active: a.active !== false })),
+      golfCourses: arr(p.golfCourses).map((a) => ({ id: a.id, name: str(a.name), lat: num(a.lat, 0), lng: num(a.lng, 0), active: a.active !== false })),
+      serviceArea: arr(p.serviceArea).map((a) => ({ id: a.id, name: str(a.name), lat: num(a.lat, 0), lng: num(a.lng, 0), radiusKm: num(a.radiusKm, 40), active: a.active !== false })),
       inCityMaxKm: num(p.inCityMaxKm, d.places.inCityMaxKm),
     },
     prices: arr(r.prices).map((x) => ({ vehicleClassId: str(x.vehicleClassId), baseFare: num(x.baseFare, 0), perKm: num(x.perKm, 0), minimumFare: num(x.minimumFare, 0), active: x.active !== false })),
@@ -159,9 +160,9 @@ let seq = 0;
 /** A local key for a row (its id when it has one). */
 export const newKey = () => `new-${++seq}`;
 
-export type DAirport = { key: string; id?: string; code: string; name: string; pin: string; fee: string };
-export type DGolf = { key: string; id?: string; name: string; pin: string };
-export type DArea = { key: string; id?: string; name: string; pin: string; radiusKm: string };
+export type DAirport = { key: string; id?: string; code: string; name: string; pin: string; fee: string; active: boolean };
+export type DGolf = { key: string; id?: string; name: string; pin: string; active: boolean };
+export type DArea = { key: string; id?: string; name: string; pin: string; radiusKm: string; active: boolean };
 export type DPrice = { key: string; vehicleClassId: string; baseFare: string; perKm: string; minimumFare: string; active: boolean };
 export type DExtra = { key: string; id?: string; name: string; price: string; maxQuantity: string; active: boolean };
 
@@ -224,9 +225,9 @@ export function toTransferDraft(s: TransferSettings, bags: Record<string, number
     allDay: ALL_DAY(hours.from, hours.to),
     hoursFrom: ALL_DAY(hours.from, hours.to) ? "06:00" : hours.from,
     hoursTo: ALL_DAY(hours.from, hours.to) ? "23:30" : hours.to,
-    airports: s.places.airports.map((a, i) => ({ key: a.id ?? `airport-${i}`, id: a.id, code: a.code, name: a.name, pin: pinText(a), fee: money(a.fee) })),
-    golfCourses: s.places.golfCourses.map((a, i) => ({ key: a.id ?? `golf-${i}`, id: a.id, name: a.name, pin: pinText(a) })),
-    serviceArea: s.places.serviceArea.map((a, i) => ({ key: a.id ?? `area-${i}`, id: a.id, name: a.name, pin: pinText(a), radiusKm: String(a.radiusKm) })),
+    airports: s.places.airports.map((a, i) => ({ key: a.id ?? `airport-${i}`, id: a.id, code: a.code, name: a.name, pin: pinText(a), fee: money(a.fee), active: a.active })),
+    golfCourses: s.places.golfCourses.map((a, i) => ({ key: a.id ?? `golf-${i}`, id: a.id, name: a.name, pin: pinText(a), active: a.active })),
+    serviceArea: s.places.serviceArea.map((a, i) => ({ key: a.id ?? `area-${i}`, id: a.id, name: a.name, pin: pinText(a), radiusKm: String(a.radiusKm), active: a.active })),
     inCityMaxKm: String(s.places.inCityMaxKm),
     prices: s.prices.map((p) => ({ key: p.vehicleClassId, vehicleClassId: p.vehicleClassId, baseFare: money(p.baseFare), perKm: money(p.perKm), minimumFare: money(p.minimumFare), active: p.active })),
     nightOn: s.night.enabled,
@@ -271,9 +272,9 @@ export function toTransferBody(d: TransferDraft) {
       serviceHours: d.allDay ? { from: "00:00", to: "23:59" } : { from: d.hoursFrom, to: d.hoursTo },
     },
     places: {
-      airports: d.airports.map((a) => ({ ...(a.id ? { id: a.id } : {}), code: a.code.trim().toUpperCase(), name: a.name.trim(), ...pin(a.pin), fee: moneyOf(a.fee) })),
-      golfCourses: d.golfCourses.map((a) => ({ ...(a.id ? { id: a.id } : {}), name: a.name.trim(), ...pin(a.pin) })),
-      serviceArea: d.serviceArea.map((a) => ({ ...(a.id ? { id: a.id } : {}), name: a.name.trim(), ...pin(a.pin), radiusKm: Number(a.radiusKm) })),
+      airports: d.airports.map((a) => ({ ...(a.id ? { id: a.id } : {}), code: a.code.trim().toUpperCase(), name: a.name.trim(), ...pin(a.pin), fee: moneyOf(a.fee), active: a.active })),
+      golfCourses: d.golfCourses.map((a) => ({ ...(a.id ? { id: a.id } : {}), name: a.name.trim(), ...pin(a.pin), active: a.active })),
+      serviceArea: d.serviceArea.map((a) => ({ ...(a.id ? { id: a.id } : {}), name: a.name.trim(), ...pin(a.pin), radiusKm: Number(a.radiusKm), active: a.active })),
       inCityMaxKm: Number(d.inCityMaxKm),
     },
     prices: d.prices.map((p) => ({ vehicleClassId: p.vehicleClassId, baseFare: moneyOf(p.baseFare), perKm: moneyOf(p.perKm), minimumFare: moneyOf(p.minimumFare), active: p.active })),
@@ -357,6 +358,7 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     if (!parsePin(a.pin)) p[`${at}.pin`] = "Paste the pin from Google Maps, like 31.6069, -8.0363.";
   }
   if (d.serviceArea.length === 0) p.serviceArea = "Add at least 1 city or region.";
+  else if (d.active && !d.serviceArea.some((a) => a.active)) p.serviceArea = "Turn on at least 1 city or region, or turn the form off.";
   for (const a of d.serviceArea) {
     const at = `serviceArea.${a.key}`;
     if (!a.name.trim() || a.name.trim().length > TF_LIMITS.areaName) p[`${at}.name`] = `Enter a name of 1 to ${TF_LIMITS.areaName} characters.`;
@@ -449,6 +451,11 @@ export function transferServerReasons(err: unknown, d: TransferDraft): { fields:
         fields[`${LIST_FIELDS[list[1]]}.${row.key}${list[3] ? `.${FIELD_ALIAS[list[3]] ?? list[3]}` : ""}`] = text;
         continue;
       }
+    }
+    // "general.active: add (or turn on) at least one service area first" belongs to the Service area table.
+    if (path === "general.active" && /service area/i.test(text)) {
+      fields.serviceArea = text;
+      continue;
     }
     const key = SECTION_PATHS[path];
     if (key) fields[key] = text;

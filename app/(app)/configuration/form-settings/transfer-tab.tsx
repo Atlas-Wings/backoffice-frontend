@@ -371,8 +371,8 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
       <Section id="tf-places" title="Places" aside={<span className="text-[calc(var(--aw-px)*11.5)] whitespace-nowrap text-muted-foreground max-md:hidden">{counts}</span>}>
         <Row label="Airports" help="The airport list on the form. The fee is added to every leg from or to it." changed={chAny("airports")} below={<>
           <MiniTable
-            cols={[["Airport", "minmax(calc(var(--aw-px)*180),1fr)"], ["Code", px(76)], ["Map pin", px(190)], ["Airport fee", px(112)], ["", px(36)]]}
-            add={d.airports.length < TF_LIMITS.airports ? { label: "Add an airport", onClick: () => set?.({ airports: [...d.airports, { key: newKey(), code: "", name: "", pin: "", fee: "0" }] }) } : undefined}
+            cols={[["Airport", "minmax(calc(var(--aw-px)*180),1fr)"], ["Code", px(76)], ["Map pin", px(190)], ["Airport fee", px(112)], ["On", px(56)], ["", px(36)]]}
+            add={d.airports.length < TF_LIMITS.airports ? { label: "Add an airport", onClick: () => set?.({ airports: [...d.airports, { key: newKey(), code: "", name: "", pin: "", fee: "0", active: true }] }) } : undefined}
             bones={bones}
             rows={d.airports.map((a, i) => {
               const at = `airports.${a.key}`;
@@ -380,12 +380,14 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
               return {
                 key: a.key,
                 new: !a.id && ch(at),
+                faded: !a.active,
                 cells: [
                   <Cell key="n" label={`Airport ${i + 1} name`} value={a.name} onChange={(v) => up({ name: v })} max={TF_LIMITS.placeName} changed={ch(`${at}.name`)} invalid={!!issues[`${at}.name`]} bones={bones} placeholder="e.g. Agadir Al Massira" />,
                   <Cell key="c" label={`${a.name || "Airport"} code`} value={a.code} onChange={(v) => up({ code: v.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 3) })} changed={ch(`${at}.code`)} invalid={!!issues[`${at}.code`]} bones={bones} mono placeholder="AGA" />,
                   <PinCell key="p" label={`${a.name || "Airport"} map pin`} value={a.pin} onChange={(v) => up({ pin: v })} changed={ch(`${at}.pin`)} invalid={!!issues[`${at}.pin`]} bones={bones} />,
                   <Cell key="f" label={`${a.name || "Airport"} fee`} pre="€" value={a.fee} onChange={(v) => up({ fee: money(v) })} changed={ch(`${at}.fee`)} invalid={!!issues[`${at}.fee`]} bones={bones} numeric />,
-                  <Remove key="r" name={a.name || "this airport"} bones={bones} onRemove={() => set?.({ airports: d.airports.filter((x) => x.key !== a.key) }, at)} />,
+                  <Toggle key="o" label={`${a.name || "Airport"} on`} checked={a.active} onChange={(v) => up({ active: v })} changed={ch(`${at}.active`)} bones={bones} />,
+                  a.id ? <span key="r" /> : <Remove key="r" name={a.name || "this new airport"} bones={bones} onRemove={() => set?.({ airports: d.airports.filter((x) => x.key !== a.key) }, at)} />,
                 ],
               };
             })}
@@ -395,8 +397,8 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
         </>} />
         <Row label="Golf courses" help="The list for “Golf” transfers." changed={chAny("golfCourses")} below={<>
           <MiniTable
-            cols={[["Golf course", "minmax(calc(var(--aw-px)*180),1fr)"], ["Map pin", px(190)], ["", px(36)]]}
-            add={d.golfCourses.length < TF_LIMITS.golfCourses ? { label: "Add a golf course", onClick: () => set?.({ golfCourses: [...d.golfCourses, { key: newKey(), name: "", pin: "" }] }) } : undefined}
+            cols={[["Golf course", "minmax(calc(var(--aw-px)*180),1fr)"], ["Map pin", px(190)], ["On", px(56)], ["", px(36)]]}
+            add={d.golfCourses.length < TF_LIMITS.golfCourses ? { label: "Add a golf course", onClick: () => set?.({ golfCourses: [...d.golfCourses, { key: newKey(), name: "", pin: "", active: true }] }) } : undefined}
             bones={bones}
             rows={d.golfCourses.map((a, i) => {
               const at = `golfCourses.${a.key}`;
@@ -404,10 +406,12 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
               return {
                 key: a.key,
                 new: !a.id && ch(at),
+                faded: !a.active,
                 cells: [
                   <Cell key="n" label={`Golf course ${i + 1} name`} value={a.name} onChange={(v) => up({ name: v })} max={TF_LIMITS.placeName} changed={ch(`${at}.name`)} invalid={!!issues[`${at}.name`]} bones={bones} placeholder="e.g. Royal Golf Marrakech" />,
                   <PinCell key="p" label={`${a.name || "Golf course"} map pin`} value={a.pin} onChange={(v) => up({ pin: v })} changed={ch(`${at}.pin`)} invalid={!!issues[`${at}.pin`]} bones={bones} />,
-                  <Remove key="r" name={a.name || "this golf course"} bones={bones} onRemove={() => set?.({ golfCourses: d.golfCourses.filter((x) => x.key !== a.key) }, at)} />,
+                  <Toggle key="o" label={`${a.name || "Golf course"} on`} checked={a.active} onChange={(v) => up({ active: v })} changed={ch(`${at}.active`)} bones={bones} />,
+                  a.id ? <span key="r" /> : <Remove key="r" name={a.name || "this new golf course"} bones={bones} onRemove={() => set?.({ golfCourses: d.golfCourses.filter((x) => x.key !== a.key) }, at)} />,
                 ],
               };
             })}
@@ -417,8 +421,8 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
         </>} />
         <Row label="Service area" help="Cities and regions we drive in: a center and a radius. A place outside shows “Ask us on WhatsApp”. Airports and golf courses are always inside." changed={chAny("serviceArea")} below={<>
           <MiniTable
-            cols={[["City or region", "minmax(calc(var(--aw-px)*160),1fr)"], ["Center pin", px(190)], ["Radius", px(112)], ["", px(36)]]}
-            add={d.serviceArea.length < TF_LIMITS.serviceArea ? { label: "Add a city or region", onClick: () => set?.({ serviceArea: [...d.serviceArea, { key: newKey(), name: "", pin: "", radiusKm: "30" }] }, "serviceArea") } : undefined}
+            cols={[["City or region", "minmax(calc(var(--aw-px)*160),1fr)"], ["Center pin", px(190)], ["Radius", px(112)], ["On", px(56)], ["", px(36)]]}
+            add={d.serviceArea.length < TF_LIMITS.serviceArea ? { label: "Add a city or region", onClick: () => set?.({ serviceArea: [...d.serviceArea, { key: newKey(), name: "", pin: "", radiusKm: "30", active: true }] }, "serviceArea") } : undefined}
             bones={bones}
             rows={d.serviceArea.map((a, i) => {
               const at = `serviceArea.${a.key}`;
@@ -426,11 +430,13 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
               return {
                 key: a.key,
                 new: !a.id && ch(at),
+                faded: !a.active,
                 cells: [
                   <Cell key="n" label={`Area ${i + 1} name`} value={a.name} onChange={(v) => up({ name: v })} max={TF_LIMITS.areaName} changed={ch(`${at}.name`)} invalid={!!issues[`${at}.name`]} bones={bones} placeholder="e.g. Essaouira" />,
                   <PinCell key="p" label={`${a.name || "Area"} center pin`} value={a.pin} onChange={(v) => up({ pin: v })} changed={ch(`${at}.pin`)} invalid={!!issues[`${at}.pin`]} bones={bones} />,
                   <Cell key="k" label={`${a.name || "Area"} radius`} suf="km" value={a.radiusKm} onChange={(v) => up({ radiusKm: v.replace(/\D/g, "").slice(0, 3) })} changed={ch(`${at}.radiusKm`)} invalid={!!issues[`${at}.radiusKm`]} bones={bones} numeric />,
-                  <Remove key="r" name={a.name || "this area"} bones={bones} onRemove={() => set?.({ serviceArea: d.serviceArea.filter((x) => x.key !== a.key) }, at, "serviceArea")} />,
+                  <Toggle key="o" label={`${a.name || "Area"} on`} checked={a.active} onChange={(v) => set?.({ serviceArea: d.serviceArea.map((x) => (x.key === a.key ? { ...x, active: v } : x)) }, at, "serviceArea")} changed={ch(`${at}.active`)} bones={bones} />,
+                  a.id ? <span key="r" /> : <Remove key="r" name={a.name || "this new area"} bones={bones} onRemove={() => set?.({ serviceArea: d.serviceArea.filter((x) => x.key !== a.key) }, at, "serviceArea")} />,
                 ],
               };
             })}
@@ -908,7 +914,7 @@ export function TransferLoader({ tabs }: { tabs?: ReactNode }) {
       {tabs}
       <span className={cn(BONE, "mb-5 block h-[calc(var(--aw-px)*40)] w-full rounded-[calc(var(--radius)*1.1)]")} />
       <div className="pointer-events-none select-none [&_b]:text-transparent [&_h2]:text-foreground [&_small]:text-transparent">
-        <Body d={{ ...d, golfCourses: [{ key: "g1", name: "", pin: "" }, { key: "g2", name: "", pin: "" }], extras: [{ key: "x1", name: "", price: "", maxQuantity: "", active: true }, { key: "x2", name: "", price: "", maxQuantity: "", active: true }] }} classes={classes} bones />
+        <Body d={{ ...d, golfCourses: [{ key: "g1", name: "", pin: "", active: true }, { key: "g2", name: "", pin: "", active: true }], extras: [{ key: "x1", name: "", price: "", maxQuantity: "", active: true }, { key: "x2", name: "", price: "", maxQuantity: "", active: true }] }} classes={classes} bones />
       </div>
     </div>
   );
