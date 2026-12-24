@@ -432,8 +432,10 @@ export function CategoriesView({ categories, failed, loading, initialForm }: { c
     );
   };
 
+  /** Open = its sub-categories show (a search opens them all). */
+  const isOpen = (r: TreeRow) => Boolean(q) || !closed.has(r.c.id);
+  // The ▸ that opens a row has its own column on the far left (owner), run by the table.
   const nameCell = (r: TreeRow, compact: boolean) => {
-    const open = Boolean(q) || !closed.has(r.c.id);
     return (
       <span className="flex min-w-0 items-center">
         <TableTip label={canDrag ? "Drag to move: right = deeper, left = up a level. Keys: ↑ ↓ ← →" : "Clear the search and filters to move"}>
@@ -457,23 +459,7 @@ export function CategoriesView({ categories, failed, loading, initialForm }: { c
         <span aria-hidden className="shrink-0" style={{ width: r.depth * STEP }} />
         {/* The └ marker: rows inside another one only. */}
         {r.depth > 0 && <span aria-hidden className="mr-1 h-5 w-2.5 shrink-0 -translate-y-1.5 rounded-bl-[calc(var(--aw-px)*5)] border-b border-l border-muted-foreground/45" />}
-        {r.hasKids ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-label={`${open ? "Close" : "Open"} ${r.c.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen(r.c.id, !open);
-            }}
-            className="mr-1 grid size-5 shrink-0 place-items-center rounded-[calc(var(--aw-px)*5)] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <IconChevronRight className={cn("size-3.5 transition-transform motion-reduce:transition-none", open && "rotate-90")} />
-          </button>
-        ) : (
-          <span aria-hidden className="mr-1 w-5 shrink-0" />
-        )}
-        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <span className="ml-0.5 flex min-w-0 flex-1 flex-col leading-tight">
           <Truncate text={r.c.name} className={cn(r.depth === 0 ? "font-semibold" : "font-medium")} />
           {!compact && r.c.description && <Truncate text={r.c.description} className={SMALL} />}
         </span>
@@ -614,6 +600,12 @@ export function CategoriesView({ categories, failed, loading, initialForm }: { c
         rows={busy ? null : message ? [] : rows}
         rowKey={(r) => r.c.id}
         message={message}
+        rowToggle={{
+          canOpen: (r) => r.hasKids,
+          open: isOpen,
+          onToggle: (r) => setOpen(r.c.id, !isOpen(r)),
+          label: (r, open) => `${open ? "Close" : "Open"} ${r.c.name}`,
+        }}
         renderRowActions={(r) => <RowMenu name={r.c.name} items={menu(r.c)} />}
         rowFaded={(r) => !isVisible(r.c) || Boolean(draggedIds?.has(r.c.id))}
         rowTint={(r) => view?.into === r.c.id || view?.bad === r.c.id || match(r.c) || justMoved === r.c.id}

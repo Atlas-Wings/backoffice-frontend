@@ -63,6 +63,17 @@ export type DataTableProps<T> = {
     before?: (row: T) => ReactNode;
     after?: (row: T) => ReactNode;
   };
+  /**
+   * The same pinned ▸ column, run by the page (a tree whose rows open to their own rows,
+   * many at a time). Rows that cannot open keep an empty cell, so the columns line up.
+   */
+  rowToggle?: {
+    canOpen: (row: T) => boolean;
+    open: (row: T) => boolean;
+    onToggle: (row: T) => void;
+    /** The button's name, e.g. "Open Transport" (default "Show details" / "Hide details"). */
+    label?: (row: T, open: boolean) => string;
+  };
   /** A click anywhere on the row (not on a button or link) opens / closes its details. */
   rowClickOpens?: boolean;
   /** A click on the row (not on a button, link or menu) does something else, e.g. opens a side panel. */
@@ -159,6 +170,7 @@ export function DataTable<T>({
   message,
   renderDetails,
   subRows,
+  rowToggle,
   rowClickOpens,
   onRowClick,
   selection,
@@ -519,9 +531,9 @@ export function DataTable<T>({
   const minTableWidth = visibleCols.reduce((sum, c) => {
     const px = c.width?.endsWith("px") ? Number.parseFloat(c.width) : NaN;
     return sum + (Number.isFinite(px) ? px : (c.minWidth ?? (c.width ? 120 : 240)));
-  }, 0) + (renderDetails || subRows ? 40 : 0) + (selection ? 40 : 0) + (renderRowActions ? 48 : 0);
+  }, 0) + (renderDetails || subRows || rowToggle ? 40 : 0) + (selection ? 40 : 0) + (renderRowActions ? 48 : 0);
   // The pinned ▸ column: rows open to a details panel and / or their child rows.
-  const expandable = Boolean(renderDetails || subRows);
+  const expandable = Boolean(renderDetails || subRows || rowToggle);
   const colSpan = visible.length + (expandable ? 1 : 0) + (selection ? 1 : 0) + (renderRowActions ? 1 : 0);
   // Selection: the header box covers the rows on this page.
   const pageKeys = rows?.map(rowKey) ?? [];
@@ -793,7 +805,10 @@ export function DataTable<T>({
                   ))
                 : rows.map((row) => {
                     const key = rowKey(row);
-                    const isOpen = openKey === key;
+                    const isOpen = rowToggle ? rowToggle.open(row) : openKey === key;
+                    // A page-run tree opens many rows: no grey band for them.
+                    const openBand = isOpen && !rowToggle;
+                    const arrowLabel = rowToggle?.label?.(row, isOpen) ?? (isOpen ? "Hide details" : "Show details");
                     const checked = selection?.selected.has(key) ?? false;
                     const detailsId = `dt-${tableId}-${key}`;
                     return (
@@ -811,13 +826,13 @@ export function DataTable<T>({
                                 }
                               : undefined
                           }
-                          data-open={isOpen || rowSelected?.(row) || undefined}
+                          data-open={openBand || rowSelected?.(row) || undefined}
                           data-tint={rowTint?.(row) || undefined}
                           data-checked={checked || undefined}
                           className={cn(
                             "group/row",
                             ((rowClickOpens && expandable) || onRowClick) && "cursor-pointer",
-                            isOpen || rowSelected?.(row) ? "[&>td]:bg-muted/55" : checked ? "[&>td]:bg-primary-soft" : "hover:[&>td]:bg-muted/40",
+                            openBand || rowSelected?.(row) ? "[&>td]:bg-muted/55" : checked ? "[&>td]:bg-primary-soft" : "hover:[&>td]:bg-muted/40",
                             !rowSelected?.(row) && !checked && rowClassName?.(row),
                             rowFaded?.(row) && "[&>td:not([data-pin])>*]:opacity-55",
                             rowTint?.(row) && "[&>td]:bg-primary-soft [&>td]:transition-colors [&>td]:duration-700"
@@ -830,13 +845,14 @@ export function DataTable<T>({
                           )}
                           {expandable && (
                             <td data-pin className="h-(--dt-row) border-b p-0 text-center align-middle">
-                              <TableTip label={isOpen ? "Hide details" : "Show details"}>
+                              {rowToggle && !rowToggle.canOpen(row) ? null : (
+                              <TableTip label={arrowLabel}>
                                 <button
                                   type="button"
                                   aria-expanded={isOpen}
-                                  aria-controls={isOpen ? detailsId : undefined}
-                                  aria-label={isOpen ? "Hide details" : "Show details"}
-                                  onClick={() => toggle(key)}
+                                  aria-controls={isOpen && !rowToggle ? detailsId : undefined}
+                                  aria-label={arrowLabel}
+                                  onClick={() => (rowToggle ? rowToggle.onToggle(row) : toggle(key))}
                                   className={cn(
                                     "inline-grid size-6 place-items-center rounded-[calc(var(--radius-control)*0.8)] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:size-11",
                                     isOpen && "bg-muted text-foreground"
@@ -845,6 +861,7 @@ export function DataTable<T>({
                                   <IconChevronRight className={cn("size-3.5 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} />
                                 </button>
                               </TableTip>
+                              )}
                             </td>
                           )}
                           {visibleCols.map((c) => (
