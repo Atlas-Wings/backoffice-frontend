@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/app/page-ui";
 import { ConfigSheet, FIELD, Field, Section, SheetAlert } from "@/components/app/config/sheet-kit";
 import { effectiveForm, walk } from "@/components/app/config/category-tree";
-import { ConfigFilterBar, ConfigPhone, day, IconCloudCross, IconEdit, IconForm, IconLogB, IconSearchStatus, MainButton, PAGE_SIZE, RowMenu, SMALL, useClientTable, type FilterSpec, type MenuItem } from "@/components/app/config/kit";
+import { ConfigFilterBar, ConfigPhone, day, detailsGrid, HEAD, KV, IconCloudCross, IconEdit, IconForm, IconLogB, IconSearchStatus, MainButton, PAGE_SIZE, RowMenu, SMALL, useClientTable, type FilterSpec, type MenuItem } from "@/components/app/config/kit";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconRefresh } from "@/components/app/data-table/dt-icons";
@@ -27,6 +27,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { bookingFormsApi, FORM_DESCRIPTION_MAX, FORM_KEY, FORM_KEY_MAX, FORM_NAME_MAX, setBookingFormsCache, type BookingFormItem } from "@/lib/booking-forms";
 import { actionLogUrl, CONFIG_PATHS, toList, type Category } from "@/lib/config";
+import { formatDateTime } from "@/lib/users";
 import { cn } from "@/lib/utils";
 import { FormSettingsView } from "./form-settings-view";
 import { preloadTransfer, TransferTab } from "./transfer-tab";
@@ -36,7 +37,8 @@ import { Textarea } from "@/components/app/textarea";
 // Configuration › Form settings (batch-5 §5, batch-9 §3): Users-style tabs Settings | Forms (?tab=forms).
 // Forms: a real data table like the other lists. Name, Key, URL (opens in a new tab), Categories (the
 // count, a link to Categories filtered on it), Active (asks first when categories use it), Updated.
-// "New form" sheet; row menu Edit / Delete (Delete only when no category uses it).
+// "New form" sheet; row menu Edit / Delete (Delete only when no category uses it). The row arrow opens its
+// details (like Users): the form's facts and Edit, which opens its settings sheet.
 
 
 
@@ -195,6 +197,53 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
       ...(may.edit ? (["separator", { label: "Delete", icon: <IconTrashB />, destructive: true, disabled: n > 0, reason: n > 0 ? `${categoriesWord(n)} ${n === 1 ? "uses" : "use"} it. Move ${n === 1 ? "it" : "them"} to another form first.` : undefined, onClick: () => setAsking(f) }] as MenuItem[]) : []),
     ];
   };
+  /** The opened row (Users look): the form's facts, then Edit (its settings sheet). No delete here. */
+  const details = (stacked: boolean) =>
+    function renderForm(f: BookingFormItem) {
+      const none = <span className="text-muted-foreground">—</span>;
+      return (
+        <div className={detailsGrid(stacked)}>
+          <section aria-label="Form" className="min-w-0">
+            <h3 className={HEAD}>Form</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Name</dt>
+              <dd className="min-w-0 truncate font-medium">{f.name}</dd>
+              <dt className="text-muted-foreground">Description</dt>
+              <dd className="min-w-0 truncate">{f.description || none}</dd>
+              <dt className="text-muted-foreground">Key</dt>
+              <dd className="min-w-0">
+                <KeyChip k={f.key} />
+              </dd>
+              <dt className="text-muted-foreground">Link</dt>
+              <dd className="min-w-0">{f.url ? <UrlLink url={f.url} /> : none}</dd>
+              <dt className="text-muted-foreground">Categories</dt>
+              <dd className="min-w-0">{catCell(f)}</dd>
+            </dl>
+          </section>
+          <section aria-label="Status" className="min-w-0">
+            <h3 className={HEAD}>Status</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Active</dt>
+              <dd>{f.active ? "On · customers can book on it" : <span className="text-muted-foreground">Off · its categories are hidden</span>}</dd>
+              <dt className="text-muted-foreground">Last change</dt>
+              <dd className="tabular-nums">
+                {f.updatedAt ? formatDateTime(f.updatedAt) : none}
+                {f.updatedAt && f.updatedBy?.name && <span className="text-muted-foreground"> by {f.updatedBy.name}</span>}
+              </dd>
+            </dl>
+            {may.edit && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Button variant="outline" size="sm" onClick={() => open(f)}>
+                  <IconEdit />
+                  Edit
+                </Button>
+              </div>
+            )}
+          </section>
+        </div>
+      );
+    };
+
   const columns: DataTableColumn<BookingFormItem>[] = [
     {
       id: "name",
@@ -266,6 +315,7 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
         rowKey={(f) => f.key}
         message={message}
         renderRowActions={(f) => (menu(f).length ? <RowMenu name={f.name} items={menu(f)} /> : null)}
+        renderDetails={details(false)}
         rowFaded={(f) => !f.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
@@ -297,6 +347,7 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
               </span>
             ),
             menu: menu(f).length ? <RowMenu name={f.name} items={menu(f)} /> : null,
+            details: details(true)(f),
           })) ?? null
         }
       />

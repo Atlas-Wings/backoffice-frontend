@@ -7,9 +7,12 @@ import {
   ConfigFilterBar,
   ConfigPhone,
   day,
+  detailsGrid,
+  HEAD,
   IconCloudCross,
   IconEdit,
   IconSearchStatus,
+  KV,
   MainButton,
   PAGE_SIZE,
   RowMenu,
@@ -31,6 +34,7 @@ import { PopoverSwitch } from "@/components/app/popover-switch";
 import { useLoad } from "@/components/app/products/parts";
 import { IconTrash } from "@/components/app/products/icons";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/users";
 import { byName, kindLabel, LEGAL_KINDS, legalApi, type LegalRow } from "@/lib/legal";
 import { IconLegal } from "./icons";
 
@@ -75,7 +79,8 @@ function KindTag({ row }: { row: LegalRow }) {
 /**
  * Configuration › Legal pages (design/legal-pages): the shared table, like Brands (search,
  * Type and Active filters, pager, Reload, phone cards). Title · Type · URL · Applies to · Active · Updated.
- * A row opens the editor; ⋯ Edit, Delete. Buttons follow legal.create / edit / delete.
+ * The row arrow opens its details (like Users): the page's facts and Edit (or Open), which goes to
+ * the editor. ⋯ Edit, Delete. Buttons follow legal.create / edit / delete.
  */
 export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
   const router = useRouter();
@@ -119,6 +124,47 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
     ) : (
       <span className="text-muted-foreground">—</span>
     );
+
+  /** The opened row (Users look): the page's facts, then Edit (Open without legal.edit) → the editor. No delete here. */
+  const details = (stacked: boolean) =>
+    function renderLegal(l: LegalRow) {
+      const none = <span className="text-muted-foreground">—</span>;
+      return (
+        <div className={detailsGrid(stacked)}>
+          <section aria-label="Legal page" className="min-w-0">
+            <h3 className={HEAD}>Legal page</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Title</dt>
+              <dd className="min-w-0 truncate font-medium">{l.title}</dd>
+              <dt className="text-muted-foreground">Type</dt>
+              <dd>{l.kind ? kindLabel(l.kind) : none}</dd>
+              <dt className="text-muted-foreground">URL</dt>
+              <dd className="min-w-0 truncate font-mono">{l.slug}</dd>
+              <dt className="text-muted-foreground">Applies to</dt>
+              <dd className="min-w-0 truncate">{l.brand ? l.brand.name : "All brands"}</dd>
+            </dl>
+          </section>
+          <section aria-label="Status" className="min-w-0">
+            <h3 className={HEAD}>Status</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Active</dt>
+              <dd>{l.active ? "On · the websites show it" : <span className="text-muted-foreground">Off · the websites don&apos;t show it</span>}</dd>
+              <dt className="text-muted-foreground">Last edited</dt>
+              <dd className="tabular-nums">
+                {l.updatedAt ? formatDateTime(l.updatedAt) : none}
+                {l.updatedAt && byName(l.updatedBy) && <span className="text-muted-foreground"> by {byName(l.updatedBy)}</span>}
+              </dd>
+            </dl>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => open(l)}>
+                <IconEdit />
+                {can.edit ? "Edit" : "Open"}
+              </Button>
+            </div>
+          </section>
+        </div>
+      );
+    };
 
   const columns: DataTableColumn<LegalRow>[] = [
     {
@@ -215,6 +261,7 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
         rowKey={(l) => l.id}
         message={message}
         renderRowActions={(l) => <RowMenu name={l.title} items={menu(l)} />}
+        renderDetails={details(false)}
         rowFaded={(l) => !l.active}
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
@@ -246,6 +293,7 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
               </span>
             ),
             menu: <RowMenu name={l.title} items={menu(l)} />,
+            details: details(true)(l),
           })) ?? null
         }
       />
