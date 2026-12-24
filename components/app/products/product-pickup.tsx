@@ -174,8 +174,8 @@ export function PickupBlock({ option: o, issues, onChange }: { option: OptionRow
                             />
                             {en && <Err text={en} />}
                           </span>
-                          <Tip label="Delete this place">
-                            <button type="button" aria-label={`Delete place ${i + 1}`} onClick={() => set({ places: p.places.filter((y) => y.key !== x.key) })} className={ICON_BTN}>
+                          <Tip label="Remove this place">
+                            <button type="button" aria-label={`Remove place ${i + 1}`} onClick={() => set({ places: p.places.filter((y) => y.key !== x.key) })} className={ICON_BTN}>
                               <IconTrash className="size-4" />
                             </button>
                           </Tip>
@@ -315,8 +315,8 @@ export function RadiusZones({ value, onChange, err, invalid, mapLabel }: { value
                   <MoneyBox value={r.price} onChange={(v) => onChange({ rings: rings.map((y) => (y.key === r.key ? { ...y, price: v } : y)) })} placeholder="Free" label={`Ring ${i + 1} price`} invalid={Boolean(ep)} />
                   {ep && <Err text={ep} />}
                 </span>
-                <Tip label="Delete this ring">
-                  <button type="button" aria-label={`Delete ring ${i + 1}`} onClick={() => onChange({ rings: rings.filter((y) => y.key !== r.key) })} className={ICON_BTN}>
+                <Tip label="Remove this ring">
+                  <button type="button" aria-label={`Remove ring ${i + 1}`} onClick={() => onChange({ rings: rings.filter((y) => y.key !== r.key) })} className={ICON_BTN}>
                     <IconTrash className="size-4" />
                   </button>
                 </Tip>

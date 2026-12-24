@@ -7,7 +7,6 @@ import { PageHeader } from "@/components/app/page-ui";
 import { ConfigSheet, FIELD, Field, Section, SheetAlert } from "@/components/app/config/sheet-kit";
 import { effectiveForm, walk } from "@/components/app/config/category-tree";
 import { ConfigFilterBar, ConfigPhone, day, detailsGrid, HEAD, KV, IconCloudCross, IconEdit, IconForm, IconLogB, IconSearchStatus, MainButton, PAGE_SIZE, RowMenu, SMALL, useClientTable, type FilterSpec, type MenuItem } from "@/components/app/config/kit";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { DataTable } from "@/components/app/data-table/data-table";
 import { IconRefresh } from "@/components/app/data-table/dt-icons";
 import { FillPage } from "@/components/app/data-table/fill-page";
@@ -37,7 +36,7 @@ import { Textarea } from "@/components/app/textarea";
 // Configuration › Form settings (batch-5 §5, batch-9 §3): Users-style tabs Settings | Forms (?tab=forms).
 // Forms: a real data table like the other lists. Name, Key, URL (opens in a new tab), Categories (the
 // count, a link to Categories filtered on it), Active (asks first when categories use it), Updated.
-// "New form" sheet; row menu Edit / Delete (Delete only when no category uses it). The row arrow opens its
+// "New form" sheet; row menu Edit / Show in action log (owner rule: no Delete). The row arrow opens its
 // details (like Users): the form's facts and Edit, which opens its settings sheet.
 
 
@@ -143,7 +142,6 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
   // The server's count when it sends one; else counted from the categories (the form each one really uses).
   const categories = useLoad(loadCategories, [], cache.categories);
   const [sheet, setSheet] = useState<{ open: boolean; item: BookingFormItem | null; n: number }>({ open: false, item: null, n: 0 });
-  const [asking, setAsking] = useState<BookingFormItem | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const say = (text: ReactNode) => setToast({ id: Date.now(), text });
   const countOf = (f: BookingFormItem) => {
@@ -189,14 +187,11 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
       />
     );
   };
-  const menu = (f: BookingFormItem): MenuItem[] => {
-    const n = countOf(f);
-    return [
-      ...(may.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(f) }] : []),
-      ...(may.log ? [{ label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(f.key)) }] : []),
-      ...(may.edit ? (["separator", { label: "Delete", icon: <IconTrashB />, destructive: true, disabled: n > 0, reason: n > 0 ? `${categoriesWord(n)} ${n === 1 ? "uses" : "use"} it. Move ${n === 1 ? "it" : "them"} to another form first.` : undefined, onClick: () => setAsking(f) }] as MenuItem[]) : []),
-    ];
-  };
+  // Owner rule: no Delete anywhere in the back office; the Active switch turns a form off.
+  const menu = (f: BookingFormItem): MenuItem[] => [
+    ...(may.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(f) }] : []),
+    ...(may.log ? [{ label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(f.key)) }] : []),
+  ];
   /** The opened row (Users look): the form's facts, then Edit (its settings sheet). No delete here. */
   const details = (stacked: boolean) =>
     function renderForm(f: BookingFormItem) {
@@ -364,39 +359,8 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
           say(created ? `${f.name} is created.` : `${f.name} is saved.`);
         }}
       />
-      {asking && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setAsking(null)}
-          title={`Delete “${asking.name}”?`}
-          description="No category uses it. Its key can't be used again until it is gone. This can't be undone."
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
-          destructive
-          onConfirm={async () => {
-            try {
-              await bookingFormsApi.remove(asking.key);
-              forms.setData((l) => l?.filter((x) => x.key !== asking.key) ?? l);
-              setBookingFormsCache(null);
-              say(`${asking.name} is deleted.`);
-            } catch (err) {
-              say(err instanceof ApiError && err.code === "booking_form_in_use" ? `${asking.name} is used by categories now. Move them first.` : errorMessage(err));
-            }
-            setAsking(null);
-          }}
-        />
-      )}
       <TableToast toast={toast} onClose={() => setToast(null)} />
     </FillPage>
-  );
-}
-
-/** A trash icon for the row menu (the config kit has none). */
-function IconTrashB({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className={cn("size-4 shrink-0", className)} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
-    </svg>
   );
 }
 

@@ -2,7 +2,6 @@
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import {
   ConfigFilterBar,
   ConfigPhone,
@@ -35,7 +34,6 @@ import { PopoverSwitch } from "@/components/app/popover-switch";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/app/tip";
 import { cn } from "@/lib/utils";
-import { ApiError } from "@/lib/api";
 import { actionLogUrl } from "@/lib/config";
 import { destinationsApi, labelsApi } from "@/lib/labels";
 import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductStatsLine } from "@/lib/products";
@@ -43,7 +41,7 @@ import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
 import { useBookingLink } from "./booking-link";
 import { NewProductMenu } from "./new-product-menu";
 import { transferHref, transferLink } from "@/lib/transfer-products";
-import { IconCalendarB, IconLink, IconProducts, IconTick, IconTrash } from "./icons";
+import { IconCalendarB, IconLink, IconProducts, IconTick } from "./icons";
 import { ColourDot, LabelChips } from "./labels";
 import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, useOptions } from "./parts";
 
@@ -103,7 +101,7 @@ const noun: [string, string] = ["product", "products"];
 /**
  * Products list (design/products/v1 §1): the shared table. Product (thumb + name +
  * overview) · Category path · Price from · Requests · Active (OFF asks in the
- * popover). ⋯: Edit · Calendar · Show in action log · Delete (only with 0 requests).
+ * popover). ⋯: Edit · Calendar · Show in action log (owner rule: no Delete; the Active switch turns it off).
  */
 /** `owner`: shows "Copy booking link" (the brands list is Owner only for now). */
 export function ProductsView({ loading: forceLoading, owner = false }: { loading?: boolean; owner?: boolean }) {
@@ -148,7 +146,6 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const destList = useLoad(() => (forceLoading ? new Promise<never>(() => {}) : destinationsApi.list()));
   const [dests, setDests] = useState<string[]>([]);
   const [destOpen, setDestOpen] = useState(false);
-  const [asking, setAsking] = useState<ProductRow | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
@@ -225,16 +222,8 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
     // Transfers: no calendar and no day-trip booking link (the transfer page has its own link).
     ...(p.type === "TRANSFER" ? [] : [{ label: "Calendar", icon: <IconCalendarB />, onClick: () => router.push(`/products/${p.id}/calendar`) }]),
     ...(owner && p.type !== "TRANSFER" ? [{ label: "Copy booking link", icon: <IconLink />, onClick: () => void link.copy(p) }] : []),
+    // Owner rule: no Delete anywhere in the back office; the Active switch turns a product off.
     { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(p.id)) },
-    "separator",
-    {
-      label: "Delete",
-      icon: <IconTrash />,
-      destructive: true,
-      disabled: p.requestCount > 0,
-      reason: p.requestCount > 0 ? `It has ${count(p.requestCount)} ${p.requestCount === 1 ? "request" : "requests"}. Turn it off instead.` : undefined,
-      onClick: () => setAsking(p),
-    },
   ];
 
   const columns: DataTableColumn<ProductRow>[] = [
@@ -596,46 +585,6 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
           })) ?? null
         }
       />
-      {asking && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setAsking(null)}
-          title={`Delete “${asking.name}”?`}
-          description="It has no requests, so it can be deleted. Its photos, prices and extras are deleted too. This can't be undone."
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
-          destructive
-          onConfirm={async () => {
-            try {
-              await productsApi.remove(asking.id);
-            } catch (err) {
-              // Someone made a request meanwhile: it can't be deleted any more.
-              if (err instanceof ApiError && err.code === "product_has_requests") throw new ApiError(409, err.code, "It has requests now. Turn it off instead.");
-              throw err;
-            }
-            products.setData((list) => list?.filter((p) => p.id !== asking.id) ?? list);
-            say(`${asking.name} is deleted.`);
-          }}
-        >
-          <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground">
-            Want to keep it for later?{" "}
-            <button
-              type="button"
-              className="font-medium text-foreground underline-offset-2 hover:underline"
-              onClick={async () => {
-                const p = asking;
-                setAsking(null);
-                await productsApi.setActive(p.id, false);
-                patch(p.id, { active: false });
-                say(`${p.name} is off.`);
-              }}
-            >
-              Turn it off instead
-            </button>
-            .
-          </p>
-        </ConfirmDialog>
-      )}
       <TableToast toast={toast} onClose={() => setToast(null)} />
       {link.dialog}
     </>

@@ -2,7 +2,6 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import {
   ConfigFilterBar,
   ConfigPhone,
@@ -32,7 +31,6 @@ import { PageHeader } from "@/components/app/page-ui";
 import { useCanMany } from "@/components/app/permissions";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { useLoad } from "@/components/app/products/parts";
-import { IconTrash } from "@/components/app/products/icons";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/users";
 import { byName, kindLabel, LEGAL_KINDS, legalApi, type LegalRow } from "@/lib/legal";
@@ -80,13 +78,12 @@ function KindTag({ row }: { row: LegalRow }) {
  * Configuration › Legal pages (design/legal-pages): the shared table, like Brands (search,
  * Type and Active filters, pager, Reload, phone cards). Title · Type · URL · Applies to · Active · Updated.
  * The row arrow opens its details (like Users): the page's facts and Edit (or Open), which goes to
- * the editor. ⋯ Edit, Delete. Buttons follow legal.create / edit / delete.
+ * the editor. ⋯ Edit (owner rule: no Delete). Buttons follow legal.create / edit.
  */
 export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
   const router = useRouter();
-  const can = useCanMany({ create: "legal.create", edit: "legal.edit", remove: "legal.delete" });
+  const can = useCanMany({ create: "legal.create", edit: "legal.edit" });
   const pages = useLoad(() => (forceLoading ? new Promise<LegalRow[]>(() => {}) : legalApi.list()));
-  const [asking, setAsking] = useState<LegalRow | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: string) => setToast({ id: ++seq.current, text }), []);
@@ -111,10 +108,8 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
       say={say}
     />
   );
-  const menu = (l: LegalRow): MenuItem[] => [
-    { label: can.edit ? "Edit" : "Open", icon: <IconEdit />, onClick: () => open(l) },
-    ...(can.remove ? ["separator" as const, { label: "Delete", icon: <IconTrash />, destructive: true, onClick: () => setAsking(l) }] : []),
-  ];
+  // Owner rule: no Delete anywhere in the back office; the Active switch hides a page.
+  const menu = (l: LegalRow): MenuItem[] => [{ label: can.edit ? "Edit" : "Open", icon: <IconEdit />, onClick: () => open(l) }];
   const updated = (l: LegalRow, compact: boolean) =>
     l.updatedAt ? (
       <span className="flex min-w-0 flex-col leading-tight">
@@ -298,23 +293,6 @@ export function LegalList({ loading: forceLoading }: { loading?: boolean }) {
           })) ?? null
         }
       />
-      {asking && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setAsking(null)}
-          title={`Delete “${asking.title}”?`}
-          description="The websites stop showing it at once. This can't be undone. To hide it for now, turn it off instead."
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
-          destructive
-          onConfirm={async () => {
-            const l = asking;
-            await legalApi.remove(l.id);
-            pages.setData((x) => x?.filter((y) => y.id !== l.id) ?? x);
-            say(`${l.title} is deleted.`);
-          }}
-        />
-      )}
       <TableToast toast={toast} onClose={() => setToast(null)} />
     </>
   );

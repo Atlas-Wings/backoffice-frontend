@@ -112,8 +112,8 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                   <TimeSelect value={w.from} slots={slots} rangeOnly={o.schedMode === "open"} onChange={(from) => setWin(w.key, { from })} label={`Window ${i + 1} from`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
                   <span className="text-xs text-muted-foreground">to</span>
                   <TimeSelect value={w.to} slots={slots} rangeOnly={o.schedMode === "open"} onChange={(to) => setWin(w.key, { to })} label={`Window ${i + 1} to`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
-                  <Tip label="Delete this window">
-                    <button type="button" aria-label={`Delete window ${i + 1}`} onClick={() => onChange({ windows: o.windows.filter((x) => x.key !== w.key) })} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
+                  <Tip label="Remove this window">
+                    <button type="button" aria-label={`Remove window ${i + 1}`} onClick={() => onChange({ windows: o.windows.filter((x) => x.key !== w.key) })} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
                       <IconTrash className="size-4" />
                     </button>
                   </Tip>

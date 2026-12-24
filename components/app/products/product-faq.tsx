@@ -130,8 +130,8 @@ export function FaqSection({ draft, set, issues, changed, bad }: SectionProps & 
                 <button type="button" aria-label={`Move ${label} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)} className={cn(MOVE_BTN, "md:hidden")}>
                   <IconArrowDown className="size-4" />
                 </button>
-                <Tip label="Delete this question">
-                  <button type="button" aria-label={`Delete ${label}`} onClick={() => set("faqs", (l) => l.filter((x) => x.key !== f.key))} className={MOVE_BTN}>
+                <Tip label="Remove this question">
+                  <button type="button" aria-label={`Remove ${label}`} onClick={() => set("faqs", (l) => l.filter((x) => x.key !== f.key))} className={MOVE_BTN}>
                     <IconTrash className="size-4" />
                   </button>
                 </Tip>
@@ -144,7 +144,7 @@ export function FaqSection({ draft, set, issues, changed, bad }: SectionProps & 
             <IconPlus />
             Add question
           </Button>
-          {full && <span className={NOTE}>{FAQ_MAX} questions at most. Delete one to add another.</span>}
+          {full && <span className={NOTE}>{FAQ_MAX} questions at most. Remove one to add another.</span>}
         </span>
       </div>
     </Card>

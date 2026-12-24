@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { ConfigSheet, FIELD, Field, Section, SheetAlert } from "@/components/app/config/sheet-kit";
 import {
   ConfigFilterBar,
@@ -31,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, errorMessage } from "@/lib/api";
 import { byName, colourName, DEFAULT_LABEL_COLOUR, isHexColour, LABEL_COLOURS, TAG_KINDS, tagApi, type LabelColour, type LabelItem, type TagColour, type TagKind } from "@/lib/labels";
-import { IconLabels, IconTrash } from "./icons";
+import { IconLabels } from "./icons";
 import { ColourDot, ColourPicker, LabelChip } from "./labels";
 import { useLoad } from "./parts";
 
@@ -56,17 +55,16 @@ const products = (n: number) => `${count(n)} ${n === 1 ? "product" : "products"}
 /**
  * Workspace › Products › Labels (design/labels): the shared table, like Categories and
  * Vehicle classes (search, filters, pager, Reload, phone cards). Name (the chip) ·
- * Colour · Products · Active (OFF asks; products keep it) · ⋯ Edit, Delete.
- * Buttons follow the permissions: labels.create, labels.edit, labels.delete.
+ * Colour · Products · Active (OFF asks; products keep it) · ⋯ Edit (owner rule: no Delete).
+ * Buttons follow the permissions: labels.create, labels.edit.
  */
 export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { loading?: boolean; /** batch-5 §4: Labels or Destinations (the same page). */ kind?: TagKind; /** The Labels | Destinations tabs, under the header. */ tabs?: ReactNode }) {
   const K = TAG_KINDS[kind];
   const api = tagApi(kind);
   const noun: [string, string] = [K.one, K.many];
-  const can = useCanMany({ create: `${K.perm}.create`, edit: `${K.perm}.edit`, remove: `${K.perm}.delete` });
+  const can = useCanMany({ create: `${K.perm}.create`, edit: `${K.perm}.edit` });
   const labels = useLoad(() => (forceLoading ? new Promise<LabelItem[]>(() => {}) : api.list()), [kind]);
   const [sheet, setSheet] = useState<{ open: boolean; item: LabelItem | null; n: number }>({ open: false, item: null, n: 0 });
-  const [asking, setAsking] = useState<LabelItem | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: string) => setToast({ id: ++seq.current, text }), []);
@@ -91,12 +89,9 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
       say={say}
     />
   );
-  const menu = (l: LabelItem): MenuItem[] => [
-    ...(can.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(l) }] : []),
-    ...(can.edit && can.remove ? ["separator" as const] : []),
-    ...(can.remove ? [{ label: "Delete", icon: <IconTrash />, destructive: true, onClick: () => setAsking(l) }] : []),
-  ];
-  const hasMenu = can.edit || can.remove;
+  // Owner rule: no Delete anywhere in the back office; the Active switch turns one off.
+  const menu = (l: LabelItem): MenuItem[] => [...(can.edit ? [{ label: "Edit", icon: <IconEdit />, onClick: () => open(l) }] : [])];
+  const hasMenu = can.edit;
 
   const columns: DataTableColumn<LabelItem>[] = [
     {
@@ -217,28 +212,6 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
           })) ?? null
         }
       />
-      {asking && (
-        <ConfirmDialog
-          open
-          onOpenChange={(o) => !o && setAsking(null)}
-          title={asking.productCount > 0 ? `Remove from ${products(asking.productCount)}?` : `Delete “${asking.name}”?`}
-          description={
-            asking.productCount > 0
-              ? `“${asking.name}” is on ${products(asking.productCount)}. Deleting it removes it from them. This can't be undone.`
-              : "No product has it. This can't be undone."
-          }
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
-          destructive
-          onConfirm={async () => {
-            const l = asking;
-            const res = await api.remove(l.id);
-            labels.setData((x) => x?.filter((y) => y.id !== l.id) ?? x);
-            const n = res?.removedFromProducts ?? 0;
-            say(n > 0 ? `${l.name} is deleted and removed from ${products(n)}.` : `${l.name} is deleted.`);
-          }}
-        />
-      )}
       <LabelSheet
         kind={kind}
         key={sheet.n}
