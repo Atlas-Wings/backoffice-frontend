@@ -18,34 +18,30 @@ import { Err } from "@/components/app/products/product-fields";
 import { Tip } from "@/components/app/tip";
 import { UnsavedBar, useLeaveWarning } from "@/components/app/unsaved-bar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ApiError, errorMessage } from "@/lib/api";
 import {
-  blockTag,
   emailTemplatesApi,
   HTML_MAX,
   SUBJECT_MAX,
   WITH_BOOKING,
   type Rendered,
-  type TemplateBlock,
   type TemplateContent,
   type TemplateDetail,
-  type TemplateVar,
 } from "@/lib/email-templates";
 import { cn } from "@/lib/utils";
 import { CodeBox, Counter, type CodeBoxHandle } from "./code-box";
-import { IconReset, IconSendTest } from "./icons";
+import { IconReset, IconSendTest, IconVariable } from "./icons";
 import { AudienceTag, EMAIL_TEMPLATES, StatusTag } from "./template-list";
+import { ValuesDialog } from "./values-dialog";
 
 const dayTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Casablanca", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-/** The HTML on the left, the live preview on the right (wide screens); one under the other below 1024px. */
+/** Subject + HTML on the left half, the live preview on the right half (wide screens); one under the other below 1024px (preview below). */
 const SPLIT = "grid grid-cols-2 gap-4 max-lg:grid-cols-1";
 const CARD = "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card";
 const STRIP = "flex min-h-[calc(var(--aw-px)*40)] flex-wrap items-center justify-between gap-2 border-b px-3 py-1.5";
 const LABEL = "text-[calc(var(--aw-px)*13)] font-medium";
 const HELP = "text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] leading-snug text-muted-foreground";
-const CHIP = "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 font-mono text-[calc(var(--aw-px)*11.5)] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-md:h-9";
 /** Debounce of the server preview while typing. */
 const PREVIEW_MS = 400;
 const contentOf = (t: TemplateDetail): TemplateContent => t.override ?? t.default;
@@ -72,16 +68,17 @@ function reasonsOf(err: unknown): Problems {
   }
   for (const k of ["subject", "html"] as const) {
     const parts = [...other[k]];
-    if (unknown[k].length) parts.unshift(`Not part of this email: ${[...new Set(unknown[k])].join(", ")}. Use the variables above`);
+    if (unknown[k].length) parts.unshift(`Not part of this email: ${[...new Set(unknown[k])].join(", ")}. Use the Values button under the HTML`);
     if (parts.length) out[k] = `${parts.join(". ")}.`;
   }
   return out;
 }
 
 /**
- * Configuration › Email templates › one email (design/batch-22 FINAL): Subject, the variables panel
- * (values, blocks, "Show only if…"), the HTML on the left and the server's preview on the right
- * (Desktop / Phone, sample data or a booking), Send me a test, Reset to default (asks), the save bar.
+ * Configuration › Email templates › one email (design/batch-22 FINAL; owner layout 2026-12-25): Subject and
+ * the HTML on the left half, the server's preview on the right half (Desktop / Phone, sample data or a booking).
+ * The values are in a dialog (the Values button next to the HTML counter). Reset to default (asks) and
+ * Send me a test are icon buttons with a tooltip. No Delete (owner rule).
  */
 export function TemplateEditor({ templateKey, loading: forceLoading }: { templateKey: string; loading?: boolean }) {
   const router = useRouter();
@@ -126,13 +123,12 @@ function Editor({ initial }: { initial: TemplateDetail }) {
   const [view, setView] = useState<"desktop" | "phone">("desktop");
   const [askReset, setAskReset] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [valuesOpen, setValuesOpen] = useState(false);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: string) => setToast({ id: ++seq.current, text }), []);
   const subjectRef = useRef<HTMLInputElement>(null);
   const htmlRef = useRef<CodeBoxHandle>(null);
-  // Where a variable goes: the last box the owner was in (the HTML at first).
-  const lastField = useRef<Field>("html");
 
   // "Preview with a booking": only for the booking emails; "" = the sample data.
   const withBooking = WITH_BOOKING.includes(saved.key);
@@ -183,20 +179,6 @@ function Editor({ initial }: { initial: TemplateDetail }) {
     setError(null);
     setServer((s) => (s[k] ? { ...s, [k]: undefined } : s));
   };
-
-  /** A value into the box last used (Subject or HTML), at the cursor. */
-  function insertValue(text: string) {
-    if (lastField.current !== "subject") return htmlRef.current?.insert(text);
-    const el = subjectRef.current;
-    if (!el) return;
-    const start = el.selectionStart ?? draft.subject.length;
-    const end = el.selectionEnd ?? draft.subject.length;
-    set("subject", (draft.subject.slice(0, start) + text + draft.subject.slice(end)).slice(0, SUBJECT_MAX));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start + text.length, start + text.length);
-    });
-  }
 
   async function save() {
     if (pending) return;
@@ -280,18 +262,21 @@ function Editor({ initial }: { initial: TemplateDetail }) {
             )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 max-md:w-full max-md:[&>*]:flex-1">
+        {/* Owner: Reset and Send me a test are icons with a tooltip; Save keeps its word. */}
+        <div className="flex gap-2 max-md:w-full">
           {custom && (
-            <Button variant="outline" onClick={() => setAskReset(true)}>
-              <IconReset />
-              Reset to default
-            </Button>
+            <Tip label="Reset to default">
+              <Button variant="outline" size="icon" aria-label="Reset to default" onClick={() => setAskReset(true)}>
+                <IconReset />
+              </Button>
+            </Tip>
           )}
-          <Button variant="outline" onClick={sendTest} disabled={testing}>
-            <IconSendTest />
-            {testing ? "Sending…" : "Send me a test"}
-          </Button>
-          <Button onClick={save} disabled={pending || changes.length === 0}>
+          <Tip label={testing ? "Sending…" : "Send me a test"}>
+            <Button variant="outline" size="icon" aria-label={testing ? "Sending a test" : "Send me a test"} onClick={sendTest} disabled={testing}>
+              <IconSendTest />
+            </Button>
+          </Tip>
+          <Button onClick={save} disabled={pending || changes.length === 0} className="max-md:flex-1">
             {pending ? "Saving…" : "Save"}
           </Button>
         </div>
@@ -304,57 +289,58 @@ function Editor({ initial }: { initial: TemplateDetail }) {
         </p>
       )}
 
-      <div className="mb-4 flex min-w-0 flex-col gap-1.5">
-        <div className="flex items-end justify-between gap-3">
-          <label htmlFor="et-subject" className={LABEL}>
-            Subject
-          </label>
-          <Counter count={draft.subject.length} max={SUBJECT_MAX} id="et-subject-count" />
-        </div>
-        <Input
-          ref={subjectRef}
-          id="et-subject"
-          value={draft.subject}
-          maxLength={SUBJECT_MAX}
-          onFocus={() => (lastField.current = "subject")}
-          onChange={(e) => set("subject", e.target.value)}
-          aria-invalid={shown.subject ? true : undefined}
-          aria-describedby={["et-subject-count", shown.subject ? "et-subject-error" : ""].filter(Boolean).join(" ")}
-        />
-        {shown.subject ? <Err id="et-subject-error" text={shown.subject} /> : <p className={HELP}>Plain text. Values like {"{{customer.firstName}}"} work here too.</p>}
-      </div>
-
-      <Variables
-        vars={saved.variables}
-        blocks={saved.blocks}
-        onValue={(v) => insertValue(`{{${v.name}}}`)}
-        onBlock={(b) => htmlRef.current?.insert(blockTag(b.name))}
-        onIf={(v) => htmlRef.current?.wrap(`{{#if ${v.name}}}`, "{{/if}}", "…")}
-      />
-
       <div ref={fillNode} style={{ minHeight: fillMinH }} className={cn(SPLIT, "lg:h-px")}>
-        <section aria-label="HTML" className={cn(CARD, "max-lg:h-[calc(var(--aw-px)*460)]")}>
-          <div className={STRIP}>
-            <span className={LABEL}>HTML</span>
-            <Counter count={draft.html.length} max={HTML_MAX} id="et-html-count" />
-          </div>
-          <CodeBox
-            ref={htmlRef}
-            id="et-html"
-            label={`${saved.name}: HTML`}
-            value={draft.html}
-            onChange={(v) => set("html", v)}
-            onFocus={() => (lastField.current = "html")}
-            maxLength={HTML_MAX}
-            invalid={Boolean(shown.html)}
-            describedBy={["et-html-count", shown.html ? "et-html-error" : ""].filter(Boolean).join(" ")}
-          />
-          {shown.html && (
-            <div id="et-html-error" className="border-t px-3 py-2">
-              <Err text={shown.html} />
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex items-end justify-between gap-3">
+              <label htmlFor="et-subject" className={LABEL}>
+                Subject
+              </label>
+              <Counter count={draft.subject.length} max={SUBJECT_MAX} id="et-subject-count" />
             </div>
-          )}
-        </section>
+            <Input
+              ref={subjectRef}
+              id="et-subject"
+              value={draft.subject}
+              maxLength={SUBJECT_MAX}
+              onChange={(e) => set("subject", e.target.value)}
+              aria-invalid={shown.subject ? true : undefined}
+              aria-describedby={["et-subject-count", shown.subject ? "et-subject-error" : ""].filter(Boolean).join(" ")}
+            />
+            {shown.subject ? <Err id="et-subject-error" text={shown.subject} /> : <p className={HELP}>Plain text. Values like {"{{customer.firstName}}"} work here too.</p>}
+          </div>
+
+          <section aria-label="HTML" className={cn(CARD, "flex-1 max-lg:h-[calc(var(--aw-px)*460)] max-lg:flex-none")}>
+            <div className={STRIP}>
+              <span className={LABEL}>HTML</span>
+            </div>
+            <CodeBox
+              ref={htmlRef}
+              id="et-html"
+              label={`${saved.name}: HTML`}
+              value={draft.html}
+              onChange={(v) => set("html", v)}
+              maxLength={HTML_MAX}
+              invalid={Boolean(shown.html)}
+              describedBy={["et-html-count", shown.html ? "et-html-error" : ""].filter(Boolean).join(" ")}
+            />
+            {shown.html && (
+              <div id="et-html-error" className="border-t px-3 py-2">
+                <Err text={shown.html} />
+              </div>
+            )}
+            {/* The end of the field: the values dialog button next to the counter. */}
+            <div className="flex min-h-[calc(var(--aw-px)*36)] items-center justify-end gap-2.5 border-t px-2 py-1">
+              <Tip label="Values you can put in the email">
+                <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[calc(var(--aw-px)*12)] max-md:h-9" onMouseDown={(e) => e.preventDefault()} onClick={() => setValuesOpen(true)}>
+                  <IconVariable className="size-3.5" />
+                  Values
+                </Button>
+              </Tip>
+              <Counter count={draft.html.length} max={HTML_MAX} id="et-html-count" />
+            </div>
+          </section>
+        </div>
 
         <section aria-label="Preview" aria-busy={previewing || undefined} className={cn(CARD, "max-lg:h-[calc(var(--aw-px)*600)]")}>
           <div className={STRIP}>
@@ -441,80 +427,30 @@ function Editor({ initial }: { initial: TemplateDetail }) {
           }}
         />
       )}
+      <ValuesDialog
+        open={valuesOpen}
+        onOpenChange={setValuesOpen}
+        vars={saved.variables}
+        blocks={saved.blocks}
+        onInsert={(text) => htmlRef.current?.insert(text)}
+        onWrap={(name) => htmlRef.current?.wrap(`{{#if ${name}}}`, "{{/if}}", "…")}
+        say={say}
+      />
       <TableToast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }
 
-/**
- * The variables panel: Values ({{name}}, Subject or HTML, at the cursor), Blocks ({{block.name}},
- * ready-made HTML, HTML only), and "Show only if…" (wraps the selected HTML in {{#if name}}…{{/if}}).
- */
-function Variables({
-  vars,
-  blocks,
-  onValue,
-  onBlock,
-  onIf,
-}: {
-  vars: TemplateVar[];
-  blocks: TemplateBlock[];
-  onValue: (v: TemplateVar) => void;
-  onBlock: (b: TemplateBlock) => void;
-  onIf: (v: TemplateVar) => void;
-}) {
-  const GROUP = "flex flex-wrap items-center gap-1.5";
-  const NAME = "w-[calc(var(--aw-px)*64)] shrink-0 text-[calc(var(--aw-px)*12)] font-medium max-md:w-full";
-  return (
-    <section aria-label="Variables" className="mb-4 flex flex-col gap-2.5 rounded-[calc(var(--radius)*1.2)] border bg-card px-3 py-2.5">
-      <p className={HELP}>Click to put it where your cursor is. Values work in the Subject and the HTML; blocks and “Show only if” in the HTML.</p>
-      <div className={GROUP}>
-        <span className={NAME}>Values</span>
-        {vars.map((v) => (
-          <Tip key={v.name} label={`${v.description}. Sample: ${v.sample || "(empty)"}`}>
-            <button type="button" onClick={() => onValue(v)} onMouseDown={(e) => e.preventDefault()} className={CHIP}>
-              {`{{${v.name}}}`}
-            </button>
-          </Tip>
-        ))}
-      </div>
-      {blocks.length > 0 && (
-        <div className={GROUP}>
-          <span className={NAME}>Blocks</span>
-          {blocks.map((b) => (
-            <Tip key={b.name} label={b.description}>
-              <button type="button" onClick={() => onBlock(b)} onMouseDown={(e) => e.preventDefault()} className={cn(CHIP, "border-dashed")}>
-                {blockTag(b.name)}
-              </button>
-            </Tip>
-          ))}
-          <DropdownMenu>
-            <DropdownMenuTrigger className={cn(CHIP, "font-sans font-medium data-popup-open:bg-muted")} onMouseDown={(e) => e.preventDefault()}>
-              Show only if…
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-[calc(var(--aw-px)*320)] min-w-[calc(var(--aw-px)*260)] overflow-y-auto">
-              {/* A label must sit in a group (Base UI). */}
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-[calc(var(--aw-px)*11.5)] font-normal whitespace-normal text-muted-foreground">
-                  Wraps the selected HTML: it shows only when this value is not empty.
-                </DropdownMenuLabel>
-                {vars.map((v) => (
-                  <DropdownMenuItem key={v.name} onClick={() => onIf(v)} className="font-mono text-[calc(var(--aw-px)*12)]">
-                    {`{{#if ${v.name}}}`}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** The editor page while it loads: the same header, subject, variables and the two cards. */
+/** The editor page while it loads: the same header, then Subject + HTML on the left and the preview on the right. */
 export function TemplateEditorSkeleton() {
   const [fillNode, fillMinH] = useFillHeight(1.5);
+  const lines = (
+    <div className="flex flex-col gap-2.5 p-4">
+      {[90, 70, 84, 60, 92, 50].map((w, j) => (
+        <Bone key={j} w={`${w}%`} h={9} />
+      ))}
+    </div>
+  );
   return (
     <div data-fill-page className="pb-6" aria-busy="true" aria-label="Loading the email">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -524,39 +460,31 @@ export function TemplateEditorSkeleton() {
           <Bone w={320} h={10} />
         </div>
         <span className="flex gap-2">
-          <Bone w={130} h={32} r={8} />
+          <Bone w={32} h={32} r={8} />
           <Bone w={60} h={32} r={8} />
         </span>
       </div>
-      <div className="mb-4 flex flex-col gap-2">
-        <Bone w={52} h={10} />
-        <Bone w="100%" h={32} r={8} />
-      </div>
-      <div className="mb-4 flex flex-col gap-2.5 rounded-[calc(var(--radius)*1.2)] border bg-card px-3 py-3">
-        <Bone w={360} h={9} />
-        {[7, 5].map((n, j) => (
-          <span key={j} className="flex flex-wrap items-center gap-1.5">
-            <Bone w={48} h={10} className="mr-3" />
-            {Array.from({ length: n }, (_, i) => (
-              <Bone key={i} w={96 + ((i * 29) % 50)} h={26} r={6} />
-            ))}
-          </span>
-        ))}
-      </div>
       <div ref={fillNode} style={{ minHeight: fillMinH }} className={cn(SPLIT, "lg:h-px")}>
-        {[0, 1].map((i) => (
-          <div key={i} className={cn(CARD, "max-lg:h-[calc(var(--aw-px)*420)]")}>
-            <div className={STRIP}>
-              <Bone w={i ? 60 : 40} h={10} />
-              <Bone w={i ? 130 : 80} h={i ? 26 : 9} r={i ? 8 : undefined} />
-            </div>
-            <div className="flex flex-col gap-2.5 p-4">
-              {[90, 70, 84, 60, 92, 50].map((w, j) => (
-                <Bone key={j} w={`${w}%`} h={9} />
-              ))}
-            </div>
+        <div className="flex min-h-0 min-w-0 flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Bone w={52} h={10} />
+            <Bone w="100%" h={32} r={8} />
+            <Bone w={240} h={8} />
           </div>
-        ))}
+          <div className={cn(CARD, "flex-1 max-lg:h-[calc(var(--aw-px)*420)] max-lg:flex-none")}>
+            <div className={STRIP}>
+              <Bone w={40} h={10} />
+            </div>
+            {lines}
+          </div>
+        </div>
+        <div className={cn(CARD, "max-lg:h-[calc(var(--aw-px)*420)]")}>
+          <div className={STRIP}>
+            <Bone w={60} h={10} />
+            <Bone w={130} h={26} r={8} />
+          </div>
+          {lines}
+        </div>
       </div>
     </div>
   );

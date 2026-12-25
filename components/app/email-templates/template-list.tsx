@@ -5,9 +5,12 @@ import {
   ConfigFilterBar,
   ConfigPhone,
   day,
+  detailsGrid,
+  HEAD,
   IconCloudCross,
   IconEdit,
   IconSearchStatus,
+  KV,
   PAGE_SIZE,
   RowMenu,
   SMALL,
@@ -33,17 +36,15 @@ const DESCRIPTION = "Every email the system sends. Change the words and the look
 export const EMAIL_TEMPLATES = "/configuration/email-templates";
 const FILTERS: FilterSpec<TemplateRow>[] = [
   { id: "audience", label: "Sent to", options: AUDIENCES, value: (t) => t.audience },
-  { id: "status", label: "Status", options: [{ value: "custom", label: "Customised" }, { value: "default", label: "Default" }], value: (t) => (t.customised ? "custom" : "default") },
 ];
 const ORDER: Record<Audience, number> = { customer: 0, staff: 1, user: 2 };
 const SORTS = {
   name: (t: TemplateRow) => t.name,
   audience: (t: TemplateRow) => ORDER[t.audience],
-  status: (t: TemplateRow) => (t.customised ? 0 : 1),
   // Newest first on the first click; never edited last.
   updated: (t: TemplateRow) => -(t.updatedAt ? Date.parse(t.updatedAt) : 0),
 };
-const search = (t: TemplateRow) => `${t.name} ${t.trigger} ${audienceLabel(t.audience)} ${t.customised ? "customised" : "default"}`;
+const search = (t: TemplateRow) => `${t.name} ${t.trigger} ${audienceLabel(t.audience)}`;
 const noun: [string, string] = ["email", "emails"];
 
 /** Who gets it: a small tag, one colour per audience. */
@@ -70,8 +71,8 @@ export function StatusTag({ customised }: { customised: boolean }) {
 
 /**
  * Configuration › Email templates (design/batch-22): the shared table like Legal pages (search, Sent to
- * and Status filters, pager, Reload, phone cards). Name (+ when it is sent) · Sent to · Status · Last edited.
- * A row opens the editor. No New / Delete: the list is the emails the system sends.
+ * filter, pager, Reload, phone cards). Name (+ when it is sent) · Sent to · Last edited. Owner: no Status
+ * column; the chevron opens the details (like Promo codes), Edit opens the editor. No New / Delete.
  */
 export function TemplateList({ loading: forceLoading }: { loading?: boolean }) {
   const router = useRouter();
@@ -111,7 +112,6 @@ export function TemplateList({ loading: forceLoading }: { loading?: boolean }) {
       ),
     },
     { id: "audience", label: "Sent to", width: "130px", sortable: true, sort: table.sortOf("audience"), cell: (t) => <AudienceTag audience={t.audience} />, skeleton: (i) => <Bone w={64 - ((i * 7) % 16)} h={20} r={6} /> },
-    { id: "status", label: "Status", width: "140px", sortable: true, sort: table.sortOf("status"), cell: (t) => <StatusTag customised={t.customised} />, skeleton: (i) => <Bone w={i % 3 ? 52 : 84} h={10} /> },
     {
       id: "updated",
       label: "Last edited",
@@ -168,7 +168,8 @@ export function TemplateList({ loading: forceLoading }: { loading?: boolean }) {
         rowKey={(t) => t.key}
         message={message}
         renderRowActions={(t) => <RowMenu name={t.name} items={menu(t)} />}
-        onRowClick={open}
+        renderDetails={(t) => <TemplateDetails t={t} onEdit={open} />}
+        rowClickOpens
         onSort={table.onSort}
         rowHeight={{ comfortable: 58, compact: 36 }}
         filters={<ConfigFilterBar table={table} filters={FILTERS} placeholder="Search emails" />}
@@ -189,18 +190,60 @@ export function TemplateList({ loading: forceLoading }: { loading?: boolean }) {
             faded: false,
             topText: t.name,
             top: <Truncate text={t.name} />,
-            status: <StatusTag customised={t.customised} />,
             line: t.trigger,
-            meta: (
-              <span className="flex min-w-0 flex-1 items-center gap-2 py-2 text-muted-foreground">
-                <AudienceTag audience={t.audience} />
-                {t.updatedAt && <span className="shrink-0 tabular-nums">· {day(t.updatedAt)}</span>}
-              </span>
-            ),
+            status: <AudienceTag audience={t.audience} />,
+            meta: <span className="flex min-w-0 flex-1 items-center gap-2 py-2 text-muted-foreground tabular-nums">{t.updatedAt ? `Edited ${day(t.updatedAt)}` : "Never edited"}</span>,
             menu: <RowMenu name={t.name} items={menu(t)} />,
+            details: <TemplateDetails t={t} onEdit={open} stacked />,
           })) ?? null
         }
       />
     </>
+  );
+}
+
+/**
+ * The opened row (like Promo codes): when it is sent, to whom, which version is used and the subject
+ * (from the email itself, loaded when opened), then Edit. `stacked` = phones (one column, no indent).
+ */
+function TemplateDetails({ t, onEdit, stacked = false }: { t: TemplateRow; onEdit: (t: TemplateRow) => void; stacked?: boolean }) {
+  const one = useLoad(() => emailTemplatesApi.get(t.key), [t.key]);
+  const content = one.data ? (one.data.override ?? one.data.default) : null;
+  return (
+    <div className={detailsGrid(stacked)}>
+      <section aria-label="Email" className="min-w-0">
+        <h3 className={HEAD}>Email</h3>
+        <dl className={KV}>
+          <dt className="text-muted-foreground">Sent when</dt>
+          <dd className="min-w-0">{t.trigger}</dd>
+          <dt className="text-muted-foreground">Sent to</dt>
+          <dd>
+            <AudienceTag audience={t.audience} />
+          </dd>
+          <dt className="text-muted-foreground">Version</dt>
+          <dd>{t.customised ? "Your own version" : "The built-in version"}</dd>
+          <dt className="text-muted-foreground">Last edited</dt>
+          <dd className="tabular-nums">
+            {t.updatedAt ? day(t.updatedAt) : <span className="text-muted-foreground">Never</span>}
+            {t.updatedAt && t.updatedBy && <span className="text-muted-foreground"> by {t.updatedBy.name}</span>}
+          </dd>
+        </dl>
+      </section>
+      <section aria-label="Content" aria-busy={one.loading || undefined} className="min-w-0">
+        <h3 className={HEAD}>Content</h3>
+        <dl className={KV}>
+          <dt className="text-muted-foreground">Subject</dt>
+          <dd className="min-w-0">{content ? <Truncate text={content.subject} /> : one.error ? <span className="text-muted-foreground">Could not load</span> : <Bone w={200} h={10} />}</dd>
+          <dt className="text-muted-foreground">Values</dt>
+          <dd className="tabular-nums">{one.data ? `${one.data.variables.length} values · ${one.data.blocks.length} blocks` : one.error ? "—" : <Bone w={110} h={10} />}</dd>
+        </dl>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <Button variant="outline" size="sm" onClick={() => onEdit(t)}>
+            <IconEdit />
+            Edit
+          </Button>
+        </div>
+      </section>
+    </div>
   );
 }

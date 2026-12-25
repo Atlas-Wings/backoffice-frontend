@@ -63,8 +63,9 @@ export const CodeBox = forwardRef<CodeBoxHandle, { id: string; value: string; on
     tabOut.current = false;
   };
 
+  // Phones: the textarea is 16px (globals.css, no zoom on focus), so the line numbers follow it.
   return (
-    <div className={cn("flex min-h-0 flex-1 overflow-hidden font-mono text-[calc(var(--aw-px)*12.5)] leading-[1.6]", invalid && "ring-1 ring-destructive ring-inset")}>
+    <div className={cn("flex min-h-0 flex-1 overflow-hidden font-mono text-[calc(var(--aw-px)*12.5)] leading-[1.6] max-md:text-[max(16px,1rem)]", invalid && "ring-1 ring-destructive ring-inset")}>
       <div ref={gutter} aria-hidden className="w-[calc(var(--aw-px)*44)] shrink-0 overflow-hidden border-r bg-muted/40 py-3 pr-2 text-right text-muted-foreground/70 tabular-nums select-none">
         {Array.from({ length: lines }, (_, i) => (
           <div key={i}>{i + 1}</div>

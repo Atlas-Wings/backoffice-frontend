@@ -23,3 +23,6 @@ export const IconReset = make(Isx.ArrowRotateLeft, true);
 export const IconDesktop = make(Isx.Monitor, true);
 export const IconPhone = make(Isx.Mobile, true);
 export const IconVariable = make(Isx.Code1, true);
+export const IconCopy = make(Isx.Copy, true);
+/** "Show only if": wraps the HTML in {{#if …}}…{{/if}}. */
+export const IconShowIf = make(Isx.Eye, true);
