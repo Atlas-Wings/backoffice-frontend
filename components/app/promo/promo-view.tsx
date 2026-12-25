@@ -258,18 +258,13 @@ function columns(sort: PromoSort, wide: boolean, active: (p: PromoCode) => React
       csv: [{ label: "Active", value: (p) => (p.active ? "Yes" : "No") }],
       skeleton: () => <Bone w={32} h={18} r={9} />,
     },
-    {
-      id: "status",
-      label: "Status",
-      width: "116px",
-      cell: (p) => <PromoBadge status={p.status} />,
-      skeleton: () => <Bone w={74} h={20} r={10} />,
-    },
+    // Owner: no Status column (the Active switch says it; Valid shows the dates). Old saved column
+    // prefs with "status" are dropped by the table (normalizeOrder / normalizeHidden keep known ids only).
   ];
   if (wide) return all;
-  // Tablets: Code · Discount · Uses · Status in view, then Valid (with Applies to under it).
+  // Tablets: Code · Discount · Uses · Active in view, then Valid (with Applies to under it).
   const by = (id: string) => all.find((c) => c.id === id)!;
-  return [by("code"), by("discount"), by("uses"), by("active"), by("status"), by("valid")];
+  return [by("code"), by("discount"), by("uses"), by("active"), by("valid")];
 }
 
 // ---------------- the page ----------------
@@ -286,7 +281,7 @@ const APPLIES_OPTIONS: { value: PromoAppliesFilter; label: string }[] = [
 
 /**
  * Products › Promo codes (design/batch-17 b01–b10, t01–t05): the standard table (Code · Discount ·
- * Applies to · Valid · Uses · Status · ⋯), search + Status (with counts) and Applies-to filters,
+ * Applies to · Valid · Uses · Active · ⋯; no Status column, owner), search + Status (with counts) and Applies-to filters,
  * pager, a right sheet to create and edit, the row menu. Phones: cards. `loading` = the skeleton
  * (loading.tsx), the same frame with bones.
  */
@@ -520,7 +515,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   );
 }
 
-/** Phones: one card per code (code + discount, applies to, valid, uses, status, the Active switch); a tap opens its details (like Users). */
+/** Phones: one card per code (code + discount, applies to, valid, uses, the Active switch); a tap opens its details (like Users). */
 function PhoneCards({ rows, canEdit, active, details, run }: { rows: PromoCode[] | null; canEdit: boolean; active: (p: PromoCode) => ReactNode; details: (p: PromoCode) => ReactNode; run: (p: PromoCode, a: RowAct) => void }) {
   const [opened, setOpened] = useState<string | null>(null);
   if (!rows)
@@ -567,7 +562,6 @@ function PhoneCards({ rows, canEdit, active, details, run }: { rows: PromoCode[]
               <span className="flex items-end justify-between gap-3">
                 <span className="min-w-0">
                   <span className="block truncate text-[calc(var(--aw-px)*12.5)] tabular-nums">{validText(p)}</span>
-                  <PromoBadge status={p.status} />
                 </span>
                 <Uses p={p} />
               </span>
