@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { downloadCsv, tableCsv } from "@/components/app/data-table/csv";
 import { DataTable } from "@/components/app/data-table/data-table";
-import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
+import { IconNoMatch, IconOffline, IconRefresh, IconRemove } from "@/components/app/data-table/dt-icons";
+import { ChipRow, type ChipRowItem } from "@/components/app/data-table/chip-row";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
 import { BrandLogo } from "@/components/app/config/brand-logo";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
@@ -964,9 +965,23 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
       }
     />
   );
-  const toolbar = (
-    <>
-      <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Reference, name, phone or email" className="w-[calc(var(--aw-px)*280)]" />
+  // Every active filter as "Label: value" (the phone line).
+  const nameIn = (list: { id: string; name: string }[] | undefined, id: string) => list?.find((x) => x.id === id)?.name ?? "…";
+  const activeFilters: { key: string; label: string; value: string; remove: () => void }[] = [
+    f.range !== "any" && { key: "date", label: "Trip date", value: RANGES.find((r) => r.value === f.range)?.label ?? f.range, remove: () => set({ range: "any" }) },
+    f.productId && { key: "product", label: "Product", value: nameIn(options?.products, f.productId), remove: () => set({ productId: "" }) },
+    f.paymentStatus && { key: "payment", label: "Payment", value: PAYMENT[f.paymentStatus].label, remove: () => set({ paymentStatus: "" }) },
+    f.assignedTo && { key: "assigned", label: "Assigned to", value: f.assignedTo === "none" ? "Not assigned" : nameIn(options?.fleet, f.assignedTo), remove: () => set({ assignedTo: "" }) },
+    f.categoryId && { key: "category", label: "Category", value: nameIn(options?.categories, f.categoryId), remove: () => set({ categoryId: "" }) },
+    f.brandId && { key: "brand", label: "Brand", value: nameIn(options?.brands, f.brandId), remove: () => set({ brandId: "" }) },
+    f.channelId && { key: "channel", label: "Channel", value: nameIn(options?.channels, f.channelId), remove: () => set({ channelId: "" }) },
+    f.pickupLater && { key: "pickup", label: "Pickup", value: "To decide", remove: () => set({ pickupLater: false }) },
+    f.promo && { key: "promo", label: "Promo", value: f.promo, remove: () => set({ promo: "" }) },
+  ].filter((x): x is { key: string; label: string; value: string; remove: () => void } => Boolean(x));
+
+  // Owner: the filters stay on ONE line (ChipRow): the chips that fit, then "+N" with the others; never wrapping.
+  const chipItems: ChipRowItem[] = [
+    { key: "date", active: f.range !== "any", node: (
       <Chip
         label="Trip date"
         icon={<IconCalendarB />}
@@ -986,21 +1001,23 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
           />
         }
       />
-      {chipOf("product", "Product", f.productId, (options?.products ?? []).map((p) => ({ value: p.id, label: p.name })), (productId) => set({ productId }))}
-      {chipOf(
+    ) },
+    { key: "product", active: Boolean(f.productId), node: chipOf("product", "Product", f.productId, (options?.products ?? []).map((p) => ({ value: p.id, label: p.name })), (productId) => set({ productId })) },
+    { key: "payment", active: Boolean(f.paymentStatus), node: chipOf(
         "payment",
         "Payment",
         f.paymentStatus,
         Object.entries(PAYMENT).map(([value, p]) => ({ value, label: p.label })),
         (v) => set({ paymentStatus: v as PaymentStatus | "" })
-      )}
-      {chipOf(
+      ) },
+    { key: "assigned", active: Boolean(f.assignedTo), node: chipOf(
         "assigned",
         "Assigned to",
         f.assignedTo,
         [{ value: "none", label: "Not assigned" }, ...(options?.fleet ?? []).map((x) => ({ value: x.id, label: x.name }))],
         (assignedTo) => set({ assignedTo })
-      )}
+      ) },
+    { key: "more", active: moreCount(f) > 0, node: (
       <Chip
         label="More filters"
         value={moreCount(f) ? `${moreCount(f)} on` : undefined}
@@ -1030,7 +1047,13 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
           </div>
         }
       />
-      {f.promo && (
+    ) },
+    ...(f.promo
+      ? [
+          {
+            key: "promo",
+            active: true,
+            node: (
         <Chip
           label="Promo"
           value={f.promo}
@@ -1039,17 +1062,29 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
           onOpenChange={(o) => setChip(o ? "promo" : null)}
           popover={<p className="max-w-[calc(var(--aw-px)*230)] p-2 text-xs text-muted-foreground">Only the bookings that used this promo code. Remove the filter to see them all.</p>}
         />
-      )}
-      {filtered && (
-        <button
-          type="button"
-          onClick={() => set(START)}
-          className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          Clear all
-        </button>
-      )}
-    </>
+            ),
+          },
+        ]
+      : []),
+  ];
+  const toolbar = (
+    <ChipRow
+      head={<SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Reference, name, phone or email" className="w-[calc(var(--aw-px)*280)] max-lg:w-[calc(var(--aw-px)*190)]" />}
+      items={chipItems}
+      sig={JSON.stringify([f.range, f.productId, f.paymentStatus, f.assignedTo, moreCount(f), f.promo, options ? 1 : 0])}
+      onClearAll={() => set(START)}
+      tail={
+        filtered ? (
+          <button
+            type="button"
+            onClick={() => set(START)}
+            className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Clear all
+          </button>
+        ) : undefined
+      }
+    />
   );
 
   const pager = (
@@ -1100,6 +1135,23 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
             </Button>
             <ReloadButton phone action={reloadList} disabled={loading || !data} />
           </div>
+          {/* Phones (owner): the active filters in one line that scrolls sideways, under the search. */}
+          {activeFilters.length > 0 && (
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]" aria-label="Active filters">
+              {activeFilters.map((a) => (
+                <span key={a.key} className="inline-flex h-8 max-w-[calc(var(--aw-px)*240)] shrink-0 items-center gap-1 rounded-(--radius-control) border border-primary/45 bg-primary-soft pr-1 pl-2.5 text-xs whitespace-nowrap">
+                  {a.label}:
+                  <b className="min-w-0 truncate font-medium">{a.value}</b>
+                  <button type="button" aria-label={`Remove the ${a.label.toLowerCase()} filter`} onClick={a.remove} className="grid size-6 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+                    <IconRemove className="size-3.5" />
+                  </button>
+                </span>
+              ))}
+              <button type="button" onClick={() => set(START)} className="shrink-0 px-1.5 text-xs font-medium whitespace-nowrap text-primary">
+                Clear all
+              </button>
+            </div>
+          )}
           {!archive && <StatusTabs unfinished={unfinishedNew} phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
           {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
           {data && data.totalItems > PAGE_SIZE && pager}

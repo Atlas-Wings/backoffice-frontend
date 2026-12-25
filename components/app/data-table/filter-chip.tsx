@@ -5,6 +5,7 @@ import { IconChevronDown, IconSearch } from "@/components/app/icons";
 import { Tip } from "@/components/app/tip";
 import { cn } from "@/lib/utils";
 import { IconRemove } from "./dt-icons";
+import { Truncate } from "./truncate";
 import { ToolbarPopover } from "./popover";
 
 /** `icon`: a small leading element (16px, e.g. <BrandLogo size={16} />). */
@@ -43,7 +44,8 @@ export function Chip({
       {on ? (
         <>
           {label}: {valueIcon && <Slot icon={valueIcon} />}
-          <b className="max-w-[calc(var(--aw-px)*180)] truncate font-medium">{value}</b>
+          {/* Long values: cut with … and the full text in a tooltip (truncate rule). */}
+          {typeof value === "string" ? <Truncate text={value} className="max-w-[calc(var(--aw-px)*180)] font-medium" /> : <b className="max-w-[calc(var(--aw-px)*180)] truncate font-medium">{value}</b>}
         </>
       ) : (
         <>
