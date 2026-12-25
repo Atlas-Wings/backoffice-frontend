@@ -987,8 +987,6 @@ export function problems(d: Draft): Problems {
     const n = o.name.trim().toLowerCase();
     if (!n) p[`${k}:name`] = "Enter a name.";
     else if (o.name.trim().length > OPTION_NAME_MAX) p[`${k}:name`] = `Use ${OPTION_NAME_MAX} characters or fewer.`;
-    // Owner rule: every option has a tier (older options without one are asked on the next save).
-    if (!o.tier) p[`${k}:tier`] = "Choose a tier.";
     else if (names.has(n)) p[`${k}:name`] = "Another option has this name.";
     names.add(n);
     if (o.description.trim().length > OPTION_DESCRIPTION_MAX) p[`${k}:description`] = `Use ${OPTION_DESCRIPTION_MAX} characters or fewer.`;
