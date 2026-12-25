@@ -6,9 +6,13 @@ import {
   ConfigFilterBar,
   ConfigPhone,
   count,
+  day,
+  detailsGrid,
+  HEAD,
   IconCloudCross,
   IconEdit,
   IconSearchStatus,
+  KV,
   MainButton,
   PAGE_SIZE,
   RowMenu,
@@ -138,6 +142,42 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
     { id: "status", label: "Active", width: "96px", sortable: true, sort: table.sortOf("status"), cell: activeSwitch, skeleton: () => <Bone w={36} h={20} r={10} /> },
   ];
 
+  // Show details (owner: like Categories, the ▸ in its own column on the left): what the row can't fit.
+  const details = (stacked: boolean) =>
+    function renderLabel(l: LabelItem) {
+      return (
+        <div className={detailsGrid(stacked)}>
+          <section aria-label={`This ${K.one}`} className="min-w-0">
+            <h3 className={HEAD}>This {K.one}</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Looks like</dt>
+              <dd className="flex min-w-0">
+                <LabelChip label={l} className="max-w-full" />
+              </dd>
+              <dt className="text-muted-foreground">Colour</dt>
+              <dd className="inline-flex min-w-0 items-center gap-2">
+                <ColourDot colour={l.colour} />
+                {colourName(l.colour)}
+              </dd>
+              <dt className="text-muted-foreground">Status</dt>
+              <dd>{l.active ? "On" : "Off: it stays on its products, but can't be added again"}</dd>
+            </dl>
+          </section>
+          <section aria-label="Use" className="min-w-0">
+            <h3 className={HEAD}>Use</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Products</dt>
+              <dd className="tabular-nums">{products(l.productCount)}</dd>
+              <dt className="text-muted-foreground">Added</dt>
+              <dd className="tabular-nums">{day(l.createdAt)}</dd>
+              <dt className="text-muted-foreground">Last change</dt>
+              <dd className="tabular-nums">{day(l.updatedAt)}</dd>
+            </dl>
+          </section>
+        </div>
+      );
+    };
+
   const newButton = can.create ? <MainButton label={`New ${K.one}`} onClick={() => open(null)} /> : undefined;
   const busy = labels.loading;
   const message = busy ? undefined : labels.error ? (
@@ -179,6 +219,7 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
         rows={busy ? null : message ? [] : table.shown}
         rowKey={(l) => l.id}
         message={message}
+        renderDetails={details(false)}
         renderRowActions={hasMenu ? (l) => <RowMenu name={l.name} items={menu(l)} /> : undefined}
         rowFaded={(l) => !l.active}
         onSort={table.onSort}
@@ -209,6 +250,7 @@ export function LabelsView({ loading: forceLoading, kind = "labels", tabs }: { l
               </span>
             ),
             menu: hasMenu ? <RowMenu name={l.name} items={menu(l)} /> : null,
+            details: details(true)(l),
           })) ?? null
         }
       />
