@@ -1,6 +1,7 @@
 "use client";
 
 import { useAhead } from "@/components/app/products/calendar/book-ahead";
+import { Popover } from "@base-ui/react/popover";
 import { Fragment, useContext, useRef, type CSSProperties, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Bone } from "@/components/app/data-table/parts";
 import { dayLoad, isLower, lineName, raiseText, seatsLoad, shortName, type CalDay, type DayBooking, type ProductCell, type Raise } from "@/lib/calendar";
@@ -58,15 +59,67 @@ export function tagsOf(d: CalDay, one: boolean | undefined, prices: ReadonlyMap<
   return out;
 }
 
-/** The rules of a day as tags (Week and Day views; the Month joins days in a row, see MonthGrid). */
+/** Owner: a day shows at most 2 change tags (stops first, then prices, then the rest); the others go to "+N". */
+export const TAGS_MAX = 2;
+
+/**
+ * "+3": the day's other changes. Hover (or a tap on phones) opens a small popover with ALL the day's
+ * changes and their values. It never opens the day (the click stops here); the day still opens on its own click.
+ */
+export function MoreTags({ date, tags, className }: { date: string; tags: DayTag[]; className?: string }) {
+  const extra = tags.length - TAGS_MAX;
+  if (extra <= 0) return null;
+  const stopIt = (e: MouseEvent | PointerEvent) => e.stopPropagation();
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        openOnHover
+        delay={150}
+        onPointerDown={stopIt}
+        onClick={stopIt}
+        aria-label={`${extra} more ${extra === 1 ? "change" : "changes"} on ${dayMonth(date)}`}
+        className={cn(
+          "inline-flex h-[calc(var(--aw-px)*19)] shrink-0 items-center rounded-full border bg-card px-1.5 text-[calc(var(--aw-px)*10.5)] font-semibold text-muted-foreground tabular-nums outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-muted data-popup-open:text-foreground",
+          className
+        )}
+      >
+        +{extra}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="isolate z-50 outline-none">
+          <Popover.Popup
+            onPointerDown={stopIt}
+            onClick={stopIt}
+            className="aw-layer z-50 w-max max-w-[calc(var(--aw-px)*280)] origin-(--transform-origin) rounded-[calc(var(--radius)*1.1)] bg-popover p-2.5 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0"
+          >
+            <p className="mb-1.5 text-[calc(var(--aw-px)*11.5)] font-semibold text-muted-foreground">
+              {dayMonth(date)} · {tags.length} changes
+            </p>
+            <ul className="flex flex-col gap-1.5">
+              {tags.map((t) => (
+                <li key={t.key} className="flex min-w-0 flex-col items-start gap-0.5">
+                  {t.node()}
+                  <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{t.tip}</span>
+                </li>
+              ))}
+            </ul>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** The rules of a day as tags (Week and Day views; the Month joins days in a row, see MonthGrid): 2 at most, then "+N". */
 export function DayTags({ d, one, className }: { d: CalDay; one?: boolean; className?: string }) {
   const tags = tagsOf(d, one, useContext(RulePrices));
   if (!tags.length) return null;
   return (
-    <span className={cn("flex min-w-0 flex-wrap gap-1", className)} title={tags.map((t) => t.tip).join(", ")}>
-      {tags.map((t) => (
+    <span className={cn("flex min-w-0 flex-wrap items-center gap-1", className)} title={tags.length > TAGS_MAX ? undefined : tags.map((t) => t.tip).join(", ")}>
+      {tags.slice(0, TAGS_MAX).map((t) => (
         <Fragment key={t.key}>{t.node()}</Fragment>
       ))}
+      <MoreTags date={d.date} tags={tags} />
     </span>
   );
 }
@@ -189,7 +242,8 @@ export function MonthGrid({
   const one = cells !== null;
   const prices = useContext(RulePrices);
   // The tags of each day of this month (null = another month, or not loaded): runs in a row share a badge.
-  const { spans, lanes } = spansOf(list, list.map((date) => (date.slice(0, 7) === m && days?.get(date) ? tagsOf(days.get(date)!, one, prices) : null)));
+  // At most TAGS_MAX badges per day (owner); the others are in the cell's "+N".
+  const { spans, lanes } = spansOf(list, list.map((date) => (date.slice(0, 7) === m && days?.get(date) ? tagsOf(days.get(date)!, one, prices).slice(0, TAGS_MAX) : null)));
   // The badges sit over the cells, on the cells' tag lines (lane 0 at the bottom; one product: over the seats line).
   const base = (tight ? 6 : 8) + (one ? SEATS_H + TAG_GAP : 0);
   return (
@@ -322,6 +376,8 @@ function Cell({ d, tags, lanes, style, className, list, cell, one, rowH, today, 
         >
           {dayNum(d.date)}
         </button>
+        {/* More than 2 changes: "+N" beside the number (the cell never grows); hover / tap lists them all. */}
+        <MoreTags date={d.date} tags={tags} className={cn("mt-0.5", tight && "mt-0")} />
         {one ? (
           <span className={cn("ml-auto flex min-w-0 flex-col items-end gap-1", tight && "flex-row-reverse items-center gap-1.5")}>
             {cell && !hatched && cell.price != null && (
@@ -359,7 +415,7 @@ function Cell({ d, tags, lanes, style, className, list, cell, one, rowH, today, 
       </div>
       <div className="mt-auto flex min-w-0 shrink-0 flex-col gap-1">
         {/* The tag lines: the badges (MonthGrid) are drawn over them; hover = the full text. */}
-        {lanes > 0 && <span className="block" style={{ height: sp(lanes * TAG_H + (lanes - 1) * TAG_GAP) }} title={tags.map((t) => t.tip).join(", ")} />}
+        {lanes > 0 && <span className="block" style={{ height: sp(lanes * TAG_H + (lanes - 1) * TAG_GAP) }} title={tags.length > TAGS_MAX ? undefined : tags.map((t) => t.tip).join(", ")} />}
         {seatsLine && !seats && <span className="block h-[calc(var(--aw-px)*16)]" aria-hidden />}
         {one && cell && !hatched && (
           <span className={cn("h-[calc(var(--aw-px)*16)] text-[calc(var(--aw-px)*11.5)] leading-[calc(var(--aw-px)*16)] text-muted-foreground tabular-nums", seatsLoad(cell) === "full" && !d.past && "awc-bad font-semibold")} title={`${cell.seatsTaken} of ${cell.seatsLimit} seats taken`}>
