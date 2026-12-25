@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { IconArrowLeft, IconArrowRight, IconGalleryAdd, IconMenu, IconPlus, IconStar, IconTrash } from "./icons";
 import { NOTE, useReorder } from "./product-fields";
 import { badFile, newKey, type ImageItem } from "./product-model";
+import { CarPanel } from "./car-panel";
 
 // The image gallery (owner): the dashed COVER card (like the workspace icon in Settings ›
 // General), then the other images in a row and "+ Add". Products and vehicle classes use it.
@@ -54,6 +55,7 @@ export function ImageGallery({
   max,
   createWord = "the product",
   hideTitle = false,
+  car = false,
 }: {
   list: ImageItem[];
   setList: SetImages;
@@ -66,6 +68,8 @@ export function ImageGallery({
   createWord?: string;
   /** Inside a sheet section already called "Images". */
   hideTitle?: boolean;
+  /** Vehicle class images: 3:2 boxes with the panel drawn behind each car (car-panel.tsx), the car contained. */
+  car?: boolean;
 }) {
   const add = useRef<HTMLInputElement>(null);
   const replace = useRef<HTMLInputElement>(null);
@@ -134,14 +138,15 @@ export function ImageGallery({
               <>
                 {/* Owner: like the workspace icon card (Settings › General): a contained preview of a fixed
                     size, centred, in a small rounded frame; then what the file is and how to replace it. */}
-                <span className="grid h-48 w-72 max-w-full shrink-0 place-items-center overflow-hidden rounded-2xl border bg-background max-md:aspect-[3/2] max-md:h-auto max-md:w-full max-md:rounded-xl">
+                <span className={cn("relative grid h-48 w-72 max-w-full shrink-0 place-items-center overflow-hidden rounded-2xl border bg-background max-md:aspect-[3/2] max-md:h-auto max-md:w-full max-md:rounded-xl", car && "aspect-[3/2] h-auto")}>
+                  {car && <CarPanel />}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={cover.url}
                     alt=""
                     draggable={false}
                     onLoad={(e) => setDims({ key: cover.key, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-                    className="size-full object-contain"
+                    className={cn("size-full object-contain", car && "relative")}
                   />
                 </span>
                 <span className="flex max-w-full flex-col items-center gap-0.5 px-1 max-md:gap-0">
@@ -203,6 +208,7 @@ export function ImageGallery({
                   onMove={fine ? undefined : (by) => move(im.key, by)}
                   first={at <= 1}
                   last={at === okKeys.length - 1}
+                  car={car}
                 />
               );
             })}
@@ -211,7 +217,7 @@ export function ImageGallery({
                 type="button"
                 onClick={() => add.current?.click()}
                 aria-label="Add images"
-                className="grid aspect-4/3 w-28 shrink-0 place-items-center rounded-[calc(var(--radius)*0.8)] border border-dashed text-muted-foreground outline-none hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:w-32"
+                className={cn("grid w-28 shrink-0 place-items-center rounded-[calc(var(--radius)*0.8)] border border-dashed text-muted-foreground outline-none hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:w-32", car ? "aspect-[3/2]" : "aspect-4/3")}
               >
                 <span className="flex flex-col items-center gap-1 text-xs">
                   <IconPlus className="size-4" />
@@ -258,7 +264,7 @@ export function ImageGallery({
 const TILE_BTN = "grid size-6 place-items-center rounded-md bg-background/90 text-foreground shadow-sm hover:bg-background disabled:opacity-40 max-md:size-8";
 
 /** Every image the same size; the first (the cover) has an outline and a "Cover" tag. Upload / refused: a full-width line. */
-function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last }: { im: ImageItem; main: boolean; over: boolean; drag?: object; onRemove: () => void; onMain: () => void; onMove?: (by: -1 | 1) => void; first: boolean; last: boolean }) {
+function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last, car = false }: { im: ImageItem; main: boolean; over: boolean; drag?: object; onRemove: () => void; onMain: () => void; onMove?: (by: -1 | 1) => void; first: boolean; last: boolean; car?: boolean }) {
   if (im.state === "bad")
     return (
       <div className="flex min-w-0 items-center gap-2 rounded-[calc(var(--radius)*0.8)] border border-destructive/50 bg-destructive/5 py-1.5 pr-1 pl-2.5 text-[calc(var(--aw-px)*11.5)]">
@@ -291,13 +297,14 @@ function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last
       className={cn(
         "group/img relative w-28 shrink-0 overflow-hidden rounded-[calc(var(--radius)*0.8)] border bg-muted max-md:w-32",
         drag && "cursor-grab active:cursor-grabbing",
-        "aspect-4/3",
+        car ? "aspect-[3/2] bg-background" : "aspect-4/3",
         main && "outline-2 outline-offset-2 outline-foreground",
         over && "ring-3 ring-primary/60"
       )}
     >
+      {car && <CarPanel />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={im.url} alt="" draggable={false} className="size-full object-cover" />
+      <img src={im.url} alt="" draggable={false} className={car ? "relative size-full object-contain" : "size-full object-cover"} />
       {main && <span className="absolute top-2 left-2 rounded-md bg-foreground px-1.5 py-0.5 text-[calc(var(--aw-px)*10.5)] font-semibold text-background">Cover</span>}
       {im.state === "staged" && (
         <span title="Uploads when you create the product" className="absolute bottom-1.5 left-1.5 rounded-md bg-amber-500 px-1 py-px text-[calc(var(--aw-px)*10)] font-semibold text-black">

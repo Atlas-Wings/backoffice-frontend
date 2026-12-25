@@ -40,12 +40,13 @@ import { actionLogUrl } from "@/lib/config";
 import { CLASS_IMAGES_MAX, VEHICLE_CAPACITY_MAX, imageError, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
 import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
 import { ImageGallery, fileItems } from "./image-gallery";
-import { panelColour, withBackdrop, type CarBackdrop } from "./car-backdrop";
+import { fitCar, type CarFit } from "./car-backdrop";
+import { CarThumb } from "./car-panel";
 import { CarPreviewDialog } from "./car-preview-dialog";
 import type { ImageItem } from "./product-model";
 import { cn } from "@/lib/utils";
 import { IconArrowLeft, IconArrowRight, IconVehicleClasses } from "./icons";
-import { Thumb, useLoad } from "./parts";
+import { useLoad } from "./parts";
 
 const TITLE = "Vehicle classes";
 const DESCRIPTION = "The car levels you sell, like Comfort or Luxury. Each product sets a price per class.";
@@ -231,7 +232,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
                 {n ? (
                   <>
                     {c.images!.slice(0, 4).map((im) => (
-                      <Thumb key={im.id} url={im.url} size={28} />
+                      <CarThumb key={im.id} url={im.url} size={28} />
                     ))}
                     <span className="text-muted-foreground tabular-nums">
                       {n} of {CLASS_IMAGES_MAX}
@@ -276,7 +277,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
         <span className="flex min-w-0 items-center">
           {handle(c)}
           {/* The cover (design/vehicle-class-images); a grey icon when there is none. */}
-          <Thumb url={c.images?.[0]?.url ?? null} size={compact ? 24 : 36} className="mr-2.5" />
+          <CarThumb url={c.images?.[0]?.url ?? null} size={compact ? 24 : 36} className="mr-2.5" />
           <span className="flex min-w-0 flex-col leading-tight">
             <Truncate text={c.name} className="font-medium" />
             {!compact && c.description && <Truncate text={c.description} className={`mt-0.5 ${SMALL}`} />}
@@ -286,7 +287,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
       skeleton: (i, { compact }) => (
         <span className="flex items-center gap-2">
           <Bone w={10} h={14} r={3} />
-          <Bone w={compact ? 24 : 36} h={compact ? 24 : 36} r={6} />
+          <Bone w={compact ? 36 : 54} h={compact ? 24 : 36} r={6} />
           <span className="flex flex-col gap-[calc(var(--aw-px)*6)]">
             <Bone w={90 - ((i * 13) % 30)} h={10} />
             {!compact && <Bone w={190 - ((i * 23) % 50)} h={8} />}
@@ -445,9 +446,10 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
       );
     }
   };
-  // Owner: every car gets the same green panel behind it. Each picked or dropped image is drawn in the
-  // browser first (car-backdrop.ts) and shown in a preview; "Add" uploads the result (a 600×400 PNG).
-  const [preview, setPreview] = useState<{ count: number; results: CarBackdrop[] | null; opts?: { cover?: boolean } } | null>(null);
+  // Owner: the back office draws the panel behind every car (car-panel.tsx); the file stays the plain car.
+  // Each picked or dropped image is fitted in the browser first (car-backdrop.ts) and shown on the panel
+  // in a preview; "Add" uploads the plain result (a transparent 600×400 PNG).
+  const [preview, setPreview] = useState<{ count: number; results: CarFit[] | null; opts?: { cover?: boolean } } | null>(null);
   const previewSeq = useRef(0);
   const closePreview = () => {
     preview?.results?.forEach((r) => URL.revokeObjectURL(r.url));
@@ -461,10 +463,7 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
     if (!pics.length) return;
     const mine = ++previewSeq.current;
     setPreview({ count: pics.length, results: null, opts });
-    // The panel colour = the Form settings accent, read now (so a changed accent is used at once).
-    void panelColour()
-      .then((colour) => Promise.all(pics.map((f) => withBackdrop(f, colour))))
-      .then((results) => {
+    void Promise.all(pics.map((f) => fitCar(f))).then((results) => {
       if (mine === previewSeq.current) setPreview((p) => (p ? { ...p, results } : p));
       else results.forEach((r) => URL.revokeObjectURL(r.url));
     });
@@ -561,7 +560,7 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
         </Field>
       </Section>
       <Section title="Images">
-        <ImageGallery list={images} setList={setImages} upload={addFiles} canUpload={Boolean(item)} max={CLASS_IMAGES_MAX} createWord="the class" hideTitle />
+        <ImageGallery list={images} setList={setImages} upload={addFiles} canUpload={Boolean(item)} max={CLASS_IMAGES_MAX} createWord="the class" hideTitle car />
       </Section>
       {preview && <CarPreviewDialog count={preview.count} results={preview.results} onCancel={closePreview} onAdd={addPreviewed} />}
       <FileDropOverlay show={dropping} title="Drop images to add them to the class" sub={`JPG, PNG or WebP · 5 MB each · ${CLASS_IMAGES_MAX} at most${item ? "" : " · they upload when you create the class"}`} />

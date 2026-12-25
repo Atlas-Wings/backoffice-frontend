@@ -1,43 +1,25 @@
-import { api } from "@/lib/api";
-
-// Vehicle class images (owner): every car sits on the same panel, in the Form settings accent colour.
-// The back office draws it in the browser before upload, so no backend change. Measured on a live
-// image (600×400 PNG): transparent background, a panel x 91 to 373, full height, corners ~28 px (green
-// #00876A there, the forms' default accent); the car (its empty edges cut) fitted in x 24 to 575,
-// y 44 to 355, centred, over both sides of the panel.
+// Vehicle class images (owner): the stored file is the PLAIN car, never a panel. The back office
+// (car-panel.tsx) and the forms draw the panel behind it in the Form settings accent, so a colour
+// change updates every car at once. Here the browser only tidies the file before upload: the car's
+// empty edges are cut and it is fitted, centred, in the same box as the first live images
+// (transparent 600×400 PNG, car in x 24 to 575, y 44 to 355), so every car sits the same way on the panel.
 
 export const CAR_IMAGE = {
   w: 600,
   h: 400,
+  /** Where the panel is drawn (car-panel.tsx PANEL_STYLE); only used here to spot old files that have it painted in. */
   panel: { x: 91, y: 0, w: 283, h: 400, r: 28 },
   fit: { x: 24, y: 44, w: 552, h: 312 },
 } as const;
 
-/** The panel colour when Form settings has no accent (the forms' default teal, as in the live images). */
-export const PANEL_FALLBACK = "#008768";
-
-/**
- * Owner: the panel is the accent colour set in Form settings › General settings › Appearance (the
- * workspace's one, not the per-user back office accent), read at upload time.
- */
-export async function panelColour(): Promise<string> {
-  try {
-    const s = await api<{ appearance?: { accent?: unknown } | null }>("/config/form-settings");
-    const a = s?.appearance?.accent;
-    return typeof a === "string" && /^#[0-9a-f]{6}$/i.test(a.trim()) ? a.trim().toLowerCase() : PANEL_FALLBACK;
-  } catch {
-    return PANEL_FALLBACK;
-  }
-}
-
-export type CarBackdrop = {
-  /** What goes up: the 600×400 PNG, or the file as it is (already has the panel / could not be read). */
+export type CarFit = {
+  /** What goes up: the plain 600×400 PNG, or the file as it is (has a panel painted in / could not be read). */
   file: File;
   /** A preview URL (revoke it when done). */
   url: string;
-  /** False = no transparent pixel (e.g. a JPG with a white box): the panel will not show behind the car. */
+  /** False = no transparent pixel (e.g. a JPG with a white box): the box hides the panel behind the car. */
   transparent: boolean;
-  /** The file already has the green panel (an old image uploaded again): not drawn a second time. */
+  /** An old file with the panel painted in: it goes up as it is (its panel sits on the drawn one). */
   hadPanel: boolean;
   /** The browser could not read it: it goes up as it is (the server says what is wrong). */
   failed?: boolean;
@@ -82,8 +64,8 @@ function solidBox(d: Uint8ClampedArray, w: number, h: number) {
   return x1 < 0 ? { x: 0, y: 0, w, h } : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
-/** The uploaded car → the same look as the live images (transparent 600×400 PNG, green panel, car on top). */
-export async function withBackdrop(file: File, colour: string = PANEL_FALLBACK): Promise<CarBackdrop> {
+/** The picked car → a plain transparent 600×400 PNG, the car fitted in the box. No panel. */
+export async function fitCar(file: File): Promise<CarFit> {
   let bmp: ImageBitmap;
   try {
     bmp = await createImageBitmap(file);
@@ -111,11 +93,7 @@ export async function withBackdrop(file: File, colour: string = PANEL_FALLBACK):
   const box = solidBox(data, ww, wh);
 
   const out = canvas(CAR_IMAGE.w, CAR_IMAGE.h);
-  const { panel, fit } = CAR_IMAGE;
-  out.ctx.fillStyle = colour;
-  out.ctx.beginPath();
-  out.ctx.roundRect(panel.x, panel.y, panel.w, panel.h, panel.r);
-  out.ctx.fill();
+  const { fit } = CAR_IMAGE;
   // The car: as big as fits in the box, centred (never wider or taller than the box).
   const s = Math.min(fit.w / box.w, fit.h / box.h);
   const dw = box.w * s;

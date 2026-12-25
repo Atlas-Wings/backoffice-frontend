@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { setFormAccent } from "@/components/app/products/car-panel";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCan } from "@/components/app/permissions";
@@ -126,6 +127,8 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
       const next = normalize(await api<FormSettings>(API_PATH, { method: "PUT", body: toBody(draft!) }));
       setSaved(next);
       setDraft(toDraft(next));
+      // Every vehicle class image draws its panel in this accent (car-panel.tsx): follow at once.
+      if (next.appearance?.accent) setFormAccent(next.appearance.accent);
       setTried(false);
       setDone(true);
       setConflicts([]);

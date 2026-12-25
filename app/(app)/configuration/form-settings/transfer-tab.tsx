@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { CarThumb } from "@/components/app/products/car-panel";
 import { NoticeField } from "./notice-field";
 import Link from "next/link";
 import * as Isx from "iconsax-react";
@@ -575,10 +576,14 @@ function PriceTable({ d, set, ch, issues, classes, canBags, bones }: { d: Transf
           faded: !r.active || noCap || !c.active,
           cells: [
             <span key="c" className="flex min-w-0 items-center gap-2.5">
-              <span className={cn("grid size-[calc(var(--aw-px)*36)] flex-none place-items-center overflow-hidden rounded-[calc(var(--radius)*0.8)] bg-muted text-muted-foreground", bones && BONE)}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {!bones && (cover ? <img src={cover} alt="" className="size-full object-cover" /> : <Isx.Car size="16" color="currentColor" />)}
-              </span>
+              {/* The car on the panel the back office draws (car-panel.tsx), 3:2. */}
+              {bones || !cover ? (
+                <span className={cn("grid h-[calc(var(--aw-px)*36)] w-[calc(var(--aw-px)*54)] flex-none place-items-center overflow-hidden rounded-[calc(var(--radius)*0.8)] bg-muted text-muted-foreground", bones && BONE)}>
+                  {!bones && <Isx.Car size="16" color="currentColor" />}
+                </span>
+              ) : (
+                <CarThumb url={cover} size={36} />
+              )}
               <span className="flex min-w-0 flex-col leading-tight">
                 <Truncate text={c.name} className="text-[calc(var(--aw-px)*13)] font-medium" />
                 {noCap ? (
