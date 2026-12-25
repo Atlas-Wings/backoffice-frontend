@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import Link from "next/link";
 import * as Isx from "iconsax-react";
 import { DataTable } from "@/components/app/data-table/data-table";
+import { BusyList } from "@/components/app/data-table/busy-list";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
 import { OptionSelect } from "@/components/app/data-table/option-select";
@@ -249,12 +250,17 @@ export function LeadsView({ loading }: { loading?: boolean }) {
   const say = useCallback((text: ReactNode) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
   const seq = useRef(0);
   const query = useMemo(() => ({ status: f.status, search: f.search, contact: f.contact, page, size: LEAD_PAGE_SIZE }), [f, page]);
+  // The query the rows on screen belong to: a newer query = loading again (busy, owner).
+  const [shownKey, setShownKey] = useState("");
+  const queryKey = JSON.stringify(query);
   const load = useCallback(() => {
     const n = ++seq.current;
+    const key = JSON.stringify(query);
     return leadsApi.list(query).then(
       (p) => {
         if (n !== seq.current) return;
         setData(p);
+        setShownKey(key);
         setFailed(null);
       },
       (e) => n === seq.current && setFailed(errorMessage(e))
@@ -379,11 +385,12 @@ export function LeadsView({ loading }: { loading?: boolean }) {
           {statusChip("status-phone")}
           {contactChip("contact-phone")}
         </div>
-        {message ?? <LeadCards rows={rows} canEdit={canEdit} setStatus={setStatus} />}
+        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <LeadCards rows={rows} canEdit={canEdit} setStatus={setStatus} />}</BusyList>
         {data && data.totalItems > LEAD_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
         <DataTable<BookingLead>
+          busy={Boolean(data) && !failed && shownKey !== queryKey}
           tableId={TABLE_ID}
           label="Unfinished bookings"
           columns={cols}

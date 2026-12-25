@@ -1,5 +1,7 @@
 "use client";
 
+import "./busy.css";
+import { BUSY_BAR, useSlow } from "./use-busy";
 import {
   Fragment,
   useCallback,
@@ -113,6 +115,11 @@ export type DataTableProps<T> = {
   footer?: ReactNode;
   /** Fixed row heights in px. Standard: 44 / 34. */
   rowHeight?: { comfortable: number; compact: number };
+  /**
+   * The rows load again (a filter, search, sort or page change; owner): after 300 ms a thin bar slides at
+   * the top of the card and the old rows fade; the frame, header and height stay (no flash when quick).
+   */
+  busy?: boolean;
   className?: string;
 };
 
@@ -187,8 +194,10 @@ export function DataTable<T>({
   onReload,
   footer,
   rowHeight = { comfortable: 44, compact: 34 },
+  busy = false,
   className,
 }: DataTableProps<T>) {
+  const slow = useSlow(busy && rows !== null);
   const defaultOrder = columns.map((c) => c.id);
   const byId = new Map(columns.map((c) => [c.id, c]));
   // Order, hidden columns and density: this browser only (localStorage). `ready` is false
@@ -637,12 +646,19 @@ export function DataTable<T>({
         // The script below shows it at once when nothing is saved (it may run before React does).
         data-dt-wait={ready ? undefined : ""}
         suppressHydrationWarning
+        aria-busy={slow || undefined}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[calc(var(--radius)*1.2)] border bg-card",
+          slow && "[&_tbody]:pointer-events-none [&_tbody]:opacity-55 [&_tbody]:transition-opacity [&_[data-dt-message]]:opacity-55",
           "data-dt-wait:[&_table]:invisible data-dt-wait:[&_[data-dt-message]]:invisible",
           "[--aw-sticky-head-bg:color-mix(in_oklab,var(--muted)_70%,var(--card))] [--dt-sep:color-mix(in_oklab,var(--border)_85%,transparent)]"
         )}
       >
+        {slow && (
+          <span aria-hidden className={BUSY_BAR}>
+            <i className="aw-dt-busy-bar block h-full w-2/5 rounded-full bg-primary" />
+          </span>
+        )}
         {!ready && (
           // A loader (loading.tsx) is never hydrated while the page loads, so React can't read the
           // saved settings there: this runs in the HTML. Nothing saved (order, hidden columns, density) =

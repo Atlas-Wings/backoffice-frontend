@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import * as Isx from "iconsax-react";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { DataTable } from "@/components/app/data-table/data-table";
+import { BusyList } from "@/components/app/data-table/busy-list";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
 import { Pager } from "@/components/app/data-table/pager";
@@ -409,12 +410,17 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const seq = useRef(0);
 
   const query = useMemo(() => ({ search: f.search, status: f.status, appliesTo: f.appliesTo ? [f.appliesTo] : [], sort: f.sort, page, size: PROMO_PAGE_SIZE }), [f, page]);
+  // The query the rows on screen belong to: a newer query = loading again (busy, owner).
+  const [shownKey, setShownKey] = useState("");
+  const queryKey = JSON.stringify(query);
   const load = useCallback(() => {
     const n = ++seq.current;
+    const key = JSON.stringify(query);
     return promoApi.list(query).then(
       (p) => {
         if (n !== seq.current) return;
         setData(p);
+        setShownKey(key);
         setFailed(null);
       },
       (e) => {
@@ -593,11 +599,12 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           {statusChip("status-phone")}
           {appliesChip("applies-phone")}
         </div>
-        {message ?? <PhoneCards rows={rows} canEdit={canEdit} active={active} details={details(true)} run={run} />}
+        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <PhoneCards rows={rows} canEdit={canEdit} active={active} details={details(true)} run={run} />}</BusyList>
         {data && data.totalItems > PROMO_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
         <DataTable<PromoCode>
+          busy={Boolean(data) && !failed && shownKey !== queryKey}
           tableId={TABLE_ID}
           label="Promo codes"
           columns={cols}

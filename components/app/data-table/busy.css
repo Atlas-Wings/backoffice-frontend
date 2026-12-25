@@ -1,0 +1,11 @@
+/* The table's "loading again" bar (DataTable `busy`): a thin bar that slides along the top of the card. */
+@keyframes aw-dt-busy {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+.aw-dt-busy-bar {
+  animation: aw-dt-busy 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aw-dt-busy-bar { animation: none; transform: none; width: 100% !important; opacity: 0.6; }
+}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { downloadCsv, tableCsv } from "@/components/app/data-table/csv";
 import { DataTable } from "@/components/app/data-table/data-table";
+import { BusyList } from "@/components/app/data-table/busy-list";
 import { IconNoMatch, IconOffline, IconRefresh, IconRemove } from "@/components/app/data-table/dt-icons";
 import { ChipRow, type ChipRowItem } from "@/components/app/data-table/chip-row";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
@@ -697,15 +698,20 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
 
   // The list (mock or API). A newer query wins over an older answer.
   const seq = useRef(0);
+  // The query the rows on screen belong to: a newer query = loading again (busy, owner).
+  const [shownKey, setShownKey] = useState("");
+  const queryKey = JSON.stringify(query);
   // ↑/↓ across a page edge (owner): the next page's first booking, or the previous page's last.
   const stepTo = useRef<"first" | "last" | null>(null);
   useEffect(() => {
     if (loading) return;
     const n = ++seq.current;
+    const key = JSON.stringify(query);
     bookingsApi.list(query).then(
       (p) => {
         if (n !== seq.current) return;
         setData(onlyPickupLater(p, Boolean(query.pickupLater)));
+        setShownKey(key);
         setFailed(null);
         const want = stepTo.current;
         stepTo.current = null;
@@ -1153,13 +1159,14 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
             </div>
           )}
           {!archive && <StatusTabs unfinished={unfinishedNew} phone value={f.status} counts={data?.counts ?? null} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
-          {message ?? <PhoneCards rows={rows} onOpen={openRow} />}
+          <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <PhoneCards rows={rows} onOpen={openRow} />}</BusyList>
           {data && data.totalItems > PAGE_SIZE && pager}
           <PhoneFilters f={f} set={set} options={options} open={phoneFilters} onOpenChange={setPhoneFilters} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
           {!archive && <StatusTabs unfinished={unfinishedNew} value={f.status} counts={loading ? null : (data?.counts ?? null)} onPick={(status) => set({ status })} onArchive={() => goArchive(true)} />}
           <DataTable<BookingRow>
+            busy={Boolean(data) && !failed && shownKey !== queryKey}
             tableId={TABLE_ID}
             label="Bookings"
             columns={cols}

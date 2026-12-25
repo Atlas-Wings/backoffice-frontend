@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { DataTable } from "@/components/app/data-table/data-table";
+import { BusyList } from "@/components/app/data-table/busy-list";
 import { IconChevronRight } from "@/components/app/icons";
 import { IconNoMatch, IconOffline, IconRefresh } from "@/components/app/data-table/dt-icons";
 import { Chip, OptionList } from "@/components/app/data-table/filter-chip";
@@ -202,12 +203,17 @@ export function BillingView({ loading }: { loading?: boolean }) {
   const say = useCallback((text: ReactNode) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
   const seq = useRef(0);
   const query = useMemo(() => ({ search: f.search, invoice: f.invoice, ...rangeDates(f.range), dateField: f.dateField, page, size: BILLING_PAGE_SIZE }), [f, page]);
+  // The query the rows on screen belong to: a newer query = loading again (busy, owner).
+  const [shownKey, setShownKey] = useState("");
+  const queryKey = JSON.stringify(query);
   const load = useCallback(() => {
     const n = ++seq.current;
+    const key = JSON.stringify(query);
     return billingApi.list(query).then(
       (p) => {
         if (n !== seq.current) return;
         setData(p);
+        setShownKey(key);
         setFailed(null);
       },
       (e) => n === seq.current && setFailed(errorMessage(e))
@@ -331,11 +337,12 @@ export function BillingView({ loading }: { loading?: boolean }) {
           {fieldSwitch(true)}
           {invoiceChip("invoice-phone")}
         </div>
-        {message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} />}
+        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} />}</BusyList>
         {data && data.totalItems > BILLING_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
         <DataTable<BillingRow>
+          busy={Boolean(data) && !failed && shownKey !== queryKey}
           tableId={TABLE_ID}
           label="Billing"
           columns={cols}
