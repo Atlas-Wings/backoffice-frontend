@@ -1,15 +1,14 @@
 "use client";
 
-import { Fragment } from "react";
 import { useRouter } from "next/navigation";
 import { IconAdd } from "@/components/app/config/kit";
 import { IconChevronDown } from "@/components/app/icons";
 import { buttonVariants } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 // Products › "New product" (owner, design/transfer-product): a small menu, no icons, no header.
-// Each item = its title and one muted line (cut with …), a thin line between them.
+// Each item = its title and one muted line (cut with …). Owner 2026-12-25: 1.3× the old width (about 183 → 237 units), no line between.
 
 const KINDS = [
   { label: "Day trip", line: "A tour with options and times", href: "/products/new" },
@@ -25,17 +24,14 @@ export function NewProductMenu() {
         <span className="max-md:sr-only">New product</span>
         <IconChevronDown className="size-3.5 opacity-80 max-md:hidden" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-max max-w-[calc(var(--aw-px)*240)] min-w-0">
-        {KINDS.map((k, i) => (
-          <Fragment key={k.href}>
-            {i > 0 && <DropdownMenuSeparator className="mx-0 my-1" />}
-            <DropdownMenuItem onClick={() => router.push(k.href)} className="flex-col items-start gap-0 px-2.5 py-1.5 whitespace-normal">
-              <span className="text-[calc(var(--aw-px)*12.5)] font-semibold">{k.label}</span>
-              <span title={k.line} className="block w-full truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
-                {k.line}
-              </span>
-            </DropdownMenuItem>
-          </Fragment>
+      <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*237)] max-w-[calc(100vw-1rem)] min-w-0">
+        {KINDS.map((k) => (
+          <DropdownMenuItem key={k.href} onClick={() => router.push(k.href)} className="flex-col items-start gap-0 px-2.5 py-1.5 whitespace-normal">
+            <span className="text-[calc(var(--aw-px)*12.5)] font-semibold">{k.label}</span>
+            <span title={k.line} className="block w-full truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
+              {k.line}
+            </span>
+          </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
