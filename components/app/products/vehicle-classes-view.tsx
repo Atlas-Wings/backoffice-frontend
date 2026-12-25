@@ -160,6 +160,8 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
         aria-label={`Move ${c.name}. Up and down arrows move it in the list.`}
         aria-disabled={!canMove}
         onPointerDown={onDown(c)}
+        onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
+        onDragStart={(e) => e.preventDefault()}
         onPointerMove={onMove}
         onPointerUp={onUp(c)}
         onPointerCancel={stopDrag}

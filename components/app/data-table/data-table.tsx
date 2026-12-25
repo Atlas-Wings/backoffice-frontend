@@ -712,6 +712,8 @@ export function DataTable<T>({
                   data-col={c.id}
                   aria-sort={c.sort}
                   onPointerDown={onHeaderPointerDown(c.id)}
+                  onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
+                  onDragStart={(e) => e.preventDefault()}
                   className={cn(
                     "group/th relative h-(--dt-head) touch-pan-y bg-(--aw-sticky-head-bg) pr-2.5 pl-1.5 text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] font-medium whitespace-nowrap text-muted-foreground shadow-[inset_0_-1px_0_var(--border)] select-none",
                     "hover:text-foreground hover:[--aw-sticky-head-bg:var(--muted)]",

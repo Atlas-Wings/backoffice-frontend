@@ -444,6 +444,8 @@ export function CategoriesView({ categories, failed, loading, initialForm }: { c
             aria-label={`Move ${r.c.name}. Up and down arrows move it in its list, left and right change its level.`}
             aria-disabled={!canDrag}
             onPointerDown={onHandleDown(r)}
+            onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
+            onDragStart={(e) => e.preventDefault()}
             onPointerMove={onHandleMove}
             onPointerUp={onHandleUp}
             onPointerCancel={stopDrag}

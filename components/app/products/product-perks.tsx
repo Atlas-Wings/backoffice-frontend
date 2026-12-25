@@ -200,6 +200,8 @@ export function PerksSection({ draft, set, issues, changed, bad, catalog: fromAp
                       type="button"
                       aria-label={`Move ${name || "this add-on"}, place ${i + 1} of ${draft.extras.length}. Up and down arrows move it in the list.`}
                       onPointerDown={onDown(x.key)}
+                      onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
+                      onDragStart={(e) => e.preventDefault()}
                       onPointerMove={onMove}
                       onPointerUp={onUp(x.key)}
                       onPointerCancel={stopDrag}

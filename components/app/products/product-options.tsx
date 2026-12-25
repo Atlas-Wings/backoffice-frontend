@@ -135,12 +135,16 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
           const isOpen = openNow.has(o.key);
           const nBad = optionProblems(issues, o.key);
           const e = (f: string) => issues[`opt:${o.key}:${f}`];
+          const { draggable, onMouseDown, onDragStart, onDragEnd, ...drop } = order.handlers(i);
           return (
-            <div key={o.key} id={`opt-${o.key}`} className={cn("scroll-mt-(--sec-offset) rounded-[calc(var(--radius)*1.1)] border bg-card", isOpen && "shadow-sm", nBad && "border-destructive/50", order.over === i && "ring-3 ring-primary/40")}>
+            <div key={o.key} id={`opt-${o.key}`} data-drag-row {...drop} className={cn("scroll-mt-(--sec-offset) rounded-[calc(var(--radius)*1.1)] border bg-card", isOpen && "shadow-sm", nBad && "border-destructive/50", order.over === i && "ring-3 ring-primary/40")}>
               {/* The head: drag handle, number, name + line, on/off (owner: just before ⋯), ⋯, open / close. Off = not on
                   the booking forms: the name and line are dimmed with "Hidden from the form". */}
-              <div {...order.handlers(i)} className="flex min-h-14 items-center gap-2.5 py-2 pr-2 pl-3">
-                <IconMenu aria-hidden className="size-3.5 shrink-0 cursor-grab text-muted-foreground/60" />
+              <div className="flex min-h-14 items-center gap-2.5 py-2 pr-2 pl-3">
+                {/* Only the handle starts a drag (a click on the name opens the option); the whole card is a drop place. */}
+                <span draggable={draggable} onMouseDown={onMouseDown} onDragStart={onDragStart} onDragEnd={onDragEnd} className="-m-1.5 grid shrink-0 cursor-grab place-items-center p-1.5 active:cursor-grabbing">
+                  <IconMenu aria-hidden className="size-3.5 text-muted-foreground/60" />
+                </span>
                 <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-[calc(var(--aw-px)*12)] font-semibold tabular-nums">{i + 1}</span>
                 <button type="button" aria-expanded={isOpen} onClick={() => toggle(o.key)} className={cn("flex min-w-0 flex-1 flex-col text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", !o.active && "opacity-55")}>
                   <span className="flex min-w-0 items-center gap-2">

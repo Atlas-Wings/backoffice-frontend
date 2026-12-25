@@ -9,6 +9,7 @@ import { ITEM_MAX } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconActivity, IconAddSquare, IconDocText, IconInfoCircle, IconBadge, IconClock, IconCross, IconFaq, IconGallery, IconLayer, IconMenu, IconPlus, IconShield, IconStar, IconTickSquare, IconCard } from "./icons";
 import { newKey, type Draft, type Problems, type SectionId, type TextItem } from "./product-model";
+import { clearSelection } from "./row-drag";
 import { ALL_DAY, inRange, inSlots, slotTimes, slotsText, type TimeSlots } from "./time-slots";
 
 // The product page's building blocks: the section card, a field, number and money
@@ -140,7 +141,11 @@ export function NumberBox({ id, value, onChange, unit, invalid, changed, label, 
   );
 }
 
-/** Drag to change the order (mouse); the list's buttons stay usable without it. */
+/**
+ * Drag to change the order (mouse); the list's buttons stay usable without it. The drag picture is always the row
+ * (the nearest `data-drag-row`, else the dragged element), never selected page text: a selection is dropped on press,
+ * and the browser's selection data is cleared, so only the row moves under the mouse.
+ */
 export function useReorder<T>(list: T[], onChange: (next: T[]) => void) {
   const from = useRef<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -148,9 +153,16 @@ export function useReorder<T>(list: T[], onChange: (next: T[]) => void) {
     over,
     handlers: (i: number) => ({
       draggable: true,
-      onDragStart: (e: DragEvent) => {
+      onMouseDown: clearSelection,
+      onDragStart: (e: DragEvent<HTMLElement>) => {
         from.current = i;
+        clearSelection();
+        e.dataTransfer.clearData();
+        e.dataTransfer.setData("text/plain", "");
         e.dataTransfer.effectAllowed = "move";
+        const row = e.currentTarget.closest<HTMLElement>("[data-drag-row]") ?? e.currentTarget;
+        const r = row.getBoundingClientRect();
+        e.dataTransfer.setDragImage(row, e.clientX - r.left, e.clientY - r.top);
       },
       onDragOver: (e: DragEvent) => {
         if (from.current === null) return;
@@ -336,7 +348,7 @@ export function ListEditor({ items, onChange, placeholder, icon, label, changed 
     <div className={cn("overflow-hidden rounded-lg border", changed && CHANGED)}>
       <ul aria-label={label}>
         {items.map((it, i) => (
-          <li key={it.key} {...order.handlers(i)} className={cn("flex min-h-10 items-center gap-2 border-b px-2.5 text-[calc(var(--aw-px)*13)] max-md:min-h-11", order.over === i && "bg-primary/5")}>
+          <li key={it.key} data-drag-row {...order.handlers(i)} className={cn("flex min-h-10 items-center gap-2 border-b px-2.5 text-[calc(var(--aw-px)*13)] max-md:min-h-11", order.over === i && "bg-primary/5")}>
             <IconMenu aria-hidden className="size-3.5 shrink-0 cursor-grab text-muted-foreground/60" />
             {icon}
             <Tipless text={it.text} />

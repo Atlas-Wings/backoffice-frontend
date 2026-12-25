@@ -286,6 +286,7 @@ function ImageTile({ im, main, over, drag, onRemove, onMain, onMove, first, last
     );
   return (
     <div
+      data-drag-row
       {...drag}
       className={cn(
         "group/img relative w-28 shrink-0 overflow-hidden rounded-[calc(var(--radius)*0.8)] border bg-muted max-md:w-32",

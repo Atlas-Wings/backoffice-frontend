@@ -1,6 +1,16 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent } from "react";
+
+/** Drop any text selection: a press inside a selection would make the browser drag the selected text (its picture
+ *  is a see-through copy of the page) instead of our row. */
+export function clearSelection() {
+  const s = typeof window === "undefined" ? null : window.getSelection();
+  if (s && !s.isCollapsed) s.removeAllRanges();
+}
+
+/** For pointer-drag handles: never let the browser start its own drag (of the page's selected text) from here. */
+export const stopNativeDrag = (e: DragEvent) => e.preventDefault();
 
 /**
  * Drag a row of a vertical list by its handle (mouse or finger), or move it with ↑ ↓ on the handle. `move(key, to)`
@@ -17,6 +27,7 @@ export function useRowDrag<K extends string>(keys: K[], move: (key: K, to: numbe
   const handle = (key: K, i: number) => ({
     onPointerDown: (e: PointerEvent<HTMLButtonElement>) => {
       if (e.button !== 0 || !listRef.current) return;
+      clearSelection();
       e.currentTarget.setPointerCapture(e.pointerId);
       const mids = [...listRef.current.querySelectorAll<HTMLElement>(":scope > [data-drag-row]")].map((li) => {
         const b = li.getBoundingClientRect();
@@ -41,6 +52,7 @@ export function useRowDrag<K extends string>(keys: K[], move: (key: K, to: numbe
       if (d?.active && v) move(key, Math.max(0, Math.min(keys.length - 1, v.to)));
     },
     onPointerCancel: stop,
+    onDragStart: stopNativeDrag,
     onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => {
       if (e.key === "Escape") return stop();
       if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;

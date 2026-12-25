@@ -71,14 +71,15 @@ export function FaqSection({ draft, set, issues, changed, bad }: SectionProps & 
           const ea = issues[`faq:${f.key}:answer`];
           const label = f.question.trim() || `question ${i + 1}`;
           // Only the handle starts a drag (text in the boxes stays selectable); the whole card is a drop place.
-          const { draggable, onDragStart, onDragEnd, ...drop } = order.handlers(i);
+          const { draggable, onMouseDown, onDragStart, onDragEnd, ...drop } = order.handlers(i);
           return (
             <div
               key={f.key}
+              data-drag-row
               {...drop}
               className={cn("flex gap-2.5 rounded-[calc(var(--radius)*1.1)] border bg-card py-3 pr-2 pl-3 max-md:flex-col max-md:pr-3", (eq || ea) && "border-destructive/50", order.over === i && "ring-3 ring-primary/40")}
             >
-              <span draggable={draggable} onDragStart={onDragStart} onDragEnd={onDragEnd} className="flex shrink-0 cursor-grab items-center gap-2 self-start pt-1.5 max-md:hidden">
+              <span draggable={draggable} onMouseDown={onMouseDown} onDragStart={onDragStart} onDragEnd={onDragEnd} className="flex shrink-0 cursor-grab items-center gap-2 self-start pt-1.5 max-md:hidden">
                 <IconMenu aria-hidden className="size-3.5 text-muted-foreground/60" />
                 <span className="grid size-6 place-items-center rounded-md bg-muted text-[calc(var(--aw-px)*12)] font-semibold tabular-nums">{i + 1}</span>
               </span>

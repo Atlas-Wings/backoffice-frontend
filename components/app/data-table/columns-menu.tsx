@@ -121,6 +121,8 @@ export function ColumnsMenu({
               <span
                 aria-hidden
                 onPointerDown={onGripDown(id)}
+                onPointerDownCapture={() => window.getSelection()?.removeAllRanges()}
+                onDragStart={(e) => e.preventDefault()}
                 onPointerMove={onGripMove(id)}
                 onPointerUp={onGripUp}
                 onPointerCancel={onGripUp}
