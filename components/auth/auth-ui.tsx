@@ -18,7 +18,7 @@ export function AuthHeader({ title, subtitle }: { title: string; subtitle?: stri
 }
 
 /**
- * Message above a form: red for errors, green for good news. On the sign-in pages (AuthCard) errors show as
+ * Message above a form: red for errors, the accent colour for good news. On the sign-in pages (AuthCard) errors show as
  * a toast at the bottom (owner, 2026-12-17); `inline`: an error that IS the page's state (a dead
  * link, a load error) stays in the page.
  */

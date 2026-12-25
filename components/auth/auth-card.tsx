@@ -1,17 +1,20 @@
 import "./auth-card.css";
 
 import type { ReactNode } from "react";
+import { LOGIN_ACCENT_JS } from "@/lib/preferences";
 import { AtlasWingsLogo } from "./atlaswings-logo";
 import { AuthToastScope } from "./auth-toast";
 
 // The sign-in look (owner, 2026-12-17), for every app/(auth) page: a grey page, one white card, an inset art
-// panel on the LEFT (teal #008768 light, warped by a turbulence displacement map, still; hidden on narrow
+// panel on the LEFT (the accent light, warped by a turbulence displacement map, still; hidden on narrow
 // screens) and the page's own content on the RIGHT. Only the look: every page keeps its own logic (API calls,
 // 2FA, Turnstile, redirects).
 
 export function AuthCard({ children }: { children: ReactNode }) {
   return (
     <div className="aw-auth">
+      {/* The last accent of this browser, before the first paint (lib/preferences.ts). */}
+      <script dangerouslySetInnerHTML={{ __html: LOGIN_ACCENT_JS }} />
       <div className="sa-card">
         <div className="sa-art" aria-hidden="true">
           <ArtFilters />
@@ -42,7 +45,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
 }
 
 /**
- * The displacement maps (auth-card.css, `.sa-flow`): fractal noise pushes the soft teal light and its faint bands
+ * The displacement maps (auth-card.css, `.sa-flow`): fractal noise pushes the soft accent light and its faint bands
  * out of place, so the panel reads as flowing liquid, not flat circles. One per layer (different seeds), drawn
  * once per size.
  */

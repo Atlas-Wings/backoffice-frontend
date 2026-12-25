@@ -1,5 +1,5 @@
 // The owner's AtlasWings logo (design/batch-12/atlaswings-logo-icon.svg, 2026-12-17): the wings + figure shape
-// only (owner: no circle; the viewBox is cropped to the shape). It takes the text colour (currentColor): white on the teal panel, #008768 on white.
+// only (owner: no circle; the viewBox is cropped to the shape). It takes the text colour (currentColor): white on the accent panel, the accent colour on white.
 
 export function AtlasWingsLogo({ className, title }: { className?: string; title?: string }) {
   return (

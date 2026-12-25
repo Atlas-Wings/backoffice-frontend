@@ -391,7 +391,7 @@ export function ForcedSetup({ next }: { next: string }) {
         <>
           <AuthHeader title="Save your backup codes" subtitle="If you lose your phone, each code lets you log in once. You will not see them again." />
           <p className="flex items-center gap-2 text-sm font-medium">
-            <IconSuccess className="size-4 text-emerald-600 dark:text-emerald-400" />
+            <IconSuccess className="size-4 text-[var(--sa-accent,var(--primary))]" />
             Two-factor is on.
           </p>
           {/* Backup codes block (users v4 §2a): full width, tint only (no border), the same as Settings › Security. */}

@@ -280,6 +280,21 @@ export function applyPrefs(prefs: Preferences) {
   else html.style.setProperty("--aw-accent", prefs.accent);
 }
 
+/**
+ * The login pages paint with the last accent used in this browser (owner): saved here each time the app loads or
+ * saves the user's look. "auto" = the app's neutral accent. Nothing saved: the workspace look's accent.
+ */
+export const LOGIN_ACCENT_KEY = "aw-login-accent";
+export function rememberAccent(accent: Accent) {
+  try {
+    localStorage.setItem(LOGIN_ACCENT_KEY, accent);
+  } catch {
+    // No storage: the login pages use the workspace accent.
+  }
+}
+/** Before paint on the login pages: the saved accent → --aw-login-accent on <html> (auth-card.css reads it). */
+export const LOGIN_ACCENT_JS = `try{var a=localStorage.getItem(${JSON.stringify(LOGIN_ACCENT_KEY)}),s=document.documentElement.style;if(a&&/^#[0-9a-f]{6}$/i.test(a))s.setProperty("--aw-login-accent",a);else if(a==="auto")s.setProperty("--aw-login-accent","#262626");}catch(e){}`;
+
 export function writePrefsCookie(prefs: Preferences) {
   document.cookie = `${PREFS_COOKIE}=${encodeURIComponent(JSON.stringify(prefs))}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
 }

@@ -11,6 +11,7 @@ const APPEARANCE_PATH = "/settings/appearance";
 const GENERAL_PATH = "/settings/general";
 import {
   applyPrefs,
+  rememberAccent,
   DEFAULT_PREFS,
   LEGACY_THEME_KEY,
   normalizePrefs,
@@ -163,6 +164,7 @@ export function PreferencesProvider({
   }, [initial]);
   useEffect(() => {
     writePrefsCookie(initial);
+    rememberAccent(initial.accent);
     try {
       localStorage.removeItem(LEGACY_THEME_KEY);
     } catch {
@@ -177,6 +179,7 @@ export function PreferencesProvider({
     channel.current = ch;
     ch.onmessage = (event) => {
       const next = normalizePrefs(event.data);
+      rememberAccent(next.accent);
       savedRef.current = next;
       latest.current = next;
       setSaved(next);
@@ -217,6 +220,7 @@ export function PreferencesProvider({
     // Now the app takes it: this tab, the cookie copy (first paint), the other tabs.
     applyPrefs(next);
     writePrefsCookie(next);
+    rememberAccent(next.accent);
     channel.current?.postMessage(next);
     // A newer selection made while saving stays; otherwise show what the server kept.
     if (sameValue(latest.current, body)) select(next);
