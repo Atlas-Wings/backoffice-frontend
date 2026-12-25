@@ -14,7 +14,10 @@ import {
   MainButton,
   PAGE_SIZE,
   RowMenu,
+  HEAD,
+  KV,
   SMALL,
+  detailsGrid,
   useClientTable,
   type FilterSpec,
   type MenuItem,
@@ -32,6 +35,7 @@ import { PopoverSwitch } from "@/components/app/popover-switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api";
+import { formatDateTime } from "@/lib/users";
 import { actionLogUrl } from "@/lib/config";
 import { CLASS_IMAGES_MAX, VEHICLE_CAPACITY_MAX, imageError, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
 import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
@@ -204,6 +208,65 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
     ];
   };
 
+  // Owner: a details row like Categories (the button in its own column, left of the drag handle). No Delete.
+  const details = (stacked: boolean) =>
+    function renderClass(c: VehicleClass) {
+      const none = <span className="text-muted-foreground">—</span>;
+      const n = c.images?.length ?? 0;
+      return (
+        <div className={detailsGrid(stacked)}>
+          <section aria-label="Vehicle class" className="min-w-0">
+            <h3 className={HEAD}>Vehicle class</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Name</dt>
+              <dd className="min-w-0 truncate font-medium">{c.name}</dd>
+              <dt className="text-muted-foreground">Description</dt>
+              <dd className="min-w-0 truncate">{c.description || none}</dd>
+              <dt className="text-muted-foreground">Max passengers</dt>
+              <dd className="tabular-nums">{c.capacity ? c.capacity : <span className="text-amber-700 dark:text-amber-400">Not set</span>}</dd>
+              <dt className="text-muted-foreground">Max bags</dt>
+              <dd className="tabular-nums">{c.maxBags == null ? "No limit" : c.maxBags}</dd>
+              <dt className="text-muted-foreground">Images</dt>
+              <dd className="flex min-w-0 items-center gap-1.5">
+                {n ? (
+                  <>
+                    {c.images!.slice(0, 4).map((im) => (
+                      <Thumb key={im.id} url={im.url} size={28} />
+                    ))}
+                    <span className="text-muted-foreground tabular-nums">
+                      {n} of {CLASS_IMAGES_MAX}
+                    </span>
+                  </>
+                ) : (
+                  none
+                )}
+              </dd>
+            </dl>
+          </section>
+          <section aria-label="Status" className="min-w-0">
+            <h3 className={HEAD}>Status</h3>
+            <dl className={KV}>
+              <dt className="text-muted-foreground">Active</dt>
+              <dd>{c.active ? "On · the booking forms show it" : <span className="text-muted-foreground">Off · hidden from the booking forms</span>}</dd>
+              <dt className="text-muted-foreground">Place</dt>
+              <dd className="tabular-nums">{indexOf(c) + 1}</dd>
+              <dt className="text-muted-foreground">Last edited</dt>
+              <dd className="tabular-nums">
+                {c.updatedAt ? formatDateTime(c.updatedAt) : none}
+                {c.updatedAt && c.updatedBy?.displayName && <span className="text-muted-foreground"> by {c.updatedBy.displayName}</span>}
+              </dd>
+            </dl>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => open(c)}>
+                <IconEdit />
+                Edit
+              </Button>
+            </div>
+          </section>
+        </div>
+      );
+    };
+
   const columns: DataTableColumn<VehicleClass>[] = [
     {
       id: "name",
@@ -282,6 +345,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
         rows={busy ? null : message ? [] : table.shown}
         rowKey={(c) => c.id}
         message={message}
+        renderDetails={details(false)}
         renderRowActions={(c) => <RowMenu name={c.name} items={menu(c)} />}
         rowFaded={(c) => !c.active || c.id === view?.id}
         rowHeight={{ comfortable: 58, compact: 36 }}
@@ -312,6 +376,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
               </span>
             ),
             menu: <RowMenu name={c.name} items={menu(c)} />,
+            details: details(true)(c),
           })) ?? null
         }
       />
