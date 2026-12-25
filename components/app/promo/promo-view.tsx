@@ -18,6 +18,7 @@ import { ReloadButton } from "@/components/app/reload-button";
 import { Tip } from "@/components/app/tip";
 import { SearchBox } from "@/components/app/users/user-filters";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
 import {
@@ -69,11 +70,48 @@ export function PromoBadge({ status, className }: { status: PromoStatus; classNa
 }
 
 /** The code in a small grey box, mono (cut with … when long). */
-export function CodeBox({ code, className }: { code: string; className?: string }) {
+/**
+ * Owner: the code as plain text (no pill), and a small copy icon beside it: on hover / keyboard focus on
+ * desktop, always on phones (no hover). Click = copy, the tooltip says "Copied". `inButton`: the phone
+ * card is a button, so the icon is a span with role=button (no button inside a button).
+ */
+export function CodeText({ code, inButton = false }: { code: string; inButton?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    e.stopPropagation();
+    e.preventDefault();
+    void navigator.clipboard.writeText(code).then(() => {
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  const label = copied ? "Copied" : `Copy ${code}`;
+  const cls = cn(
+    "inline-grid size-6 shrink-0 cursor-pointer place-items-center rounded-(--radius-control) text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5",
+    !inButton && "md:opacity-0 md:group-hover/code:opacity-100 md:focus-visible:opacity-100",
+    copied && "text-emerald-600 opacity-100 dark:text-emerald-400"
+  );
+  const icon = ic(copied ? Isx.TickCircle : Isx.Copy, "size-3.5", "Linear");
   return (
-    <code title={code} className={cn("inline-block max-w-full truncate rounded-md border bg-muted px-2 py-[calc(var(--aw-px)*3)] align-middle font-mono text-[calc(var(--aw-px)*12.5)] font-semibold tracking-[0.03em] text-foreground", className)}>
-      {code}
-    </code>
+    <span className="group/code inline-flex max-w-full min-w-0 items-center gap-1">
+      <span title={code} className="min-w-0 truncate font-medium">
+        {code}
+      </span>
+      <TableTip label={label} side="top">
+        {inButton ? (
+          <span role="button" tabIndex={0} aria-label={label} className={cls} onClick={copy} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && copy(e)}>
+            {icon}
+          </span>
+        ) : (
+          <button type="button" aria-label={label} className={cls} onClick={copy}>
+            {icon}
+          </button>
+        )}
+      </TableTip>
+    </span>
   );
 }
 
@@ -83,19 +121,94 @@ const Discount = ({ p }: { p: Pick<PromoCode, "type" | "value"> }) => (
 );
 
 /** "12 / 100" + a small bar (red when used up), or "34 / ∞". */
-function Uses({ p }: { p: Pick<PromoCode, "uses" | "maxUses"> }) {
-  const full = p.maxUses != null && p.uses >= p.maxUses;
+const num = (n: number) => n.toLocaleString("en");
+type UseState = "none" | "normal" | "almost" | "full" | "unlimited";
+function stateOf(p: Pick<PromoCode, "uses" | "maxUses">): UseState {
+  if (p.maxUses == null) return "unlimited";
+  if (p.uses >= p.maxUses) return "full";
+  if (p.uses === 0) return "none";
+  return p.uses / Math.max(1, p.maxUses) >= 0.8 ? "almost" : "normal";
+}
+const RING_TONE: Record<UseState, string> = { none: "", normal: "text-primary", almost: "text-amber-500", full: "text-destructive", unlimited: "" };
+const NUM_TONE: Record<UseState, string> = { none: "text-muted-foreground", normal: "", almost: "text-amber-600 dark:text-amber-400", full: "text-destructive", unlimited: "" };
+
+/** The thin progress ring (owner reference: a usage ring): faint track, the arc fills clockwise from the top. */
+function UsesRing({ p, state }: { p: Pick<PromoCode, "uses" | "maxUses">; state: UseState }) {
+  const pct = state === "full" ? 100 : p.maxUses ? Math.min(100, (p.uses / p.maxUses) * 100) : 0;
   return (
-    <span className="flex flex-col items-end gap-1" title={p.maxUses == null ? `Used ${p.uses} times, no limit` : `Used ${p.uses} of ${p.maxUses} times`}>
-      <span className="text-[calc(var(--aw-px)*12.5)] tabular-nums">
-        <b className="font-semibold">{p.uses}</b> / {p.maxUses ?? "∞"}
-      </span>
-      {p.maxUses != null && (
-        <span aria-hidden className="block h-1 w-16 overflow-hidden rounded-full bg-muted">
-          <i className={cn("block h-full rounded-full", full ? "bg-destructive" : "bg-primary")} style={{ width: `${Math.min(100, (p.uses / Math.max(1, p.maxUses)) * 100)}%` }} />
-        </span>
+    <svg viewBox="0 0 18 18" aria-hidden className={cn("size-[calc(var(--aw-px)*18)] shrink-0 -rotate-90", RING_TONE[state])}>
+      {state === "unlimited" ? (
+        <>
+          {/* No limit: a dotted ring with ∞ inside. */}
+          <circle cx="9" cy="9" r="7.75" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="0.01 3.4" className="text-muted-foreground/60" />
+          <text x="9" y="9" transform="rotate(90 9 9)" textAnchor="middle" dominantBaseline="central" fontSize="9" fill="currentColor" className="text-muted-foreground">
+            ∞
+          </text>
+        </>
+      ) : (
+        <>
+          <circle cx="9" cy="9" r="7.75" fill="none" strokeWidth="2.5" className="stroke-muted-foreground/20" />
+          {pct > 0 && <circle cx="9" cy="9" r="7.75" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" pathLength={100} strokeDasharray={`${pct} 100`} />}
+        </>
       )}
-    </span>
+    </svg>
+  );
+}
+
+/**
+ * Uses (owner, Art direction option A): ring + "12 / 50" (used bold, limit faint). Accent colour; amber
+ * at 80%+; red full ring at the limit; 0 = the empty track; no limit = dotted ∞ ring + "37 uses". Hover
+ * (or a tap on phones) shows the details in our tooltip. Long numbers are cut with …, full text in the tooltip.
+ */
+function Uses({ p, inButton = false }: { p: Pick<PromoCode, "uses" | "maxUses">; inButton?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const state = stateOf(p);
+  const tip =
+    state === "unlimited"
+      ? `${num(p.uses)} ${p.uses === 1 ? "use" : "uses"} · no limit`
+      : state === "full"
+        ? `Limit reached (${num(p.uses)} of ${num(p.maxUses!)})`
+        : `Used ${num(p.uses)} of ${num(p.maxUses!)} · ${num(p.maxUses! - p.uses)} left`;
+  // A mouse uses hover (the tooltip's own); a tap (touch, pen) or the keyboard toggles it.
+  const pointer = useRef("");
+  const tap = (e: { stopPropagation: () => void; preventDefault: () => void }) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (pointer.current !== "mouse") setOpen((o) => !o);
+    pointer.current = "";
+  };
+  const down = (e: { pointerType: string; stopPropagation: () => void }) => {
+    e.stopPropagation();
+    pointer.current = e.pointerType;
+  };
+  const body = (
+    <>
+      <UsesRing p={p} state={state} />
+      <span className={cn("min-w-0 truncate text-[calc(var(--aw-px)*12.5)] tabular-nums", NUM_TONE[state])}>
+        <b className="font-semibold">{num(p.uses)}</b>
+        {state === "unlimited" ? <span className="text-muted-foreground"> {p.uses === 1 ? "use" : "uses"}</span> : <span className="text-muted-foreground"> / {num(p.maxUses!)}</span>}
+      </span>
+    </>
+  );
+  const cls = "inline-flex max-w-full min-w-0 cursor-default items-center gap-1.5 rounded-(--radius-control) outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  return (
+    // A press toggles it (phones have no hover), so the tooltip's own "close on press" is skipped.
+    <Tooltip open={open} onOpenChange={(o, ev) => !(o === false && ev.reason === "trigger-press") && setOpen(o)}>
+      <TooltipTrigger
+        render={
+          inButton ? (
+            <span role="button" tabIndex={0} aria-label={tip} className={cls} onPointerDown={down} onClick={tap} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && tap(e)} />
+          ) : (
+            <button type="button" aria-label={tip} className={cls} onPointerDown={down} onClick={tap} />
+          )
+        }
+      >
+        {body}
+      </TooltipTrigger>
+      <TooltipContent side="top" className="pointer-events-none">
+        {tip}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -187,9 +300,9 @@ function columns(sort: PromoSort, wide: boolean, active: (p: PromoCode) => React
       width: wide ? "210px" : "150px",
       sortable: true,
       sort: sort === "code" ? "ascending" : "descending",
-      cell: (p) => <CodeBox code={p.code} />,
+      cell: (p) => <CodeText code={p.code} />,
       csv: [{ label: "Code", value: (p) => p.code }],
-      skeleton: (i) => <Bone w={110 - ((i * 17) % 40)} h={22} r={6} />,
+      skeleton: (i) => <Bone w={90 - ((i * 17) % 30)} h={10} />,
     },
     {
       id: "discount",
@@ -238,15 +351,12 @@ function columns(sort: PromoSort, wide: boolean, active: (p: PromoCode) => React
     {
       id: "uses",
       label: "Uses",
-      width: "112px",
-      cell: (p) => (
-        <span className="flex justify-end">
-          <Uses p={p} />
-        </span>
-      ),
+      width: "132px",
+      cell: (p) => <Uses p={p} />,
       skeleton: () => (
-        <span className="flex justify-end">
-          <Bone w={56} h={10} />
+        <span className="flex items-center gap-1.5">
+          <Bone w={18} h={18} r={9} />
+          <Bone w={48} h={10} />
         </span>
       ),
     },
@@ -261,10 +371,11 @@ function columns(sort: PromoSort, wide: boolean, active: (p: PromoCode) => React
     // Owner: no Status column (the Active switch says it; Valid shows the dates). Old saved column
     // prefs with "status" are dropped by the table (normalizeOrder / normalizeHidden keep known ids only).
   ];
-  if (wide) return all;
-  // Tablets: Code · Discount · Uses · Active in view, then Valid (with Applies to under it).
   const by = (id: string) => all.find((c) => c.id === id)!;
-  return [by("code"), by("discount"), by("uses"), by("active"), by("valid")];
+  // Owner: Uses comes first (right after the details arrow), then Code.
+  if (wide) return [by("uses"), ...all.filter((c) => c.id !== "uses")];
+  // Tablets: Uses · Code · Discount · Active in view, then Valid (with Applies to under it).
+  return [by("uses"), by("code"), by("discount"), by("active"), by("valid")];
 }
 
 // ---------------- the page ----------------
@@ -552,7 +663,7 @@ function PhoneCards({ rows, canEdit, active, details, run }: { rows: PromoCode[]
               className={cn("flex w-full flex-col gap-2 p-3.5 pr-12 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", (p.status === "expired" || p.status === "off") && "*:opacity-60")}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <CodeBox code={p.code} />
+                <CodeText code={p.code} inButton />
                 <Discount p={p} />
               </span>
               <span className="min-w-0 text-[calc(var(--aw-px)*13)]">
@@ -563,7 +674,9 @@ function PhoneCards({ rows, canEdit, active, details, run }: { rows: PromoCode[]
                 <span className="min-w-0">
                   <span className="block truncate text-[calc(var(--aw-px)*12.5)] tabular-nums">{validText(p)}</span>
                 </span>
-                <Uses p={p} />
+                <span className="max-w-[calc(var(--aw-px)*132)] min-w-0">
+                  <Uses p={p} inButton />
+                </span>
               </span>
             </button>
             <span className="absolute top-2.5 right-2.5">
