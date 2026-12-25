@@ -23,6 +23,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { errorMessage } from "@/lib/api";
 import {
   PROMO_PAGE_SIZE,
+  PROMO_STATUSES,
+  PROMO_STATUS_LABEL,
   appliesSub,
   appliesText,
   discountText,
@@ -32,6 +34,7 @@ import {
   type PromoCode,
   type PromoPage,
   type PromoSort,
+  type PromoStatus,
 } from "@/lib/promo-codes";
 import { cn } from "@/lib/utils";
 import { PromoDetails } from "./promo-details";
@@ -44,9 +47,27 @@ const ic = (Icon: unknown, className = "size-4", variant: "Bulk" | "Linear" = "B
 };
 
 const TABLE_ID = "promo-codes";
+const T12 = "text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))]";
 const SUB = "truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 
 // ---------------- small parts ----------------
+
+const STATUS_LOOK: Record<PromoStatus, { icon: unknown; cls: string }> = {
+  active: { icon: Isx.TickCircle, cls: "text-emerald-700 dark:text-emerald-400" },
+  scheduled: { icon: Isx.Clock, cls: "text-blue-700 dark:text-blue-400" },
+  expired: { icon: Isx.CalendarRemove, cls: "text-muted-foreground" },
+  off: { icon: Isx.Slash, cls: "text-muted-foreground" },
+};
+/** Icon + word (never colour alone). */
+export function PromoBadge({ status, className }: { status: PromoStatus; className?: string }) {
+  const s = STATUS_LOOK[status];
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 font-medium whitespace-nowrap", T12, s.cls, className)}>
+      {ic(s.icon, "size-3.5")}
+      {PROMO_STATUS_LABEL[status]}
+    </span>
+  );
+}
 
 /** The code in a small grey box, mono (cut with … when long). */
 /**
@@ -355,9 +376,8 @@ function columns(sort: PromoSort, wide: boolean, active: (p: PromoCode) => React
 
 // ---------------- the page ----------------
 
-/** Owner: no Status filter (the Active switch says it). */
-type Filters = { search: string; appliesTo: PromoAppliesFilter | ""; sort: PromoSort };
-const START: Filters = { search: "", appliesTo: "", sort: "code" };
+type Filters = { search: string; status: PromoStatus[]; appliesTo: PromoAppliesFilter | ""; sort: PromoSort };
+const START: Filters = { search: "", status: [], appliesTo: "", sort: "code" };
 const APPLIES_OPTIONS: { value: PromoAppliesFilter; label: string }[] = [
   { value: "all", label: "All products" },
   { value: "products", label: "Chosen products" },
@@ -368,7 +388,7 @@ const APPLIES_OPTIONS: { value: PromoAppliesFilter; label: string }[] = [
 
 /**
  * Products › Promo codes (design/batch-17 b01–b10, t01–t05): the standard table (Code · Discount ·
- * Applies to · Valid · Uses · Active · ⋯; no Status column or filter, owner), search + Applies-to filter,
+ * Applies to · Valid · Uses · Active · ⋯; no Status column, owner), search + Status (with counts) and Applies-to filters,
  * pager, a right sheet to create and edit, the row menu. Phones: cards. `loading` = the skeleton
  * (loading.tsx), the same frame with bones.
  */
@@ -388,7 +408,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const [tint, setTint] = useState<string | null>(null);
   const seq = useRef(0);
 
-  const query = useMemo(() => ({ search: f.search, status: [], appliesTo: f.appliesTo ? [f.appliesTo] : [], sort: f.sort, page, size: PROMO_PAGE_SIZE }), [f, page]);
+  const query = useMemo(() => ({ search: f.search, status: f.status, appliesTo: f.appliesTo ? [f.appliesTo] : [], sort: f.sort, page, size: PROMO_PAGE_SIZE }), [f, page]);
   const load = useCallback(() => {
     const n = ++seq.current;
     return promoApi.list(query).then(
@@ -437,7 +457,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
       );
   };
 
-  const filtered = Boolean(f.search || f.appliesTo);
+  const filtered = Boolean(f.search || f.status.length || f.appliesTo);
   const rows = loading || !data ? null : data.items;
   const newButton = canEdit ? (
     <Tip label="New promo code">
@@ -490,6 +510,35 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
     )
   ) : undefined;
 
+  const counts = data?.counts;
+  // Phone and desktop toolbars each have the chips: their own ids, so only the one clicked opens.
+  const statusChip = (id: string) => (
+    <Chip
+      label="Status"
+      value={f.status.length ? (f.status.length === 1 ? PROMO_STATUS_LABEL[f.status[0]] : `${f.status.length} statuses`) : undefined}
+      onRemove={() => set({ status: [] })}
+      open={chip === id}
+      onOpenChange={(o) => setChip(o ? id : null)}
+      popover={
+        <div className="flex flex-col">
+          {PROMO_STATUSES.map((s) => {
+            const on = f.status.includes(s);
+            return (
+              <label key={s} className="flex h-9 cursor-pointer items-center gap-2.5 rounded-md px-2 hover:bg-muted has-focus-visible:bg-muted">
+                <input type="checkbox" checked={on} onChange={() => set({ status: on ? f.status.filter((x) => x !== s) : [...f.status, s] })} className="size-4 accent-primary" />
+                <PromoBadge status={s} />
+                <span className="ml-auto text-[calc(var(--aw-px)*12)] text-muted-foreground tabular-nums">{counts ? counts[s] : "–"}</span>
+              </label>
+            );
+          })}
+          <span aria-hidden className="my-1 h-px bg-border" />
+          <Button variant="ghost" size="sm" className="self-start" disabled={!f.status.length} onClick={() => set({ status: [] })}>
+            Clear
+          </Button>
+        </div>
+      }
+    />
+  );
   const appliesChip = (id: string) => (
     <Chip
       label="Applies to"
@@ -513,6 +562,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
   const toolbar = (
     <>
       <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder="Search codes" className="w-[calc(var(--aw-px)*270)] max-lg:w-[calc(var(--aw-px)*190)]" />
+      {statusChip("status")}
       {appliesChip("applies")}
       {filtered && (
         <button type="button" onClick={() => set({ ...START, sort: f.sort })} className="ml-1 rounded-sm text-xs font-medium whitespace-nowrap text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
@@ -540,6 +590,7 @@ export function PromoView({ loading, search = "" }: { loading?: boolean; /** ?se
           <ReloadButton phone action={load} disabled={loading || !data} />
         </div>
         <div className="flex flex-wrap gap-2">
+          {statusChip("status-phone")}
           {appliesChip("applies-phone")}
         </div>
         {message ?? <PhoneCards rows={rows} canEdit={canEdit} active={active} details={details(true)} run={run} />}
