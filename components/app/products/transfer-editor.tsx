@@ -43,6 +43,7 @@ import {
 } from "./icons";
 import { Card, Err, Field, MoneyBox, NOTE, NumberBox, TimeSelect, type SectionIcon } from "./product-fields";
 import { Segmented } from "./product-option-more";
+import { emptyZones, TransferZonesBlock, zoneProblems, zoneReasonKey, zonesBody, zonesDraft, type ZonesDraft } from "./transfer-zones";
 import { categoryOptions, useLoad } from "./parts";
 
 // Products › New product › Transfer (design/transfer-product, owner v1): the same shell as the day-trip
@@ -73,6 +74,10 @@ type Draft = {
   shortDescription: string;
   slug: string | null;
   route: Required<Omit<TransferRoute, "missing">>;
+  /** Both zone types are kept while the kind changes; only the kind's own type is sent. */
+  zones: ZonesDraft;
+  /** GOLF: one price for the whole golf trip (there and back); no car class prices. */
+  fixedPrice: string;
   prices: PriceDraft[];
   roundTripOn: boolean;
   nightExtraOn: boolean;
@@ -93,7 +98,9 @@ function emptyDraft(o: TransferOptions): Draft {
     categoryId: null,
     shortDescription: "",
     slug: null,
-    route: { airportId: o.airports[0]?.id ?? null, direction: "BOTH", areaIds: [], fromAreaId: null, toAreaId: null, bothWays: true, areaId: null },
+    route: { airportId: o.airports[0]?.id ?? null, direction: "BOTH", areaIds: [], fromAreaId: null, toAreaId: null, bothWays: true, areaId: null, golfCourseId: null },
+    zones: emptyZones(),
+    fixedPrice: "",
     prices: o.vehicleClasses.filter((v) => v.active).map((v) => ({ vehicleClassId: v.id, active: false, oneWay: "", roundTrip: null })),
     roundTripOn: true,
     nightExtraOn: o.defaults.night.enabled,
@@ -120,6 +127,8 @@ function fromProduct(p: TransferProduct, o: TransferOptions): Draft {
     slug: p.slug,
     // The other kinds' fields come back null: keep the page's defaults for them (e.g. bothWays on).
     route: { ...e.route, ...Object.fromEntries(Object.entries(p.route ?? {}).filter(([, v]) => v != null)) } as Draft["route"],
+    zones: zonesDraft(p.zones),
+    fixedPrice: p.fixedPrice == null ? "" : String(p.fixedPrice),
     prices: ids.map((id) => {
       const x = stored.get(id);
       return { vehicleClassId: id, active: x?.active ?? false, oneWay: x?.oneWay == null ? "" : String(x.oneWay), roundTrip: x?.roundTrip == null ? null : String(x.roundTrip) };
@@ -160,7 +169,13 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
   const r = d.route;
   // Only the fields of the chosen kind (the server drops the others too).
   const route: TransferRoute =
-    d.kind === "AIRPORT" ? { airportId: r.airportId, direction: r.direction, areaIds: r.areaIds } : d.kind === "CITY_TO_CITY" ? { fromAreaId: r.fromAreaId, toAreaId: r.toAreaId, bothWays: r.bothWays } : { areaId: r.areaId };
+    d.kind === "AIRPORT"
+      ? { airportId: r.airportId, direction: r.direction, areaIds: r.areaIds }
+      : d.kind === "CITY_TO_CITY"
+        ? { fromAreaId: r.fromAreaId, toAreaId: r.toAreaId, bothWays: r.bothWays }
+        : d.kind === "GOLF"
+          ? { fromAreaId: r.fromAreaId, golfCourseId: r.golfCourseId, bothWays: r.bothWays }
+          : { areaId: r.areaId };
   return {
     status,
     name: d.name.trim(),
@@ -171,9 +186,11 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
     labelIds: [],
     destinationIds: [],
     route,
+    zones: zonesBody(d.kind, d.zones),
     // Only the classes with a one-way price (the server wants more than €0 on every row it gets).
     // A typed round trip is sent; an empty one = null (the form uses the settings discount).
-    prices: d.prices.filter((x) => (toNum(x.oneWay) ?? 0) > 0).map((x) => ({ vehicleClassId: x.vehicleClassId, active: x.active, oneWay: toNum(x.oneWay), roundTrip: d.roundTripOn && x.roundTrip != null && x.roundTrip.trim() ? toNum(x.roundTrip) : null })),
+    fixedPrice: d.kind === "GOLF" ? toNum(d.fixedPrice) : null,
+    prices: d.kind === "GOLF" ? [] : d.prices.filter((x) => (toNum(x.oneWay) ?? 0) > 0).map((x) => ({ vehicleClassId: x.vehicleClassId, active: x.active, oneWay: toNum(x.oneWay), roundTrip: d.roundTripOn && x.roundTrip != null && x.roundTrip.trim() ? toNum(x.roundTrip) : null })),
     roundTripOn: d.roundTripOn,
     nightExtraOn: d.nightExtraOn,
     rules: {
@@ -207,19 +224,27 @@ function problems(d: Draft, publish: boolean): Problems {
   }
   if (d.serviceHours && d.serviceHours.from >= d.serviceHours.to) p.hours = "“To” must be after “From”.";
   if (d.kind === "CITY_TO_CITY" && d.route.fromAreaId && d.route.fromAreaId === d.route.toAreaId) p.route = "Pick two different cities.";
+  zoneProblems(d.kind, d.zones, p);
+  const golf = d.kind === "GOLF";
+  if (golf && d.fixedPrice.trim()) {
+    const n = toNum(d.fixedPrice);
+    if (n == null || Number.isNaN(n) || n <= 0 || n > TRANSFER_LIMITS.oneWayMax || Math.round(n * 100) !== n * 100) p.fixedPrice = "More than €0, at most €100,000, 2 decimals.";
+  }
   if (!publish) return p;
   if (!d.photos.length) p.photos = "Add a cover photo.";
-  if (!routeDone(d)) p.route = d.kind === "AIRPORT" ? "Choose the airport and at least one city." : d.kind === "CITY_TO_CITY" ? "Choose the from and to cities." : "Choose the city.";
-  if (!d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0)) p.vehicles = "Turn on at least one car class with a price.";
+  if (!routeDone(d)) p.route = d.kind === "AIRPORT" ? "Choose the airport and at least one city." : d.kind === "CITY_TO_CITY" ? "Choose the from and to cities." : d.kind === "GOLF" ? "Choose the city and the golf course." : "Choose the city.";
+  if (golf && !d.fixedPrice.trim()) p.fixedPrice = "Set the golf price.";
+  if (!golf && !d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0)) p.vehicles = "Turn on at least one car class with a price.";
   return p;
 }
 function routeDone(d: Draft) {
   const r = d.route;
   if (d.kind === "AIRPORT") return Boolean(r.airportId && r.areaIds.length);
   if (d.kind === "CITY_TO_CITY") return Boolean(r.fromAreaId && r.toAreaId && r.fromAreaId !== r.toAreaId);
+  if (d.kind === "GOLF") return Boolean(r.fromAreaId && r.golfCourseId);
   return Boolean(r.areaId);
 }
-const secOf = (key: string): SecId => (key === "name" || key === "category" || key === "photos" || key === "short" || key === "page" ? "info" : key === "route" ? "route" : key === "vehicles" || key.startsWith("price:") ? "vehicles" : "rules");
+const secOf = (key: string): SecId => (key === "name" || key === "category" || key === "photos" || key === "short" || key === "page" ? "info" : key === "route" || key === "zones" || key.startsWith("zone:") || key.startsWith("ring:") ? "route" : key === "vehicles" || key === "fixedPrice" || key.startsWith("price:") ? "vehicles" : "rules");
 // ---------------- small parts ----------------
 /** The teal chip: a value set once for all transfers, in Transfer settings. */
 function FromSettings() {
@@ -409,7 +434,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
         const map: Problems = {};
         for (const r of reasons) {
           // "prices[i]" counts the rows that were sent (only the priced ones).
-          const k = transferReasonKey(r, body.prices);
+          const k0 = transferReasonKey(r, body.prices);
+          const k = k0.startsWith("zones") ? zoneReasonKey(k0, d.zones) : k0;
           const text = r.includes(":") ? r.slice(r.indexOf(":") + 1).trim() : r;
           map[k] = map[k] ? `${map[k]} ${text}` : text.charAt(0).toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : ".");
         }
@@ -429,8 +455,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const nightLine = s.night.enabled ? `${s.night.type === "percent" ? `+${s.night.value}%` : `+€${s.night.value}`} when the pickup is between ${s.night.from} and ${s.night.to}.` : "Off in Transfer settings.";
   const checklist = [
     { ok: Boolean(d.name.trim() && d.photos.length), text: "Name, kind and a cover photo" },
-    { ok: routeDone(d), text: d.kind === "AIRPORT" ? "An airport and at least one city" : d.kind === "CITY_TO_CITY" ? "Two different cities" : "A city" },
-    { ok: d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0), text: "At least one car class on, with a price" },
+    { ok: routeDone(d), text: d.kind === "AIRPORT" ? "An airport and at least one city" : d.kind === "CITY_TO_CITY" ? "Two different cities" : d.kind === "GOLF" ? "The city and the golf course" : "A city" },
+    d.kind === "GOLF" ? { ok: (toNum(d.fixedPrice) ?? 0) > 0, text: "The golf price" } : { ok: d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0), text: "At least one car class on, with a price" },
   ];
 
   const actions = (
@@ -462,7 +488,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               {saved.status === "PUBLISHED" ? "Published" : "Draft"}
             </span>
           </h1>
-          <p className="mt-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">A transfer goes from point A to point B: airport, city to city, or inside a city.</p>
+          <p className="mt-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">A transfer goes from point A to point B: airport, city to city, inside a city or golf.</p>
         </div>
         <div className="flex gap-2 max-md:hidden">{actions}</div>
       </div>
@@ -490,9 +516,10 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 label="Kind"
                 value={d.kind}
                 onChange={(kind: TransferKind) => set("kind", kind)}
+                cols={o.kinds.length > 3 ? 2 : 3}
                 options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, title: k.name, line: k.help, icon: k.id === "AIRPORT" ? <IconAirplane className="size-4" /> : k.id === "CITY_TO_CITY" ? <IconRoute className="size-4" /> : <IconLocation className="size-4" /> }))}
               />
-              <p className={NOTE}>The kind decides the Route fields below. Golf stays a type in Transfer settings.</p>
+              <p className={NOTE}>The kind decides the Route fields and the zones below.</p>
             </div>
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
               <Field id="t-category" label="Category" error={shown.category}>
@@ -592,6 +619,18 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                   />
                 </div>
               </div>
+            ) : d.kind === "GOLF" ? (
+              <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <LabelRow label="Hotel city" chip htmlFor="t-from" />
+                  <OptionSelect id="t-from" value={d.route.fromAreaId ?? ""} onChange={(v) => setRoute({ fromAreaId: v || null })} options={areaOpts} label="Hotel city" placeholder="Pick a city" />
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <LabelRow label="Golf course" chip htmlFor="t-golf" />
+                  <OptionSelect id="t-golf" value={d.route.golfCourseId ?? ""} onChange={(v) => setRoute({ golfCourseId: v || null })} options={(o.golfCourses ?? []).map((g) => ({ value: g.id, label: g.name }))} label="Golf course" placeholder="Pick a golf course" />
+                </div>
+                <p className={cn(NOTE, "col-span-full")}>This product always goes to this golf course: the client does not choose one. Golf bags count as 2 bags.</p>
+              </div>
             ) : (
               <div className="flex max-w-[calc(var(--aw-px)*420)] min-w-0 flex-col gap-1.5">
                 <LabelRow label="City" chip htmlFor="t-area" />
@@ -601,12 +640,33 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             )}
             <p className={cn(NOTE, "inline-flex items-center gap-1.5")}>
               <IconTick className="size-3.5" />
-              Price: one fixed price per car class, whatever the distance.
+              {d.kind === "GOLF" ? "Price: one fixed price for the whole golf trip (see below)." : "Price: one fixed price per car class, whatever the distance."}
             </p>
+            <div id="t-zones" className="flex flex-col gap-2 border-t pt-4">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[calc(var(--aw-px)*13)] font-medium">Zones</span>
+<span className={NOTE}>
+                  {d.kind === "AIRPORT" || d.kind === "IN_CITY"
+                    ? "Draw each zone on the map, with a name and an extra price per leg. When zones overlap, the first one in the list wins. No zones = no zone check."
+                    : d.kind === "GOLF"
+                      ? "The pickup area: a ring around one center. No price on the ring. No ring = no zone check."
+                      : "Rings around one center; each ring's price is added per leg. No rings = no zone check."}
+                </span>
+              </span>
+              <TransferZonesBlock kind={d.kind} value={d.zones} onChange={(zones) => set("zones", zones)} err={(k) => shown[k]} invalid={Boolean(shown.zones)} />
+              {shown.zones && <Err text={shown.zones} />}
+            </div>
           </Card>
 
           {/* ---- Vehicles and prices ---- */}
-          <Card id="vehicles" title="Vehicles and prices" icon={IconVehicleClasses} sub={SECS[2].sub} bad={badBy.vehicles} error={shown.vehicles}>
+          <Card id="vehicles" title={d.kind === "GOLF" ? "Price" : "Vehicles and prices"} icon={IconVehicleClasses} sub={d.kind === "GOLF" ? "One price for the whole golf trip, in euros." : SECS[2].sub} bad={badBy.vehicles} error={shown.vehicles}>
+            {d.kind === "GOLF" ? (
+              <Field id="t-golf-price" help="The whole golf trip: from the hotel to the golf course and back. Not per km, no car class prices." error={shown.fixedPrice}>
+                <LabelRow label="Price" htmlFor="t-golf-price" />
+                <MoneyBox value={d.fixedPrice} onChange={(v) => set("fixedPrice", v)} placeholder="e.g. 120" label="Golf price" invalid={Boolean(shown.fixedPrice)} className="max-w-[calc(var(--aw-px)*200)]" />
+              </Field>
+            ) : (
+              <>
             <PriceTable d={d} o={o} round={round} setPrice={setPrice} shown={shown} gone={missing.classes} />
             <OptionRow
               icon={<IconRepeat className="size-4" />}
@@ -615,6 +675,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               control={<Switch checked={s.roundTrip && d.roundTripOn} disabled={!s.roundTrip} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
             />
             <OptionRow icon={<IconMoon className="size-4" />} title="Night extra" chip line={nightLine} control={<Switch checked={s.night.enabled && d.nightExtraOn} disabled={!s.night.enabled} onCheckedChange={(v) => set("nightExtraOn", v)} aria-label="Night extra" />} />
+              </>
+            )}
             <OptionRow
               icon={<IconAddSquare className="size-4" />}
               title="Extras"

@@ -236,7 +236,7 @@ export type RadiusValue = { center: PickupDraft["center"]; rings: RingRow[] };
  * Click the map (or search) → the center (drag it to move), then rings (Up to km, Price per booking;
  * empty = free; + Add ring). `err(field)`: "ring:<row>:km" / "ring:<row>:price" → the text to show.
  */
-export function RadiusZones({ value, onChange, err, invalid, mapLabel }: { value: RadiusValue; onChange: (c: Partial<RadiusValue>) => void; err: (field: string) => string | undefined; invalid?: boolean; mapLabel: string }) {
+export function RadiusZones({ value, onChange, err, invalid, mapLabel, priceless }: { value: RadiusValue; onChange: (c: Partial<RadiusValue>) => void; err: (field: string) => string | undefined; invalid?: boolean; mapLabel: string; /** Golf transfers: the rings only mark the area (no price column). */ priceless?: boolean }) {
   const { center, rings } = value;
   const addRing = () => {
     const last = rings.length ? km(rings[rings.length - 1].km) : 0;
@@ -247,7 +247,8 @@ export function RadiusZones({ value, onChange, err, invalid, mapLabel }: { value
     .map((r, i) => ({ r, i, v: km(r.km) }))
     .filter((x) => x.v > 0)
     .map((x, j, all) => ({ ...x, from: j > 0 ? all[j - 1].v : 0, colour: RING_COLOURS[x.i % RING_COLOURS.length] }));
-  const legend = (x: (typeof drawn)[number]) => `${x.from}–${x.v} km · ${priceText(x.r.price)}`;
+  const legend = (x: (typeof drawn)[number]) => (priceless ? `${x.from}–${x.v} km` : `${x.from}–${x.v} km · ${priceText(x.r.price)}`);
+  const cols = priceless ? "grid-cols-[1.75rem_8rem_2rem] max-md:grid-cols-[1.75rem_minmax(0,1fr)_2.75rem]" : "grid-cols-[1.75rem_8rem_9rem_2rem] max-md:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]";
   return (
     <div className={cn(MAP_ROW, "flex flex-col gap-3")}>
       <div className={cn(MAP_H, "relative z-0 min-w-0 overflow-hidden rounded-[calc(var(--radius)*1.1)] border", invalid && "border-destructive")}>
@@ -289,21 +290,21 @@ export function RadiusZones({ value, onChange, err, invalid, mapLabel }: { value
       {rings.length === 0 ? (
         <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-5 text-center">
           <p className="text-sm font-medium">No rings yet</p>
-          <p className={NOTE}>Add a ring, e.g. 5 km free, then 8 km for €100.</p>
+          <p className={NOTE}>{priceless ? "Add a ring, e.g. 20 km around the golf course." : "Add a ring, e.g. 5 km free, then 8 km for €100."}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-[1.75rem_8rem_9rem_2rem] gap-2 text-xs text-muted-foreground max-md:hidden">
+          <div className={cn("grid gap-2 text-xs text-muted-foreground max-md:hidden", cols)}>
             <span />
             <span>Up to</span>
-            <span>Price per booking</span>
+            {!priceless && <span>Price per booking</span>}
             <span />
           </div>
           {rings.map((r, i) => {
             const ek = err(`ring:${r.key}:km`);
             const ep = err(`ring:${r.key}:price`);
             return (
-              <div key={r.key} className="grid grid-cols-[1.75rem_8rem_9rem_2rem] items-start gap-2 max-md:grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
+              <div key={r.key} className={cn("grid items-start gap-2", cols)}>
                 <span className="grid h-8 place-items-center max-md:h-11">
                   <span aria-hidden className="size-3.5 rounded-full border-2" style={{ borderColor: RING_COLOURS[i % RING_COLOURS.length] }} />
                 </span>
@@ -311,10 +312,10 @@ export function RadiusZones({ value, onChange, err, invalid, mapLabel }: { value
                   <NumberBox value={r.km} unit="km" label={`Ring ${i + 1} distance`} onChange={(v) => onChange({ rings: rings.map((y) => (y.key === r.key ? { ...y, km: v.replace(/[^\d.,]/g, "").slice(0, 5) } : y)) })} invalid={Boolean(ek)} />
                   {ek && <Err text={ek} />}
                 </span>
-                <span className="flex flex-col gap-1">
+                {!priceless && <span className="flex flex-col gap-1">
                   <MoneyBox value={r.price} onChange={(v) => onChange({ rings: rings.map((y) => (y.key === r.key ? { ...y, price: v } : y)) })} placeholder="Free" label={`Ring ${i + 1} price`} invalid={Boolean(ep)} />
                   {ep && <Err text={ep} />}
-                </span>
+                </span>}
                 <Tip label="Remove this ring">
                   <button type="button" aria-label={`Remove ring ${i + 1}`} onClick={() => onChange({ rings: rings.filter((y) => y.key !== r.key) })} className={ICON_BTN}>
                     <IconTrash className="size-4" />

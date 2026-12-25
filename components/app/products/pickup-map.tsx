@@ -14,7 +14,7 @@ import { MAP_HOME, type PickupMode } from "@/lib/products";
 import { cn } from "@/lib/utils";
 
 /** The map's box changed size (e.g. a hidden product tab is shown again): Leaflet measures again. */
-function SizeWatch() {
+export function SizeWatch() {
   const map = useMap();
   useEffect(() => {
     const el = map.getContainer();
@@ -81,7 +81,7 @@ function FirstView({ bounds }: { bounds: L.LatLngBounds | null }) {
 }
 
 /** A box on the map that never passes clicks / scrolls to the map (no pin drops by mistake). */
-function Overlay({ className, children }: { className: string; children: ReactNode }) {
+export function Overlay({ className, children }: { className: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ref.current) return;
@@ -98,7 +98,7 @@ function Overlay({ className, children }: { className: string; children: ReactNo
 const CTRL = "grid size-8 place-items-center bg-background text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-md:size-10 [&_svg]:size-4";
 
 /** Zoom in / out and "Fit": the app's buttons (not Leaflet's links). */
-function Controls({ fit, fitLabel }: { fit: L.LatLngBounds | null; fitLabel: string }) {
+export function Controls({ fit, fitLabel }: { fit: L.LatLngBounds | null; fitLabel: string }) {
   const map = useMap();
   return (
     <Overlay className="top-2 right-2 flex flex-col gap-1.5">
@@ -157,7 +157,7 @@ async function geocode(q: string, near: L.LatLng, signal: AbortSignal): Promise<
   return hits;
 }
 
-function SearchBox({ placeholder, onFound }: { placeholder: string; onFound: (f: MapFound) => void }) {
+export function SearchBox({ placeholder, onFound }: { placeholder: string; onFound: (f: MapFound) => void }) {
   const map = useMap();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[] | null>(null);

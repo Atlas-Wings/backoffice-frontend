@@ -4,10 +4,12 @@
 // backend ships (same shapes).
 import { ApiError, api } from "./api";
 import { productsApi, type CategoryOption, type ProductImage } from "./products";
+import type { TransferZones } from "./transfer-zones";
 
 export const TRANSFER_MOCK = false;
 
-export type TransferKind = "AIRPORT" | "CITY_TO_CITY" | "IN_CITY";
+/** IN_CITY = "City" (one city). GOLF: hotel ↔ golf course (owner: a 4th kind, with rings). */
+export type TransferKind = "AIRPORT" | "CITY_TO_CITY" | "IN_CITY" | "GOLF";
 export type TransferDirection = "BOTH" | "FROM_AIRPORT" | "TO_AIRPORT";
 export type TransferStatus = "DRAFT" | "PUBLISHED";
 
@@ -15,6 +17,7 @@ export const TRANSFER_KINDS: { id: TransferKind; name: string; help: string }[] 
   { id: "AIRPORT", name: "Airport", help: "Airport ↔ hotel or any place" },
   { id: "CITY_TO_CITY", name: "City to city", help: "e.g. Marrakech → Essaouira" },
   { id: "IN_CITY", name: "Inside a city", help: "Two places in one city" },
+  { id: "GOLF", name: "Golf", help: "Hotel ↔ golf course, with golf bags" },
 ];
 /** Contract §3 and §5. */
 export const TRANSFER_LIMITS = { name: 80, shortDescription: 300, photos: 10, oneWayMax: 100000, minNoticeHours: [0, 720], freeCancellationHours: [1, 168] } as const;
@@ -29,6 +32,8 @@ export type TransferRoute = {
   /** CITY_TO_CITY (owner question 4, proposal): both ways, default on. */
   bothWays?: boolean;
   areaId?: string | null;
+  /** GOLF: the product's own golf course (Transfer settings); fromAreaId = the hotel's city, bothWays. */
+  golfCourseId?: string | null;
 };
 export type TransferPrice = { vehicleClassId: string; active: boolean; oneWay: number | null; roundTrip: number | null };
 /** null = "Same as settings" (follows later changes). */
@@ -51,6 +56,11 @@ export type TransferRequest = {
   labelIds: string[];
   destinationIds: string[];
   route: TransferRoute;
+  /** Where the car goes and the price for each zone (zones-contract.md): drawn zones or rings, by kind. */
+  zones?: TransferZones | null;
+  /** GOLF only (contract draft 2): one price in EUR for the whole golf trip (there and back). Others: null. */
+  fixedPrice?: number | null;
+  /** GOLF: [] (one fixed price). */
   prices: TransferPrice[];
   roundTripOn: boolean;
   nightExtraOn: boolean;
@@ -81,6 +91,8 @@ export type TransferOptions = {
   formActive: boolean;
   airports: { id: string; code: string; name: string; fee: number }[];
   areas: { id: string; name: string }[];
+  /** GOLF: the golf courses of Transfer settings. */
+  golfCourses?: { id: string; name: string }[];
   vehicleClasses: { id: string; name: string; active: boolean; maxPeople: number | null; maxBags: number | null; imageUrl: string | null }[];
   defaults: {
     serviceHours: { from: string; to: string };
@@ -121,13 +133,17 @@ async function mockOptions(): Promise<TransferOptions> {
   await wait();
   const categories = await productsApi.options().then((o) => o.categories, () => []);
   return {
-    kinds: ["AIRPORT", "CITY_TO_CITY", "IN_CITY"],
+    kinds: ["AIRPORT", "CITY_TO_CITY", "IN_CITY", "GOLF"],
     formActive: false,
     airports: [
       { id: "ap-rak", code: "RAK", name: "Marrakech Menara", fee: 0 },
       { id: "ap-cmn", code: "CMN", name: "Casablanca Mohammed V", fee: 5 },
     ],
     areas: ["Marrakech", "Palmeraie", "Agafay", "Ourika", "Essaouira", "Ouarzazate"].map((name) => ({ id: `ar-${name.toLowerCase()}`, name })),
+    golfCourses: [
+      { id: "gc-royal", name: "Royal Golf Marrakech" },
+      { id: "gc-amelkis", name: "Amelkis Golf Club" },
+    ],
     vehicleClasses: [
       { id: "vc-sedan", name: "Sedan", active: true, maxPeople: 3, maxBags: 3, imageUrl: null },
       { id: "vc-van", name: "Van", active: true, maxPeople: 7, maxBags: 7, imageUrl: null },
@@ -158,15 +174,80 @@ async function mockSave(id: string | null, body: TransferRequest, images: number
   if (body.status === "PUBLISHED") {
     const reasons: string[] = [];
     if (!images) reasons.push("images: add a cover photo");
-    if (!body.prices.some((p) => p.active && p.oneWay)) reasons.push("prices: turn on at least one car class with a price");
+    if (body.kind !== "GOLF" && !body.prices.some((p) => p.active && p.oneWay)) reasons.push("prices: turn on at least one car class with a price");
     if (reasons.length) throw new ApiError(400, "cannot_publish", "This transfer is not ready to publish.", { code: "cannot_publish", reasons });
   }
-  return { ...body, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: [], missing: [], warnings: ["transfer_form_off"] };
+  if (body.status === "PUBLISHED" && body.kind === "GOLF" && !body.fixedPrice)
+    throw new ApiError(400, "cannot_publish", "This transfer is not ready to publish.", { code: "cannot_publish", reasons: ["fixedPrice: set the golf price"] });
+  // The server gives every zone and ring an id, and keeps it on later saves.
+  const z = body.zones;
+  const zones: TransferZones | null =
+    z?.mode === "drawn" ? { ...z, polygons: z.polygons.map((x) => ({ ...x, id: x.id ?? `zn-${++mockSeq}` })) } : z?.mode === "radius" ? { ...z, rings: z.rings.map((x) => ({ ...x, id: x.id ?? `rg-${++mockSeq}` })) } : null;
+  const golf = body.kind === "GOLF";
+  const out: TransferProduct = { ...body, zones, fixedPrice: golf ? body.fixedPrice ?? null : null, prices: golf ? [] : body.prices, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: [], missing: [], warnings: ["transfer_form_off"] };
+  mockStore.set(out.id, out);
+  return out;
+}
+const mockStore = new Map<string, TransferProduct>();
+/** Made-up saved transfers (zones): /products/transfer/tp-demo-airport, tp-demo-city, tp-demo-golf. */
+const MOCK_DEMOS: Record<string, () => TransferProduct> = {
+  // The contract's examples (zones-contract.md §2a / §2b).
+  "tp-demo-airport": () => ({
+    ...mockBase("tp-demo-airport", "Marrakech Airport ↔ Hotel", "AIRPORT"),
+    route: { airportId: "ap-rak", direction: "BOTH", areaIds: ["ar-marrakech", "ar-palmeraie"] },
+    zones: {
+      mode: "drawn",
+      polygons: [
+        { id: "zn-medina", name: "Medina and Gueliz", price: 0, points: [ { lat: 31.64, lng: -8.02 }, { lat: 31.64, lng: -7.97 }, { lat: 31.6, lng: -7.97 }, { lat: 31.6, lng: -8.02 } ] },
+        { id: "zn-palmeraie", name: "Palmeraie", price: 15, points: [ { lat: 31.68, lng: -7.99 }, { lat: 31.68, lng: -7.93 }, { lat: 31.65, lng: -7.93 } ] },
+      ],
+    },
+  }),
+  "tp-demo-city": () => ({
+    ...mockBase("tp-demo-city", "Marrakech → Essaouira", "CITY_TO_CITY"),
+    route: { fromAreaId: "ar-marrakech", toAreaId: "ar-essaouira", bothWays: true },
+    zones: { mode: "radius", center: { lat: 31.6295, lng: -7.9811, label: "Jemaa el-Fna" }, rings: [ { id: "rg-1", radiusKm: 5, price: 0 }, { id: "rg-2", radiusKm: 15, price: 10 }, { id: "rg-3", radiusKm: 30, price: 25 } ] },
+  }),
+  "tp-demo-golf": () => ({
+    ...mockBase("tp-demo-golf", "Golf day at Royal Golf", "GOLF"),
+    route: { fromAreaId: "ar-marrakech", golfCourseId: "gc-royal", bothWays: true },
+    fixedPrice: 120,
+    prices: [],
+    zones: { mode: "radius", center: { lat: 31.6295, lng: -7.9811, label: "Jemaa el-Fna" }, rings: [ { id: "rg-4", radiusKm: 20, price: null } ] },
+  }),
+};
+function mockBase(id: string, name: string, kind: TransferKind): TransferProduct {
+  return {
+    id,
+    type: "TRANSFER",
+    status: "DRAFT",
+    name,
+    kind,
+    categoryId: null,
+    shortDescription: "Private car with a driver. Fixed price, no meter.",
+    slug: null,
+    route: {},
+    prices: [
+      { vehicleClassId: "vc-sedan", active: true, oneWay: 25, roundTrip: null },
+      { vehicleClassId: "vc-van", active: true, oneWay: 40, roundTrip: null },
+    ],
+    roundTripOn: true,
+    nightExtraOn: true,
+    rules: { serviceHours: null, minNoticeHours: null, freeCancellation: null, flightRequired: true },
+    images: [],
+    missing: [],
+  };
+}
+async function mockGet(id: string): Promise<TransferProduct> {
+  await wait();
+  const p = mockStore.get(id) ?? MOCK_DEMOS[id]?.();
+  if (!p) throw new ApiError(404, "not_found", "This transfer does not exist.", { code: "not_found" });
+  return p;
 }
 
 export const transferApi = {
   options: (): Promise<TransferOptions> => (TRANSFER_MOCK ? mockOptions() : api<TransferOptions>(TRANSFER_PATHS.options)),
-  get: (id: string): Promise<TransferProduct> => api<TransferProduct>(TRANSFER_PATHS.one(id)),
+  get: (id: string): Promise<TransferProduct> => (TRANSFER_MOCK ? mockGet(id) : api<TransferProduct>(TRANSFER_PATHS.one(id))),
   /**
    * Save with the photos (shared with day trips: /products/{id}/images). New photos must be there before
    * a publish (the cover is checked), so: an existing transfer gets its photo changes first, then the PUT;
@@ -202,6 +283,9 @@ export function transferReasonKey(reason: string, prices: { vehicleClassId: stri
     return row ? `price:${row.vehicleClassId}` : "vehicles";
   }
   if (path === "prices") return "vehicles";
+  if (path === "fixedPrice") return "fixedPrice";
+  // zones.polygons[i].name… : the editor finds the row (zoneReasonKey).
+  if (path.startsWith("zones")) return path;
   if (path === "images") return "photos";
   if (path.startsWith("route")) return "route";
   if (path === "name") return "name";
