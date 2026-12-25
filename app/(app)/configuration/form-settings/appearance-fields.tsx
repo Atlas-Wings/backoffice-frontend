@@ -1,12 +1,14 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Slider } from "@base-ui/react/slider";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { IconAdd, IconMinus } from "@/components/app/bookings/parts";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { IconSuccess } from "@/components/app/icons";
+import { useWorkspaceIcon } from "@/components/app/workspace-icon";
+import { WORKSPACE_PATH, safeFaviconUrl } from "@/lib/favicon";
 import { cn } from "@/lib/utils";
 import { BONE } from "../../settings/general/parts";
 import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormBackground, type FormCorners, type FormFont, type FormHeader } from "./parts";
@@ -212,9 +214,53 @@ const PAGE_BG: Record<FormBackground, string> = {
 };
 
 /**
+ * The header logo (owner): the workspace logo saved in Settings › General, the same file
+ * the sidebar and the browser tab show. None saved, or it fails to load → the initials
+ * on the accent colour. It follows the shared context, so a save in Settings shows here
+ * at once; coming back to this tab reads it again (it may have changed in another tab).
+ */
+function PreviewLogo() {
+  const { url, setUrl } = useWorkspaceIcon();
+  const [broken, setBroken] = useState<string | null>(null);
+  useEffect(() => {
+    const read = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch(`/api${WORKSPACE_PATH}`, { headers: { Accept: "application/json" } });
+        if (!res.ok) return; // a failed read keeps what we have
+        const data = (await res.json()) as { faviconUrl?: unknown };
+        const next = safeFaviconUrl(data.faviconUrl);
+        if (next !== url) setUrl(next);
+      } catch {
+        /* offline: keep what we have */
+      }
+    };
+    window.addEventListener("focus", read);
+    document.addEventListener("visibilitychange", read);
+    return () => {
+      window.removeEventListener("focus", read);
+      document.removeEventListener("visibilitychange", read);
+    };
+  }, [url, setUrl]);
+  if (url && broken !== url) {
+    return (
+      <span className="grid size-[2em] flex-none place-items-center overflow-hidden rounded-(--rb)">
+        {/* eslint-disable-next-line @next/next/no-img-element -- the same-origin workspace logo of any type (SVG, ICO): no optimizer. */}
+        <img src={url} alt="" draggable={false} onError={() => setBroken(url)} className="size-full object-contain" />
+      </span>
+    );
+  }
+  return (
+    <span className="grid size-[2em] flex-none place-items-center rounded-(--rb) bg-(--fa) text-white">
+      <span className="text-[0.72em] font-bold tracking-tight">AW</span>
+    </span>
+  );
+}
+
+/**
  * The live preview (owner): the chosen option, a mini receipt (title, date, ticket lines,
  * total), one text line and the Pay button, in the chosen colour, size (em units from one
- * font size), font and corners, under a tiny header strip (logo + name, or only the logo),
+ * font size), font and corners, under a tiny header strip (the saved logo + name, or only the logo),
  * straight on the chosen page background in a dashed box (no card inside a card). Wide screens:
  * it fills the options column's height: header strip, option chip, then the receipt takes the rest
  * (trip lines at its top; Total, the text line and Pay pinned at its bottom).
@@ -254,9 +300,7 @@ export function FormPreview({
       </span>
       <div role="img" aria-label="Preview of the booking form" className="flex flex-1 flex-col gap-[0.9em] p-[1.3em] text-card-foreground" style={style}>
         <div className="flex items-center gap-[0.6em]">
-          <span className="grid size-[2em] flex-none place-items-center rounded-(--rb) bg-(--fa) text-white">
-            <span className="text-[0.72em] font-bold tracking-tight">AW</span>
-          </span>
+          <PreviewLogo />
           {header === "logo_name" && <span className="font-semibold">Atlas Wings</span>}
         </div>
         {/* Owner: no empty bands. The receipt takes the rest of the height: trip lines at its top; Total, the text line and Pay at its bottom. */}
