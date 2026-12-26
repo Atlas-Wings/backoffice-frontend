@@ -144,7 +144,8 @@ export const productName = (r: BillingRow) => (typeof r.booking.product === "str
 
 export type InvoiceFilter = "" | "yes" | "no";
 /** Which day `from`/`to` look at: the document's issue day (default) or the trip day. */
-export type DateField = "issued" | "trip";
+/** issued = the receipt's issue day; invoice = the invoice's issue day (API: dateField=invoiceIssued; no invoice = left out); trip = the trip day. */
+export type DateField = "issued" | "invoice" | "trip";
 /** `page`: 1 = the first page (the API counts from 0). `from`/`to`: days ("2026-12-01"). */
 export type BillingQuery = { search?: string; from?: string; to?: string; dateField?: DateField; invoice?: InvoiceFilter; page: number; size: number };
 export type BillingPage = { items: BillingRow[]; page: number; size: number; totalItems: number; totalPages: number; counts?: { all: number; withInvoice: number; withoutInvoice: number } };
@@ -157,7 +158,8 @@ export const BILLING_PATHS = {
     if (q.search?.trim()) p.set("search", q.search.trim());
     if (q.from) p.set("from", q.from);
     if (q.to) p.set("to", q.to);
-    if ((q.from || q.to) && q.dateField === "trip") p.set("dateField", "trip");
+    // The API's names (Backend 094176f): issued (default), invoiceIssued, trip.
+    if ((q.from || q.to) && q.dateField && q.dateField !== "issued") p.set("dateField", q.dateField === "invoice" ? "invoiceIssued" : q.dateField);
     if (q.invoice) p.set("hasInvoice", q.invoice === "yes" ? "true" : "false");
     return `/billing?${p}`;
   },

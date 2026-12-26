@@ -115,9 +115,10 @@ export async function list(q: BillingQuery): Promise<BillingPage> {
   const pool = rows
     .filter((r) => !s || [r.booking.reference, r.booking.reference.replace("-", ""), r.booking.customerName, (r.booking.product as string), r.receipt?.number, r.invoice?.number].some((x) => x?.toLowerCase().includes(s)))
     .filter((r) => {
-      // dateField issued (default): the receipt's day; trip: the trip day.
-      const d = q.dateField === "trip" ? r.booking.tripDate : r.receipt ? dayOf(r.receipt.issuedAt) : dayOf(r.at);
-      return (!q.from || d >= q.from) && (!q.to || d <= q.to);
+      // dateField issued (default): the receipt's day; invoice: the invoice's day (none = out); trip: the trip day.
+      if (!q.from && !q.to) return true;
+      const d = q.dateField === "trip" ? r.booking.tripDate : q.dateField === "invoice" ? (r.invoice ? dayOf(r.invoice.issuedAt) : null) : r.receipt ? dayOf(r.receipt.issuedAt) : dayOf(r.at);
+      return d !== null && (!q.from || d >= q.from) && (!q.to || d <= q.to);
     })
     .sort((a, b) => b.at.localeCompare(a.at) || (b.receipt?.number ?? "").localeCompare(a.receipt?.number ?? ""));
   const counts = { all: pool.length, withInvoice: pool.filter((r) => r.invoice).length, withoutInvoice: pool.filter((r) => !r.invoice).length };
