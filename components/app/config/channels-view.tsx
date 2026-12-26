@@ -65,8 +65,36 @@ function visitsBones(i: number, { compact }: { compact: boolean }) {
 }
 const search = (c: Channel) => `${c.name} ${c.code}`;
 const noun: [string, string] = ["channel", "channels"];
+// Backend (visits-contract.md §1): a visitor from a social site with no tracking link counts for the FIRST
+// active channel whose code is one of that site's usual codes, in this order. Unknown codes count as Direct.
+const SOCIAL: [site: string, codes: string[]][] = [
+  ["Facebook", ["facebook", "fb", "meta"]],
+  ["Instagram", ["instagram", "ig", "insta"]],
+  ["TikTok", ["tiktok", "tt"]],
+  ["YouTube", ["youtube", "yt"]],
+  ["X", ["x", "twitter"]],
+  ["LinkedIn", ["linkedin"]],
+  ["Pinterest", ["pinterest"]],
+];
+/** The social site whose untagged visitors count for `c` (null: none, or another channel gets them). */
+function socialSite(c: Channel, all: Channel[] | null): string | null {
+  if (c.builtIn || !c.active) return null;
+  for (const [site, codes] of SOCIAL) {
+    if (!codes.includes(c.code)) continue;
+    const first = codes.map((code) => (all ?? []).find((x) => x.active && !x.builtIn && x.code === code)).find(Boolean);
+    return first?.id === c.id ? site : null;
+  }
+  return null;
+}
 /** The small line under a channel's name. */
-const lineOf = (c: Channel) => (c.builtIn ? (c.code === "seo" ? "No tracking link, came from a search engine." : "No tracking link and not from a search engine.") : "Tracking links only");
+const lineOf = (c: Channel, site: string | null) =>
+  c.builtIn
+    ? c.code === "seo"
+      ? "No tracking link, came from a search engine."
+      : "No tracking link, and not from a search engine or a known social site; also unknown codes."
+    : site
+      ? `Tracking links, and visitors coming from ${site}`
+      : "Tracking links only";
 
 function BuiltIn() {
   return (
@@ -138,7 +166,7 @@ export function ChannelsView({
             <Truncate text={c.name} className="font-medium" />
             {c.builtIn && <BuiltIn />}
           </span>
-          {!compact && <Truncate text={lineOf(c)} className={SMALL} />}
+          {!compact && <Truncate text={lineOf(c, socialSite(c, channels))} className={SMALL} />}
         </span>
       ),
       skeleton: bones2(110, 190),
@@ -216,8 +244,8 @@ export function ChannelsView({
               <h3 className={HEAD}>How it counts</h3>
               <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] leading-normal text-muted-foreground">
                 {c.builtIn
-                  ? `${lineOf(c)} It can't be edited or turned off.`
-                  : `A visit counts for ${c.name} when the visitor arrives with a tracking link for ${c.name}. We remember it for ${CHANNEL_MEMORY_DAYS} days, so a later booking still counts for ${c.name}.`}
+                  ? `${lineOf(c, null)} It can't be edited or turned off.`
+                  : `A visit counts for ${c.name} when the visitor arrives with a tracking link for ${c.name}${socialSite(c, channels) ? `, or comes from ${socialSite(c, channels)} without a tracking link` : ""}. We remember it for ${CHANNEL_MEMORY_DAYS} days, so a later booking still counts for ${c.name}.`}
               </p>
             </section>
             {!c.builtIn && (
@@ -344,7 +372,7 @@ export function ChannelsView({
               </>
             ),
             status: activeSwitch(c),
-            line: c.builtIn ? lineOf(c) : `Code ${c.code}`,
+            line: c.builtIn ? lineOf(c, null) : `Code ${c.code}`,
             meta: (() => {
               const line = statOf(c.id);
               if (statsBusy) return <Bone w={160} h={12} className="my-1.5" />;
