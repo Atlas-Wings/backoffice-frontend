@@ -10,6 +10,7 @@ import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh } from "@/components/app/icons";
 import { Textarea } from "@/components/app/textarea";
+import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -23,7 +24,6 @@ import {
   IconArrowLeft,
   IconBag,
   IconBuildings,
-  IconCopy,
   IconCross,
   IconGallery,
   IconLink,
@@ -34,7 +34,6 @@ import {
   IconRepeat,
   IconRoute,
   IconRules,
-  IconSend,
   IconTick,
   IconVehicleClasses,
 } from "./icons";
@@ -55,13 +54,12 @@ import type { ImageItem } from "./product-model";
 // (no distance mode); the deposit comes from Transfer settings. Teal "From Transfer settings" = set once
 // for all transfers: the product only picks from it or follows it.
 
-type SecId = "info" | "route" | "vehicles" | "rules" | "publish";
+type SecId = "info" | "route" | "vehicles" | "rules";
 const SECS: (ShellSection<SecId> & { sub: string })[] = [
   { id: "info", label: "Info and images", icon: IconGallery, sub: "What the customer sees first." },
   { id: "route", label: "Route", icon: IconRoute, sub: "Where this transfer goes. Places come from Transfer settings." },
   { id: "vehicles", label: "Vehicles and prices", icon: IconVehicleClasses, sub: "Which cars you offer and the price for each, in euros." },
   { id: "rules", label: "Rules", icon: IconRules, sub: "Leave “Same” to follow Transfer settings." },
-  { id: "publish", label: "Publish", icon: IconSend, sub: "Save as a draft until everything is ready." },
 ];
 const SETTINGS_HREF = "/configuration/form-settings?tab=transfer";
 
@@ -74,6 +72,8 @@ type Draft = {
   kind: TransferKind;
   categoryId: string | null;
   shortDescription: string;
+  /** A short message at the top of the transfer form ("" = no box). */
+  infoBox: string;
   slug: string | null;
   route: Required<Omit<TransferRoute, "missing">>;
   /** Both zone types are kept while the kind changes; only the kind's own type is sent. */
@@ -100,6 +100,7 @@ function emptyDraft(o: TransferOptions): Draft {
     kind: o.kinds[0] ?? "AIRPORT",
     categoryId: null,
     shortDescription: "",
+    infoBox: "",
     slug: null,
     route: { airportId: o.airports[0]?.id ?? null, direction: "BOTH", areaIds: [], fromAreaId: null, toAreaId: null, bothWays: true, areaId: null, golfCourseId: null },
     zones: emptyZones(),
@@ -127,6 +128,7 @@ function fromProduct(p: TransferProduct, o: TransferOptions): Draft {
     kind: p.kind,
     categoryId: p.categoryId,
     shortDescription: p.shortDescription ?? "",
+    infoBox: p.infoBox ?? "",
     slug: p.slug,
     // The other kinds' fields come back null: keep the page's defaults for them (e.g. bothWays on).
     route: { ...e.route, ...Object.fromEntries(Object.entries(p.route ?? {}).filter(([, v]) => v != null)) } as Draft["route"],
@@ -185,6 +187,7 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
     kind: d.kind,
     categoryId: d.categoryId,
     shortDescription: d.shortDescription.trim(),
+    infoBox: d.infoBox.trim() || null,
     slug: d.slug,
     labelIds: [],
     destinationIds: [],
@@ -206,8 +209,8 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
 }
 
 type Problems = Partial<Record<string, string>>;
-/** Every save: what is there must be valid. Publish: the checklist too (contract §5). */
-function problems(d: Draft, publish: boolean): Problems {
+/** Every save (owner: no draft, a transfer is public once created): what a published transfer needs (contract §5). */
+function problems(d: Draft): Problems {
   const p: Problems = {};
   if (!d.name.trim()) p.name = "Add a name.";
   if (!d.categoryId) p.category = "Pick a category.";
@@ -233,7 +236,7 @@ function problems(d: Draft, publish: boolean): Problems {
     const n = toNum(d.fixedPrice);
     if (n == null || Number.isNaN(n) || n <= 0 || n > TRANSFER_LIMITS.oneWayMax || Math.round(n * 100) !== n * 100) p.fixedPrice = "More than €0, at most €100,000, 2 decimals.";
   }
-  if (!publish) return p;
+  if (d.infoBox.trim().length > TRANSFER_LIMITS.infoBox) p.infoBox = `${TRANSFER_LIMITS.infoBox} characters at most.`;
   if (!d.photos.some((i) => i.state !== "bad")) p.photos = "Add a cover photo.";
   if (!routeDone(d)) p.route = d.kind === "AIRPORT" ? "Choose the airport and at least one city." : d.kind === "CITY_TO_CITY" ? "Choose the from and to cities." : d.kind === "GOLF" ? "Choose the city and the golf course." : "Choose the city.";
   if (golf && !d.fixedPrice.trim()) p.fixedPrice = "Set the golf price.";
@@ -247,7 +250,7 @@ function routeDone(d: Draft) {
   if (d.kind === "GOLF") return Boolean(r.fromAreaId && r.golfCourseId);
   return Boolean(r.areaId);
 }
-const secOf = (key: string): SecId => (key === "name" || key === "category" || key === "photos" || key === "short" || key === "page" ? "info" : key === "route" || key === "zones" || key.startsWith("zone:") || key.startsWith("ring:") ? "route" : key === "vehicles" || key === "fixedPrice" || key.startsWith("price:") ? "vehicles" : "rules");
+const secOf = (key: string): SecId => (key === "name" || key === "category" || key === "photos" || key === "short" || key === "infoBox" || key === "page" ? "info" : key === "route" || key === "zones" || key.startsWith("zone:") || key.startsWith("ring:") ? "route" : key === "vehicles" || key === "fixedPrice" || key.startsWith("price:") ? "vehicles" : "rules");
 // ---------------- small parts ----------------
 /** The teal chip: a value set once for all transfers, in Transfer settings. */
 function FromSettings() {
@@ -343,10 +346,17 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const [missing, setMissing] = useState<Missing>(() => missingOf(product));
   const [d, setD] = useState<Draft>(start);
   const [saved, setSaved] = useState<Draft>(start);
-  const [tried, setTried] = useState<"draft" | "publish" | null>(null);
+  const [tried, setTried] = useState(false);
   /** The server's 400 reasons, by field (cleared by the next save). */
   const [server, setServer] = useState<Problems>({});
-  const [pending, setPending] = useState<TransferStatus | null>(null);
+  const [pending, setPending] = useState(false);
+  /**
+   * Owner: no draft. A new transfer is made public by its first save; if that save stopped half way (created, but a
+   * photo did not upload), it stays switched off and the next save publishes it. A saved transfer keeps its on/off
+   * (the Active switch in the products table): saving never switches it back on.
+   */
+  const [goLive, setGoLive] = useState(!product);
+  const createdId = useRef<string | null>(null);
   /** Where "Leave without saving?" goes (a link or ← Products). */
   const [leaving, setLeaving] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
@@ -360,7 +370,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const setPrice = (id: string, c: Partial<PriceDraft>) => setD((x) => ({ ...x, prices: x.prices.map((p) => (p.vehicleClassId === id ? { ...p, ...c } : p)) }));
   const dirty = JSON.stringify(d) !== JSON.stringify(saved);
 
-  const all = problems(d, tried === "publish");
+  const all = problems(d);
   const shown: Problems = { ...(tried ? all : {}), ...server };
   const badBy: Partial<Record<SecId, number>> = {};
   for (const k of Object.keys(shown)) badBy[secOf(k)] = (badBy[secOf(k)] ?? 0) + 1;
@@ -380,18 +390,19 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
     setD((x) => ({ ...x, photos: opts?.cover ? [...items, ...x.photos.filter((i) => i.key !== old?.key)] : [...x.photos, ...items] }));
   };
 
-  const save = async (status: TransferStatus) => {
-    const mode = status === "PUBLISHED" ? "publish" : "draft";
-    setTried(mode);
+  const save = async () => {
+    if (pending) return;
+    const status: TransferStatus = goLive ? "PUBLISHED" : saved.status;
+    setTried(true);
     setServer({});
-    const p = problems(d, mode === "publish");
+    const p = problems(d);
     if (Object.keys(p).length) {
       // The first section with a problem (tabs: open it; one page: scroll to it).
       const first = SECS.find((x) => Object.keys(p).some((k) => secOf(k) === x.id));
       if (first) nav.jump(first.id);
       return;
     }
-    setPending(status);
+    setPending(true);
     const body = toBody(d, status);
     try {
       const files = d.photos.flatMap((f) => (f.state === "staged" && f.file ? [f.file] : []));
@@ -401,8 +412,10 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       const order = JSON.stringify(kept) !== JSON.stringify(before.filter((x) => kept.includes(x))) ? kept : null;
       const slots = d.photos.flatMap((f) => (f.state === "ok" && f.id ? [f.id] : f.state === "staged" && f.file ? [null] : []));
       const out = await transferApi.save(d.id, body, { files, removed, order, slots }, (newId) => {
-        // Created: the next save updates it (and the address shows the transfer's own page).
+        // Created (switched off until its photos are up): the next save updates it, and the address shows its page.
+        createdId.current = newId;
         setD((x) => ({ ...x, id: newId }));
+        setSaved((x) => ({ ...x, id: newId }));
         window.history.replaceState(window.history.state, "", transferHref(newId));
       });
       // The server's view is the truth now (its photo ids, the stored rules, the missing fields).
@@ -410,10 +423,11 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       setD(next);
       setSaved(next);
       setMissing(missingOf(out));
-      setTried(null);
+      setTried(false);
+      setGoLive(false);
       if (!d.id) window.history.replaceState(window.history.state, "", transferHref(out.id));
       const off = out.warnings?.includes("transfer_form_off") ? " The Transfer form is off in Form settings, so customers can't book it yet." : "";
-      say(`${status === "PUBLISHED" ? `“${next.name}” is published.` : `“${next.name}” is saved as a draft.`}${off}`);
+      say(`${goLive ? `“${next.name}” is created.` : out.status === "PUBLISHED" ? "Saved." : `Saved. “${next.name}” stays off (turn it on in the products list).`}${off}`);
     } catch (e) {
       // 400 invalid_product / cannot_publish: each reason under its field (contract §5).
       const reasons = e instanceof ApiError && Array.isArray(e.data?.reasons) ? (e.data.reasons as unknown[]).filter((r): r is string => typeof r === "string") : [];
@@ -428,9 +442,12 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
         }
         setServer(map);
         nav.jump(secOf(Object.keys(map)[0]));
+      } else if (goLive && createdId.current) {
+        // Created, but a photo did not upload: it stays switched off (never public without its cover).
+        say(`“${d.name.trim()}” is saved but stays off: a photo did not upload (${e instanceof Error ? e.message : "error"}). Save again to finish and make it public.`);
       } else say(e instanceof Error ? e.message : "Not saved. Try again.");
     } finally {
-      setPending(null);
+      setPending(false);
     }
   };
 
@@ -441,31 +458,24 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
     id: d.id ?? "new",
     name: d.name.trim() || "This transfer",
     active: saved.status === "PUBLISHED",
-    offNote: "It is a draft: the form says “not available” until you publish it.",
     link: (brand) => transferLink(slug, brand),
   };
-  const linkText =
-    link.urlFor(linkProduct) ??
-    (link.brandCount === 0 ? "No active brand: add one in Configuration › Brands." : link.brandCount && link.brandCount > 1 ? `${link.brandCount} brands: Copy asks which brand's link.` : "Loading the brands…");
   const airport = o.airports.find((a) => a.id === d.route.airportId);
   const areaName = (id: string | null) => o.areas.find((a) => a.id === id)?.name ?? "";
   const areaOpts = o.areas.map((a) => ({ value: a.id, label: a.name }));
   const nightLine = s.night.enabled ? `${s.night.type === "percent" ? `+${s.night.value}%` : `+€${s.night.value}`} when the pickup is between ${s.night.from} and ${s.night.to}.` : "Off in Transfer settings.";
-  const checklist = [
-    { ok: Boolean(d.name.trim() && d.photos.some((i) => i.state !== "bad")), text: "Name, kind and a cover photo" },
-    { ok: routeDone(d), text: d.kind === "AIRPORT" ? "An airport and at least one city" : d.kind === "CITY_TO_CITY" ? "Two different cities" : d.kind === "GOLF" ? "The city and the golf course" : "A city" },
-    d.kind === "GOLF" ? { ok: (toNum(d.fixedPrice) ?? 0) > 0, text: "The golf price" } : { ok: d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0), text: "At least one car class on, with a price" },
-  ];
 
   // The unsaved-changes bar (the day-trip editor's): under the page (one page) or under Previous / Next (tabs).
-  // Phones keep their own bottom bar (Save draft · Publish).
-  const blocked = Boolean(tried) && Object.keys(shown).length > 0;
+  // Phones keep their own bottom bar (the one main button).
+  const blocked = tried && Object.keys(shown).length > 0;
   const badCount = Object.keys(badBy).length;
   const discard = () => {
     setD(saved);
-    setTried(null);
+    setTried(false);
     setServer({});
   };
+  // The day-trip editor's labels: "Create product" first, then "Save" (header) / "Save changes" (the bar).
+  const isNew = !saved.id || goLive;
   const saveBar = (dirty || blocked) && (
     <div
       role="region"
@@ -488,8 +498,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
         <Button variant="ghost" size="sm" onClick={discard} disabled={Boolean(pending)}>
           Discard
         </Button>
-        <Button size="sm" onClick={() => void save(saved.status)} disabled={Boolean(pending)}>
-          {pending ? "Saving…" : saved.status === "PUBLISHED" ? "Save changes" : "Save draft"}
+        <Button size="sm" onClick={() => void save()} disabled={pending || blocked}>
+          {pending ? "Saving…" : isNew ? "Create product" : "Save changes"}
         </Button>
       </span>
     </div>
@@ -500,11 +510,15 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       <Button variant="ghost" onClick={cancel} className="max-md:hidden">
         Cancel
       </Button>
-      <Button variant="outline" onClick={() => void save("DRAFT")} disabled={Boolean(pending)}>
-        {pending === "DRAFT" ? "Saving…" : "Save draft"}
-      </Button>
-      <Button onClick={() => void save("PUBLISHED")} disabled={Boolean(pending)}>
-        {pending === "PUBLISHED" ? "Publishing…" : "Publish"}
+      {saved.id && !goLive && (
+        <Tip label="Open booking form">
+          <Button variant="outline" size="icon" aria-label="Open booking form" onClick={() => void link.open(linkProduct)} className="max-md:hidden">
+            <IconLink />
+          </Button>
+        </Tip>
+      )}
+      <Button onClick={() => void save()} disabled={pending || (!isNew && !dirty)}>
+        {pending ? (isNew ? "Creating…" : "Saving…") : isNew ? "Create product" : "Save"}
       </Button>
     </>
   );
@@ -512,7 +526,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   return (
     // data-aw-product-tabs: the day-trip editor's frame (shell.css): tab mode fills the screen, only the content scrolls.
     <div className={cn(tabs ? "flex flex-1 flex-col pb-4 md:min-h-0" : "pb-24", "max-md:pb-28")} style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
-      {/* Header: like the day-trip editor (back link, title, one meta line); Cancel · Save draft · Publish. */}
+      {/* Header: like the day-trip editor (back link, title, one meta line); Cancel · booking form · Create / Save. */}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
           <button type="button" onClick={cancel} className="mb-1.5 inline-flex items-center gap-1 rounded-sm text-[calc(var(--aw-px)*12.5)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9">
@@ -520,21 +534,44 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             Products
           </button>
           <h1 className="flex min-w-0 items-center gap-2.5 text-2xl font-semibold tracking-tight">
-            <Truncate text={saved.id ? saved.name : "New transfer"} />
-            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[calc(var(--aw-px)*11.5)] font-medium", saved.status === "PUBLISHED" ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300" : "bg-amber-500/15 text-amber-800 dark:text-amber-300")}>
-              {saved.status === "PUBLISHED" ? "Published" : "Draft"}
-            </span>
+            <Truncate text={saved.id && !goLive ? saved.name : "New transfer"} />
           </h1>
-          <p className="mt-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">A transfer goes from point A to point B: airport, city to city, inside a city or golf.</p>
+          {/* The day-trip editor's meta line: on / off (the products list's Active switch), else what a transfer is. */}
+          <p className="mt-1 flex min-w-0 items-center gap-1 text-[calc(var(--aw-px)*12.5)] whitespace-nowrap text-muted-foreground">
+            {saved.id && !goLive ? (
+              <>
+                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                  <span className={cn("size-2 rounded-full", saved.status === "PUBLISHED" ? "bg-emerald-500" : "bg-muted-foreground/50")} />
+                  {saved.status === "PUBLISHED" ? "Active" : "Off"}
+                </span>
+                <span className="min-w-0 truncate">· {TRANSFER_KINDS.find((k) => k.id === saved.kind)?.name ?? "Transfer"}</span>
+              </>
+            ) : (
+              <span className="min-w-0 truncate">Not saved yet. A transfer goes from point A to point B: airport, city to city, inside a city or golf.</span>
+            )}
+          </p>
         </div>
-        <div className="flex gap-2 max-md:hidden">{actions}</div>
+        <div className="flex flex-col items-end gap-1.5 max-md:hidden">
+          <div className="flex gap-2">{actions}</div>
+          {!o.formActive && <FormOffLine />}
+        </div>
       </div>
+      {!o.formActive && <FormOffLine className="-mt-3 mb-4 md:hidden" />}
+      {/* Created, but a photo did not upload: switched off until the next save finishes (never public without its cover). */}
+      {goLive && saved.id && (
+        <p role="status" className="mb-4 flex items-start gap-2.5 rounded-[calc(var(--radius)*1.1)] border border-amber-500/40 bg-amber-500/8 px-3.5 py-3 text-[calc(var(--aw-px)*13)] text-amber-800 dark:text-amber-300">
+          <IconDanger className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <b className="font-semibold">Saved, but switched off.</b> A photo did not upload, so the transfer is not public yet. Check the photos and press Create product again.
+          </span>
+        </p>
+      )}
 
       {tried && Object.keys(shown).length > 0 && (
         <p role="alert" className="mb-4 flex items-start gap-2.5 rounded-[calc(var(--radius)*1.1)] border border-destructive/40 bg-destructive/5 px-3.5 py-3 text-[calc(var(--aw-px)*13)]">
           <IconDanger className="mt-0.5 size-4 shrink-0 text-destructive" />
           <span>
-            <b className="font-semibold">{tried === "publish" ? "Not ready to publish." : "Please check the page."}</b> {Object.values(shown).join(" ")}
+            <b className="font-semibold">Please check the page.</b> {Object.values(shown).join(" ")}
           </span>
         </p>
       )}
@@ -609,6 +646,18 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 className="w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
               />
             </Field>
+            <Field id="t-info-box" label="Info box" optional help="A short message shown at the top of the transfer form. Empty = no box." error={shown.infoBox}>
+              <Textarea
+                id="t-info-box"
+                value={d.infoBox}
+                maxLength={TRANSFER_LIMITS.infoBox}
+                rows={3}
+                placeholder="e.g. Your driver waits in the arrivals hall with a name sign."
+                onChange={(e) => set("infoBox", e.target.value)}
+                aria-invalid={shown.infoBox ? true : undefined}
+                className="w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
+              />
+            </Field>
             </div>
             <div className="flex min-w-0 flex-col gap-1.5">
               <ImageGallery list={d.photos} setList={(next) => setD((x) => ({ ...x, photos: typeof next === "function" ? next(x.photos) : next }))} upload={upload} canUpload={false} max={TRANSFER_LIMITS.photos} createWord="the transfer" stagedSub={`They upload when you save. JPG, PNG or WebP, 5 MB, ${TRANSFER_LIMITS.photos} at most.`} />
@@ -633,7 +682,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                     .filter(Boolean)
                     .join(" and ")
                     .replace(/^./, (c) => c.toUpperCase())}{" "}
-                  {missing.route.size + missing.areas.size === 1 ? "was" : "were"} removed from Transfer settings. Pick others (or remove them) before you publish.
+                  {missing.route.size + missing.areas.size === 1 ? "was" : "were"} removed from Transfer settings. Pick others (or remove them) before you save.
                 </span>
               </p>
             )}
@@ -804,18 +853,6 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                   From the car class
                 </span>
               </RuleRow>
-              <RuleRow title="Flight number" line="For pickups at the airport.">
-                <OptionSelect
-                  value={d.flightRequired ? "required" : "optional"}
-                  onChange={(v) => set("flightRequired", v === "required")}
-                  options={[
-                    { value: "required", label: "Required" },
-                    { value: "optional", label: "Optional" },
-                  ]}
-                  label="Flight number"
-                  className="w-[calc(var(--aw-px)*140)]"
-                />
-              </RuleRow>
               <RuleRow title="Free cancellation" line="Shown on the form and in the summary." error={shown.freeCancel}>
                 <SameOrOwn
                   label="Free cancellation"
@@ -832,70 +869,10 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
           </Card>
           </div>
 
-          {/* ---- Publish ---- */}
-          <div className={only("publish")}>
-          <Card id="publish" title="Publish" icon={IconSend} sub={SECS[4].sub}>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-md:grid-cols-1">
-              <div className="flex flex-col gap-2">
-                <BlockTitle title="Status" />
-                <span className={NOTE}>{saved.status === "PUBLISHED" ? "Published: on daytrip.ma, the link works." : "Draft: hidden on daytrip.ma and the link does not work yet."}</span>
-                <Segmented<TransferStatus>
-                  label="Status"
-                  value={saved.status}
-                  onChange={(v) => v !== saved.status && void save(v)}
-                  options={[
-                    { value: "DRAFT", label: "Draft" },
-                    { value: "PUBLISHED", label: "Published" },
-                  ]}
-                  className="self-start"
-                />
-              </div>
-              <div className="flex min-w-0 flex-col gap-2">
-                <BlockTitle title="Booking link" />
-                <span className={NOTE}>The Book button on daytrip.ma opens the form with this transfer.</span>
-                <span className="flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-muted/30 pr-1 pl-2.5">
-                  <Truncate text={linkText} className={cn("min-w-0 flex-1 text-[calc(var(--aw-px)*12)]", link.urlFor(linkProduct) ? "font-mono" : "text-muted-foreground")} />
-                  <Button variant="ghost" size="sm" disabled={link.brandCount === 0} onClick={() => void link.copy(linkProduct)}>
-                    <IconCopy />
-                    Copy
-                  </Button>
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col gap-2">
-              <BlockTitle title="Before you publish" />
-              <ul className="flex flex-col gap-1.5 text-[calc(var(--aw-px)*12.5)]">
-                {checklist.map((c) => (
-                  <li key={c.text} className="flex items-center gap-2">
-                    <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full", c.ok ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "border border-muted-foreground/40")}>
-                      {c.ok && <IconTick className="size-2.5" />}
-                    </span>
-                    <span className={c.ok ? undefined : "text-muted-foreground"}>
-                      {c.text}
-                      <span className="sr-only">{c.ok ? " (done)" : " (to do)"}</span>
-                    </span>
-                  </li>
-                ))}
-                {!o.formActive && (
-                  <li className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
-                    <IconDanger className="size-4 shrink-0" />
-                    <span>
-                      The Transfer form is off in Form settings.{" "}
-                      <Link href={SETTINGS_HREF} className="underline underline-offset-2 hover:no-underline">
-                        Turn it on
-                      </Link>{" "}
-                      so customers can book (you can still publish).
-                    </span>
-                  </li>
-                )}
-              </ul>
-            </div>
-          </Card>
-          </div>
       </EditorFrame>
       {!tabs && saveBar}
 
-      {/* Phone: Save draft and Publish stay at the bottom. */}
+      {/* Phone: the main button stays at the bottom. */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),calc(var(--aw-px)*12))] backdrop-blur md:hidden [&>*]:flex-1">{actions}</div>
 
       <TableToast toast={toast} onClose={() => setToast(null)} />
@@ -918,6 +895,21 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
         />
       )}
     </div>
+  );
+}
+
+/** The Transfer form is off in Form settings: the booking link would not work (near the save button). */
+function FormOffLine({ className }: { className?: string }) {
+  return (
+    <p role="note" className={cn("flex items-center gap-1.5 text-[calc(var(--aw-px)*12)] text-amber-700 dark:text-amber-400", className)}>
+      <IconDanger className="size-3.5 shrink-0" />
+      <span>
+        The Transfer form is off: the link does not work.{" "}
+        <Link href={SETTINGS_HREF} className="underline underline-offset-2 hover:no-underline">
+          Turn it on
+        </Link>
+      </span>
+    </p>
   );
 }
 

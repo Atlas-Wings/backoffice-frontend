@@ -20,7 +20,7 @@ export const TRANSFER_KINDS: { id: TransferKind; name: string; help: string }[] 
   { id: "GOLF", name: "Golf", help: "Hotel ↔ golf course, with golf bags" },
 ];
 /** Contract §3 and §5. */
-export const TRANSFER_LIMITS = { name: 80, shortDescription: 300, photos: 10, oneWayMax: 100000, minNoticeHours: [0, 720], freeCancellationHours: [1, 168] } as const;
+export const TRANSFER_LIMITS = { name: 80, shortDescription: 300, infoBox: 1000, photos: 10, oneWayMax: 100000, minNoticeHours: [0, 720], freeCancellationHours: [1, 168] } as const;
 
 export type TransferRoute = {
   airportId?: string | null;
@@ -52,6 +52,8 @@ export type TransferRequest = {
   kind: TransferKind;
   categoryId: string | null;
   shortDescription: string;
+  /** A short message at the top of the transfer form (Backend: 1000 characters, blank = null). */
+  infoBox?: string | null;
   slug?: string | null;
   labelIds: string[];
   destinationIds: string[];
@@ -187,7 +189,7 @@ async function mockSave(id: string | null, body: TransferRequest, images: number
   const zones: TransferZones | null =
     z?.mode === "drawn" ? { ...z, polygons: z.polygons.map((x) => ({ ...x, id: x.id ?? `zn-${++mockSeq}` })) } : z?.mode === "radius" ? { ...z, rings: z.rings.map((x) => ({ ...x, id: x.id ?? `rg-${++mockSeq}` })) } : null;
   const golf = body.kind === "GOLF";
-  const out: TransferProduct = { ...body, zones, fixedPrice: golf ? body.fixedPrice ?? null : null, prices: golf ? [] : body.prices, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: [], missing: [], warnings: ["transfer_form_off"] };
+  const out: TransferProduct = { ...body, zones, fixedPrice: golf ? body.fixedPrice ?? null : null, prices: golf ? [] : body.prices, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: mockImages(images), missing: [], warnings: ["transfer_form_off"] };
   mockStore.set(out.id, out);
   return out;
 }
@@ -197,6 +199,8 @@ const MOCK_DEMOS: Record<string, () => TransferProduct> = {
   // The contract's examples (zones-contract.md §2a / §2b).
   "tp-demo-airport": () => ({
     ...mockBase("tp-demo-airport", "Marrakech Airport ↔ Hotel", "AIRPORT"),
+    // Active (public); the other demos are switched off.
+    status: "PUBLISHED",
     route: { airportId: "ap-rak", direction: "BOTH", areaIds: ["ar-marrakech", "ar-palmeraie"] },
     zones: {
       mode: "drawn",
@@ -226,7 +230,7 @@ function mockBase(id: string, name: string, kind: TransferKind): TransferProduct
     status: "DRAFT",
     name,
     kind,
-    categoryId: null,
+    categoryId: "c-transport",
     shortDescription: "Private car with a driver. Fixed price, no meter.",
     slug: null,
     route: {},
@@ -237,9 +241,14 @@ function mockBase(id: string, name: string, kind: TransferKind): TransferProduct
     roundTripOn: true,
     nightExtraOn: true,
     rules: { serviceHours: null, minNoticeHours: null, freeCancellation: null, flightRequired: true },
-    images: [],
+    images: mockImages(1),
     missing: [],
   };
+}
+/** Made-up photos (a plain tile), so a saved mock transfer keeps its cover. */
+function mockImages(n: number): TransferProduct["images"] {
+  const url = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 3"><rect width="4" height="3" fill="#9ec5e8"/></svg>')}`;
+  return Array.from({ length: n }, (_, i) => ({ id: `im-${++mockSeq}`, url, position: i }));
 }
 async function mockGet(id: string): Promise<TransferProduct> {
   await wait();
@@ -257,7 +266,14 @@ export const transferApi = {
    * a new one is created as a draft, gets its photos, then is published (POST /products/{id}/activate).
    */
   save: async (id: string | null, body: TransferRequest, photos: { files: File[]; removed: string[]; order: string[] | null; /** The full order: a server id, or null = the next new file (so a new cover stays first). */ slots?: (string | null)[] }, onCreated: (id: string) => void = () => {}, progress: (pct: number) => void = () => {}): Promise<TransferProduct> => {
-    if (TRANSFER_MOCK) return mockSave(id, body, photos.files.length + (photos.order?.length ?? 0));
+    if (TRANSFER_MOCK) {
+      // Mock: a photo named "fail…" is refused, like a real upload error: a new transfer is created switched off first.
+      if (photos.files.some((f) => f.name.toLowerCase().startsWith("fail"))) {
+        if (!id) onCreated((await mockSave(null, { ...body, status: "DRAFT" }, 0)).id);
+        throw new ApiError(413, "file_too_large", "The photo is too large (5 MB at most).");
+      }
+      return mockSave(id, body, photos.slots?.length ?? photos.files.length + (photos.order?.length ?? 0));
+    }
     const publishLater = !id && body.status === "PUBLISHED";
     let pid = id;
     if (!pid) {
