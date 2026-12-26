@@ -109,11 +109,16 @@ export const OPTION_TIERS: { value: OptionTier; label: string }[] = [
   { value: "ULTIMATE", label: "Ultimate" },
 ];
 
+/** The ribbon (options[i].ribbon): trimmed, 24 characters at most, one line. */
+export const RIBBON_MAX = 24;
+
 export type ProductOptionItem = {
   id?: string;
   name: string;
   /** Option tiers: null or left out = no tier. */
   tier?: OptionTier | null;
+  /** Owner 2026-12-26 (Backend 9e0dc34): the words on the strip of this option's card on the booking form. null = no ribbon. */
+  ribbon?: string | null;
   /** Owner (spot-hold): false = not on the booking forms (staff still see it; bookings stay). Left out = true. */
   active?: boolean;
   description: string | null;

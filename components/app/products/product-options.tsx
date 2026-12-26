@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTION_DESCRIPTION_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText } from "@/lib/products";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { TierChip, TierSelect } from "./option-tier";
+import { RibbonRow } from "./option-ribbon";
 import { IconChevronDown } from "@/components/app/icons";
 import { IconAddSquare, IconClock, IconCopy, IconCross, IconMenu, IconMore, IconPeople, IconPlus, IconTick, IconTrash } from "./icons";
 import { PickupBlock, pickupLine } from "./product-pickup";
@@ -151,7 +151,6 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                     <span className="truncate text-[calc(var(--aw-px)*13.5)] font-semibold" title={o.name}>
                       {o.name.trim() || <span className="font-normal text-muted-foreground">New option</span>}
                     </span>
-                    {o.tier && <TierChip tier={o.tier} />}
                   </span>
                   <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[calc(var(--aw-px)*12)] text-muted-foreground">
                     {!o.active && <span className="max-w-full shrink-0 truncate rounded-[calc(var(--aw-px)*5)] bg-muted px-1.5 font-medium text-foreground/80">Hidden from the form</span>}
@@ -201,8 +200,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                       spanning both rows (as tall as the two together). Phones: stacked. */}
                   <BlockTitle icon={<IconClock className="size-4 text-muted-foreground" />} title="Name and duration" />
                   <div className="grid grid-cols-3 items-stretch gap-x-4 gap-y-3 max-md:grid-cols-1">
-                    {/* Option tiers (owner): the Tier select right next to the name. */}
-                    <div className="col-start-1 row-start-1 grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*136)] items-start gap-2 max-md:row-auto max-md:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*140)]">
+                    <div className="col-start-1 row-start-1 max-md:row-auto">
                       <Field id={`o-name-${o.key}`} label="Option name" error={e("name")}>
                         <Input
                           id={`o-name-${o.key}`}
@@ -212,9 +210,6 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                           onChange={(ev) => edit(o.key, { name: ev.target.value })}
                           aria-invalid={e("name") ? true : undefined}
                         />
-                      </Field>
-                      <Field id={`o-tier-${o.key}`} label="Tier" error={e("tier")}>
-                        <TierSelect id={`o-tier-${o.key}`} value={o.tier} onChange={(tier) => edit(o.key, { tier })} invalid={Boolean(e("tier"))} />
                       </Field>
                     </div>
                     <Field label="Duration" help={`Days or hours. ${DURATION_DAYS_MAX} days (${DURATION_HOURS_MAX} h) at most.`} error={e("duration")} className="col-start-1 row-start-2 max-md:row-auto">
@@ -247,6 +242,8 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                         className={cn(AREA, "min-h-0 flex-1 resize-none max-md:min-h-20 max-md:flex-none")}
                       />
                     </Field>
+                    {/* Owner 2026-12-26: the ribbon replaces the tiers (the stored tier is kept, not shown). */}
+                    <RibbonRow id={`o-ribbon-${o.key}`} value={o.ribbon} onChange={(ribbon) => edit(o.key, { ribbon })} error={e("ribbon")} className="col-span-3 max-md:col-span-1" />
                   </div>
                   <div>
                     <ScheduleBlock option={o} issues={issues} onChange={(c) => edit(o.key, c)} />
