@@ -15,8 +15,9 @@ import type { DataTableColumn } from "@/components/app/data-table/types";
 import { PageHeader } from "@/components/app/page-ui";
 import { ReloadButton } from "@/components/app/reload-button";
 import { SearchBox } from "@/components/app/users/user-filters";
-import { RefText, STATUS, StatusPill, tripDay } from "@/components/app/bookings/parts";
+import { RefText, tripDay } from "@/components/app/bookings/parts";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsCount, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api";
 import { BILLING_PAGE_SIZE, billingApi, productName, type BillingPage, type BillingRow, type DateField, type InvoiceFilter } from "@/lib/billing";
 import { eur } from "@/lib/bookings";
@@ -27,6 +28,9 @@ import { CreateInvoiceDialog, DocLinks, useCanInvoice } from "./doc-links";
 import { IconBilling, IconInvoiceAdd } from "./icons";
 
 const TABLE_ID = "billing";
+/** Owner: tabs like Users. "invoices" = only bookings with an invoice (the server's hasInvoice=true), its own column order. */
+export type BillingTab = "all" | "invoices";
+const TAB_TABLE: Record<BillingTab, string> = { all: TABLE_ID, invoices: "billing-invoices" };
 const TWO = "flex min-w-0 flex-col gap-0.5 leading-tight";
 const SUB = "truncate text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground";
 
@@ -71,7 +75,9 @@ function useWide() {
     () => true
   );
 }
-const NARROW_ORDER = ["reference", "receipt", "invoice", "status", "trip", "total"];
+// Owner: no "Booking status" column in Billing (the booking page keeps it). Old saved prefs with "status" are fine:
+// the table drops unknown ids.
+const NARROW_ORDER = ["reference", "receipt", "invoice", "trip", "total"];
 
 function InvoiceCell({ r, canCreate, onCreate }: { r: BillingRow; canCreate: boolean; onCreate: (r: BillingRow) => void }) {
   if (r.invoice) return <DocLinks doc={r.invoice} kind="Invoice" />;
@@ -84,7 +90,7 @@ function InvoiceCell({ r, canCreate, onCreate }: { r: BillingRow; canCreate: boo
   );
 }
 
-function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = true): DataTableColumn<BillingRow>[] {
+function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = true, invoicesFirst = false): DataTableColumn<BillingRow>[] {
   const all: DataTableColumn<BillingRow>[] = [
     {
       id: "reference",
@@ -131,15 +137,6 @@ function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = t
       ),
     },
     {
-      id: "status",
-      label: "Booking status",
-      width: "150px",
-      csv: [{ label: "Booking status", value: (r) => STATUS[r.booking.status].label }],
-      // A cancelled booking keeps its documents ("Booking cancelled": the column is the booking's status).
-      cell: (r) => <StatusPill status={r.booking.status} />,
-      skeleton: () => <Bone w={84} h={20} r={6} />,
-    },
-    {
       id: "total",
       label: "Total",
       width: "96px",
@@ -164,8 +161,39 @@ function columns(canCreate: boolean, onCreate: (r: BillingRow) => void, wide = t
       skeleton: (i) => (i % 3 === 0 ? <DocBone /> : <Bone w={112} h={26} r={6} />),
     },
   ];
-  if (wide) return all;
-  return NARROW_ORDER.map((id) => all.find((c) => c.id === id)!).map((c) => (c.id === "reference" ? { ...c, minWidth: 150 } : c.id === "trip" ? { ...c, minWidth: 180 } : c));
+  const by = (id: string) => all.find((c) => c.id === id)!;
+  const order = wide ? all.map((c) => c.id) : NARROW_ORDER;
+  // The Invoices tab: the invoice (number, date) first.
+  const ids = invoicesFirst ? ["invoice", ...order.filter((x) => x !== "invoice")] : order;
+  return ids.map(by).map((c) => (wide ? c : c.id === "reference" ? { ...c, minWidth: 150 } : c.id === "trip" ? { ...c, minWidth: 180 } : c));
+}
+
+/** All / Invoices (the Users page's tabs: same component and look). Counts from the list answer. */
+function BillingTabs({ value, all, invoices, onPick }: { value: BillingTab; all: number | null; invoices: number | null; onPick: (t: BillingTab) => void }) {
+  const tabs: { id: BillingTab; label: string; n: number | null }[] = [
+    { id: "all", label: "All", n: all },
+    { id: "invoices", label: "Invoices", n: invoices },
+  ];
+  return (
+    <Tabs value={value} onValueChange={(v) => v !== value && onPick(v as BillingTab)} className="mb-3 shrink-0 max-md:mb-2.5">
+      <TabsList
+        data-aw-control
+        aria-label="All bookings or only invoices"
+        className="rounded-(--radius-control) border bg-muted/50 p-0.5 group-data-[orientation=horizontal]/tabs:h-[calc(var(--aw-px)*30)] max-md:w-full max-md:group-data-[orientation=horizontal]/tabs:h-11"
+      >
+        {tabs.map((t) => (
+          <TabsTrigger
+            key={t.id}
+            value={t.id}
+            className="h-full gap-1.5 rounded-[max(0px,calc(var(--radius-control)-calc(var(--aw-px)*3)))] px-2.5 py-0 text-xs font-normal text-muted-foreground data-active:font-semibold max-md:text-[calc(var(--aw-px)*13)] dark:data-active:border-transparent dark:data-active:bg-background"
+          >
+            {t.label}
+            <TabsCount>{t.n === null ? "–" : t.n.toLocaleString("en")}</TabsCount>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
 }
 
 function DocBone() {
@@ -189,20 +217,33 @@ const FIELD_LABEL: Record<DateField, string> = { issued: "Issue date", trip: "Tr
 /**
  * Workspace › Billing (batch 23): one row per booking with its Receipt (made by itself) and its Invoice
  * (made by the owner with "Create invoice"). View opens the PDF in a new tab; Download saves it.
+ * Tabs All / Invoices (owner): each keeps its own search, filters and page; the tab is in the URL (?tab=invoices).
  * `loading` = the skeleton (loading.tsx).
  */
-export function BillingView({ loading }: { loading?: boolean }) {
+export function BillingView({ loading, tab: tabAtLoad = "all" }: { loading?: boolean; tab?: BillingTab }) {
   const canCreate = useCanInvoice();
-  const [f, setF] = useState<Filters>(START);
-  const [page, setPage] = useState(1);
+  const [tab, setTab] = useState<BillingTab>(tabAtLoad);
+  const [byTab, setByTab] = useState<Record<BillingTab, { f: Filters; page: number }>>({ all: { f: START, page: 1 }, invoices: { f: START, page: 1 } });
+  const { f, page } = byTab[tab];
+  const setF = (fn: (x: Filters) => Filters) => setByTab((b) => ({ ...b, [tab]: { ...b[tab], f: fn(b[tab].f) } }));
+  const setPage = (p: number) => setByTab((b) => ({ ...b, [tab]: { ...b[tab], page: p } }));
   const [data, setData] = useState<BillingPage | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [chip, setChip] = useState<string | null>(null);
   const [making, setMaking] = useState<BillingRow | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const say = useCallback((text: ReactNode) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text })), []);
+  const pickTab = (t: BillingTab) => {
+    setTab(t);
+    setChip(null);
+    const url = new URL(window.location.href);
+    if (t === "all") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", t);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  };
   const seq = useRef(0);
-  const query = useMemo(() => ({ search: f.search, invoice: f.invoice, ...rangeDates(f.range), dateField: f.dateField, page, size: BILLING_PAGE_SIZE }), [f, page]);
+  // The Invoices tab asks the server for hasInvoice=true (never filtered in the browser: the list is paged).
+  const query = useMemo(() => ({ search: f.search, invoice: tab === "invoices" ? ("yes" as const) : f.invoice, ...rangeDates(f.range), dateField: f.dateField, page, size: BILLING_PAGE_SIZE }), [f, page, tab]);
   // The query the rows on screen belong to: a newer query = loading again (busy, owner).
   const [shownKey, setShownKey] = useState("");
   const queryKey = JSON.stringify(query);
@@ -228,8 +269,8 @@ export function BillingView({ loading }: { loading?: boolean }) {
     setPage(1);
   };
   const wide = useWide();
-  const cols = useMemo(() => columns(canCreate, setMaking, wide), [canCreate, wide]);
-  const filtered = Boolean(f.search || f.range !== "any" || f.invoice);
+  const cols = useMemo(() => columns(canCreate, setMaking, wide, tab === "invoices"), [canCreate, wide, tab]);
+  const filtered = Boolean(f.search || f.range !== "any" || (tab === "all" && f.invoice));
   const rows = loading || !data ? null : data.items;
   const counts = data?.counts;
 
@@ -250,7 +291,11 @@ export function BillingView({ loading }: { loading?: boolean }) {
     filtered ? (
       <TableMessage icon={<IconNoMatch />} title="Nothing matches" text="Try another search, date or filter." action={<Button variant="outline" size="sm" onClick={() => set(START)}>Clear filters</Button>} />
     ) : (
-      <TableMessage icon={<IconBilling />} title="No documents yet" text="Each new booking gets a receipt by itself. It shows here." />
+      tab === "invoices" ? (
+        <TableMessage icon={<IconBilling />} title="No invoices yet" text="Open a booking in All and click Create invoice. Its invoice shows here." />
+      ) : (
+        <TableMessage icon={<IconBilling />} title="No documents yet" text="Each new booking gets a receipt by itself. It shows here." />
+      )
     )
   ) : undefined;
 
@@ -325,7 +370,8 @@ export function BillingView({ loading }: { loading?: boolean }) {
 
   return (
     <>
-      <PageHeader title="Billing" description="Every booking with its receipt and invoice. Documents are never changed or deleted." />
+      <PageHeader title="Billing" description="Every booking with its receipt and invoice. Documents are never deleted." />
+      <BillingTabs value={tab} all={counts?.all ?? null} invoices={counts?.withInvoice ?? null} onPick={pickTab} />
       {/* Phones: cards. */}
       <div className="space-y-3 md:hidden">
         <div className="flex gap-2">
@@ -335,15 +381,16 @@ export function BillingView({ loading }: { loading?: boolean }) {
         <div className="flex flex-wrap gap-2">
           {dateChip("date-phone")}
           {fieldSwitch(true)}
-          {invoiceChip("invoice-phone")}
+          {tab === "all" && invoiceChip("invoice-phone")}
         </div>
-        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} onChanged={() => void load()} />}</BusyList>
+        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} onChanged={() => void load()} invoicesFirst={tab === "invoices"} />}</BusyList>
         {data && data.totalItems > BILLING_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
         <DataTable<BillingRow>
           busy={Boolean(data) && !failed && shownKey !== queryKey}
-          tableId={TABLE_ID}
+          key={tab}
+          tableId={TAB_TABLE[tab]}
           label="Billing"
           columns={cols}
           rows={message ? [] : rows}
@@ -357,7 +404,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
               <SearchBox value={f.search} onSearch={(search) => set({ search })} placeholder={searchHint} className="w-[calc(var(--aw-px)*260)] max-lg:w-[calc(var(--aw-px)*190)]" />
               {dateChip("date")}
               {fieldSwitch()}
-              {invoiceChip("invoice")}
+              {tab === "all" && invoiceChip("invoice")}
             </>
           }
           onReload={load}
@@ -382,7 +429,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
 }
 
 /** Phones: one card per booking; "Details" opens its documents under it. */
-function BillingCards({ rows, canCreate, onCreate, onChanged }: { rows: BillingRow[] | null; canCreate: boolean; onCreate: (r: BillingRow) => void; onChanged: () => void }) {
+function BillingCards({ rows, canCreate, onCreate, onChanged, invoicesFirst }: { rows: BillingRow[] | null; canCreate: boolean; onCreate: (r: BillingRow) => void; onChanged: () => void; invoicesFirst?: boolean }) {
   const [opened, setOpened] = useState<string | null>(null);
   if (!rows)
     return (
@@ -413,12 +460,10 @@ function BillingCards({ rows, canCreate, onCreate, onChanged }: { rows: BillingR
                     {productName(r)} · {tripDay(r.booking.tripDate)}
                   </small>
                 </span>
-                <span className="flex shrink-0 flex-col items-end gap-1">
-                  <b className="tabular-nums">{eur(r.booking.total)}</b>
-                  {r.booking.status === "CANCELLED" && <small className={SUB}>Booking cancelled</small>}
-                </span>
+                <b className="shrink-0 tabular-nums">{eur(r.booking.total)}</b>
               </span>
-              <span className="grid grid-cols-2 gap-2 border-t pt-2.5 text-sm">
+              {/* Invoices tab: the invoice first. */}
+              <span className={cn("grid grid-cols-2 gap-2 border-t pt-2.5 text-sm", invoicesFirst && "[&>*:first-child]:order-2")}>
                 <span className="min-w-0">
                   <small className={cn(SUB, "block")}>Receipt</small>
                   {r.receipt ? <DocLinks doc={r.receipt} kind="Receipt" date={false} /> : "—"}
