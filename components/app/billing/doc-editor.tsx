@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import * as Isx from "iconsax-react";
+import { ToolbarPopover } from "@/components/app/data-table/popover";
 import { Segmented } from "@/components/app/products/product-option-more";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
@@ -22,8 +23,9 @@ const r2 = roundMoney;
 const num = (s: string) => (s.trim() === "" ? NaN : Number(s.replace(",", ".").replace(/\s/g, "")));
 const str = (n: number | null | undefined) => (n == null || Number.isNaN(n) ? "" : String(r2(n)));
 
-type Line = { key: number; label: string; qty: string; eur: string; mad: string };
-type Errors = { number?: string; name?: string; email?: string; rate?: string; tax?: string; notes?: string; lines?: Record<number, { label?: string; qty?: string; price?: string }>; other?: string; conflict?: boolean };
+type Line = { key: number; label: string; qty: string; eur: string; mad: string; tax: string; mode: TaxMode };
+type LineErr = { label?: string; qty?: string; price?: string; tax?: string };
+type Errors = { number?: string; name?: string; email?: string; rate?: string; tax?: string; notes?: string; lines?: Record<number, LineErr>; other?: string; conflict?: boolean };
 
 const icon = (I: unknown, cls = "size-3.5") => {
   const C = I as React.ComponentType<{ className?: string; variant?: string; color?: string; size?: number }>;
@@ -59,7 +61,7 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
     number: d.number,
     client: { name: d.customer.name, company: null, address: d.customer.address, taxId: null, email: d.customer.email, phone: d.customer.phone },
     currency: d.currency,
-    lines: [...d.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPriceEur ?? (d.currency === "EUR" ? l.unitPrice : null), total: l.total })), ...(d.discount ? [{ label: `Discount${d.discount.code ? ` ${d.discount.code}` : ""}`, quantity: 1, unitPrice: -d.discount.amount, unitPriceEur: d.currency === "EUR" ? -d.discount.amount : null, total: -d.discount.amount }] : [])],
+    lines: [...d.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPriceEur ?? (d.currency === "EUR" ? l.unitPrice : null), taxRate: d.taxRate, total: l.total })), ...(d.discount ? [{ label: `Discount${d.discount.code ? ` ${d.discount.code}` : ""}`, quantity: 1, unitPrice: -d.discount.amount, unitPriceEur: d.currency === "EUR" ? -d.discount.amount : null, taxRate: d.taxRate, total: -d.discount.amount }] : [])],
     tax: { rate: d.taxRate ?? 0, mode: "INCLUDED" as const },
     notes: null,
     exchange: null,
@@ -88,6 +90,8 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
       qty: String(l.quantity),
       eur: str(l.unitPriceEur ?? (doc.currency === "EUR" ? l.unitPrice : docRate ? l.unitPrice / docRate : null)),
       mad: doc.currency === "MAD" ? str(l.unitPrice) : "",
+      tax: String(l.taxRate ?? doc.tax.rate),
+      mode: ("taxMode" in l && l.taxMode) || doc.tax.mode,
     }))
   );
   const [tried, setTried] = useState(false);
@@ -115,8 +119,10 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
   const rate = mode === "AUTO" ? (today?.rate ?? docRate ?? NaN) : num(rateText);
   const priceOf = (l: Line) => (!mad ? num(l.eur) : mode === "MANUAL" ? num(l.mad) : r2(num(l.eur) * rate));
   const amountOf = (l: Line) => r2((num(l.qty) || 0) * (priceOf(l) || 0));
+  // The document's rate = the default for new lines; each line has its own (owner: TVA per product).
   const taxRate = num(taxText);
-  const totals = docTotals(lines.map(amountOf), Number.isFinite(taxRate) ? taxRate : 0, taxMode);
+  const lineRate = (l: Line) => (Number.isFinite(num(l.tax)) ? num(l.tax) : 0);
+  const totals = docTotals(lines.map((l) => ({ amount: amountOf(l), rate: lineRate(l), mode: l.mode })));
   // Paid: the booking's EUR amount, in the document's currency (MAD: with the rate).
   const paidNow = d.totals?.paid ?? d.paid;
   const paidEur = d.currency === "MAD" && docRate ? paidNow / docRate : paidNow;
@@ -131,15 +137,17 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
   if (name.trim().length > 120) local.name = "120 characters at most.";
   if (email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) local.email = "Enter a valid email.";
   if (mad && mode === "RATE" && !(num(rateText) > 0)) local.rate = "Enter a rate above 0.";
-  if (!(taxRate >= 0 && taxRate <= 100)) local.tax = "Enter a TVA rate from 0 to 100.";
+  if (!(taxRate >= 0 && taxRate <= 100)) local.tax = "Enter a default TVA from 0 to 100.";
   if (notes.length > 1000) local.notes = "1000 characters at most.";
   lines.forEach((l, i) => {
-    const e: { label?: string; qty?: string; price?: string } = {};
+    const e: LineErr = {};
     if (!l.label.trim()) e.label = "Enter a label.";
     const q = num(l.qty);
     if (!(q > 0 && q <= 9999) || Math.round(q * 100) / 100 !== q) e.qty = "more than 0, 9999 at most.";
     const p = priceOf(l);
     if (!(p >= -1_000_000 && p <= 1_000_000)) e.price = "a number (negative = a discount).";
+    const lt = num(l.tax);
+    if (!(lt >= 0 && lt <= 100) || Math.round(lt * 100) / 100 !== lt) e.tax = "0 to 100.";
     if (Object.keys(e).length) (local.lines ??= {})[i] = e;
   });
   if (!lines.length) local.other = "Add at least one line.";
@@ -174,7 +182,7 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
       number: number.trim(),
       client: { name: t(name), company: t(company), address: t(address), taxId: t(taxId), email: t(email), phone: t(phone) },
       currency,
-      lines: lines.map((l) => ({ label: l.label.trim(), quantity: num(l.qty), unitPrice: r2(priceOf(l)), unitPriceEur: Number.isFinite(num(l.eur)) ? r2(num(l.eur)) : null })),
+      lines: lines.map((l) => ({ label: l.label.trim(), quantity: num(l.qty), unitPrice: r2(priceOf(l)), unitPriceEur: Number.isFinite(num(l.eur)) ? r2(num(l.eur)) : null, taxRate: num(l.tax), taxMode: l.mode })),
       tax: { rate: Math.round(taxRate * 100) / 100, mode: taxMode },
       notes: t(notes),
       exchange: mad ? (mode === "RATE" ? { mode, rate: Math.round(num(rateText) * 1e6) / 1e6 } : { mode }) : null,
@@ -188,7 +196,9 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
     setPending(false);
   }
 
-  const lineGrid = stacked ? "grid-cols-[calc(var(--aw-px)*64)_minmax(0,1fr)_calc(var(--aw-px)*84)_calc(var(--aw-px)*36)]" : "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*60)_calc(var(--aw-px)*104)_calc(var(--aw-px)*88)_calc(var(--aw-px)*30)]";
+  const lineGrid = stacked
+    ? "grid-cols-[calc(var(--aw-px)*52)_minmax(0,1fr)_calc(var(--aw-px)*84)_calc(var(--aw-px)*36)]"
+    : "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*56)_calc(var(--aw-px)*100)_calc(var(--aw-px)*84)_calc(var(--aw-px)*88)_calc(var(--aw-px)*30)]";
   const errorCount = Object.keys(shown).filter((k) => k !== "lines" && k !== "conflict").length + Object.keys(shown.lines ?? {}).length;
   const rateDay = (iso: string) => dayFmt.format(new Date(`${iso}T12:00:00Z`));
 
@@ -329,7 +339,10 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
                   Qty
                 </span>
                 <span role="columnheader" className={NUM}>
-                  Unit price {taxMode === "ADDED" ? "(HT)" : "(TTC)"}
+                  Unit price
+                </span>
+                <span role="columnheader" className={NUM}>
+                  TVA
                 </span>
                 <span role="columnheader" className={NUM}>
                   Amount
@@ -361,11 +374,12 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
                   </Button>
                 </Tip>
               );
+              const taxInput = <LineTax n={i + 1} tax={l.tax} mode={l.mode} invalid={Boolean(e.tax)} onChange={(patch) => setLine(l.key, patch)} />;
               const amount = <span className={cn(NUM, amountOf(l) < 0 && "text-emerald-700 dark:text-emerald-400")}>{m(amountOf(l))}</span>;
               const below = (
                 <>
                   {mad && mode !== "MANUAL" && Number.isFinite(num(l.eur)) && <span className={cn(SMALL, "block")}>From {docMoney(num(l.eur), "EUR")}</span>}
-                  {(e.label || e.qty || e.price) && <span className={cn(ERR, "block")}>{[e.label, e.qty && `Qty: ${e.qty}`, e.price && `Price: ${e.price}`].filter(Boolean).join(" ")}</span>}
+                  {(e.label || e.qty || e.price || e.tax) && <span className={cn(ERR, "block")}>{[e.label, e.qty && `Qty: ${e.qty}`, e.price && `Price: ${e.price}`, e.tax && `TVA: ${e.tax}`].filter(Boolean).join(" ")}</span>}
                 </>
               );
               return stacked ? (
@@ -374,9 +388,13 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
                   <div className={cn("grid items-center gap-x-2", lineGrid)}>
                     {qtyInput}
                     {priceInput}
-                    {amount}
+                    {taxInput}
                     {remove}
                   </div>
+                  <span className={cn("flex justify-between", SMALL)}>
+                    <span>Qty · unit price · TVA</span>
+                    {amount}
+                  </span>
                   {below}
                 </div>
               ) : (
@@ -385,6 +403,7 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
                     {labelInput}
                     {qtyInput}
                     {priceInput}
+                    {taxInput}
                     {amount}
                     {remove}
                   </div>
@@ -394,7 +413,7 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
             })}
           </div>
           <span className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" disabled={lines.length >= 50} onClick={() => setLines((ls) => [...ls, { key: ++seq.current, label: "", qty: "1", eur: "", mad: "" }])}>
+            <Button variant="outline" size="sm" disabled={lines.length >= 50} onClick={() => setLines((ls) => [...ls, { key: ++seq.current, label: "", qty: "1", eur: "", mad: "", tax: taxText, mode: taxMode }])}>
               {icon(Isx.Add)}
               Add a line
             </Button>
@@ -404,7 +423,7 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
           {/* TVA: the rate (10, 20 or any) and whether the prices include it. */}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t pt-2.5">
             <label htmlFor="bd-tax" className="font-medium">
-              TVA
+              Default TVA
             </label>
             <span className="flex items-center gap-1">
               <Input id="bd-tax" inputMode="decimal" value={taxText} onChange={(e) => (setTaxText(e.target.value), touch())} aria-invalid={shown.tax ? true : undefined} className={cn(IN, "w-[calc(var(--aw-px)*60)] text-right tabular-nums")} />
@@ -415,6 +434,7 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
                 key={r}
                 type="button"
                 onClick={() => (setTaxText(String(r)), touch())}
+                title="The rate for new lines"
                 aria-pressed={taxRate === r}
                 className={cn("h-[calc(var(--aw-px)*26)] rounded-full border px-2.5 text-xs tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-9", taxRate === r ? "border-primary/45 bg-primary-soft font-medium" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
               >
@@ -431,14 +451,29 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
               onChange={setTaxMode}
               className="sm:ml-auto"
             />
+            <span className={cn(SMALL, "w-full")}>
+              The default for new lines; each line has its own TVA (the button in its row).{" "}
+              {Number.isFinite(taxRate) && lines.some((l) => num(l.tax) !== taxRate || l.mode !== taxMode) && (
+                <button type="button" onClick={() => (setLines((ls) => ls.map((l) => ({ ...l, tax: String(taxRate), mode: taxMode }))), touch())} className={LINK}>
+                  Use {taxRate}% {taxMode === "ADDED" ? "added on top" : "included"} on every line
+                </button>
+              )}
+            </span>
             {shown.tax && <p className={cn(ERR, "w-full")}>{shown.tax}</p>}
           </div>
 
           <dl className="ml-auto grid w-full max-w-[calc(var(--aw-px)*300)] grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] [&>dd]:text-right [&>dd]:tabular-nums">
             <dt className="text-muted-foreground">Total excl. TVA (HT)</dt>
             <dd>{m(totals.ht)}</dd>
-            <dt className="text-muted-foreground">TVA {Number.isFinite(taxRate) ? `${taxRate}%` : ""}</dt>
-            <dd>{m(totals.tva)}</dd>
+            {/* One TVA row per rate (owner). */}
+            {totals.byRate.map((g) => (
+              <Fragment key={g.rate}>
+                <dt className="text-muted-foreground">
+                  TVA {g.rate}%{totals.byRate.length > 1 && <span className="text-muted-foreground/80"> on {m(g.ht)}</span>}
+                </dt>
+                <dd>{m(g.tva)}</dd>
+              </Fragment>
+            ))}
             <dt className="border-t pt-1 font-semibold">Total (TTC)</dt>
             <dd className="border-t pt-1 font-semibold">{m(totals.ttc)}</dd>
             <dt className="text-muted-foreground">Paid</dt>
@@ -457,6 +492,69 @@ export function DocEditor({ d, trip, stacked, onCancel, onSaved, onReload }: { d
         </section>
       </div>
     </article>
+  );
+}
+
+/**
+ * A line's TVA (owner: per line): a small button "10% incl." / "20% HT+" that opens a popover with the rate
+ * (10 / 20 picks or any value) and Included in the price / Added on top.
+ */
+function LineTax({ n, tax, mode, invalid, onChange }: { n: number; tax: string; mode: TaxMode; invalid: boolean; onChange: (p: { tax?: string; mode?: TaxMode }) => void }) {
+  const [open, setOpen] = useState(false);
+  const rate = num(tax);
+  return (
+    <ToolbarPopover
+      label={`Line ${n} TVA`}
+      open={open}
+      onOpenChange={setOpen}
+      align="end"
+      className="w-[calc(var(--aw-px)*240)] p-2.5"
+      trigger={
+        <button
+          type="button"
+          aria-label={`Line ${n} TVA: ${tax}% ${mode === "ADDED" ? "added on top" : "included"}${invalid ? " (not valid)" : ""}`}
+          className={cn(
+            "inline-flex h-[calc(var(--aw-px)*30)] w-full items-center justify-end gap-1 rounded-lg border border-input px-2 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] whitespace-nowrap tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted max-md:h-11 dark:bg-input/30",
+            invalid && "border-destructive"
+          )}
+        >
+          {Number.isFinite(rate) ? `${rate}%` : "?"}
+          <span className="text-muted-foreground">{mode === "ADDED" ? "+" : "incl."}</span>
+        </button>
+      }
+    >
+      <div className="flex flex-col gap-2 text-xs">
+        <span className="flex items-center gap-1.5">
+          <label htmlFor={`bd-line-tax-${n}`} className="font-medium">
+            TVA
+          </label>
+          <Input id={`bd-line-tax-${n}`} inputMode="decimal" value={tax} onChange={(e) => onChange({ tax: e.target.value })} aria-invalid={invalid || undefined} className={cn(IN, "w-[calc(var(--aw-px)*60)] text-right tabular-nums")} />
+          <span>%</span>
+          {[10, 20].map((r) => (
+            <button
+              key={r}
+              type="button"
+              aria-pressed={rate === r}
+              onClick={() => onChange({ tax: String(r) })}
+              className={cn("h-[calc(var(--aw-px)*26)] rounded-full border px-2 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-9", rate === r ? "border-primary/45 bg-primary-soft font-medium" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+            >
+              {r}%
+            </button>
+          ))}
+        </span>
+        <Segmented
+          label={`Line ${n}: TVA and the price`}
+          value={mode}
+          options={[
+            { value: "INCLUDED", label: "Included" },
+            { value: "ADDED", label: "Added on top" },
+          ]}
+          onChange={(m) => onChange({ mode: m })}
+          className="w-full [&>button]:flex-1"
+        />
+        <span className={SMALL}>{mode === "ADDED" ? "The unit price is HT: the TVA is added to it." : "The unit price is TTC: the TVA is in it."}</span>
+      </div>
+    </ToolbarPopover>
   );
 }
 
@@ -481,7 +579,7 @@ function serverErrors(e: unknown, type: BillingDocument["type"]): Errors {
     const line = /^lines\[(\d+)\]\.(\w+)/.exec(path);
     if (line) {
       const i = Number(line[1]);
-      const k = line[2] === "quantity" ? "qty" : line[2] === "label" ? "label" : "price";
+      const k = line[2] === "quantity" ? "qty" : line[2] === "label" ? "label" : line[2] === "taxRate" ? "tax" : "price";
       ((out.lines ??= {})[i] ??= {})[k] = text;
     } else if (path === "number") out.number = /already used/.test(text) ? `This number is used by another ${type === "INVOICE" ? "invoice" : "receipt"}.` : text;
     else if (path === "client.name") out.name = text;

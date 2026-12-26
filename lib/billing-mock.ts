@@ -15,7 +15,7 @@ const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Afr
 
 type Snapshot = Omit<BillingDocument, "id" | "type" | "number" | "issuedAt" | "issuedBy" | "source">;
 /** The current version after edits (design/billing-edit/contract.md): the snapshot stays the original. */
-type Data = { number: string; client: BillingClient; currency: "EUR" | "MAD"; lines: { label: string; quantity: number; unitPrice: number; unitPriceEur: number | null }[]; tax: { rate: number; mode: TaxMode }; notes: string | null; exchange: BillingExchange | null };
+type Data = { number: string; client: BillingClient; currency: "EUR" | "MAD"; lines: { label: string; quantity: number; unitPrice: number; unitPriceEur: number | null; taxRate: number; taxMode: TaxMode }[]; tax: { rate: number; mode: TaxMode }; notes: string | null; exchange: BillingExchange | null };
 type Doc = BillingDoc & { type: BillingDocType; bookingId: string; source: BillingDocument["source"]; snapshot: Snapshot; current?: { data: Data; version: number; at: string }; history?: BillingVersion[] };
 
 const DOCS: Doc[] = [];
@@ -155,8 +155,8 @@ function viewOf(d: Doc): BillingDocument {
   if (!d.current) {
     // Never edited: `document` from what was issued (TVA included; the promo as a negative line).
     const lines = [
-      ...s.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPrice, total: l.total })),
-      ...(s.discount ? [{ label: `Discount${s.discount.code ? ` ${s.discount.code}` : ""}`, quantity: 1, unitPrice: -s.discount.amount, unitPriceEur: -s.discount.amount, total: -s.discount.amount }] : []),
+      ...s.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPrice, taxRate: s.taxRate ?? 0, taxMode: "INCLUDED" as const, total: l.total })),
+      ...(s.discount ? [{ label: `Discount${s.discount.code ? ` ${s.discount.code}` : ""}`, quantity: 1, unitPrice: -s.discount.amount, unitPriceEur: -s.discount.amount, taxRate: s.taxRate ?? 0, taxMode: "INCLUDED" as const, total: -s.discount.amount }] : []),
     ];
     const ht = r2(s.total - (s.tax ?? 0));
     return {
@@ -167,14 +167,14 @@ function viewOf(d: Doc): BillingDocument {
       edited: false,
       updatedAt: null,
       document: { number: d.number, client: { name: s.customer.name, company: null, address: s.customer.address, taxId: null, email: s.customer.email, phone: s.customer.phone }, currency: s.currency, lines, tax: { rate: s.taxRate ?? 0, mode: "INCLUDED" }, notes: null, exchange: null },
-      totals: { ht, tva: s.tax ?? 0, ttc: s.total, paid: s.paid, due: s.due, amountInWords: inWords(s.total, s.currency) },
+      totals: { ht, tva: s.tax ?? 0, ttc: s.total, paid: s.paid, due: s.due, amountInWords: inWords(s.total, s.currency), taxes: [{ rate: s.taxRate ?? 0, base: ht, amount: s.tax ?? 0 }] },
     };
   }
   const c = d.current.data;
-  // Each line's `total` is its TTC (the contract): HT × (1 + rate) when the TVA is added on top.
+  // Each line's `total` is its TTC (the contract): HT × (1 + its rate) when the TVA is added on top.
   const amounts = c.lines.map((l) => r2(l.quantity * l.unitPrice));
-  const t = totalsOf(amounts, c.tax.rate, c.tax.mode);
-  const lines = c.lines.map((l, i) => ({ ...l, total: c.tax.mode === "ADDED" ? r2((amounts[i] * (100 + c.tax.rate)) / 100) : amounts[i] }));
+  const t = totalsOf(c.lines.map((l, i) => ({ amount: amounts[i], rate: l.taxRate, mode: l.taxMode })));
+  const lines = c.lines.map((l, i) => ({ ...l, total: l.taxMode === "ADDED" ? r2((amounts[i] * (100 + l.taxRate)) / 100) : amounts[i] }));
   const paid = r2(s.paid * (c.currency === "MAD" ? (c.exchange?.rate ?? 1) : 1));
   const due = r2(Math.max(0, t.ttc - paid));
   return {
@@ -187,7 +187,8 @@ function viewOf(d: Doc): BillingDocument {
     currency: c.currency,
     subtotal: t.ttc,
     discount: null,
-    taxRate: c.tax.rate,
+    // Several rates: the old single field is null (draft 3).
+    taxRate: new Set(c.lines.map((l) => l.taxRate)).size > 1 ? null : (c.lines[0]?.taxRate ?? c.tax.rate),
     tax: t.tva,
     total: t.ttc,
     paid,
@@ -196,7 +197,7 @@ function viewOf(d: Doc): BillingDocument {
     edited: true,
     updatedAt: d.current.at,
     document: { ...c, lines },
-    totals: { ht: t.ht, tva: t.tva, ttc: t.ttc, paid, due, amountInWords: inWords(t.ttc, c.currency) },
+    totals: { ht: t.ht, tva: t.tva, ttc: t.ttc, paid, due, amountInWords: inWords(t.ttc, c.currency), taxes: t.byRate.map((g) => ({ rate: g.rate, base: g.ht, amount: g.tva })) },
   };
 }
 
@@ -270,14 +271,23 @@ export async function history(id: string): Promise<BillingVersion[]> {
   return clone(d.history ?? []);
 }
 
-function totalsOf(lineTotals: number[], taxRate: number, mode: TaxMode) {
-  const sum = r2(lineTotals.reduce((n, x) => n + r2(x), 0));
-  if (mode === "ADDED") {
-    const tva = r2((sum * taxRate) / 100);
-    return { ht: sum, tva, ttc: r2(sum + tva) };
+function totalsOf(lines: { amount: number; rate: number; mode: TaxMode }[]) {
+  const groups = new Map<number, { inc: number; add: number }>();
+  for (const l of lines) {
+    const g = groups.get(l.rate) ?? { inc: 0, add: 0 };
+    if (l.mode === "ADDED") g.add = r2(g.add + r2(l.amount));
+    else g.inc = r2(g.inc + r2(l.amount));
+    groups.set(l.rate, g);
   }
-  const ht = r2((sum * 100) / (100 + taxRate));
-  return { ht, tva: r2(sum - ht), ttc: sum };
+  const byRate = [...groups.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, g]) => {
+      const htInc = r2((g.inc * 100) / (100 + rate));
+      return { rate, ht: r2(htInc + g.add), tva: r2(g.inc - htInc + r2((g.add * rate) / 100)) };
+    });
+  const ht = r2(byRate.reduce((n, g) => n + g.ht, 0));
+  const tva = r2(byRate.reduce((n, g) => n + g.tva, 0));
+  return { ht, tva, ttc: r2(ht + tva), byRate };
 }
 
 // French words for an amount (the PDF's "arrêté à la somme de …"): whole units + centimes.
@@ -336,6 +346,7 @@ export async function update(id: string, body: BillingDocEdit): Promise<BillingD
     if (!l.label.trim() || l.label.length > 200) reasons.push(`lines[${i}].label: 1 to 200 characters`);
     if (!(l.quantity > 0 && l.quantity <= 9999) || Math.round(l.quantity * 100) !== l.quantity * 100) reasons.push(`lines[${i}].quantity: more than 0, at most 9999, 2 decimals`);
     if (!(l.unitPrice >= -1_000_000 && l.unitPrice <= 1_000_000)) reasons.push(`lines[${i}].unitPrice: -1 000 000 to 1 000 000`);
+    if (l.taxRate != null && !(l.taxRate >= 0 && l.taxRate <= 100)) reasons.push(`lines[${i}].taxRate: 0 to 100, 2 decimals at most`);
   });
   if (!(body.tax.rate >= 0 && body.tax.rate <= 100)) reasons.push("tax.rate: 0 to 100, 2 decimals at most");
   if (body.currency === "MAD" && !body.exchange) reasons.push("exchange: required for MAD");
@@ -345,7 +356,7 @@ export async function update(id: string, body: BillingDocEdit): Promise<BillingD
 
   const today = todayKey();
   let exchange: BillingExchange | null = null;
-  let lines = body.lines.map((l) => ({ label: l.label.trim(), quantity: l.quantity, unitPrice: r2(l.unitPrice), unitPriceEur: l.unitPriceEur }));
+  let lines = body.lines.map((l) => ({ label: l.label.trim(), quantity: l.quantity, unitPrice: r2(l.unitPrice), unitPriceEur: l.unitPriceEur, taxRate: l.taxRate ?? body.tax.rate, taxMode: l.taxMode ?? body.tax.mode }));
   if (body.currency === "MAD" && body.exchange) {
     const mode = body.exchange.mode;
     if (mode === "MANUAL") {
@@ -370,7 +381,7 @@ export async function update(id: string, body: BillingDocEdit): Promise<BillingD
   };
   // What changed (the contract's field names); the whole lines list when one line changed.
   const doc0 = current.document!;
-  const was: Data = d.current?.data ?? { ...doc0, lines: doc0.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPriceEur })) };
+  const was: Data = d.current?.data ?? { ...doc0, lines: doc0.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPriceEur, taxRate: l.taxRate ?? doc0.tax.rate, taxMode: l.taxMode ?? doc0.tax.mode })) };
   const changes: BillingChange[] = [];
   const add = (field: string, a: unknown, b: unknown) => {
     if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) changes.push({ field, before: a ?? null, after: b ?? null });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bone } from "@/components/app/data-table/parts";
 import { StatusPill } from "@/components/app/bookings/parts";
@@ -131,6 +131,13 @@ function useHistory(id: string, version: number) {
 }
 
 const whenFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Casablanca" });
+/** The lines' TVA in words: one mode for all, or "TVA per line". */
+function byLineMode(d: BillingDocument) {
+  const modes = new Set((d.document?.lines ?? []).map((l) => l.taxMode ?? d.document?.tax.mode ?? "INCLUDED"));
+  if (modes.size > 1) return "TVA per line";
+  return [...modes][0] === "ADDED" || (!modes.size && d.document?.tax.mode === "ADDED") ? "TVA added on top" : "prices include TVA";
+}
+
 /** The contract's field names, in words. */
 const FIELD: Record<string, string> = {
   number: "Number",
@@ -142,18 +149,18 @@ const FIELD: Record<string, string> = {
   "client.phone": "Phone",
   currency: "Currency",
   lines: "Lines",
-  "tax.rate": "TVA rate",
-  "tax.mode": "TVA",
+  "tax.rate": "Default TVA",
+  "tax.mode": "Default TVA mode",
   notes: "Notes",
   "exchange.rate": "Exchange rate",
   "exchange.mode": "Rate",
 };
 const MODE_TEXT: Record<string, string> = { INCLUDED: "included in the price", ADDED: "added on top", AUTO: "today's rate", RATE: "rate typed", MANUAL: "MAD prices typed" };
-type HistLine = { label?: string; quantity?: number; unitPrice?: number };
+type HistLine = { label?: string; quantity?: number; unitPrice?: number; taxRate?: number | null; taxMode?: string | null };
 /** A history value as short text: the lines as "2 × Adult at 20.00; …", the rest as is. */
 function valueText(field: string, v: unknown): string | null {
   if (v === null || v === undefined || v === "") return null;
-  if (field === "lines" && Array.isArray(v)) return (v as HistLine[]).map((l) => `${l.quantity ?? "?"} × ${l.label ?? ""} at ${typeof l.unitPrice === "number" ? l.unitPrice.toFixed(2) : "?"}`).join("; ");
+  if (field === "lines" && Array.isArray(v)) return (v as HistLine[]).map((l) => `${l.quantity ?? "?"} × ${l.label ?? ""} at ${typeof l.unitPrice === "number" ? l.unitPrice.toFixed(2) : "?"}${l.taxRate != null ? ` (TVA ${l.taxRate}%${l.taxMode === "ADDED" ? " added" : l.taxMode ? " incl." : ""})` : ""}`).join("; ");
   if (field === "tax.rate") return `${String(v)}%`;
   if (typeof v === "string" && MODE_TEXT[v]) return MODE_TEXT[v];
   return typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -224,10 +231,15 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
   const canEdit = useCanInvoice();
   const kind = d.type === "INVOICE" ? "invoice" : "receipt";
   const xc = d.currency === "MAD" ? (d.document?.exchange ?? null) : null;
-  const added = d.document?.tax.mode === "ADDED";
   const m = (n: number) => docMoney(n, d.currency);
   const gone = d.booking.status === null;
-  const LINE = cn("grid gap-x-3", stacked ? "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*36)_calc(var(--aw-px)*80)]" : "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*40)_calc(var(--aw-px)*84)_calc(var(--aw-px)*88)]");
+  const LINE = cn("grid gap-x-3", stacked ? "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*36)_calc(var(--aw-px)*80)]" : "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*40)_calc(var(--aw-px)*84)_calc(var(--aw-px)*72)_calc(var(--aw-px)*88)]");
+  // TVA per line (owner): the edited document's own rate; else the document's.
+  const rateOf = (i: number) => (d.edited ? d.document?.lines[i]?.taxRate : null) ?? d.document?.tax.rate ?? d.taxRate ?? 0;
+  const addedOn = (i: number) => ((d.edited ? d.document?.lines[i]?.taxMode : null) ?? d.document?.tax.mode) === "ADDED";
+  const taxText = (i: number) => `${rateOf(i)}% ${addedOn(i) ? "added" : "incl."}`;
+  // One TVA row per rate (draft 3: totals.taxes); older answers: the single rate.
+  const byRate = d.totals?.taxes?.length ? d.totals.taxes.map((g) => ({ rate: g.rate, ht: g.base, tva: g.amount })) : d.tax != null ? [{ rate: d.taxRate ?? 0, ht: d.totals?.ht ?? d.total - d.tax, tva: d.tax }] : [];
   const tripPart = (
       <section aria-label="Trip" className="min-w-0">
         <h3 className={HEAD}>Trip</h3>
@@ -348,7 +360,7 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
           <h3 className={HEAD}>
             Lines
             <span className="font-normal tracking-normal normal-case">
-              {d.currency} · {d.document?.tax.mode === "ADDED" ? "TVA added on top" : "prices include TVA"}
+              {d.currency} · {byLineMode(d)}
             </span>
           </h3>
           {xc && (
@@ -371,6 +383,11 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
                   Unit price
                 </span>
               )}
+              {!stacked && (
+                <span role="columnheader" className={NUM}>
+                  TVA
+                </span>
+              )}
               <span role="columnheader" className={NUM}>
                 Amount
               </span>
@@ -384,8 +401,8 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
                     <span className="block truncate" title={l.label}>
                       {l.label}
                     </span>
-                    {(l.detail || (stacked && l.quantity > 1)) && (
-                      <small className={cn(SMALL, "block truncate")}>{[l.detail, stacked && l.quantity > 1 ? `${m(l.unitPrice)} each` : null].filter(Boolean).join(" · ")}</small>
+                    {(l.detail || stacked) && (
+                      <small className={cn(SMALL, "block truncate")}>{[l.detail, stacked && l.quantity > 1 ? `${m(l.unitPrice)} each` : null, stacked ? `TVA ${taxText(i)}` : null].filter(Boolean).join(" · ")}</small>
                     )}
                   </span>
                   <span role="cell" className={NUM}>
@@ -396,9 +413,14 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
                       {m(l.unitPrice)}
                     </span>
                   )}
+                  {!stacked && (
+                    <span role="cell" className={cn(NUM, "text-muted-foreground")}>
+                      {taxText(i)}
+                    </span>
+                  )}
                   <span role="cell" className={NUM}>
                     {/* TVA added on top: the server's line total is TTC, so the line shows qty × unit price (HT). */}
-                    {m(added ? Math.round(l.quantity * l.unitPrice * 100) / 100 : l.total)}
+                    {m(addedOn(i) ? Math.round(l.quantity * l.unitPrice * 100) / 100 : l.total)}
                   </span>
                 </div>
               ))
@@ -414,12 +436,19 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
               </>
             )}
             {/* HT / TVA / TTC (owner): HT from the server, or the total minus the TVA. */}
-            {d.tax != null && (
+            {byRate.length > 0 && (
               <>
                 <dt className="text-muted-foreground">Total excl. TVA (HT)</dt>
-                <dd>{m(d.totals?.ht ?? d.total - d.tax)}</dd>
-                <dt className="text-muted-foreground">TVA{d.taxRate != null && ` ${d.taxRate}%`}</dt>
-                <dd>{m(d.tax)}</dd>
+                <dd>{m(d.totals?.ht ?? byRate.reduce((n, g) => n + g.ht, 0))}</dd>
+                {/* One TVA row per rate (owner: TVA per product). */}
+                {byRate.map((g) => (
+                  <Fragment key={g.rate}>
+                    <dt className="text-muted-foreground">
+                      TVA {g.rate}%{byRate.length > 1 && <span className="text-muted-foreground/80"> on {m(g.ht)}</span>}
+                    </dt>
+                    <dd>{m(g.tva)}</dd>
+                  </Fragment>
+                ))}
               </>
             )}
             <dt className="border-t pt-1 font-semibold">Total (TTC)</dt>

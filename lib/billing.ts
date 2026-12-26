@@ -73,7 +73,7 @@ export type BillingDocument = {
   /** What the editor shows and sends back in PUT (with `version`). Each line's `total` is its amount. */
   document?: BillingEditable;
   /** Worked out by the server. `amountInWords`: French words for the TTC total. */
-  totals?: { ht: number; tva: number; ttc: number; paid: number; due: number; amountInWords: string | null };
+  totals?: { ht: number; tva: number; ttc: number; paid: number; due: number; amountInWords: string | null; taxes?: { rate: number; base: number; amount: number }[] };
 };
 export type BillingEditable = {
   number: string;
@@ -85,7 +85,14 @@ export type BillingEditable = {
   /** MAD only (else null). */
   exchange: BillingExchange | null;
 };
-export type BillingEditLine = { label: string; quantity: number; unitPrice: number; unitPriceEur: number | null };
+/**
+ * `taxRate` / `taxMode` (owner 2026-12-26: TVA per line, rate and Included / Added on top; contract draft 3 to
+ * confirm): the line's own TVA. Left out / null = the document's `tax` (which is also the default for new lines).
+ * `unitPrice` is TTC when the line's mode is INCLUDED, HT when ADDED.
+ */
+export type BillingEditLine = { label: string; quantity: number; unitPrice: number; unitPriceEur: number | null; taxRate?: number | null; taxMode?: TaxMode | null };
+/** One TVA rate's share of the totals: its HT base and its TVA (the API's totals.taxes = {rate, base, amount}). */
+export type TaxGroup = { rate: number; ht: number; tva: number };
 
 /** PUT /billing/documents/{id}: the whole editable document + the version read (409 version_conflict). */
 export type BillingDocEdit = {
@@ -107,18 +114,29 @@ export type ExchangeRate = { rate: number; rateDate: string; source: string; fet
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 /**
- * The totals (the contract's rule, also the server's): INCLUDED: ttc = Σ lines, ht = ttc × 100 / (100 + rate),
- * tva = ttc − ht. ADDED: ht = Σ lines, tva = round(ht × rate / 100), ttc = ht + tva. Line amounts rounded to 2.
+ * The totals with TVA per line (rate + mode). Per rate: INCLUDED lines: ttc = Σ amounts, ht = ttc × 100 / (100 + rate),
+ * tva = ttc − ht; ADDED lines: ht = Σ amounts, tva = round(ht × rate / 100). A rate's row = both kinds added up.
+ * `byRate`: one row per rate, lowest first; the document = the sums.
  */
-export function docTotals(lineTotals: number[], taxRate: number, mode: TaxMode) {
-  const sum = r2(lineTotals.reduce((n, x) => n + r2(x), 0));
-  const rate = Math.max(0, taxRate);
-  if (mode === "ADDED") {
-    const tva = r2((sum * rate) / 100);
-    return { ht: sum, tva, ttc: r2(sum + tva) };
+export function docTotals(lines: { amount: number; rate: number; mode: TaxMode }[]) {
+  const groups = new Map<number, { inc: number; add: number }>();
+  for (const l of lines) {
+    const g = groups.get(l.rate) ?? { inc: 0, add: 0 };
+    if (l.mode === "ADDED") g.add = r2(g.add + r2(l.amount));
+    else g.inc = r2(g.inc + r2(l.amount));
+    groups.set(l.rate, g);
   }
-  const ht = r2((sum * 100) / (100 + rate));
-  return { ht, tva: r2(sum - ht), ttc: sum };
+  const byRate: TaxGroup[] = [...groups.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([rate, g]) => {
+      const rt = Math.max(0, rate);
+      const htInc = r2((g.inc * 100) / (100 + rt));
+      const ht = r2(htInc + g.add);
+      return { rate, ht, tva: r2(g.inc - htInc + r2((g.add * rt) / 100)) };
+    });
+  const ht = r2(byRate.reduce((n, g) => n + g.ht, 0));
+  const tva = r2(byRate.reduce((n, g) => n + g.tva, 0));
+  return { ht, tva, ttc: r2(ht + tva), byRate };
 }
 export const roundMoney = r2;
 
