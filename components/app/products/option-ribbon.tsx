@@ -8,11 +8,10 @@ import { Err, NOTE } from "./product-fields";
 
 /**
  * The option's ribbon (owner 2026-12-26, in place of the tiers): a switch; on = the words on the strip of this
- * option's card on the booking form (24 characters, one line), with a tiny live preview. Off = no ribbon (null).
+ * option's card on the booking form (24 characters, one line). Off = no ribbon (null).
  */
 export function RibbonRow({ id, value, onChange, error, className }: { id: string; value: string | null; onChange: (v: string | null) => void; error?: string; className?: string }) {
   const on = value !== null;
-  const text = value?.trim() ?? "";
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-2.5">
@@ -32,12 +31,6 @@ export function RibbonRow({ id, value, onChange, error, className }: { id: strin
               <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[calc(var(--aw-px)*11)] text-muted-foreground tabular-nums">
                 {(value ?? "").length} / {RIBBON_MAX}
               </span>
-            </span>
-            {/* A tiny preview of the card's top with its strip. */}
-            <span aria-hidden className="relative h-[calc(var(--aw-px)*34)] w-[calc(var(--aw-px)*112)] shrink-0 overflow-hidden rounded-md border bg-background">
-              <span className="absolute inset-x-0 top-0 truncate bg-primary px-1.5 py-[calc(var(--aw-px)*2)] text-center text-[calc(var(--aw-px)*9.5)] font-semibold text-primary-foreground uppercase">{text || "Most popular"}</span>
-              <span className="absolute bottom-[calc(var(--aw-px)*8)] left-2 h-[calc(var(--aw-px)*4)] w-14 rounded-full bg-muted" />
-              <span className="absolute bottom-[calc(var(--aw-px)*8)] right-2 h-[calc(var(--aw-px)*4)] w-6 rounded-full bg-muted" />
             </span>
           </span>
         )}

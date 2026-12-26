@@ -48,9 +48,9 @@ import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, use
 export const PRODUCTS_TITLE = "Products";
 export const PRODUCTS_DESCRIPTION = "What you sell: transfers, day trips, circuits. The booking forms use these settings.";
 
-/** Day trip or transfer (an older server leaves `type` out = a day trip). Badge = the label chip look. */
+/** Day trip or transfer (an older server leaves `type` out = a day trip). Badge = the label chip look, neutral grey (owner: no colours). */
 const typeOf = (p: ProductRow) => (p.type === "TRANSFER" ? "transfer" : "day");
-const TYPE_BADGE = { day: { name: "Day trip", colour: "violet" }, transfer: { name: "Transfer", colour: "blue" } } as const;
+const TYPE_BADGE = { day: { name: "Day trip", colour: "gray" }, transfer: { name: "Transfer", colour: "gray" } } as const;
 const TypeBadge = ({ p, className }: { p: ProductRow; className?: string }) => <LabelChip label={TYPE_BADGE[typeOf(p)]} className={className} />;
 
 const FILTERS: FilterSpec<ProductRow>[] = [
