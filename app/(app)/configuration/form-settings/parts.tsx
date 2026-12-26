@@ -85,6 +85,17 @@ export const FORM_FONTS = [
   { id: "manrope", name: "Manrope", css: "var(--font-manrope)" },
   { id: "poppins", name: "Poppins", css: "var(--font-poppins)" },
   { id: "outfit", name: "Outfit", css: "var(--font-outfit)" },
+  // Owner (26 Dec): ten more (the same ids on the server and the forms).
+  { id: "figtree", name: "Figtree", css: "var(--font-figtree)" },
+  { id: "montserrat", name: "Montserrat", css: "var(--font-montserrat)" },
+  { id: "work-sans", name: "Work Sans", css: "var(--font-work-sans)" },
+  { id: "source-sans-3", name: "Source Sans 3", css: "var(--font-source-sans-3)" },
+  { id: "lexend", name: "Lexend", css: "var(--font-lexend)" },
+  { id: "nunito", name: "Nunito", css: "var(--font-nunito)" },
+  { id: "quicksand", name: "Quicksand", css: "var(--font-quicksand)" },
+  { id: "rubik", name: "Rubik", css: "var(--font-rubik)" },
+  { id: "lora", name: "Lora", css: "var(--font-lora)" },
+  { id: "playfair", name: "Playfair Display", css: "var(--font-playfair)" },
 ] as const;
 export type FormFont = (typeof FORM_FONTS)[number]["id"];
 /** The preset accents: the current teal first. White text on each is at least 4.5:1 (the server rule): 4.50, 6.70, 7.10, 6.29, 5.18, 14.68. */

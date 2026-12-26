@@ -4,12 +4,20 @@ import {
   Geist,
   Geist_Mono,
   Inter,
+  Lexend,
+  Lora,
   Manrope,
   Montserrat,
+  Nunito,
   Outfit,
+  Playfair_Display,
   Plus_Jakarta_Sans,
   Poppins,
+  Quicksand,
+  Rubik,
+  Source_Sans_3,
   Space_Grotesk,
+  Work_Sans,
 } from "next/font/google";
 
 // Fonts of Settings › General (design/general/SPEC-v3.md §6). Geist is the
@@ -30,6 +38,16 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], preload: false, variable
 const inter = Inter({ subsets: ["latin"], preload: false, variable: "--font-inter" });
 const figtree = Figtree({ subsets: ["latin"], preload: false, variable: "--font-figtree" });
 const spaceGrotesk = Space_Grotesk({ subsets: ["latin"], preload: false, variable: "--font-space-grotesk" });
+// Owner (26 Dec): ten more fonts for the public forms (Form settings › Appearance › Font). Only the
+// preview uses them here; Figtree and Montserrat above are shared with Settings › General.
+const workSans = Work_Sans({ subsets: ["latin"], preload: false, variable: "--font-work-sans" });
+const sourceSans = Source_Sans_3({ subsets: ["latin"], preload: false, variable: "--font-source-sans-3" });
+const lexend = Lexend({ subsets: ["latin"], preload: false, variable: "--font-lexend" });
+const nunito = Nunito({ subsets: ["latin"], preload: false, variable: "--font-nunito" });
+const quicksand = Quicksand({ subsets: ["latin"], preload: false, variable: "--font-quicksand" });
+const rubik = Rubik({ subsets: ["latin"], preload: false, variable: "--font-rubik" });
+const lora = Lora({ subsets: ["latin"], preload: false, variable: "--font-lora" });
+const playfair = Playfair_Display({ subsets: ["latin"], preload: false, variable: "--font-playfair" });
 
 /** All font variables, for the class of <html>. */
 export const FONT_VARIABLES = [
@@ -44,6 +62,14 @@ export const FONT_VARIABLES = [
   spaceGrotesk,
   jakarta,
   inter,
+  workSans,
+  sourceSans,
+  lexend,
+  nunito,
+  quicksand,
+  rubik,
+  lora,
+  playfair,
 ]
   .map((font) => font.variable)
   .join(" ");
