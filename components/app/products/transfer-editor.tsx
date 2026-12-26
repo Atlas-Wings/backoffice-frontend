@@ -42,6 +42,7 @@ import {
   IconVehicleClasses,
 } from "./icons";
 import { Card, Err, Field, MoneyBox, NOTE, NumberBox, TimeSelect, type SectionIcon } from "./product-fields";
+import { CarThumb } from "@/components/app/products/car-panel";
 import { Segmented } from "./product-option-more";
 import { emptyZones, TransferZonesBlock, zoneProblems, zoneReasonKey, zonesBody, zonesDraft, type ZonesDraft } from "./transfer-zones";
 import { categoryOptions, useLoad } from "./parts";
@@ -266,37 +267,9 @@ function LabelRow({ label, chip, aside, htmlFor }: { label: string; chip?: boole
     </span>
   );
 }
-/** Radio cards: the title, one muted line, the round mark on the right. */
-function RadioCards<V extends string>({ label, value, options, onChange, cols = 3 }: { label: string; value: V; options: { value: V; title: string; line: string; icon?: ReactNode }[]; onChange: (v: V) => void; cols?: number }) {
-  return (
-    <div role="radiogroup" aria-label={label} className={cn("grid gap-2.5 max-md:grid-cols-1", cols === 3 ? "grid-cols-3" : "grid-cols-2")}>
-      {options.map((o) => {
-        const on = value === o.value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              "flex min-w-0 items-center gap-3 rounded-[calc(var(--radius)*1.1)] border px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              on ? "border-foreground ring-1 ring-foreground" : "hover:bg-muted/40"
-            )}
-          >
-            {o.icon && <span className={cn("grid size-8 shrink-0 place-items-center rounded-md", on ? "bg-foreground text-background" : "bg-muted text-muted-foreground")}>{o.icon}</span>}
-            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className="text-[calc(var(--aw-px)*13)] font-semibold">{o.title}</span>
-              <Truncate text={o.line} className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground" />
-            </span>
-            <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full border", on ? "border-foreground bg-foreground" : "border-muted-foreground/40")}>
-              {on && <span className="size-1.5 rounded-full bg-background" />}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
+/** Each kind's icon (the Kind select, in the trigger and the list). */
+function kindIcon(kind: TransferKind) {
+  return kind === "AIRPORT" ? <IconAirplane className="size-4" /> : kind === "CITY_TO_CITY" ? <IconRoute className="size-4" /> : <IconLocation className="size-4" />;
 }
 /** A bordered row: icon, title (+ chip), one muted line, the control on the right. */
 function OptionRow({ icon, title, chip, line, control }: { icon: ReactNode; title: string; chip?: boolean; line: string; control: ReactNode }) {
@@ -510,14 +483,24 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               <LabelRow label="Name" htmlFor="t-name" aside={<span className={cn(NOTE, "tabular-nums")}>{d.name.length} / {TRANSFER_LIMITS.name}</span>} />
               <Input id="t-name" value={d.name} maxLength={TRANSFER_LIMITS.name} placeholder="e.g. Marrakech Airport ↔ Hotel transfer" aria-invalid={shown.name ? true : undefined} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            <div className="flex flex-col gap-1.5">
-              <LabelRow label="Kind" />
-              <RadioCards
-                label="Kind"
+            <div className="flex max-w-[calc(var(--aw-px)*420)] min-w-0 flex-col gap-1.5">
+              <LabelRow label="Kind" htmlFor="t-kind" />
+              {/* Owner 2026-12-25: our standard select (was 4 cards); each kind keeps its icon. */}
+              <OptionSelect
+                id="t-kind"
                 value={d.kind}
-                onChange={(kind: TransferKind) => set("kind", kind)}
-                cols={o.kinds.length > 3 ? 2 : 3}
-                options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, title: k.name, line: k.help, icon: k.id === "AIRPORT" ? <IconAirplane className="size-4" /> : k.id === "CITY_TO_CITY" ? <IconRoute className="size-4" /> : <IconLocation className="size-4" /> }))}
+                onChange={(v) => set("kind", v as TransferKind)}
+                label="Kind"
+                options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, label: k.name, icon: kindIcon(k.id) }))}
+                item={(opt) => (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="grid size-4 shrink-0 place-items-center">{opt.icon}</span>
+                    <span className="flex min-w-0 flex-col leading-tight">
+                      <span>{opt.label}</span>
+                      <Truncate text={TRANSFER_KINDS.find((k) => k.id === opt.value)?.help ?? ""} className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground" />
+                    </span>
+                  </span>
+                )}
               />
               <p className={NOTE}>The kind decides the Route fields and the zones below.</p>
             </div>
@@ -971,14 +954,7 @@ function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: Trans
               <Switch checked={p.active} onCheckedChange={(active) => setPrice(p.vehicleClassId, { active })} aria-label={`Offer ${v!.name}`} />
             </span>
             <span className={cn("flex min-w-0 items-center gap-2.5 max-md:order-1", !p.active && "text-muted-foreground")}>
-              <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-muted text-muted-foreground">
-                {v!.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- the class photo (already sized)
-                  <img src={v!.imageUrl} alt="" className="size-full object-cover" />
-                ) : (
-                  <IconVehicleClasses className="size-4" />
-                )}
-              </span>
+              <CarThumb url={v!.imageUrl} size={36} />
               <Truncate text={v!.name} className="text-[calc(var(--aw-px)*13)] font-semibold" />
             </span>
             <span className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:order-3">
