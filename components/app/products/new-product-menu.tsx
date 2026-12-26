@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils";
 
 // Products › "New product" (owner, design/transfer-product): a small menu, no icons, no header.
-// Each item = its title and one muted line (cut with …). Owner 2026-12-25: 1.3× the old width (about 183 → 237 units), no line between; shorter items and smaller text.
+// Each item = its title and one muted line (cut with …). Owner 2026-12-25: 1.3× the old width (about 183 → 237 units), no line between; tighter items, the standard text sizes.
 
 const KINDS = [
   { label: "Day trip", line: "A tour with options and times", href: "/products/new" },
@@ -27,8 +27,8 @@ export function NewProductMenu() {
       <DropdownMenuContent align="end" className="w-[calc(var(--aw-px)*237)] max-w-[calc(100vw-1rem)] min-w-0">
         {KINDS.map((k) => (
           <DropdownMenuItem key={k.href} onClick={() => router.push(k.href)} className="min-h-0 flex-col items-start gap-0 px-2 py-1 whitespace-normal">
-            <span className="text-[calc(var(--aw-px)*11.5)] leading-tight font-semibold">{k.label}</span>
-            <span title={k.line} className="block w-full truncate text-[calc(var(--aw-px)*10.5)] leading-tight text-muted-foreground">
+            <span className="text-[calc(var(--aw-px)*12.5)] leading-snug font-semibold">{k.label}</span>
+            <span title={k.line} className="block w-full truncate text-[calc(var(--aw-px)*11.5)] leading-snug text-muted-foreground">
               {k.line}
             </span>
           </DropdownMenuItem>
