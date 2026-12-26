@@ -14,7 +14,7 @@ const HINT = "text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] t
 /** What the driver must know: the flight, the cash to get, the office's note. */
 function notes(b: Trip): string[] {
   const out: string[] = [];
-  if (b.flight) out.push(`Flight ${b.flight}`);
+  if (b.flight?.trim()) out.push(`Flight ${b.flight.trim()}`);
   // Cancelled: leftToPay is null (batch-8), nothing to collect.
   if (b.status !== "CANCELLED" && b.leftToPay != null && b.leftToPay > 0) out.push(`Get ${eur(b.leftToPay)} in cash`);
   if (b.internalNote) out.push(b.internalNote);

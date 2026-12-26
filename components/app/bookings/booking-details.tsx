@@ -1,5 +1,6 @@
 "use client";
 
+import { Truncate } from "@/components/app/data-table/truncate";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -692,9 +693,10 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
               {!b.dropoffZone && b.dropoff?.mode === "other" && b.dropoff.place && b.dropoff.address == null && <span className="text-muted-foreground"> · map point</span>}
             </Row>
           )}
-          {b.flight && (
+          {/* Optional on transfers (owner 2026-12-26): no line when empty; any text, cut with … when long. */}
+          {b.flight?.trim() && (
             <Row k="Flight" icon={<IconPlane />}>
-              {b.flight}
+              <Truncate text={b.flight.trim()} />
             </Row>
           )}
           {b.guide && (
