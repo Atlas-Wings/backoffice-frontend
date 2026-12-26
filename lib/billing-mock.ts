@@ -171,8 +171,10 @@ function viewOf(d: Doc): BillingDocument {
     };
   }
   const c = d.current.data;
-  const lines = c.lines.map((l) => ({ ...l, total: r2(l.quantity * l.unitPrice) }));
-  const t = totalsOf(lines.map((l) => l.total), c.tax.rate, c.tax.mode);
+  // Each line's `total` is its TTC (the contract): HT × (1 + rate) when the TVA is added on top.
+  const amounts = c.lines.map((l) => r2(l.quantity * l.unitPrice));
+  const t = totalsOf(amounts, c.tax.rate, c.tax.mode);
+  const lines = c.lines.map((l, i) => ({ ...l, total: c.tax.mode === "ADDED" ? r2((amounts[i] * (100 + c.tax.rate)) / 100) : amounts[i] }));
   const paid = r2(s.paid * (c.currency === "MAD" ? (c.exchange?.rate ?? 1) : 1));
   const due = r2(Math.max(0, t.ttc - paid));
   return {

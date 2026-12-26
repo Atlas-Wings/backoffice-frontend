@@ -224,6 +224,7 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
   const canEdit = useCanInvoice();
   const kind = d.type === "INVOICE" ? "invoice" : "receipt";
   const xc = d.currency === "MAD" ? (d.document?.exchange ?? null) : null;
+  const added = d.document?.tax.mode === "ADDED";
   const m = (n: number) => docMoney(n, d.currency);
   const gone = d.booking.status === null;
   const LINE = cn("grid gap-x-3", stacked ? "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*36)_calc(var(--aw-px)*80)]" : "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*40)_calc(var(--aw-px)*84)_calc(var(--aw-px)*88)]");
@@ -396,7 +397,8 @@ function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocum
                     </span>
                   )}
                   <span role="cell" className={NUM}>
-                    {m(l.total)}
+                    {/* TVA added on top: the server's line total is TTC, so the line shows qty × unit price (HT). */}
+                    {m(added ? Math.round(l.quantity * l.unitPrice * 100) / 100 : l.total)}
                   </span>
                 </div>
               ))
