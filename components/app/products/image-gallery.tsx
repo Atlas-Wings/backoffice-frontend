@@ -54,6 +54,7 @@ export function ImageGallery({
   canUpload,
   max,
   createWord = "the product",
+  stagedSub,
   hideTitle = false,
   car = false,
 }: {
@@ -66,6 +67,8 @@ export function ImageGallery({
   max: number;
   /** "the product", "the class" (the staged note). */
   createWord?: string;
+  /** The line under the title while images are staged (default: "They upload when you create …"). */
+  stagedSub?: string;
   /** Inside a sheet section already called "Images". */
   hideTitle?: boolean;
   /** Vehicle class images: 3:2 boxes with the panel drawn behind each car (car-panel.tsx), the car contained. */
@@ -114,7 +117,7 @@ export function ImageGallery({
     },
   };
   const info = cover ? [kindOf(cover), dims?.key === cover.key ? `${dims.w} × ${dims.h} px` : null, kb(cover.bytes ?? cover.file?.size)].filter(Boolean).join(" · ") : "";
-  const sub = canUpload ? `The cover first. JPG, PNG or WebP, 5 MB, ${max} at most.` : `They upload when you create ${createWord}. JPG, PNG or WebP, 5 MB.`;
+  const sub = canUpload ? `The cover first. JPG, PNG or WebP, 5 MB, ${max} at most.` : (stagedSub ?? `They upload when you create ${createWord}. JPG, PNG or WebP, 5 MB.`);
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {!hideTitle && <span className="text-[calc(var(--aw-px)*13)] font-medium">Images</span>}

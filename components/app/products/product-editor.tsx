@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
 import { count } from "@/components/app/config/kit";
 import { Bone } from "@/components/app/data-table/parts";
-import { Truncate } from "@/components/app/data-table/truncate";
-import { IconChevronDown, IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api";
@@ -15,12 +14,13 @@ import { IMAGES_MAX, euro, imageError, optionPath, pathText, productsApi, type P
 import { cn } from "@/lib/utils";
 import { Tip } from "@/components/app/tip";
 import { useBookingLink } from "./booking-link";
-import { IconArrowLeft, IconArrowRight, IconCalendarB, IconLink, IconSections } from "./icons";
+import { IconArrowLeft, IconCalendarB, IconLink } from "./icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { usePrefs } from "@/components/app/preferences-provider";
 import { useLoad } from "./parts";
 import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
+import { EditorFrame, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
 import { FaqSection, FaqSkeleton } from "./product-faq";
 import { AccessSection, AccessSkeleton } from "./product-access";
 import { PerksSection } from "./product-perks";
@@ -86,6 +86,9 @@ export function ProductEditor({ id, loading: forceLoading, owner = false }: { id
   if (!product.data || !options.data) return <EditorSkeleton isNew={isNew} />;
   return <Editor key={product.data.id || "new"} product={product.data} options={options.data} isNew={isNew} owner={owner} />;
 }
+
+/** The sections with their menu icons (the shared shell takes them). */
+const SHELL_SECTIONS: readonly ShellSection<SectionId>[] = SECTIONS.map((s) => ({ id: s.id, label: s.label, icon: SECTION_ICONS[s.id] }));
 
 function Editor({ product, options, isNew, owner }: { product: Product; options: ProductOptions; isNew: boolean; owner: boolean }) {
   // Form settings › Time slots: the start times the options may use (GET /products/options).
@@ -158,32 +161,8 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   // Owner: files dropped ANYWHERE on the page are added (the same overlay as Settings › General).
   const dropping = useWindowFileDrop((files) => upload(files.filter((f) => f.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(f.name))));
 
-  // Leaving with changes asks first: reload / close / typed address…
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  // …and every link inside the app (menu, breadcrumbs, ← Products).
-  useEffect(() => {
-    if (!dirty) return;
-    const click = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || a.target === "_blank" || a.origin !== location.origin || a.hasAttribute("download")) return;
-      // Not a page change: "#" links (the map's controls, Leaflet uses <a href="#">), in-page anchors,
-      // and a link to this same page. Clicks inside the pickup map never leave the page either.
-      const raw = a.getAttribute("href") ?? "";
-      if (raw.startsWith("#") || a.closest(".leaflet-container")) return;
-      if (a.pathname === location.pathname && a.search === location.search) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setLeaving(a.pathname + a.search);
-    };
-    document.addEventListener("click", click, true);
-    return () => document.removeEventListener("click", click, true);
-  }, [dirty]);
+  // Leaving with changes asks first: reload / close / typed address, and every link inside the app.
+  useLeaveGuard(dirty, setLeaving);
 
   const go = (href: string) => (dirty ? setLeaving(href) : router.push(href));
   // The breadcrumb shows the product's name ("Workspace › Products › Ourika valley day trip").
@@ -257,17 +236,12 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   const path = saved.categoryPath.length ? saved.categoryPath.map((c) => c.name) : optionPath(roots, saved.categoryId);
   const blocked = (tried && Object.keys(all).length > 0) || Object.keys(server).length > 0;
   const props = { draft, set, issues: shown, changed };
-  const top = useTopOffset();
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const link = useBookingLink((text: ReactNode) => setToast({ id: ++seq.current, text }));
-  // Settings › General › "Product page in tabs": one section at a time; the menu and the chips switch them.
-  const tabs = usePrefs().prefs.productTabs;
-  const spy = useSectionSpy(top.offset, !tabs);
-  const tab = useSectionTab();
-  const nav = tabs ? tab : spy;
-  /** In tab mode only the current section is shown (the others stay mounted, so nothing typed is lost). */
-  const only = (id: SectionId) => (tabs && tab.current !== id ? "hidden" : "contents");
+  // Settings › General › "Product page in tabs": one section at a time; the menu and the chips switch them (editor-shell.tsx).
+  const editor = useEditorNav(SHELL_SECTIONS);
+  const { tabs, nav, only, top } = editor;
 
   // The unsaved-changes bar: under the page (one-page mode) or under Previous / Next (tab mode).
   const saveBar = (n > 0 || blocked || error) && (
@@ -369,61 +343,47 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         </p>
       )}
 
-      <SectionChips bad={badBy} spy={nav} top={top.header} chipsRef={top.chipsRef} />
-      {/* Tab mode, desktop + tablet (owner): a fixed frame. The header, the section menu, Previous / Next and the save
-          bar stay put; only the tab's content scrolls (shell.css keeps the page itself from scrolling). */}
-      <div className={cn("grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1", tabs && "md:min-h-0 md:flex-1 md:items-stretch")}>
-        <div className={cn("flex min-w-0 flex-col", tabs && "md:min-h-0")}>
-          <div
-            data-aw-tab-scroll={tabs || undefined}
-            className={cn("flex min-w-0 flex-col gap-(--aw-section-gap)", tabs && "md:-mt-1 md:-ml-1 md:min-h-0 md:flex-1 md:overflow-y-auto md:overscroll-contain md:pt-1 md:pr-3 md:pb-6 md:pl-1 md:[scrollbar-gutter:stable]")}
-          >
-            {/* Owner's order: Info and images, Accessibility and fitness, Highlights, Included, FAQ, Perks, Trust signals,
-                Cancellation, Options and prices (People types inside), Deposit. */}
-            <div className={only("info")}>
-              <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
-            </div>
-            <div className={only("access")}>
-              <AccessSection {...props} />
-            </div>
-            <div className={only("highlights")}>
-              <HighlightsSection {...props} />
-            </div>
-            <div className={only("included")}>
-              <IncludedSections {...props} />
-            </div>
-            <div className={only("faq")}>
-              <FaqSection {...props} bad={badBy.faq ?? 0} />
-            </div>
-            <div className={only("extras")}>
-              <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
-            </div>
-            <div className={only("trust")}>
-              <TrustSection {...props} defs={options.trustSignals} />
-            </div>
-            <div className={only("cancel")}>
-              <CancelSection {...props} hours={options.freeCancellationHours} />
-            </div>
-            <div className={only("additional")}>
-              <AdditionalInfoSection {...props} />
-            </div>
-            <div className={only("options")}>
-              <TimeSlotsContext value={slots}>
-                <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
-              </TimeSlotsContext>
-            </div>
-            <div className={only("deposit")}>
-              <DepositSection {...props} />
-            </div>
-          </div>
-          {/* Tab mode (owner): Previous / Next under the tab's content, at the right, so every tab is seen in order;
-              desktop + tablet: always on screen (the content above them scrolls), the save bar under them.
-              First tab: no Previous; last tab: no Next (Save is in the header and the save bar). */}
-          {tabs && <TabSteps current={tab.current} jump={tab.jump} />}
-          {tabs && saveBar}
+      {/* Tab mode, desktop + tablet (owner): a fixed frame. The header, the section menu, the full-width footer with
+          Previous / Next and the save bar stay put; only the section's content scrolls (editor-shell.tsx, shell.css). */}
+      <EditorFrame sections={SHELL_SECTIONS} editor={editor} bad={badBy} saveBar={saveBar}>
+        {/* Owner's order: Info and images, Accessibility and fitness, Highlights, Included, FAQ, Perks, Trust signals,
+            Cancellation, Options and prices (People types inside), Deposit. */}
+        <div className={only("info")}>
+          <InfoSection {...props} roots={roots} productId={saved.id || null} savedSlug={saved.slug ?? null} bad={badBy.info ?? 0} images={<ImagesPart {...props} upload={upload} canUpload={Boolean(saved.id)} />} />
         </div>
-        <SectionNav bad={badBy} spy={nav} />
-      </div>
+        <div className={only("access")}>
+          <AccessSection {...props} />
+        </div>
+        <div className={only("highlights")}>
+          <HighlightsSection {...props} />
+        </div>
+        <div className={only("included")}>
+          <IncludedSections {...props} />
+        </div>
+        <div className={only("faq")}>
+          <FaqSection {...props} bad={badBy.faq ?? 0} />
+        </div>
+        <div className={only("extras")}>
+          <PerksSection {...props} bad={badBy.extras ?? 0} catalog={options.perkTypes} />
+        </div>
+        <div className={only("trust")}>
+          <TrustSection {...props} defs={options.trustSignals} />
+        </div>
+        <div className={only("cancel")}>
+          <CancelSection {...props} hours={options.freeCancellationHours} />
+        </div>
+        <div className={only("additional")}>
+          <AdditionalInfoSection {...props} />
+        </div>
+        <div className={only("options")}>
+          <TimeSlotsContext value={slots}>
+            <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+          </TimeSlotsContext>
+        </div>
+        <div className={only("deposit")}>
+          <DepositSection {...props} />
+        </div>
+      </EditorFrame>
 
       {!tabs && saveBar}
 
@@ -466,255 +426,6 @@ function EditorHeader({ title, meta, onBack, actions }: { title: string; meta: R
       </div>
       {actions && <div className="flex gap-2 max-md:w-full max-md:[&>*]:flex-1">{actions}</div>}
     </div>
-  );
-}
-
-/** The page's scroll box (the app shell may scroll an inner box, not the window). */
-function scrollBox(el: HTMLElement | null): HTMLElement {
-  for (let p = el?.parentElement; p; p = p.parentElement) {
-    const y = getComputedStyle(p).overflowY;
-    if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
-  }
-  return document.scrollingElement as HTMLElement;
-}
-/** Space between the sticky bars and a section's top after a jump. */
-const GAP = 12;
-
-/**
- * The sticky bars over the page: the app's top bar (its real height) and, on phones, the
- * section chips under it. `offset` = where a section's top lands after a menu click.
- */
-function useTopOffset() {
-  const chipsRef = useRef<HTMLElement>(null);
-  const [m, setM] = useState({ header: 64, chips: 0 });
-  useEffect(() => {
-    const bar = () => [...document.querySelectorAll("header")].find((e) => getComputedStyle(e).position === "sticky") ?? null;
-    const measure = () => {
-      const h = bar();
-      const header = h ? Math.round(h.getBoundingClientRect().height) : 0;
-      const c = chipsRef.current;
-      const chips = c && c.offsetParent ? Math.round(c.getBoundingClientRect().height) : 0;
-      setM((p) => (p.header === header && p.chips === chips ? p : { header, chips }));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    const h = bar();
-    if (h) ro.observe(h);
-    if (chipsRef.current) ro.observe(chipsRef.current);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-  return { ...m, offset: m.header + m.chips + GAP, chipsRef };
-}
-
-/**
- * The reading line: a section is "on screen" once its top passed it. It sits just under
- * the sticky bars (the same offset a menu click scrolls to). Near the end of the page the
- * line slides down to the bottom of the view, so the sections that can't scroll up to it
- * are still picked one by one.
- */
-const lineOf = (box: HTMLElement, offset: number) => {
-  const top = box === document.scrollingElement ? 0 : box.getBoundingClientRect().top;
-  const h = box === document.scrollingElement ? window.innerHeight : box.clientHeight;
-  const base = Math.min(offset + 24, h * 0.5);
-  const room = h - base;
-  const left = Math.max(0, box.scrollHeight - h - box.scrollTop);
-  return top + base + Math.max(0, room - left);
-};
-
-type Spy = { current: SectionId; jump: (id: SectionId) => void };
-
-/**
- * Which section is on screen: the last one whose top passed the reading line; at the
- * bottom of the page, the last section. A click in the menu wins until the user scrolls
- * by hand (wheel, touch, keys).
- */
-function useSectionSpy(offset: number, enabled = true): Spy {
-  const [current, setCurrent] = useState<SectionId>(SECTIONS[0].id);
-  const pinned = useRef<SectionId | null>(null);
-  const off = useRef(offset);
-  useEffect(() => {
-    off.current = offset;
-  }, [offset]);
-  useEffect(() => {
-    if (!enabled) return;
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      if (pinned.current) return;
-      const els = SECTIONS.map((s) => document.getElementById(`sec-${s.id}`)).filter(Boolean) as HTMLElement[];
-      if (!els.length) return;
-      const box = scrollBox(els[0]);
-      const atEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
-      if (atEnd && box.scrollTop > 0) return setCurrent(SECTIONS[SECTIONS.length - 1].id);
-      const line = lineOf(box, off.current);
-      let on: SectionId = SECTIONS[0].id;
-      for (const el of els) if (el.getBoundingClientRect().top <= line) on = el.dataset.section as SectionId;
-      setCurrent(on);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    // The user scrolls by hand: the clicked item lets go.
-    const release = () => {
-      if (!pinned.current) return;
-      pinned.current = null;
-      onScroll();
-    };
-    const keys = (e: KeyboardEvent) => ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key) && release();
-    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    window.addEventListener("resize", onScroll);
-    window.addEventListener("wheel", release, { passive: true });
-    window.addEventListener("touchstart", release, { passive: true });
-    window.addEventListener("keydown", keys);
-    measure();
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("scroll", onScroll, { capture: true });
-      window.removeEventListener("resize", onScroll);
-      window.removeEventListener("wheel", release);
-      window.removeEventListener("touchstart", release);
-      window.removeEventListener("keydown", keys);
-    };
-  }, [enabled]);
-  const jump = useCallback((id: SectionId) => {
-    pinned.current = id;
-    setCurrent(id);
-    document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
-  return { current, jump };
-}
-
-const isSection = (v: string | null): v is SectionId => SECTIONS.some((s) => s.id === v);
-/**
- * Tab mode ("Product page in tabs"): the current section, kept in ?section= (a reload opens it again).
- * A switch puts the page back at its top.
- */
-function useSectionTab(): Spy {
-  const [current, setCurrent] = useState<SectionId>(() => {
-    const v = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("section");
-    return isSection(v) ? v : SECTIONS[0].id;
-  });
-  const jump = useCallback((id: SectionId) => {
-    setCurrent(id);
-    const url = new URL(window.location.href);
-    if (id === SECTIONS[0].id) url.searchParams.delete("section");
-    else url.searchParams.set("section", id);
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-    // Desktop + tablet: the tab's own scroll box (fixed frame); phones: the page.
-    const box = document.querySelector<HTMLElement>("[data-aw-tab-scroll]");
-    if (box && box.scrollHeight > box.clientHeight) box.scrollTo({ top: 0 });
-    const el = document.getElementById(`sec-${id}`);
-    if (el) scrollBox(el).scrollTo({ top: 0 });
-  }, []);
-  return { current, jump };
-}
-
-/** Tab mode: "← Previous" and "Next: <section> →" at the end of the tab's content. */
-/** Owner: Next = primary (the accent colour), Previous = secondary; same size, icons kept. */
-function TabSteps({ current, jump }: Spy) {
-  const at = SECTIONS.findIndex((x) => x.id === current);
-  const prev = at > 0 ? SECTIONS[at - 1] : null;
-  const next = at >= 0 && at < SECTIONS.length - 1 ? SECTIONS[at + 1] : null;
-  if (!prev && !next) return null;
-  return (
-    <nav aria-label="Sections, one by one" className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
-      {prev && (
-        <Button variant="secondary" onClick={() => jump(prev.id)} aria-label={`Previous: ${prev.label}`}>
-          <IconArrowLeft />
-          Previous
-        </Button>
-      )}
-      {next && (
-        <Button onClick={() => jump(next.id)} className="max-w-full">
-          <span className="truncate">Next: {next.label}</span>
-          <IconArrowRight />
-        </Button>
-      )}
-    </nav>
-  );
-}
-
-/** The section menu (v2, owner reference): no card, "Sections" + fold, items on a thin guide line, ⚠ N on errors. */
-function SectionNav({ bad, spy: { current, jump } }: { bad: Partial<Record<SectionId, number>>; spy: Spy }) {
-  const [open, setOpen] = useState(true);
-  return (
-    <nav aria-label="Sections" className="sticky top-4 max-md:hidden">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) px-1 text-[calc(var(--aw-px)*13)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <IconSections className="size-4" />
-        <span className="flex-1 text-left">Sections</span>
-        <IconChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-      </button>
-      {open && (
-        <ul className="mt-1 ml-[calc(var(--aw-px)*9)] border-l">
-          {SECTIONS.map((s) => {
-            const Icon = SECTION_ICONS[s.id];
-            const on = current === s.id;
-            return (
-              <li key={s.id} className="relative">
-                {on && <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-px w-0.5 rounded-full bg-foreground" />}
-                <button
-                  type="button"
-                  onClick={() => jump(s.id)}
-                  aria-current={on ? "true" : undefined}
-                  className={cn(
-                    "flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) pr-1 pl-4 text-left text-[calc(var(--aw-px)*13)] outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                    on ? "font-medium text-foreground" : "text-muted-foreground"
-                  )}
-                >
-                  <Icon className="size-4" strong={on} />
-                  <Truncate text={s.label} className="min-w-0 flex-1" />
-                  {bad[s.id] ? (
-                    <span aria-label={`${bad[s.id]} to fix`} className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*12)] font-semibold text-destructive tabular-nums">
-                      <IconDanger className="size-3.5" />
-                      {bad[s.id]}
-                    </span>
-                  ) : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </nav>
-  );
-}
-
-function SectionChips({ bad, spy: { current, jump }, top, chipsRef }: { bad: Partial<Record<SectionId, number>>; spy: Spy; top: number; chipsRef: RefObject<HTMLElement | null> }) {
-  // Keep the active chip in view (the row scrolls sideways).
-  useEffect(() => {
-    const nav = chipsRef.current;
-    const on = nav?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!nav || !on || !nav.offsetParent) return;
-    nav.scrollTo({ left: on.offsetLeft - 16, behavior: "smooth" });
-  }, [current, chipsRef]);
-  return (
-    // Sticks under the app's top bar (its real height).
-    <nav ref={chipsRef} aria-label="Sections" style={{ top }} className="sticky z-10 -mx-4 mb-3 no-scrollbar flex gap-1.5 overflow-x-auto bg-background/95 px-4 py-2 backdrop-blur md:hidden">
-      {SECTIONS.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          onClick={() => jump(s.id)}
-          aria-current={current === s.id ? "true" : undefined}
-          className={cn(
-            "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[calc(var(--aw-px)*12.5)] whitespace-nowrap",
-            current === s.id ? "border-foreground bg-foreground font-medium text-background" : "bg-card text-muted-foreground"
-          )}
-        >
-          {s.label}
-          {bad[s.id] ? <i aria-label="Has errors" className="size-1.5 rounded-full bg-destructive" /> : null}
-        </button>
-      ))}
-    </nav>
   );
 }
 

@@ -253,7 +253,7 @@ export const transferApi = {
    * a publish (the cover is checked), so: an existing transfer gets its photo changes first, then the PUT;
    * a new one is created as a draft, gets its photos, then is published (POST /products/{id}/activate).
    */
-  save: async (id: string | null, body: TransferRequest, photos: { files: File[]; removed: string[]; order: string[] | null }, onCreated: (id: string) => void = () => {}, progress: (pct: number) => void = () => {}): Promise<TransferProduct> => {
+  save: async (id: string | null, body: TransferRequest, photos: { files: File[]; removed: string[]; order: string[] | null; /** The full order: a server id, or null = the next new file (so a new cover stays first). */ slots?: (string | null)[] }, onCreated: (id: string) => void = () => {}, progress: (pct: number) => void = () => {}): Promise<TransferProduct> => {
     if (TRANSFER_MOCK) return mockSave(id, body, photos.files.length + (photos.order?.length ?? 0));
     const publishLater = !id && body.status === "PUBLISHED";
     let pid = id;
@@ -265,8 +265,9 @@ export const transferApi = {
     for (const imageId of photos.removed) await productsApi.removeImage(pid, imageId);
     const added: string[] = [];
     for (const f of photos.files) added.push((await productsApi.upload(pid, f, progress)).id);
-    // The order the owner set (the server's ids, then the new ones as uploaded).
-    const order = [...(photos.order ?? []), ...added];
+    // The order the owner set: the slots (new files where they were put), else the server's ids then the new ones.
+    let n = 0;
+    const order = photos.slots ? photos.slots.map((x) => x ?? added[n++]).filter((x): x is string => Boolean(x)) : [...(photos.order ?? []), ...added];
     if (order.length > 1 && (added.length || photos.order)) await productsApi.orderImages(pid, order);
     if (id || !publishLater) return api<TransferProduct>(TRANSFER_PATHS.one(pid), { method: "PUT", body });
     await api(TRANSFER_PATHS.activate(pid), { method: "POST" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
@@ -8,9 +8,8 @@ import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Bone } from "@/components/app/data-table/parts";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Truncate } from "@/components/app/data-table/truncate";
-import { IconChevronDown, IconDanger, IconLoadError, IconRefresh } from "@/components/app/icons";
+import { IconDanger, IconInfo, IconLoadError, IconRefresh } from "@/components/app/icons";
 import { Textarea } from "@/components/app/textarea";
-import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -27,7 +26,6 @@ import {
   IconCopy,
   IconCross,
   IconGallery,
-  IconGalleryAdd,
   IconLink,
   IconLocation,
   IconLock,
@@ -36,24 +34,28 @@ import {
   IconRepeat,
   IconRoute,
   IconRules,
-  IconSections,
   IconSend,
   IconTick,
   IconVehicleClasses,
 } from "./icons";
-import { Card, Err, Field, MoneyBox, NOTE, NumberBox, TimeSelect, type SectionIcon } from "./product-fields";
+import { Card, Err, Field, MoneyBox, NOTE, NumberBox, TimeSelect } from "./product-fields";
 import { CarThumb } from "@/components/app/products/car-panel";
 import { Segmented } from "./product-option-more";
 import { emptyZones, TransferZonesBlock, zoneProblems, zoneReasonKey, zonesBody, zonesDraft, type ZonesDraft } from "./transfer-zones";
 import { categoryOptions, useLoad } from "./parts";
+import { usePrefs } from "@/components/app/preferences-provider";
+import { EditorFrame, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
+import { fileItems, ImageGallery } from "./image-gallery";
+import type { ImageItem } from "./product-model";
 
-// Products › New product › Transfer (design/transfer-product, owner v1): the same shell as the day-trip
-// editor (header, sections with an icon, the section menu on the right). One fixed price per car class
+// Products › New product › Transfer (design/transfer-product, owner v1): the day-trip editor's shell (editor-shell.tsx:
+// header, sections with an icon, the section menu on the right, "Product page in tabs" = one section at a time in a
+// fixed frame with Previous / Next; the same Info grid with the cover card on the right). One fixed price per car class
 // (no distance mode); the deposit comes from Transfer settings. Teal "From Transfer settings" = set once
 // for all transfers: the product only picks from it or follows it.
 
 type SecId = "info" | "route" | "vehicles" | "rules" | "publish";
-const SECS: { id: SecId; label: string; icon: SectionIcon; sub: string }[] = [
+const SECS: (ShellSection<SecId> & { sub: string })[] = [
   { id: "info", label: "Info and images", icon: IconGallery, sub: "What the customer sees first." },
   { id: "route", label: "Route", icon: IconRoute, sub: "Where this transfer goes. Places come from Transfer settings." },
   { id: "vehicles", label: "Vehicles and prices", icon: IconVehicleClasses, sub: "Which cars you offer and the price for each, in euros." },
@@ -64,8 +66,6 @@ const SETTINGS_HREF = "/configuration/form-settings?tab=transfer";
 
 // ---------------- draft ----------------
 type PriceDraft = { vehicleClassId: string; active: boolean; oneWay: string; /** null = follows one way × 2 − the discount. */ roundTrip: string | null };
-/** A server photo (serverId) or a new one to upload (file). */
-type Photo = { key: string; url: string; file?: File; serverId?: string };
 type Draft = {
   id: string | null;
   status: TransferStatus;
@@ -87,7 +87,8 @@ type Draft = {
   minNoticeHours: string | null;
   freeCancellationHours: string | null;
   flightRequired: boolean;
-  photos: Photo[];
+  /** The day-trip gallery's items: "ok" = on the server (id), "staged" = a new file, uploaded on save. */
+  photos: ImageItem[];
 };
 const toNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 function emptyDraft(o: TransferOptions): Draft {
@@ -140,7 +141,7 @@ function fromProduct(p: TransferProduct, o: TransferOptions): Draft {
     minNoticeHours: r?.minNoticeHours == null ? null : String(r.minNoticeHours),
     freeCancellationHours: r?.freeCancellation == null ? null : String(r.freeCancellation.hours ?? ""),
     flightRequired: r?.flightRequired ?? o.defaults.flightRequired,
-    photos: [...p.images].sort((a, b) => a.position - b.position).map((im) => ({ key: im.id, url: im.url, serverId: im.id })),
+    photos: [...p.images].sort((a, b) => a.position - b.position).map((im) => ({ key: im.id, id: im.id, url: im.url, state: "ok" as const })),
   };
 }
 /** `missing` paths → what the page marks: the route fields and the car class / city ids at those places. */
@@ -232,7 +233,7 @@ function problems(d: Draft, publish: boolean): Problems {
     if (n == null || Number.isNaN(n) || n <= 0 || n > TRANSFER_LIMITS.oneWayMax || Math.round(n * 100) !== n * 100) p.fixedPrice = "More than €0, at most €100,000, 2 decimals.";
   }
   if (!publish) return p;
-  if (!d.photos.length) p.photos = "Add a cover photo.";
+  if (!d.photos.some((i) => i.state !== "bad")) p.photos = "Add a cover photo.";
   if (!routeDone(d)) p.route = d.kind === "AIRPORT" ? "Choose the airport and at least one city." : d.kind === "CITY_TO_CITY" ? "Choose the from and to cities." : d.kind === "GOLF" ? "Choose the city and the golf course." : "Choose the city.";
   if (golf && !d.fixedPrice.trim()) p.fixedPrice = "Set the golf price.";
   if (!golf && !d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0)) p.vehicles = "Turn on at least one car class with a price.";
@@ -344,7 +345,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   /** The server's 400 reasons, by field (cleared by the next save). */
   const [server, setServer] = useState<Problems>({});
   const [pending, setPending] = useState<TransferStatus | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  /** Where "Leave without saving?" goes (a link or ← Products). */
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = (text: ReactNode) => setToast({ id: ++seq.current, text });
@@ -360,14 +362,20 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const badBy: Partial<Record<SecId, number>> = {};
   for (const k of Object.keys(shown)) badBy[secOf(k)] = (badBy[secOf(k)] ?? 0) + 1;
 
-  // Leaving with unsaved changes asks first (the browser too).
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-  const cancel = () => (dirty ? setLeaving(true) : router.push("/products"));
+  // The day-trip editor's shell: the section menu / tabs, Previous / Next, the fixed frame (editor-shell.tsx).
+  const editor = useEditorNav(SECS);
+  const { tabs, nav, only, top } = editor;
+  // Leaving with unsaved changes asks first: the browser, and every link inside the app.
+  useLeaveGuard(dirty, (href) => setLeaving(href));
+  const cancel = () => (dirty ? setLeaving("/products") : router.push("/products"));
+  // New photos stay in the browser (a preview) and go up on save; `cover` = the first one replaces the cover.
+  const upload = (files: File[], opts?: { cover?: boolean }) => {
+    const shown = d.photos.filter((i) => i.state !== "bad");
+    const old = opts?.cover ? shown[0] : undefined;
+    const room = TRANSFER_LIMITS.photos - shown.length + (old ? 1 : 0);
+    const { items } = fileItems(files.slice(0, Math.max(0, room)), true);
+    setD((x) => ({ ...x, photos: opts?.cover ? [...items, ...x.photos.filter((i) => i.key !== old?.key)] : [...x.photos, ...items] }));
+  };
 
   const save = async (status: TransferStatus) => {
     const mode = status === "PUBLISHED" ? "publish" : "draft";
@@ -375,18 +383,21 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
     setServer({});
     const p = problems(d, mode === "publish");
     if (Object.keys(p).length) {
-      document.getElementById(`sec-${secOf(Object.keys(p)[0])}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      // The first section with a problem (tabs: open it; one page: scroll to it).
+      const first = SECS.find((x) => Object.keys(p).some((k) => secOf(k) === x.id));
+      if (first) nav.jump(first.id);
       return;
     }
     setPending(status);
     const body = toBody(d, status);
     try {
-      const files = d.photos.flatMap((f) => (f.file ? [f.file] : []));
-      const kept = d.photos.flatMap((f) => (f.serverId ? [f.serverId] : []));
-      const before = saved.photos.flatMap((f) => (f.serverId ? [f.serverId] : []));
+      const files = d.photos.flatMap((f) => (f.state === "staged" && f.file ? [f.file] : []));
+      const kept = d.photos.flatMap((f) => (f.state === "ok" && f.id ? [f.id] : []));
+      const before = saved.photos.flatMap((f) => (f.id ? [f.id] : []));
       const removed = before.filter((x) => !kept.includes(x));
       const order = JSON.stringify(kept) !== JSON.stringify(before.filter((x) => kept.includes(x))) ? kept : null;
-      const out = await transferApi.save(d.id, body, { files, removed, order }, (newId) => {
+      const slots = d.photos.flatMap((f) => (f.state === "ok" && f.id ? [f.id] : f.state === "staged" && f.file ? [null] : []));
+      const out = await transferApi.save(d.id, body, { files, removed, order, slots }, (newId) => {
         // Created: the next save updates it (and the address shows the transfer's own page).
         setD((x) => ({ ...x, id: newId }));
         window.history.replaceState(window.history.state, "", transferHref(newId));
@@ -413,24 +424,61 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
           map[k] = map[k] ? `${map[k]} ${text}` : text.charAt(0).toUpperCase() + text.slice(1) + (text.endsWith(".") ? "" : ".");
         }
         setServer(map);
-        document.getElementById(`sec-${secOf(Object.keys(map)[0])}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        nav.jump(secOf(Object.keys(map)[0]));
       } else say(e instanceof Error ? e.message : "Not saved. Try again.");
     } finally {
       setPending(null);
     }
   };
 
-  const spy = useSpy();
   const slug = d.slug ?? (slugify(d.name) || "your-transfer");
   const airport = o.airports.find((a) => a.id === d.route.airportId);
   const areaName = (id: string | null) => o.areas.find((a) => a.id === id)?.name ?? "";
   const areaOpts = o.areas.map((a) => ({ value: a.id, label: a.name }));
   const nightLine = s.night.enabled ? `${s.night.type === "percent" ? `+${s.night.value}%` : `+€${s.night.value}`} when the pickup is between ${s.night.from} and ${s.night.to}.` : "Off in Transfer settings.";
   const checklist = [
-    { ok: Boolean(d.name.trim() && d.photos.length), text: "Name, kind and a cover photo" },
+    { ok: Boolean(d.name.trim() && d.photos.some((i) => i.state !== "bad")), text: "Name, kind and a cover photo" },
     { ok: routeDone(d), text: d.kind === "AIRPORT" ? "An airport and at least one city" : d.kind === "CITY_TO_CITY" ? "Two different cities" : d.kind === "GOLF" ? "The city and the golf course" : "A city" },
     d.kind === "GOLF" ? { ok: (toNum(d.fixedPrice) ?? 0) > 0, text: "The golf price" } : { ok: d.prices.some((x) => x.active && (toNum(x.oneWay) ?? 0) > 0), text: "At least one car class on, with a price" },
   ];
+
+  // The unsaved-changes bar (the day-trip editor's): under the page (one page) or under Previous / Next (tabs).
+  // Phones keep their own bottom bar (Save draft · Publish).
+  const blocked = Boolean(tried) && Object.keys(shown).length > 0;
+  const badCount = Object.keys(badBy).length;
+  const discard = () => {
+    setD(saved);
+    setTried(null);
+    setServer({});
+  };
+  const saveBar = (dirty || blocked) && (
+    <div
+      role="region"
+      aria-label="Unsaved changes"
+      className={cn("z-20 flex items-center justify-between gap-3 rounded-[calc(var(--radius)*1.2)] border bg-background py-2.5 pr-3 pl-3.5 text-[calc(var(--aw-px)*13)] shadow-lg max-md:hidden", tabs ? "mt-3 md:shadow-sm" : "sticky bottom-4 mt-6 mr-[calc(var(--aw-px)*264)] max-lg:mr-[calc(var(--aw-px)*224)]")}
+    >
+      <span className="inline-flex items-center gap-2">
+        {blocked ? <IconDanger className="size-4 flex-none text-destructive" /> : <IconInfo className="size-4 flex-none text-amber-500" />}
+        {blocked ? (
+          <span>
+            <b className="font-semibold">{badCount === 1 ? "1 section" : `${badCount} sections`} to fix</b> before saving
+          </span>
+        ) : (
+          <span>
+            <b className="font-semibold">Changes</b> not saved
+          </span>
+        )}
+      </span>
+      <span className="flex gap-1.5">
+        <Button variant="ghost" size="sm" onClick={discard} disabled={Boolean(pending)}>
+          Discard
+        </Button>
+        <Button size="sm" onClick={() => void save(saved.status)} disabled={Boolean(pending)}>
+          {pending ? "Saving…" : saved.status === "PUBLISHED" ? "Save changes" : "Save draft"}
+        </Button>
+      </span>
+    </div>
+  );
 
   const actions = (
     <>
@@ -447,7 +495,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   );
 
   return (
-    <div className="pb-24 max-md:pb-28">
+    // data-aw-product-tabs: the day-trip editor's frame (shell.css): tab mode fills the screen, only the content scrolls.
+    <div className={cn(tabs ? "flex flex-1 flex-col pb-4 md:min-h-0" : "pb-24", "max-md:pb-28")} style={{ "--sec-offset": `${top.offset}px` } as CSSProperties} data-aw-product-tabs={tabs || undefined}>
       {/* Header: like the day-trip editor (back link, title, one meta line); Cancel · Save draft · Publish. */}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -475,15 +524,33 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
         </p>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
-        <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
+      <EditorFrame
+        sections={SECS}
+        editor={editor}
+        bad={badBy}
+        navTitle="On this page"
+        saveBar={saveBar}
+        aside={
+          <div className="flex flex-col items-start gap-1.5 border-t pt-4">
+            <FromSettings />
+            <p className={NOTE}>= set once for all transfers, in Configuration › Form settings › Transfer.</p>
+            <Link href={SETTINGS_HREF} className="rounded-sm text-[calc(var(--aw-px)*12.5)] font-medium underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
+              Open Transfer settings
+            </Link>
+          </div>
+        }
+      >
           {/* ---- Info and images ---- */}
+          <div className={only("info")}>
           <Card id="info" title="Info and images" icon={IconGallery} sub={SECS[0].sub} bad={badBy.info}>
+            {/* The day-trip Info grid (owner): the fields left (2/3), the cover card and the photos right (1/3). */}
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+            <div className="flex min-w-0 flex-col gap-4">
             <Field id="t-name" help="The customer sees this name on datetrip.ma and on the form." error={shown.name}>
               <LabelRow label="Name" htmlFor="t-name" aside={<span className={cn(NOTE, "tabular-nums")}>{d.name.length} / {TRANSFER_LIMITS.name}</span>} />
               <Input id="t-name" value={d.name} maxLength={TRANSFER_LIMITS.name} placeholder="e.g. Marrakech Airport ↔ Hotel transfer" aria-invalid={shown.name ? true : undefined} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            <div className="flex max-w-[calc(var(--aw-px)*420)] min-w-0 flex-col gap-1.5">
+            <div className="flex min-w-0 flex-col gap-1.5">
               <LabelRow label="Kind" htmlFor="t-kind" />
               {/* Owner 2026-12-25: our standard select (was 4 cards); each kind keeps its icon. */}
               <OptionSelect
@@ -516,7 +583,6 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 </span>
               </div>
             </div>
-            <Photos files={d.photos} onChange={(photos) => set("photos", photos)} error={shown.photos} />
             <Field id="t-short" label="Short description" optional error={shown.short}>
               <Textarea
                 id="t-short"
@@ -528,9 +594,17 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 className="w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
               />
             </Field>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <ImageGallery list={d.photos} setList={(next) => setD((x) => ({ ...x, photos: typeof next === "function" ? next(x.photos) : next }))} upload={upload} canUpload={false} max={TRANSFER_LIMITS.photos} createWord="the transfer" stagedSub={`They upload when you save. JPG, PNG or WebP, 5 MB, ${TRANSFER_LIMITS.photos} at most.`} />
+              {shown.photos && <Err text={shown.photos} />}
+            </div>
+            </div>
           </Card>
+          </div>
 
           {/* ---- Route ---- */}
+          <div className={only("route")}>
           <Card id="route" title="Route" icon={IconRoute} sub={SECS[1].sub} bad={badBy.route} error={shown.route}>
             {(missing.route.size > 0 || missing.areas.size > 0) && (
               <p role="note" className="flex items-start gap-2 rounded-[calc(var(--radius)*1.1)] border border-amber-500/40 bg-amber-500/8 px-3 py-2 text-[calc(var(--aw-px)*12.5)] text-amber-800 dark:text-amber-300">
@@ -550,7 +624,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             )}
             {d.kind === "AIRPORT" ? (
               <>
-                <div className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
+                <div className="grid grid-cols-2 items-start gap-4 max-lg:grid-cols-1">
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <LabelRow label="Airport" chip htmlFor="t-airport" />
                     <OptionSelect id="t-airport" value={d.route.airportId ?? ""} onChange={(v) => setRoute({ airportId: v || null })} options={o.airports.map((a) => ({ value: a.id, label: `${a.name} · ${a.code}` }))} label="Airport" placeholder="Pick an airport" />
@@ -640,8 +714,10 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               {shown.zones && <Err text={shown.zones} />}
             </div>
           </Card>
+          </div>
 
           {/* ---- Vehicles and prices ---- */}
+          <div className={only("vehicles")}>
           <Card id="vehicles" title={d.kind === "GOLF" ? "Price" : "Vehicles and prices"} icon={IconVehicleClasses} sub={d.kind === "GOLF" ? "One price for the whole golf trip, in euros." : SECS[2].sub} bad={badBy.vehicles} error={shown.vehicles}>
             {d.kind === "GOLF" ? (
               <Field id="t-golf-price" help="The whole golf trip: from the hotel to the golf course and back. Not per km, no car class prices." error={shown.fixedPrice}>
@@ -672,8 +748,10 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               }
             />
           </Card>
+          </div>
 
           {/* ---- Rules ---- */}
+          <div className={only("rules")}>
           <Card id="rules" title="Rules" icon={IconRules} sub={SECS[3].sub} bad={badBy.rules}>
             <div className="rounded-[calc(var(--radius)*1.1)] border">
               <RuleRow title="Service hours" line="Pickup times the form offers for this transfer." error={shown.hours}>
@@ -729,8 +807,10 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             </div>
             <p className={NOTE}>“Same” follows Transfer settings: if you change them there, this transfer changes too. The deposit comes from Transfer settings.</p>
           </Card>
+          </div>
 
           {/* ---- Publish ---- */}
+          <div className={only("publish")}>
           <Card id="publish" title="Publish" icon={IconSend} sub={SECS[4].sub}>
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
               <div className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
@@ -794,9 +874,9 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               </ul>
             </div>
           </Card>
-        </div>
-        <OnThisPage spy={spy} bad={badBy} />
-      </div>
+          </div>
+      </EditorFrame>
+      {!tabs && saveBar}
 
       {/* Phone: Save draft and Publish stay at the bottom. */}
       <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),calc(var(--aw-px)*12))] backdrop-blur md:hidden [&>*]:flex-1">{actions}</div>
@@ -805,16 +885,17 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       {leaving && (
         <ConfirmDialog
           open
-          onOpenChange={(v) => !v && setLeaving(false)}
+          onOpenChange={(v) => !v && setLeaving(null)}
           title="Leave without saving?"
           description="Your changes to this transfer are not saved. They will be lost."
           confirmLabel="Leave"
           pendingLabel="Leaving…"
           destructive
           onConfirm={async () => {
-            setLeaving(false);
-            setSaved(d);
-            setTimeout(() => router.push("/products"), 0);
+            const to = leaving;
+            setLeaving(null);
+            setD(saved);
+            setTimeout(() => router.push(to), 0);
           }}
         />
       )}
@@ -861,55 +942,6 @@ function CityChips({ value, options, gone, onChange }: { value: string[]; option
       {free.length > 0 && (
         <OptionSelect value="" onChange={(v) => v && onChange([...value, v])} options={free.map((a) => ({ value: a.id, label: a.name }))} label="Add a city" placeholder="+ Add a city" className="h-7 w-auto border-dashed text-muted-foreground max-md:h-9" />
       )}
-    </div>
-  );
-}
-
-/** Photos: up to 10, the first is the cover. New ones show at once and upload on save. */
-function Photos({ files, onChange, error }: { files: Photo[]; onChange: (f: Photo[]) => void; error?: string }) {
-  const input = useRef<HTMLInputElement>(null);
-  const add = (list: FileList | null) => {
-    if (!list) return;
-    const room = TRANSFER_LIMITS.photos - files.length;
-    const picked = [...list].filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type)).slice(0, room);
-    // Uploaded when the transfer is saved (shared with day trips: POST /products/{id}/images).
-    onChange([...files, ...picked.map((f, i) => ({ key: `ph-${Date.now()}-${i}`, url: URL.createObjectURL(f), file: f }))]);
-  };
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="flex items-baseline gap-2">
-        <span className="text-[calc(var(--aw-px)*13)] font-medium">Photos</span>
-        <span className={NOTE}>
-          {files.length} of {TRANSFER_LIMITS.photos} · the first one is the cover
-        </span>
-      </span>
-      <div className="grid grid-cols-5 gap-2.5 max-md:grid-cols-3">
-        {files.map((f, i) => (
-          <span key={f.key} className="group relative aspect-[4/3] overflow-hidden rounded-[calc(var(--radius)*0.9)] border bg-muted">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a local preview (blob:) */}
-            <img src={f.url} alt={i === 0 ? "Cover photo" : `Photo ${i + 1}`} className="size-full object-cover" />
-            {i === 0 && <span className="absolute top-1.5 left-1.5 rounded-full bg-background/90 px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-semibold">Cover</span>}
-            <Tip label="Remove">
-              <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => onChange(files.filter((x) => x.key !== f.key))} className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full bg-background/90 text-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-8 max-md:opacity-100">
-                <IconCross className="size-3" />
-              </button>
-            </Tip>
-          </span>
-        ))}
-        {files.length < TRANSFER_LIMITS.photos && (
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            className={cn("flex aspect-[4/3] flex-col items-center justify-center gap-1 rounded-[calc(var(--radius)*0.9)] border border-dashed text-[calc(var(--aw-px)*12)] text-muted-foreground outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring", error && "border-destructive")}
-          >
-            <IconGalleryAdd className="size-5" />
-            Add photos
-            <span className="text-[calc(var(--aw-px)*11)]">JPG or PNG</span>
-          </button>
-        )}
-      </div>
-      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => (add(e.target.files), (e.target.value = ""))} />
-      {error && <Err text={error} />}
     </div>
   );
 }
@@ -995,134 +1027,13 @@ function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: Trans
   );
 }
 
-// ---------------- section menu ----------------
-/** The box that scrolls the page (the app shell may scroll an inner box, not the window). */
-function scrollParent(el: HTMLElement): HTMLElement {
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const y = getComputedStyle(p).overflowY;
-    if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
-  }
-  return document.scrollingElement as HTMLElement;
-}
-/** The app's sticky top bar height, so the menu sticks just under it. */
-function useBarHeight() {
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const bar = [...document.querySelectorAll("header")].find((e) => getComputedStyle(e).position === "sticky");
-    if (!bar) return;
-    const ro = new ResizeObserver(() => setH(Math.round(bar.getBoundingClientRect().height)));
-    ro.observe(bar);
-    return () => ro.disconnect();
-  }, []);
-  return h;
-}
-type Spy = { current: SecId; jump: (id: SecId) => void };
-/** The section on screen: the last one whose top passed under the top bar (a click wins until the user scrolls). */
-function useSpy(): Spy {
-  const [current, setCurrent] = useState<SecId>("info");
-  const pinned = useRef(false);
-  useEffect(() => {
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      if (pinned.current) return;
-      let on: SecId = "info";
-      let box: HTMLElement | null = null;
-      for (const s of SECS) {
-        const el = document.getElementById(`sec-${s.id}`);
-        if (el && el.getBoundingClientRect().top <= 140) on = s.id;
-        if (el && !box) box = scrollParent(el);
-      }
-      // At the bottom of the page: the last section (it may never reach the line).
-      if (box && box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 4) on = SECS[SECS.length - 1].id;
-      setCurrent(on);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    const release = () => {
-      pinned.current = false;
-    };
-    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    window.addEventListener("wheel", release, { passive: true });
-    window.addEventListener("touchstart", release, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      document.removeEventListener("scroll", onScroll, { capture: true });
-      window.removeEventListener("wheel", release);
-      window.removeEventListener("touchstart", release);
-    };
-  }, []);
-  return {
-    current,
-    jump: (id) => {
-      pinned.current = true;
-      setCurrent(id);
-      document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    },
-  };
-}
-
-/** "On this page" (like the day-trip editor's section menu) and what the teal chip means. */
-function OnThisPage({ spy: { current, jump }, bad }: { spy: Spy; bad: Partial<Record<SecId, number>> }) {
-  const [open, setOpen] = useState(true);
-  const bar = useBarHeight();
-  return (
-    <aside style={{ top: bar + 16 }} className="sticky flex flex-col gap-5 max-md:hidden">
-      <nav aria-label="On this page">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((x) => !x)}
-          className="flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) px-1 text-[calc(var(--aw-px)*13)] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <IconSections className="size-4" />
-          <span className="flex-1 text-left">On this page</span>
-          <IconChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-        </button>
-        {open && (
-          <ul className="mt-1 ml-[calc(var(--aw-px)*9)] border-l">
-            {SECS.map((s) => {
-              const on = current === s.id;
-              const Icon = s.icon;
-              return (
-                <li key={s.id} className="relative">
-                  {on && <span aria-hidden className="absolute top-1.5 bottom-1.5 -left-px w-0.5 rounded-full bg-foreground" />}
-                  <button
-                    type="button"
-                    onClick={() => jump(s.id)}
-                    aria-current={on ? "true" : undefined}
-                    className={cn("flex h-9 w-full items-center gap-2.5 rounded-(--radius-control) pr-1 pl-4 text-left text-[calc(var(--aw-px)*13)] outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", on ? "font-medium text-foreground" : "text-muted-foreground")}
-                  >
-                    <Icon className="size-4" strong={on} />
-                    <Truncate text={s.label} className="min-w-0 flex-1" />
-                    {bad[s.id] ? (
-                      <span aria-label={`${bad[s.id]} to fix`} className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*12)] font-semibold text-destructive tabular-nums">
-                        <IconDanger className="size-3.5" />
-                        {bad[s.id]}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </nav>
-      <div className="flex flex-col items-start gap-1.5 border-t pt-4">
-        <FromSettings />
-        <p className={NOTE}>= set once for all transfers, in Configuration › Form settings › Transfer.</p>
-        <Link href={SETTINGS_HREF} className="rounded-sm text-[calc(var(--aw-px)*12.5)] font-medium underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
-          Open Transfer settings
-        </Link>
-      </div>
-    </aside>
-  );
-}
-
 // ---------------- loader ----------------
-/** The loader: the same header, sections and menu as the page, as bones. */
+/**
+ * The loader: the same header, frame and menu as the page, as bones (the day-trip editor's look). Tab mode: one
+ * section (Info and images) and the footer; one page: Info, Route and the car list.
+ */
 export function TransferSkeleton() {
+  const tabs = usePrefs().prefs.productTabs;
   const title = (w: number) => (
     <span className="flex items-center gap-3">
       <span className="flex items-center gap-2">
@@ -1139,7 +1050,7 @@ export function TransferSkeleton() {
     </span>
   );
   return (
-    <div className="pb-24" aria-busy="true" aria-label="Loading the transfer page">
+    <div className={cn(tabs ? "flex flex-1 flex-col pb-4 md:min-h-0" : "pb-24", "max-md:pb-28")} aria-busy="true" aria-label="Loading the transfer page" data-aw-product-tabs={tabs || undefined}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Bone w={70} h={10} />
@@ -1155,70 +1066,84 @@ export function TransferSkeleton() {
           <Bone w={72} h={32} r={8} />
         </span>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1">
+      <div className="-mx-4 mb-3 flex gap-1.5 overflow-hidden px-4 py-2 md:hidden">
+        {[104, 64, 132, 56].map((w, i) => (
+          <Bone key={i} w={w} h={36} r={18} />
+        ))}
+      </div>
+      <div className={cn("grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1", tabs && "md:min-h-0 md:flex-1")}>
         <div className="flex min-w-0 flex-col gap-(--aw-section-gap)">
+          {/* Info and images: the fields left (2/3), the cover card right (1/3), stacked on phones. */}
           <div className="flex flex-col gap-4">
             {title(120)}
             <Bone w={160} h={9} />
-            {field(44)}
-            <span className="flex flex-col gap-2">
-              <Bone w={32} h={10} />
-              <span className="grid grid-cols-3 gap-2.5 max-md:grid-cols-1">
-                {[0, 1, 2].map((i) => (
-                  <Bone key={i} w="100%" h={54} r={10} />
-                ))}
-              </span>
-            </span>
-            <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-              {field(64, 32, 1)}
-              {field(90, 32, 2)}
-            </span>
-            <span className="flex flex-col gap-2">
-              <Bone w={120} h={10} />
-              <span className="grid grid-cols-5 gap-2.5 max-md:grid-cols-3">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="aspect-[4/3] animate-pulse rounded-[calc(var(--radius)*0.9)] border border-dashed bg-muted/30 motion-reduce:animate-none" />
-                ))}
-              </span>
-            </span>
-            {field(110, 76, 3)}
-          </div>
-          <div className="flex flex-col gap-4">
-            {title(56)}
-            <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-              {field(60, 32, 4)}
-              {field(70, 32, 5)}
-            </span>
-            {field(96, 40, 6)}
-          </div>
-          <div className="flex flex-col gap-4">
-            {title(140)}
-            <span className="flex flex-col overflow-hidden rounded-[calc(var(--radius)*1.1)] border">
-              {[0, 1, 2].map((i) => (
-                <span key={i} className="flex items-center gap-3 border-b px-3.5 py-3 last:border-b-0">
-                  <Bone w={36} h={20} r={10} />
-                  <Bone w={32} h={32} r={6} />
-                  <Bone w={90} h={11} />
-                  <span className="flex-1" />
-                  <span className="flex gap-3 max-md:hidden">
-                    <Bone w={110} h={32} r={8} />
-                    <Bone w={110} h={32} r={8} />
-                  </span>
+            <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+              <div className="flex min-w-0 flex-col gap-4">
+                {field(44)}
+                {field(36, 32, 1)}
+                <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+                  {field(64, 32, 2)}
+                  {field(90, 32, 3)}
                 </span>
-              ))}
-            </span>
+                {field(110, 76, 4)}
+              </div>
+              <div className="flex min-w-0 flex-col gap-2">
+                <Bone w={56} h={10} />
+                <Bone w="85%" h={9} />
+                <span className="mt-1 min-h-44 flex-1 animate-pulse rounded-[calc(var(--radius)*0.9)] border border-dashed bg-muted/30 motion-reduce:animate-none" />
+              </div>
+            </div>
           </div>
+          {!tabs && (
+            <>
+              <div className="flex flex-col gap-4">
+                {title(56)}
+                <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+                  {field(60, 32, 5)}
+                  {field(70, 32, 6)}
+                </span>
+                {field(96, 40, 7)}
+              </div>
+              <div className="flex flex-col gap-4">
+                {title(140)}
+                <span className="flex flex-col overflow-hidden rounded-[calc(var(--radius)*1.1)] border">
+                  {[0, 1, 2].map((i) => (
+                    <span key={i} className="flex items-center gap-3 border-b px-3.5 py-3 last:border-b-0">
+                      <Bone w={36} h={20} r={10} />
+                      <Bone w={36} h={36} r={6} />
+                      <Bone w={90} h={11} />
+                      <span className="flex-1" />
+                      <span className="flex gap-3 max-md:hidden">
+                        <Bone w={110} h={32} r={8} />
+                        <Bone w={110} h={32} r={8} />
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              </div>
+            </>
+          )}
         </div>
-        <div className="flex flex-col gap-2 max-md:hidden">
-          <Bone w={110} h={12} />
-          {SECS.map((s, i) => (
-            <span key={s.id} className="ml-4 flex items-center gap-2.5 py-2">
-              <Bone w={16} h={16} r={4} />
-              <Bone w={70 + ((i * 23) % 50)} h={11} />
-            </span>
-          ))}
+        <div className="flex flex-col max-md:hidden">
+          <span className="flex h-9 items-center gap-2.5 px-1">
+            <Bone w={16} h={16} r={4} />
+            <Bone w={80} h={10} />
+          </span>
+          <div className="mt-1 ml-[calc(var(--aw-px)*9)] border-l">
+            {SECS.map((x, i) => (
+              <span key={x.id} className="flex h-9 items-center gap-2.5 pl-4">
+                <Bone w={16} h={16} r={4} />
+                <Bone w={60 + ((i * 29) % 70)} h={10} />
+              </span>
+            ))}
+          </div>
         </div>
       </div>
+      {tabs && (
+        <div className="mt-4 flex items-center justify-end border-t pt-4 max-md:hidden">
+          <Bone w={150} h={32} r={8} />
+        </div>
+      )}
     </div>
   );
 }
