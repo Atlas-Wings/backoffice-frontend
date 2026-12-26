@@ -94,7 +94,7 @@ export function BillingDocSkeleton({ stacked }: { stacked?: boolean }) {
         <div className="flex flex-col gap-2">
           <Bone w={50} h={8} />
           {Array.from({ length: 4 }, (_, i) => (
-            <span key={i} className="flex h-[calc(var(--aw-px)*24)] items-center gap-3 border-b border-border/60">
+            <span key={i} className={cn("flex h-[calc(var(--aw-px)*24)] items-center gap-3 border-border/60", i < 3 && "border-b")}>
               <Bone w={170 - i * 25} />
               <Bone w={40} className="ml-auto" />
               <Bone w={56} />
@@ -202,7 +202,8 @@ function DocumentView({ d, short, stacked }: { d: BillingDocument; short: Billin
             Lines
             <span className="font-normal tracking-normal normal-case">{d.currency} · prices include tax</span>
           </h3>
-          {/* Divs, not a <table>: the Billing table's cell styles must not reach this one. */}
+          {/* Divs, not a <table>: the Billing table's cell styles must not reach this one.
+              The last line has no bottom line: the Total's own line is the only one under it (owner). */}
           <div role="table" aria-label="Lines" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
             <div role="row" className={cn(LINE, SMALL, "border-b pb-1.5 font-medium")}>
               <span role="columnheader">Item</span>
@@ -222,7 +223,7 @@ function DocumentView({ d, short, stacked }: { d: BillingDocument; short: Billin
               <p className="py-2 text-muted-foreground">No lines.</p>
             ) : (
               d.lines.map((l, i) => (
-                <div role="row" key={i} className={cn(LINE, "items-start border-b border-border/60 py-1.5")}>
+                <div role="row" key={i} className={cn(LINE, "items-start border-b border-border/60 py-1.5 last:border-b-0")}>
                   <span role="cell" className="min-w-0">
                     <span className="block truncate" title={l.label}>
                       {l.label}
