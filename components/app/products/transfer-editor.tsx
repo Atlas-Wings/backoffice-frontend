@@ -38,7 +38,7 @@ import {
   IconTick,
   IconVehicleClasses,
 } from "./icons";
-import { Card, Err, Field, MoneyBox, NOTE, NumberBox, TimeSelect } from "./product-fields";
+import { BlockTitle, Card, Err, Field, MoneyBox, NOTE, NumberBox, TimeSelect } from "./product-fields";
 import { CarThumb } from "@/components/app/products/car-panel";
 import { Segmented } from "./product-option-more";
 import { emptyZones, TransferZonesBlock, zoneProblems, zoneReasonKey, zonesBody, zonesDraft, type ZonesDraft } from "./transfer-zones";
@@ -273,13 +273,14 @@ function LabelRow({ label, chip, aside, htmlFor }: { label: string; chip?: boole
 function kindIcon(kind: TransferKind) {
   return kind === "AIRPORT" ? <IconAirplane className="size-4" /> : kind === "CITY_TO_CITY" ? <IconRoute className="size-4" /> : <IconLocation className="size-4" />;
 }
-/** A bordered row: icon, title (+ chip), one muted line, the control on the right. */
+/** A flat row (owner: no cards, like the day-trip editor): icon + title (+ chip), one muted line, the control on the
+ *  right; rows in a group are split by a thin line. */
 function OptionRow({ icon, title, chip, line, control }: { icon: ReactNode; title: string; chip?: boolean; line: string; control: ReactNode }) {
   return (
-    <div className="flex items-center gap-3 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
-      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">{icon}</span>
+    <div className="flex items-center gap-3 border-b py-3 first:pt-0 last:border-b-0 last:pb-0">
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
         <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*13)] font-semibold">
+          <span className="text-muted-foreground [&>svg]:size-4">{icon}</span>
           {title}
           {chip && <FromSettings />}
         </span>
@@ -289,10 +290,10 @@ function OptionRow({ icon, title, chip, line, control }: { icon: ReactNode; titl
     </div>
   );
 }
-/** One rule: title + line on the left, the control on the right (stacked on phones). */
+/** One rule (flat): title + line on the left, the control on the right (stacked on phones); a thin line between rules. */
 function RuleRow({ title, line, children, error }: { title: string; line: string; children: ReactNode; error?: string }) {
   return (
-    <div className="flex flex-col gap-1.5 border-b px-3.5 py-3 last:border-b-0">
+    <div className="flex flex-col gap-1.5 border-b py-3 first:pt-0 last:border-b-0 last:pb-0">
       <div className="flex items-center justify-between gap-3 max-md:flex-col max-md:items-start">
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="text-[calc(var(--aw-px)*13)] font-semibold">{title}</span>
@@ -713,17 +714,18 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               <IconTick className="size-3.5" />
               {d.kind === "GOLF" ? "Price: one fixed price for the whole golf trip (see below)." : "Price: one fixed price per car class, whatever the distance."}
             </p>
-            <div id="t-zones" className="flex flex-col gap-2 border-t pt-4">
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-[calc(var(--aw-px)*13)] font-medium">Zones</span>
-<span className={NOTE}>
-                  {d.kind === "AIRPORT" || d.kind === "IN_CITY"
+            <div id="t-zones" className="flex flex-col gap-3">
+              <BlockTitle
+                icon={<IconLocation className="size-4 text-muted-foreground" />}
+                title="Zones"
+                sub={
+                  d.kind === "AIRPORT" || d.kind === "IN_CITY"
                     ? "Draw each zone on the map, with a name and an extra price per leg. When zones overlap, the first one in the list wins. No zones = no zone check."
                     : d.kind === "GOLF"
                       ? "The pickup area: a ring around one center. No price on the ring. No ring = no zone check."
-                      : "Rings around one center; each ring's price is added per leg. No rings = no zone check."}
-                </span>
-              </span>
+                      : "Rings around one center; each ring's price is added per leg. No rings = no zone check."
+                }
+              />
               <TransferZonesBlock kind={d.kind} value={d.zones} onChange={(zones) => set("zones", zones)} err={(k) => shown[k]} invalid={Boolean(shown.zones)} />
               {shown.zones && <Err text={shown.zones} />}
             </div>
@@ -741,6 +743,12 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             ) : (
               <>
             <PriceTable d={d} o={o} round={round} setPrice={setPrice} shown={shown} gone={missing.classes} />
+              </>
+            )}
+            <BlockTitle icon={<IconAddSquare className="size-4 text-muted-foreground" />} title="Options" />
+            <div className="flex flex-col">
+            {d.kind !== "GOLF" && (
+              <>
             <OptionRow
               icon={<IconRepeat className="size-4" />}
               title="Round trip"
@@ -761,13 +769,14 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 </Link>
               }
             />
+            </div>
           </Card>
           </div>
 
           {/* ---- Rules ---- */}
           <div className={only("rules")}>
           <Card id="rules" title="Rules" icon={IconRules} sub={SECS[3].sub} bad={badBy.rules}>
-            <div className="rounded-[calc(var(--radius)*1.1)] border">
+            <div className="flex flex-col">
               <RuleRow title="Service hours" line="Pickup times the form offers for this transfer." error={shown.hours}>
                 <Segmented<"same" | "own">
                   label="Service hours"
@@ -790,7 +799,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 <SameOrOwn label="Minimum notice" same={`Same · ${s.minNoticeHours} h`} value={d.minNoticeHours} fallback={String(s.minNoticeHours)} unit="h" onChange={(v) => set("minNoticeHours", v)} invalid={Boolean(shown.minNotice)} />
               </RuleRow>
               <RuleRow title="Luggage" line="Max bags per car comes from the car class. Golf bags count as 2.">
-                <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">
+                <span className="inline-flex h-8 items-center gap-1.5 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">
                   <IconBag className="size-3.5" />
                   From the car class
                 </span>
@@ -826,9 +835,9 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
           {/* ---- Publish ---- */}
           <div className={only("publish")}>
           <Card id="publish" title="Publish" icon={IconSend} sub={SECS[4].sub}>
-            <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-              <div className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
-                <span className="text-[calc(var(--aw-px)*13)] font-semibold">Status</span>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-md:grid-cols-1">
+              <div className="flex flex-col gap-2">
+                <BlockTitle title="Status" />
                 <span className={NOTE}>{saved.status === "PUBLISHED" ? "Published: on daytrip.ma, the link works." : "Draft: hidden on daytrip.ma and the link does not work yet."}</span>
                 <Segmented<TransferStatus>
                   label="Status"
@@ -841,8 +850,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                   className="self-start"
                 />
               </div>
-              <div className="flex min-w-0 flex-col gap-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
-                <span className="text-[calc(var(--aw-px)*13)] font-semibold">Booking link</span>
+              <div className="flex min-w-0 flex-col gap-2">
+                <BlockTitle title="Booking link" />
                 <span className={NOTE}>The Book button on daytrip.ma opens the form with this transfer.</span>
                 <span className="flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-muted/30 pr-1 pl-2.5">
                   <Truncate text={linkText} className={cn("min-w-0 flex-1 text-[calc(var(--aw-px)*12)]", link.urlFor(linkProduct) ? "font-mono" : "text-muted-foreground")} />
@@ -853,8 +862,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 </span>
               </div>
             </div>
-            <div className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
-              <span className="text-[calc(var(--aw-px)*13)] font-semibold">Before you publish</span>
+            <div className="flex flex-col gap-2">
+              <BlockTitle title="Before you publish" />
               <ul className="flex flex-col gap-1.5 text-[calc(var(--aw-px)*12.5)]">
                 {checklist.map((c) => (
                   <li key={c.text} className="flex items-center gap-2">
