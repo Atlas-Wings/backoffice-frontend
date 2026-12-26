@@ -100,8 +100,16 @@ export const codeFromName = (name: string) =>
     .slice(0, 24);
 
 /** GET /config/channels/stats: every channel, with totals and a zero-filled series. */
-export type StatPoint = { start: string; visits: number; requests: number };
-export type ChannelLine = { channelId: string; visits: number; requests: number; series: StatPoint[] };
+// Backend d60f7ec (design/channels/visits-contract.md): visits from the brand websites, requests = sent from
+// both forms, bookings (new) = those requests that became a booking (confirmed, assigned or done).
+// `bookings` may be missing until that server is live: read it as 0.
+export type StatPoint = { start: string; visits: number; requests: number; bookings?: number };
+export type ChannelLine = { channelId: string; visits: number; requests: number; bookings?: number; series: StatPoint[] };
+/** Bookings ÷ visits as "2.1%"; "–" when there are no visits, or fewer visits than bookings (older days have no visits yet). */
+export function bookedRate(visits: number, bookings: number): string {
+  if (!(visits > 0) || bookings > visits) return "–";
+  return `${((bookings / visits) * 100).toFixed(1)}%`;
+}
 export type ChannelStats = { from: string; to: string; bucket: "day" | "week"; channels: ChannelLine[] };
 
 /** GET /config/brands/stats?year=: requests per quarter for each brand (all 0 until Module 4). */

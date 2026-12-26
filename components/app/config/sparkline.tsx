@@ -25,7 +25,7 @@ const n = (v: number) => v.toLocaleString("en");
  * Visits sparkline (SPEC §6a): 1.5px accent line, a soft gradient under it, a
  * dot on the last point. Grey when the channel is inactive; a flat dashed line
  * when there are no visits. Hover a point (or focus it and use the arrows, or
- * tap on a phone) for "Wed 18 Nov 2026 · 229 visits · 9 requests".
+ * tap on a phone) for "Wed 18 Nov 2026 · 229 visits · 9 requests · 3 bookings" (bookings: Channels only).
  */
 export function Sparkline({
   points,
@@ -145,6 +145,12 @@ export function Sparkline({
               <i className={cn("size-2 rounded-[calc(var(--aw-px)*2)]", metric === "requests" ? "bg-primary ring-1 ring-background/70" : "bg-background/50")} />
               {n(p.requests)} {p.requests === 1 ? "request" : "requests"}
             </p>
+            {metric === "visits" && (
+              <p className="flex items-center gap-1.5">
+                <i className="size-2 rounded-[calc(var(--aw-px)*2)] bg-background ring-1 ring-background/70" />
+                {n(p.bookings ?? 0)} {(p.bookings ?? 0) === 1 ? "booking" : "bookings"}
+              </p>
+            )}
           </div>,
           document.body
         )}

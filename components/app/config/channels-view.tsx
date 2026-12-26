@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { DataTable } from "@/components/app/data-table/data-table";
@@ -12,7 +12,7 @@ import type { DataTableColumn } from "@/components/app/data-table/types";
 import { PageHeader } from "@/components/app/page-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { actionLogUrl, activePath, CHANNEL_MEMORY_DAYS, rangeLabel, rangeQuery, type Brand, type Channel, type ChannelLine, type ChannelStats, type DateRange } from "@/lib/config";
+import { actionLogUrl, activePath, bookedRate, CHANNEL_MEMORY_DAYS, rangeLabel, rangeQuery, type Brand, type Channel, type ChannelLine, type ChannelStats, type DateRange } from "@/lib/config";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { DateRangeChip, DateRangePhone } from "./date-range";
 import { useCanMany } from "@/components/app/permissions";
@@ -46,8 +46,12 @@ import {
 const FILTERS: FilterSpec<Channel>[] = [
   { id: "status", label: "Active", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: (c) => (c.active ? "on" : "off") },
 ];
-/** Visits → requests, as "6.8%". */
-const rate = (l: ChannelLine) => `${((l.requests / Math.max(1, l.visits)) * 100).toFixed(1)}%`;
+/** Bookings may be missing until the server sends them (= 0). */
+const booked = (l: ChannelLine | null | undefined) => l?.bookings ?? 0;
+/** "402 req. · 31 booked · 2.1%" under the visits (the rate is bookings ÷ visits; "–" without visits). Short: the cell is narrow. */
+const funnel = (l: ChannelLine) => `${count(l.requests)} req. · ${count(booked(l))} booked · ${bookedRate(l.visits, booked(l))}`;
+/** The short help of each number (owner). */
+const HELP = { visits: "Visits to the brand's website", requests: "Sent from the booking and transfer forms", bookings: "Confirmed bookings" } as const;
 function visitsBones(i: number, { compact }: { compact: boolean }) {
   return (
     <span className="flex items-center gap-3">
@@ -143,7 +147,7 @@ export function ChannelsView({
     {
       id: "visits",
       label: `Visits · ${rangeLabel(range)}`,
-      width: "300px",
+      width: "330px",
       sortable: true,
       sort: table.sortOf("visits"),
       cell: (c, { compact }) => {
@@ -155,7 +159,7 @@ export function ChannelsView({
           <TrendCell
             total={none ? null : count(line.visits)}
             empty="No visits yet"
-            sub={none ? "No visits in this period" : `${count(line.requests)} ${line.requests === 1 ? "request" : "requests"} · ${rate(line)}`}
+            sub={none ? (line.requests || booked(line) ? funnel(line) : "No visits in this period") : funnel(line)}
             compact={compact}
             chart={<Sparkline points={line.series} bucket={stats?.bucket ?? "day"} active={c.active} height={compact ? 22 : 30} label={`${c.name}: ${count(line.visits)} visits, ${rangeLabel(range)}`} />}
           />
@@ -238,13 +242,26 @@ export function ChannelsView({
               <dd>
                 <CodeChip code={c.code} />
               </dd>
-              <dt className="text-muted-foreground">Visits</dt>
+              {(
+                [
+                  ["Visits", "visits", statOf(c.id)?.visits ?? 0],
+                  ["Requests", "requests", statOf(c.id)?.requests ?? 0],
+                  ["Bookings", "bookings", booked(statOf(c.id))],
+                ] as const
+              ).map(([label, key, v]) => (
+                <Fragment key={key}>
+                  <dt className="self-start text-muted-foreground">{label}</dt>
+                  <dd className="min-w-0">
+                    <span className="tabular-nums">
+                      {count(v)} <span className="text-muted-foreground">· {rangeLabel(range)}</span>
+                    </span>
+                    <span className="block truncate text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] text-muted-foreground">{HELP[key]}</span>
+                  </dd>
+                </Fragment>
+              ))}
+              <dt className="text-muted-foreground">Booked</dt>
               <dd className="tabular-nums">
-                {count(statOf(c.id)?.visits ?? 0)} <span className="text-muted-foreground">· {rangeLabel(range)}</span>
-              </dd>
-              <dt className="text-muted-foreground">Requests</dt>
-              <dd className="tabular-nums">
-                {count(statOf(c.id)?.requests ?? 0)} <span className="text-muted-foreground">· {rangeLabel(range)}</span>
+                {bookedRate(statOf(c.id)?.visits ?? 0, booked(statOf(c.id)))} <span className="text-muted-foreground">· bookings ÷ visits</span>
               </dd>
             </dl>
           </section>
@@ -336,8 +353,10 @@ export function ChannelsView({
                   <span className="min-w-0 truncate text-muted-foreground tabular-nums">
                     {line && line.visits > 0 ? (
                       <>
-                        <b className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold text-foreground">{count(line.visits)}</b> visits
+                        <b className="text-[length:calc(calc(var(--aw-px)*13.5)*var(--aw-text-scale))] font-semibold text-foreground">{count(line.visits)}</b> visits · {count(line.requests)} req. · {count(booked(line))} booked
                       </>
+                    ) : line && (line.requests || booked(line)) ? (
+                      `No visits · ${count(line.requests)} req. · ${count(booked(line))} booked`
                     ) : (
                       "No visits yet"
                     )}
