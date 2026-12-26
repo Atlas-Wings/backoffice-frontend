@@ -560,7 +560,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             {/* The day-trip Info grid (owner): the fields left (2/3), the cover card and the photos right (1/3). */}
             <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
             <div className="flex min-w-0 flex-col gap-4">
-            <Field id="t-name" help="The customer sees this name on datetrip.ma and on the form." error={shown.name}>
+            <Field id="t-name" help="The customer sees this name on daytrip.ma and on the form." error={shown.name}>
               <LabelRow label="Name" htmlFor="t-name" aside={<span className={cn(NOTE, "tabular-nums")}>{d.name.length} / {TRANSFER_LIMITS.name}</span>} />
               <Input id="t-name" value={d.name} maxLength={TRANSFER_LIMITS.name} placeholder="e.g. Marrakech Airport ↔ Hotel transfer" aria-invalid={shown.name ? true : undefined} onChange={(e) => set("name", e.target.value)} />
             </Field>
@@ -829,7 +829,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
               <div className="flex flex-col gap-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
                 <span className="text-[calc(var(--aw-px)*13)] font-semibold">Status</span>
-                <span className={NOTE}>{saved.status === "PUBLISHED" ? "Published: on datetrip.ma, the link works." : "Draft: hidden on datetrip.ma and the link does not work yet."}</span>
+                <span className={NOTE}>{saved.status === "PUBLISHED" ? "Published: on daytrip.ma, the link works." : "Draft: hidden on daytrip.ma and the link does not work yet."}</span>
                 <Segmented<TransferStatus>
                   label="Status"
                   value={saved.status}
@@ -843,7 +843,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               </div>
               <div className="flex min-w-0 flex-col gap-2 rounded-[calc(var(--radius)*1.1)] border px-3.5 py-3">
                 <span className="text-[calc(var(--aw-px)*13)] font-semibold">Booking link</span>
-                <span className={NOTE}>The Book button on datetrip.ma opens the form with this transfer.</span>
+                <span className={NOTE}>The Book button on daytrip.ma opens the form with this transfer.</span>
                 <span className="flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-muted/30 pr-1 pl-2.5">
                   <Truncate text={linkText} className={cn("min-w-0 flex-1 text-[calc(var(--aw-px)*12)]", link.urlFor(linkProduct) ? "font-mono" : "text-muted-foreground")} />
                   <Button variant="ghost" size="sm" disabled={link.brandCount === 0} onClick={() => void link.copy(linkProduct)}>

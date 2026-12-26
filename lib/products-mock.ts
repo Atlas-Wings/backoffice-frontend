@@ -231,7 +231,7 @@ const put = (p: Product) => {
 export async function brands(): Promise<LinkBrand[]> {
   await wait(250);
   return [
-    { id: "b-1", publicId: "brand_k3m9x2pq", name: "Datetrip", websiteUrl: "https://datetrip.ma", active: true },
+    { id: "b-1", publicId: "brand_k3m9x2pq", name: "Daytrip", websiteUrl: "https://daytrip.ma", active: true },
     { id: "b-2", publicId: "brand_7hd2wq4n", name: "Atlas Wings", websiteUrl: "https://atlaswings.ma", active: true },
     { id: "b-3", publicId: "brand_old00001", name: "Old brand", websiteUrl: "https://old.example.com", active: false },
   ];
