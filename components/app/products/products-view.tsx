@@ -38,7 +38,7 @@ import { actionLogUrl } from "@/lib/config";
 import { destinationsApi, labelsApi } from "@/lib/labels";
 import { euro, pathText, productsApi, monthLine, type ProductRow, type ProductStatsLine } from "@/lib/products";
 import { Sparkline, TrendCell } from "@/components/app/config/sparkline";
-import { useBookingLink } from "./booking-link";
+import { useBookingLink, type LinkProduct } from "./booking-link";
 import { NewProductMenu } from "./new-product-menu";
 import { transferHref, transferLink } from "@/lib/transfer-products";
 import { IconCalendarB, IconLink, IconProducts, IconTick } from "./icons";
@@ -159,42 +159,31 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
   const link = useBookingLink(say, { preload: owner });
   // Owner: "Open booking form" (icon only; the tooltip shows the URL), in the table and on phone cards.
   // A transfer opens the Transfer form with its slug (Backend a8c7721); a draft one has no working link yet.
-  const linkButton = (p: ProductRow, phone = false) =>
-    p.type === "TRANSFER" ? (
-      p.slug ? (
-        <Tip label={`https://${transferLink(p.slug)}`}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Open the transfer form for ${p.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              window.open(`https://${transferLink(p.slug!)}`, "_blank", "noopener");
-            }}
-            className={cn("text-muted-foreground hover:text-foreground", phone && "size-10")}
-          >
-            <IconLink />
-          </Button>
-        </Tip>
-      ) : null
-    ) : (
-    <Tip label={link.urlFor(p.id) ?? "Open booking form"}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Open the booking form for ${p.name}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          void link.open(p);
-        }}
-        className={cn("text-muted-foreground hover:text-foreground", phone && "size-10")}
-      >
-        <IconLink />
-      </Button>
-    </Tip>
+  // A transfer opens the Transfer form with its slug and the brand (live bug: no brand = "not available").
+  const linkOf = (p: ProductRow): LinkProduct | null =>
+    p.type === "TRANSFER" ? (p.slug ? { id: p.id, name: p.name, active: p.active, link: (brand) => transferLink(p.slug!, brand) } : null) : p;
+  const linkButton = (p: ProductRow, phone = false) => {
+    const lp = linkOf(p);
+    if (!lp) return null;
+    const transfer = p.type === "TRANSFER";
+    return (
+      <Tip label={link.urlFor(lp) ?? (transfer ? "Open the transfer form" : "Open booking form")}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={transfer ? `Open the transfer form for ${p.name}` : `Open the booking form for ${p.name}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            void link.open(lp);
+          }}
+          className={cn("text-muted-foreground hover:text-foreground", phone && "size-10")}
+        >
+          <IconLink />
+        </Button>
+      </Tip>
     );
+  };
   /** A transfer opens its own page (the day-trip editor answers 409 wrong_product_type). */
   const editHref = (p: ProductRow) => (p.type === "TRANSFER" ? transferHref(p.id) : `/products/${p.id}`);
 
@@ -226,9 +215,9 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
 
   const menu = (p: ProductRow): MenuItem[] => [
     { label: "Edit", icon: <IconEdit />, onClick: () => router.push(editHref(p)) },
-    // Transfers: no calendar and no day-trip booking link (the transfer page has its own link).
+    // Transfers: no calendar; their booking link is the Transfer form's (slug + brand).
     ...(p.type === "TRANSFER" ? [] : [{ label: "Calendar", icon: <IconCalendarB />, onClick: () => router.push(`/products/${p.id}/calendar`) }]),
-    ...(owner && p.type !== "TRANSFER" ? [{ label: "Copy booking link", icon: <IconLink />, onClick: () => void link.copy(p) }] : []),
+    ...(owner && linkOf(p) ? [{ label: "Copy booking link", icon: <IconLink />, onClick: () => void link.copy(linkOf(p)!) }] : []),
     // Owner rule: no Delete anywhere in the back office; the Active switch turns a product off.
     { label: "Show in action log", icon: <IconLogB />, onClick: () => router.push(actionLogUrl(p.id)) },
   ];

@@ -16,9 +16,12 @@ import { bookingLink, productsApi, type LinkBrand } from "@/lib/products";
 import { IconLink } from "./icons";
 
 // "Copy booking link" (owner): the public form's link for one product, for a brand's website
-// (its Book button). One active brand: copied at once. Several: a small picker first.
+// (its Book button). One active brand: copied at once. Several: a small picker first. No active brand: said so.
+// Day trips: the booking form (bookingLink). Transfers pass `link` (the Transfer form with the slug and the brand).
 
-type LinkProduct = { id: string; name: string; active: boolean };
+export type LinkProduct = { id: string; name: string; active: boolean; /** The form's URL for a brand (default: the day-trip booking form). */ link?: (brandPublicId: string) => string; /** Why the form says "not available" while `active` is false (default: "… is off …"). */ offNote?: string };
+const offNote = (p: LinkProduct) => p.offNote ?? `${p.name} is off: the form says “not available” until you turn it on.`;
+const urlOf = (p: LinkProduct, brandPublicId: string) => (p.link ? p.link(brandPublicId) : bookingLink(brandPublicId, p.id));
 
 async function writeClipboard(text: string) {
   try {
@@ -77,7 +80,7 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
     brand: LinkBrand,
     many: boolean,
   ) => {
-    const url = bookingLink(brand.publicId, product.id);
+    const url = urlOf(product, brand.publicId);
     try {
       await writeClipboard(url);
     } catch {
@@ -92,8 +95,7 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
         `Link copied${forBrand}.`
       ) : (
         <>
-          Link copied{forBrand}. {product.name} is off: the form says &ldquo;not
-          available&rdquo; until you turn it on.
+          Link copied{forBrand}. {offNote(product)}
         </>
       ),
     );
@@ -117,8 +119,10 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
     setPick({ product, brands: list });
   };
 
-  /** The form's URL when there is one active brand (the tooltip); null = not loaded or several. */
-  const urlFor = (productId: string) => (known?.length === 1 ? bookingLink(known[0].publicId, productId) : null);
+  /** The form's URL when there is one active brand (the tooltip, the link card); null = not loaded, none or several. */
+  const urlFor = (product: LinkProduct) => (known?.length === 1 ? urlOf(product, known[0].publicId) : null);
+  /** The brands once loaded (null = not yet): the link card says "no active brand" or "pick one". */
+  const brandCount = known?.length ?? null;
   /** Owner: open the public booking form for the product in a new tab (several brands: pick one). */
   const open = async (product: LinkProduct) => {
     let list = known;
@@ -135,7 +139,7 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
     }
     if (!list.length) return setProblem({ text: "No active brand. Add a brand (or turn one on) in Configuration › Brands first." });
     if (list.length === 1) {
-      window.open(bookingLink(list[0].publicId, product.id), "_blank", "noopener,noreferrer");
+      window.open(urlOf(product, list[0].publicId), "_blank", "noopener,noreferrer");
       return;
     }
     setPick({ product, brands: list, mode: "open" });
@@ -197,7 +201,7 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
                     const p = pick.product;
                     const mode = pick.mode;
                     setPick(null);
-                    if (mode === "open") window.open(bookingLink(b.publicId, p.id), "_blank", "noopener,noreferrer");
+                    if (mode === "open") window.open(urlOf(p, b.publicId), "_blank", "noopener,noreferrer");
                     else void done(p, b, true);
                   }}
                   className="flex min-h-11 w-full items-center gap-3 rounded-(--radius-control) border px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
@@ -218,17 +222,14 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
             ))}
           </ul>
           {pick && !pick.product.active && (
-            <p className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
-              {pick.product.name} is off: the form says &ldquo;not
-              available&rdquo; until you turn it on.
-            </p>
+            <p className="text-[calc(var(--aw-px)*12)] text-muted-foreground">{offNote(pick.product)}</p>
           )}
         </DialogContent>
       </Dialog>
     </>
   );
 
-  return { copy, open, urlFor, dialog };
+  return { copy, open, urlFor, brandCount, dialog };
 }
 
 /**

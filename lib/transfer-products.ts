@@ -118,7 +118,10 @@ export const TRANSFER_PATHS = {
 };
 /** The transfer page of a saved transfer (the day-trip editor answers 409 wrong_product_type). */
 export const transferHref = (id: string) => `/products/transfer/${encodeURIComponent(id)}`;
-export const transferLink = (slug: string) => `transfer.atlaswings.ma/?p=${slug}`;
+/** The Transfer form (owner, live bug: the form needs the brand, else 400 brand_required). NEXT_PUBLIC_TRANSFER_FORM_URL overrides it. */
+export const TRANSFER_FORM_URL = (process.env.NEXT_PUBLIC_TRANSFER_FORM_URL || "https://transfer.atlaswings.ma").replace(/\/+$/, "");
+/** "https://transfer.atlaswings.ma/?p=<slug>&aw_brand=<brand publicId>". */
+export const transferLink = (slug: string, brandPublicId: string) => `${TRANSFER_FORM_URL}/?${new URLSearchParams({ p: slug, aw_brand: brandPublicId })}`;
 
 /** one way × 2 − the round-trip discount, rounded with the settings step (contract §3 "prices"). */
 export function autoRoundTrip(oneWay: number, discountPercent: number, step: number): number {

@@ -45,6 +45,7 @@ import { emptyZones, TransferZonesBlock, zoneProblems, zoneReasonKey, zonesBody,
 import { categoryOptions, useLoad } from "./parts";
 import { usePrefs } from "@/components/app/preferences-provider";
 import { EditorFrame, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
+import { useBookingLink, type LinkProduct } from "./booking-link";
 import { fileItems, ImageGallery } from "./image-gallery";
 import type { ImageItem } from "./product-model";
 
@@ -350,6 +351,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = (text: ReactNode) => setToast({ id: ++seq.current, text });
+  const link = useBookingLink(say, { preload: true });
   const s = o.defaults;
   const round: Round = { discount: s.roundTripDiscountPercent, step: s.roundingStep };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -432,6 +434,18 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   };
 
   const slug = d.slug ?? (slugify(d.name) || "your-transfer");
+  // The booking link (live bug: the Transfer form needs the brand): the day-trip link logic (booking-link.tsx):
+  // one active brand = its link; several = Copy asks which brand; none = said so.
+  const linkProduct: LinkProduct = {
+    id: d.id ?? "new",
+    name: d.name.trim() || "This transfer",
+    active: saved.status === "PUBLISHED",
+    offNote: "It is a draft: the form says “not available” until you publish it.",
+    link: (brand) => transferLink(slug, brand),
+  };
+  const linkText =
+    link.urlFor(linkProduct) ??
+    (link.brandCount === 0 ? "No active brand: add one in Configuration › Brands." : link.brandCount && link.brandCount > 1 ? `${link.brandCount} brands: Copy asks which brand's link.` : "Loading the brands…");
   const airport = o.airports.find((a) => a.id === d.route.airportId);
   const areaName = (id: string | null) => o.areas.find((a) => a.id === id)?.name ?? "";
   const areaOpts = o.areas.map((a) => ({ value: a.id, label: a.name }));
@@ -831,14 +845,8 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 <span className="text-[calc(var(--aw-px)*13)] font-semibold">Booking link</span>
                 <span className={NOTE}>The Book button on datetrip.ma opens the form with this transfer.</span>
                 <span className="flex h-9 min-w-0 items-center gap-2 rounded-lg border bg-muted/30 pr-1 pl-2.5">
-                  <Truncate text={transferLink(slug)} className="min-w-0 flex-1 font-mono text-[calc(var(--aw-px)*12)]" />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(`https://${transferLink(slug)}`).then(() => say("Link copied."), () => say("Could not copy the link."));
-                    }}
-                  >
+                  <Truncate text={linkText} className={cn("min-w-0 flex-1 text-[calc(var(--aw-px)*12)]", link.urlFor(linkProduct) ? "font-mono" : "text-muted-foreground")} />
+                  <Button variant="ghost" size="sm" disabled={link.brandCount === 0} onClick={() => void link.copy(linkProduct)}>
                     <IconCopy />
                     Copy
                   </Button>
@@ -882,6 +890,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
       <div className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),calc(var(--aw-px)*12))] backdrop-blur md:hidden [&>*]:flex-1">{actions}</div>
 
       <TableToast toast={toast} onClose={() => setToast(null)} />
+      {link.dialog}
       {leaving && (
         <ConfirmDialog
           open
