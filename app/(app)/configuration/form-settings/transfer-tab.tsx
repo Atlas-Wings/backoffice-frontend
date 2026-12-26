@@ -495,9 +495,6 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
       </Section>
 
       <Section id="tf-rules" title="Rules">
-        <Row label="Flight number for airport pickups" help="Required: the customer can't go on without it. Always optional when going to the airport." changed={ch("flightRequired")}>
-          <Sel id="tf-flight" label="Flight number for airport pickups" value={d.flightRequired ? "yes" : "no"} options={[{ value: "yes", label: "Required" }, { value: "no", label: "Optional" }]} onChange={(v) => set?.({ flightRequired: v === "yes" })} changed={ch("flightRequired")} bones={bones} w={140} />
-        </Row>
         <Row label="Free cancellation" help="Shown on the form and in the summary. Empty = no free cancellation." changed={ch("freeCancel")} below={err("freeCancel")}>
           <span className="flex items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:w-full">
             <span>Until</span>
@@ -518,10 +515,6 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
         <Row label="Intro text" help="Under the title on step 1." changed={ch("intro")} below={<>
           <TextArea id="tf-intro" label="Intro text" value={d.intro} max={TF_LIMITS.text} rows={2} placeholder="e.g. A fixed price for your trip, not a meter." onChange={(v) => set?.({ intro: v })} changed={ch("intro")} invalid={!!issues.intro} bones={bones} />
           {err("intro")}
-        </>} />
-        <Row label="Info box" help="Optional. A short note on top of the form, e.g. for a holiday." changed={ch("infoBox")} below={<>
-          <TextArea id="tf-info" label="Info box" value={d.infoBox} max={TF_LIMITS.text} rows={2} placeholder="e.g. On 31 Dec, book at least 24 hours before." onChange={(v) => set?.({ infoBox: v })} changed={ch("infoBox")} invalid={!!issues.infoBox} bones={bones} />
-          {err("infoBox")}
         </>} />
         <Row label="Thank-you message" help="On the “Request sent” page." changed={ch("thankYou")} below={<>
           <TextArea id="tf-thanks" label="Thank-you message" value={d.thankYou} max={TF_LIMITS.text} rows={2} placeholder="e.g. Thank you! We confirm by email or WhatsApp, usually within 1 hour." onChange={(v) => set?.({ thankYou: v })} changed={ch("thankYou")} invalid={!!issues.thankYou} bones={bones} />

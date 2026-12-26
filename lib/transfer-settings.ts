@@ -191,12 +191,14 @@ export type TransferDraft = {
   nightType: "percent" | "fixed";
   nightValue: string;
   extras: DExtra[];
+  /** Owner (26 Dec): the flight number is always optional for clients. Not edited here any more: the stored value is only carried back unchanged. */
   flightRequired: boolean;
   /** "" = no free cancellation. */
   freeCancel: string;
   /** Batch 11: the deposit rule. */
   pay: RuleDraft;
   intro: string;
+  /** Owner (26 Dec): the info box moved into each transfer product. Not edited here any more: the stored value is only carried back unchanged. */
   infoBox: string;
   thankYou: string;
   terms: string;
@@ -262,7 +264,7 @@ export const wholeOf = (v: string) => (/^\d{1,4}$/.test(v.trim()) ? Number(v) : 
 
 export function toTransferBody(d: TransferDraft) {
   const pin = (t: string) => parsePin(t) ?? { lat: 0, lng: 0 };
-  const texts = { intro: d.intro.trim(), infoBox: d.infoBox.trim(), thankYou: d.thankYou.trim(), termsLegalPageId: d.terms || null, trustLine: d.trustLine.trim() };
+  const texts = { intro: d.intro.trim(), infoBox: d.infoBox, thankYou: d.thankYou.trim(), termsLegalPageId: d.terms || null, trustLine: d.trustLine.trim() };
   return {
     version: TRANSFER_VERSION,
     general: { active: d.active, offMessage: d.offMessage.trim(), types: d.types, roundTrip: d.roundTrip, roundTripDiscountPercent: Number(d.discount), roundingStep: d.roundingStep },
@@ -389,7 +391,7 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
   const pay = ruleProblem(d.pay);
   if (pay) p.pay = pay;
   if (d.freeCancel.trim()) whole("freeCancel", d.freeCancel, TF_LIMITS.freeCancellationHours, "hours, or leave it empty");
-  for (const k of ["intro", "infoBox", "thankYou"] as const) if (d[k].trim().length > TF_LIMITS.text) p[k] = `Use ${TF_LIMITS.text} characters or fewer.`;
+  for (const k of ["intro", "thankYou"] as const) if (d[k].trim().length > TF_LIMITS.text) p[k] = `Use ${TF_LIMITS.text} characters or fewer.`;
   if (d.trustLine.trim().length > TF_LIMITS.trustLine) p.trustLine = `Use ${TF_LIMITS.trustLine} characters or fewer.`;
   if (d.active) {
     if (!Object.values(d.types).some(Boolean)) p.types = "Turn on at least 1 transfer type, or turn the form off.";
@@ -417,7 +419,6 @@ const SECTION_PATHS: Record<string, string> = {
   "rules.payment.depositValue": "pay",
   "rules.payment.allowFullPayment": "pay",
   "texts.intro": "intro",
-  "texts.infoBox": "infoBox",
   "texts.thankYou": "thankYou",
   "texts.trustLine": "trustLine",
   prices: "prices",
