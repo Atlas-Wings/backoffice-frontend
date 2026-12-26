@@ -198,6 +198,8 @@ const oldOfFrom = (p: Product) => {
 };
 const row = (p: Product): ProductRow => ({
   id: p.id,
+  // The car rides show as transfers in the list (the Type column).
+  type: p.id === "p-ess" || p.id === "p-city" || p.id === "p-rak" ? "TRANSFER" : "DAY_TRIP",
   name: p.name,
   overview: p.overview,
   categoryId: p.categoryId,

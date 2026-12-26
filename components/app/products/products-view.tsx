@@ -42,13 +42,19 @@ import { useBookingLink } from "./booking-link";
 import { NewProductMenu } from "./new-product-menu";
 import { transferHref, transferLink } from "@/lib/transfer-products";
 import { IconCalendarB, IconLink, IconProducts, IconTick } from "./icons";
-import { ColourDot, LabelChips } from "./labels";
+import { ColourDot, LabelChip, LabelChips } from "./labels";
 import { CategoryPath, PriceTag, Thumb, categoryOptions, insideIds, useLoad, useOptions } from "./parts";
 
 export const PRODUCTS_TITLE = "Products";
 export const PRODUCTS_DESCRIPTION = "What you sell: transfers, day trips, circuits. The booking forms use these settings.";
 
+/** Day trip or transfer (an older server leaves `type` out = a day trip). Badge = the label chip look. */
+const typeOf = (p: ProductRow) => (p.type === "TRANSFER" ? "transfer" : "day");
+const TYPE_BADGE = { day: { name: "Day trip", colour: "violet" }, transfer: { name: "Transfer", colour: "blue" } } as const;
+const TypeBadge = ({ p, className }: { p: ProductRow; className?: string }) => <LabelChip label={TYPE_BADGE[typeOf(p)]} className={className} />;
+
 const FILTERS: FilterSpec<ProductRow>[] = [
+  { id: "type", label: "Type", options: [{ value: "day", label: "Day trip" }, { value: "transfer", label: "Transfer" }], value: typeOf },
   { id: "status", label: "Active", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }], value: (p) => (p.active ? "on" : "off") },
 ];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -76,6 +82,7 @@ function requestBones(i: number, { compact }: { compact: boolean }) {
 const SORTS = {
   name: (p: ProductRow) => p.name,
   category: (p: ProductRow) => pathText(p.categoryPath),
+  type: (p: ProductRow) => typeOf(p),
   price: (p: ProductRow) => p.priceFrom ?? Number.MAX_SAFE_INTEGER,
   options: (p: ProductRow) => p.optionCount,
   // Unlimited (null) sorts last (the most seats).
@@ -262,6 +269,15 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
           </span>
         </span>
       ),
+    },
+    {
+      id: "type",
+      label: "Type",
+      width: "112px",
+      sortable: true,
+      sort: table.sortOf("type"),
+      cell: (p) => <TypeBadge p={p} />,
+      skeleton: (i) => <Bone w={i % 3 === 0 ? 58 : 52} h={20} r={6} />,
     },
     {
       id: "category",
@@ -562,7 +578,10 @@ export function ProductsView({ loading: forceLoading, owner = false }: { loading
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="line-clamp-2 leading-snug">{p.name}</span>
                   <CategoryPath parts={p.categoryPath} className="text-xs font-normal" />
-                  {Boolean(p.labels?.length) && <LabelChips labels={p.labels} max={3} className="mt-0.5 font-normal" />}
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1 font-normal">
+                    <TypeBadge p={p} />
+                    {Boolean(p.labels?.length) && <LabelChips labels={p.labels} max={2} className="min-w-0" />}
+                  </span>
                 </span>
               </>
             ),
