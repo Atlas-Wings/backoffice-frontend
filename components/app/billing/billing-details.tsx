@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/api";
 import { peopleText } from "@/lib/bookings";
-import { billingApi, docMoney, issuedText, openPdf, type BillingDoc, type BillingDocument, type BillingRow } from "@/lib/billing";
+import { billingApi, docMoney, issuedText, openPdf, type BillingDoc, type BillingVersion, type BillingDocument, type BillingRow } from "@/lib/billing";
+import { useCanInvoice } from "./doc-links";
+import { DocEditor } from "./doc-editor";
 import { cn } from "@/lib/utils";
-import { IconDownloadDoc, IconInvoice, IconReceipt, IconView } from "./icons";
+import { IconDownloadDoc, IconEditDoc, IconInvoice, IconReceipt, IconView } from "./icons";
 
 // The Users / Promo codes opened row's look: small caps heads, a label/value grid.
 const HEAD = "mb-1.5 flex items-baseline justify-between text-[length:calc(calc(var(--aw-px)*11)*var(--aw-text-scale))] font-semibold tracking-[0.04em] text-muted-foreground uppercase";
@@ -111,12 +113,171 @@ export function BillingDocSkeleton({ stacked }: { stacked?: boolean }) {
   );
 }
 
-/** The document: header (type, number, issued, PDF buttons, room for Edit later), who / what on the left, lines + totals on the right. */
-function DocumentView({ d, short, stacked }: { d: BillingDocument; short: BillingDoc; stacked?: boolean }) {
+/** GET …/history, again after each save (`version`). */
+function useHistory(id: string, version: number) {
+  const [state, setState] = useState<{ key: string; list: BillingVersion[] | null; error: string | null } | null>(null);
+  const key = `${id}|${version}`;
+  useEffect(() => {
+    let alive = true;
+    billingApi.history(id).then(
+      (list) => alive && setState({ key, list, error: null }),
+      (e) => alive && setState({ key, list: null, error: errorMessage(e) })
+    );
+    return () => {
+      alive = false;
+    };
+  }, [id, key]);
+  return state && state.key === key ? state : null;
+}
+
+const whenFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Casablanca" });
+/** The contract's field names, in words. */
+const FIELD: Record<string, string> = {
+  number: "Number",
+  "client.name": "Client name",
+  "client.company": "Company",
+  "client.address": "Address",
+  "client.taxId": "ICE / tax ID",
+  "client.email": "Email",
+  "client.phone": "Phone",
+  currency: "Currency",
+  lines: "Lines",
+  "tax.rate": "TVA rate",
+  "tax.mode": "TVA",
+  notes: "Notes",
+  "exchange.rate": "Exchange rate",
+  "exchange.mode": "Rate",
+};
+const MODE_TEXT: Record<string, string> = { INCLUDED: "included in the price", ADDED: "added on top", AUTO: "today's rate", RATE: "rate typed", MANUAL: "MAD prices typed" };
+type HistLine = { label?: string; quantity?: number; unitPrice?: number };
+/** A history value as short text: the lines as "2 × Adult at 20.00; …", the rest as is. */
+function valueText(field: string, v: unknown): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  if (field === "lines" && Array.isArray(v)) return (v as HistLine[]).map((l) => `${l.quantity ?? "?"} × ${l.label ?? ""} at ${typeof l.unitPrice === "number" ? l.unitPrice.toFixed(2) : "?"}`).join("; ");
+  if (field === "tax.rate") return `${String(v)}%`;
+  if (typeof v === "string" && MODE_TEXT[v]) return MODE_TEXT[v];
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+/** History (owner): one entry per saved version, newest first: when · who · version, then "Field: before → after". */
+function History({ id, version }: { id: string; version: number }) {
+  const h = useHistory(id, version);
+  const count = h?.list?.length ?? 0;
+  return (
+    <section aria-label="History" aria-busy={!h || undefined} className="min-w-0 border-t pt-3 text-xs">
+      <h3 className={HEAD}>{count > 0 ? `History · ${count} ${count === 1 ? "edit" : "edits"}` : "History"}</h3>
+      {!h ? (
+        <ul className="flex flex-col gap-2" aria-hidden>
+          {[0, 1].map((i) => (
+            <li key={i} className="flex flex-col gap-1">
+              <Bone w={150} h={9} />
+              <Bone w={260 - i * 60} />
+            </li>
+          ))}
+        </ul>
+      ) : h.error ? (
+        <p className="text-destructive">Could not load the history: {h.error}</p>
+      ) : !count ? (
+        <p className="text-muted-foreground">No edits yet. The document is as it was issued (version 1).</p>
+      ) : (
+        <ol className="flex flex-col">
+          {h.list!.map((v) => (
+            <li key={v.version} className="flex flex-col gap-1 border-b border-border/60 py-1.5 last:border-b-0">
+              <span className={SMALL}>
+                {whenFmt.format(new Date(v.at))}
+                {v.by && ` · ${v.by.name}`} · version {v.version}
+              </span>
+              <ul className="flex flex-col gap-0.5">
+                {v.changes.map((c, i) => {
+                  const before = valueText(c.field, c.before);
+                  const after = valueText(c.field, c.after);
+                  return (
+                    <li key={i} className="grid grid-cols-[calc(var(--aw-px)*96)_minmax(0,1fr)] gap-x-2.5">
+                      <span className="text-muted-foreground">{FIELD[c.field] ?? c.field}</span>
+                      <span className="min-w-0 break-words">
+                        <span className="text-muted-foreground line-through decoration-muted-foreground/50">{before ?? "empty"}</span>
+                        <span className="px-1 text-muted-foreground" aria-label="changed to">
+                          →
+                        </span>
+                        <span className="font-medium">{after ?? "empty"}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The document: header (type, number, issued, Edit for the owner, PDF buttons), who / what on the left, lines +
+ * totals on the right, then its History. Edit switches it to the edit form (Save / Cancel); no Delete.
+ */
+function DocumentView({ d: first, short, stacked, onChanged }: { d: BillingDocument; short: BillingDoc; stacked?: boolean; onChanged?: () => void }) {
+  const [d, setD] = useState(first);
+  const [editing, setEditing] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [saved, setSaved] = useState(false);
+  const canEdit = useCanInvoice();
   const kind = d.type === "INVOICE" ? "invoice" : "receipt";
+  const xc = d.currency === "MAD" ? (d.document?.exchange ?? null) : null;
   const m = (n: number) => docMoney(n, d.currency);
   const gone = d.booking.status === null;
   const LINE = cn("grid gap-x-3", stacked ? "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*36)_calc(var(--aw-px)*80)]" : "grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*40)_calc(var(--aw-px)*84)_calc(var(--aw-px)*88)]");
+  const tripPart = (
+      <section aria-label="Trip" className="min-w-0">
+        <h3 className={HEAD}>Trip</h3>
+        <dl className={KV}>
+          <Field label="Booking">
+            {gone ? (
+              <span className="font-mono font-semibold">{d.booking.reference}</span>
+            ) : (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <Link href={`/bookings/${encodeURIComponent(d.booking.id)}`} className="rounded-sm font-mono font-semibold tracking-[0.02em] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                  {d.booking.reference}
+                </Link>
+                {d.booking.status && <StatusPill status={d.booking.status} />}
+              </span>
+            )}
+          </Field>
+          <Field label="Product">{d.trip.product}</Field>
+          <Field label="Option">{d.trip.option}</Field>
+          <Field label="Date">
+            <span className="tabular-nums">
+              {tripDay(d.trip.date)}
+              {d.trip.startTime && ` · ${d.trip.startTime}`}
+            </span>
+          </Field>
+          <Field label="People">{d.trip.people.length ? peopleText(d.trip.people) : null}</Field>
+          <Field label="Pickup">{d.trip.pickup}</Field>
+          <Field label="Drop-off">{d.trip.dropoff}</Field>
+          <Field label="Brand">{d.brand?.name}</Field>
+        </dl>
+      </section>
+  );
+  if (editing)
+    return (
+      <div className="flex min-w-0 flex-col gap-3">
+        <DocEditor
+          d={d}
+          trip={tripPart}
+          stacked={stacked}
+          key={d.version ?? 1}
+          onCancel={() => setEditing(false)}
+          onReload={() => void billingApi.document(d.id).then(setD, () => undefined)}
+          onSaved={(next) => {
+            setD(next);
+            setEditing(false);
+            setSaved(true);
+            setVersion((v) => v + 1);
+            onChanged?.();
+          }}
+        />
+      </div>
+    );
   return (
     <article aria-label={`${d.type === "INVOICE" ? "Invoice" : "Receipt"} ${d.number}`} className="flex min-w-0 flex-col gap-3">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -129,13 +290,24 @@ function DocumentView({ d, short, stacked }: { d: BillingDocument; short: Billin
           </span>
         </span>
         {(gone || d.booking.status === "CANCELLED") && <span className={SMALL}>{gone ? "The booking was deleted. The document stays." : "Booking cancelled. The document stays."}</span>}
-        {/* The actions bar: Edit (later, owner) goes first here. No Delete: documents are never deleted. */}
+        {saved && (
+          <span role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Saved.
+          </span>
+        )}
+        {/* The actions bar: Edit (owner) first, then the PDF. No Delete: documents are never deleted. */}
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Button variant="outline" size="sm" onClick={() => openPdf(short)} aria-label={`View ${kind} ${d.number}`}>
+          {canEdit && (
+            <Button variant="outline" size="sm" onClick={() => (setEditing(true), setSaved(false))} aria-label={`Edit ${kind} ${d.number}`}>
+              <IconEditDoc />
+              Edit
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => openPdf({ ...short, number: d.number })} aria-label={`View ${kind} ${d.number}`}>
             <IconView />
             View
           </Button>
-          <Button variant="outline" size="sm" onClick={() => openPdf(short, true)}>
+          <Button variant="outline" size="sm" onClick={() => openPdf({ ...short, number: d.number }, true)}>
             <IconDownloadDoc />
             {stacked ? "PDF" : "Download PDF"}
           </Button>
@@ -161,47 +333,30 @@ function DocumentView({ d, short, stacked }: { d: BillingDocument; short: Billin
             <h3 className={HEAD}>Customer</h3>
             <dl className={KV}>
               <Field label="Name">{d.customer.name}</Field>
+              <Field label="Company">{d.document?.client.company}</Field>
+              <Field label="ICE / tax ID">{d.document?.client.taxId && <span className="tabular-nums">{d.document.client.taxId}</span>}</Field>
               <Field label="Email">{d.customer.email}</Field>
               <Field label="Phone">{d.customer.phone && <span className="tabular-nums">{d.customer.phone}</span>}</Field>
-              <Field label="Address">{d.customer.address}</Field>
+              <Field label="Address">{d.customer.address && <span className="whitespace-pre-line">{d.customer.address}</span>}</Field>
               <Field label="Country">{d.customer.country}</Field>
             </dl>
           </section>
-          <section aria-label="Trip" className="min-w-0">
-            <h3 className={HEAD}>Trip</h3>
-            <dl className={KV}>
-              <Field label="Booking">
-                {gone ? (
-                  <span className="font-mono font-semibold">{d.booking.reference}</span>
-                ) : (
-                  <span className="inline-flex flex-wrap items-center gap-2">
-                    <Link href={`/bookings/${encodeURIComponent(d.booking.id)}`} className="rounded-sm font-mono font-semibold tracking-[0.02em] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
-                      {d.booking.reference}
-                    </Link>
-                    {d.booking.status && <StatusPill status={d.booking.status} />}
-                  </span>
-                )}
-              </Field>
-              <Field label="Product">{d.trip.product}</Field>
-              <Field label="Option">{d.trip.option}</Field>
-              <Field label="Date">
-                <span className="tabular-nums">
-                  {tripDay(d.trip.date)}
-                  {d.trip.startTime && ` · ${d.trip.startTime}`}
-                </span>
-              </Field>
-              <Field label="People">{d.trip.people.length ? peopleText(d.trip.people) : null}</Field>
-              <Field label="Pickup">{d.trip.pickup}</Field>
-              <Field label="Drop-off">{d.trip.dropoff}</Field>
-              <Field label="Brand">{d.brand?.name}</Field>
-            </dl>
-          </section>
+          {tripPart}
         </div>
         <section aria-label="Lines and totals" className="min-w-0">
           <h3 className={HEAD}>
             Lines
-            <span className="font-normal tracking-normal normal-case">{d.currency} · prices include tax</span>
+            <span className="font-normal tracking-normal normal-case">
+              {d.currency} · {d.document?.tax.mode === "ADDED" ? "TVA added on top" : "prices include TVA"}
+            </span>
           </h3>
+          {xc && (
+            <p className={cn(SMALL, "-mt-0.5 mb-1.5 tabular-nums")}>
+              {xc.mode === "MANUAL" ? "MAD prices typed by hand" : `1 EUR = ${xc.rate} MAD`}
+              {xc.rateDate && ` · ${issuedText(`${xc.rateDate}T12:00:00Z`)}`}
+              {xc.mode === "AUTO" ? (xc.source ? ` · ${xc.source}` : "") : xc.mode === "RATE" ? " · rate typed by hand" : ""}
+            </p>
+          )}
           {/* Divs, not a <table>: the Billing table's cell styles must not reach this one.
               The last line has no bottom line: the Total's own line is the only one under it (owner). */}
           <div role="table" aria-label="Lines" className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
@@ -250,20 +405,24 @@ function DocumentView({ d, short, stacked }: { d: BillingDocument; short: Billin
           <dl className="mt-2 ml-auto grid w-full max-w-[calc(var(--aw-px)*300)] grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] [&>dd]:text-right [&>dd]:tabular-nums">
             {d.discount && (
               <>
-                <dt className="text-muted-foreground">Subtotal</dt>
+                <dt className="text-muted-foreground">Lines</dt>
                 <dd>{m(d.subtotal)}</dd>
                 <dt className="text-muted-foreground">Discount{d.discount.code && <span className="font-mono"> · {d.discount.code}</span>}</dt>
                 <dd className="text-emerald-700 dark:text-emerald-400">−{m(d.discount.amount)}</dd>
               </>
             )}
-            <dt className="border-t pt-1 font-semibold">Total</dt>
-            <dd className="border-t pt-1 font-semibold">{m(d.total)}</dd>
+            {/* HT / TVA / TTC (owner): HT from the server, or the total minus the TVA. */}
             {d.tax != null && (
               <>
-                <dt className="text-muted-foreground">Of which TVA{d.taxRate != null && ` ${d.taxRate}%`}</dt>
-                <dd className="text-muted-foreground">{m(d.tax)}</dd>
+                <dt className="text-muted-foreground">Total excl. TVA (HT)</dt>
+                <dd>{m(d.totals?.ht ?? d.total - d.tax)}</dd>
+                <dt className="text-muted-foreground">TVA{d.taxRate != null && ` ${d.taxRate}%`}</dt>
+                <dd>{m(d.tax)}</dd>
               </>
             )}
+            <dt className="border-t pt-1 font-semibold">Total (TTC)</dt>
+            <dd className="border-t pt-1 font-semibold">{m(d.total)}</dd>
+            {d.totals?.amountInWords && <dd className={cn(SMALL, "col-span-2 -mt-0.5 text-right! italic")}>{d.totals.amountInWords}</dd>}
             <dt className="text-muted-foreground">Paid</dt>
             <dd>{m(d.paid)}</dd>
             <dt className={d.due > 0 ? "font-medium" : "text-muted-foreground"}>Left to pay</dt>
@@ -286,18 +445,25 @@ function DocumentView({ d, short, stacked }: { d: BillingDocument; short: Billin
               </ul>
             </div>
           )}
+          {d.document?.notes && (
+            <div className="mt-3">
+              <h3 className={HEAD}>Notes</h3>
+              <p className="text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] whitespace-pre-line">{d.document.notes}</p>
+            </div>
+          )}
         </section>
       </div>
+      <History id={d.id} version={version} />
     </article>
   );
 }
 
 /**
  * The opened Billing row (owner: like Users and Promo codes, the row's arrow opens it): the booking's
- * documents, Invoice / Receipt to switch when it has both. Read only for now; the header keeps room for
- * Edit (invoice number, client, currency, TVA, lines, dates: rules to come). `stacked` = phones.
+ * documents, Invoice / Receipt to switch when it has both. The owner can Edit each one here (no other page);
+ * `onChanged` = after a save (the list reloads: the number may have changed). `stacked` = phones.
  */
-export function BillingDetails({ row, stacked }: { row: BillingRow; stacked?: boolean }) {
+export function BillingDetails({ row, stacked, onChanged }: { row: BillingRow; stacked?: boolean; onChanged?: () => void }) {
   const [kind, setKind] = useState<Kind>(row.invoice ? "invoice" : "receipt");
   const short = kind === "invoice" ? (row.invoice ?? row.receipt) : (row.receipt ?? row.invoice);
   const { loaded, retry } = useDocument(short?.id ?? null);
@@ -333,7 +499,7 @@ export function BillingDetails({ row, stacked }: { row: BillingRow; stacked?: bo
           </Button>
         </div>
       ) : (
-        <DocumentView d={loaded.doc} short={short} stacked={stacked} />
+        <DocumentView key={loaded.doc.id} d={loaded.doc} short={short} stacked={stacked} onChanged={onChanged} />
       )}
     </div>
   );

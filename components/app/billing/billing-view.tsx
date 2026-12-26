@@ -337,7 +337,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
           {fieldSwitch(true)}
           {invoiceChip("invoice-phone")}
         </div>
-        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} />}</BusyList>
+        <BusyList busy={Boolean(data) && !failed && shownKey !== queryKey}>{message ?? <BillingCards rows={rows} canCreate={canCreate} onCreate={setMaking} onChanged={() => void load()} />}</BusyList>
         {data && data.totalItems > BILLING_PAGE_SIZE && pager}
       </div>
       <div className="flex min-h-0 flex-1 flex-col max-md:hidden">
@@ -350,7 +350,7 @@ export function BillingView({ loading }: { loading?: boolean }) {
           rowKey={(r) => r.booking.id}
           message={message}
           rowFaded={(r) => r.booking.status === "CANCELLED"}
-          renderDetails={renderDetails}
+          renderDetails={(r) => <BillingDetails row={r} onChanged={() => void load()} />}
           rowClickOpens
           filters={
             <>
@@ -381,12 +381,8 @@ export function BillingView({ loading }: { loading?: boolean }) {
   );
 }
 
-function renderDetails(r: BillingRow) {
-  return <BillingDetails row={r} />;
-}
-
 /** Phones: one card per booking; "Details" opens its documents under it. */
-function BillingCards({ rows, canCreate, onCreate }: { rows: BillingRow[] | null; canCreate: boolean; onCreate: (r: BillingRow) => void }) {
+function BillingCards({ rows, canCreate, onCreate, onChanged }: { rows: BillingRow[] | null; canCreate: boolean; onCreate: (r: BillingRow) => void; onChanged: () => void }) {
   const [opened, setOpened] = useState<string | null>(null);
   if (!rows)
     return (
@@ -444,7 +440,7 @@ function BillingCards({ rows, canCreate, onCreate }: { rows: BillingRow[] | null
             </button>
             {open && (
               <div className="border-t">
-                <BillingDetails row={r} stacked />
+                <BillingDetails row={r} stacked onChanged={onChanged} />
               </div>
             )}
           </li>

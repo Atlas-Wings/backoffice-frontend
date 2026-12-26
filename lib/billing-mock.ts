@@ -6,7 +6,7 @@ import { ApiError } from "./api";
 import type { Booking } from "./bookings";
 import { billingBookings } from "./bookings-mock";
 // Types only: a value import of ./billing would loop (bookings → bookings-mock → here → billing → bookings).
-import type { BillingDoc, BillingDocType, BillingDocument, BillingLine, BillingPage, BillingQuery, BillingRow, BookingBilling } from "./billing";
+import type { BillingChange, BillingClient, BillingDoc, BillingDocEdit, BillingDocType, BillingDocument, BillingExchange, BillingLine, BillingPage, BillingQuery, BillingRow, BillingVersion, BookingBilling, ExchangeRate, TaxMode } from "./billing";
 
 const wait = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 const clone = <T,>(x: T): T => structuredClone(x);
@@ -14,7 +14,9 @@ const yearOf = (iso: string) => Number(new Intl.DateTimeFormat("en-CA", { timeZo
 const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Casablanca" }).format(new Date(iso));
 
 type Snapshot = Omit<BillingDocument, "id" | "type" | "number" | "issuedAt" | "issuedBy" | "source">;
-type Doc = BillingDoc & { type: BillingDocType; bookingId: string; source: BillingDocument["source"]; snapshot: Snapshot };
+/** The current version after edits (design/billing-edit/contract.md): the snapshot stays the original. */
+type Data = { number: string; client: BillingClient; currency: "EUR" | "MAD"; lines: { label: string; quantity: number; unitPrice: number; unitPriceEur: number | null }[]; tax: { rate: number; mode: TaxMode }; notes: string | null; exchange: BillingExchange | null };
+type Doc = BillingDoc & { type: BillingDocType; bookingId: string; source: BillingDocument["source"]; snapshot: Snapshot; current?: { data: Data; version: number; at: string }; history?: BillingVersion[] };
 
 const DOCS: Doc[] = [];
 const counters = new Map<string, number>();
@@ -136,23 +138,64 @@ export async function createInvoice(bookingId: string): Promise<BillingDoc> {
   return short(d)!;
 }
 
-/** GET /billing/documents/{id}: the snapshot; the booking's status is today's (null when it is gone). */
+/** GET /billing/documents/{id}: the current version (or the snapshot when never edited); the booking's status is today's. */
 export async function document(id: string): Promise<BillingDocument> {
   await wait(260);
   sync();
   const d = DOCS.find((x) => x.id === id);
   if (!d) throw new ApiError(404, "document_not_found", "This document was not found.");
+  return clone(viewOf(d));
+}
+
+function viewOf(d: Doc): BillingDocument {
   const now = billingBookings().find((b) => b.id === d.bookingId);
-  return clone({
-    id: d.id,
-    type: d.type,
-    number: d.number,
-    issuedAt: d.issuedAt,
-    issuedBy: d.type === "INVOICE" ? { id: "u-owner", name: "Owner" } : null,
-    source: d.source,
-    ...d.snapshot,
-    booking: { ...d.snapshot.booking, status: now ? now.status : null },
-  });
+  const s = d.snapshot;
+  const head = { id: d.id, type: d.type, number: d.number, issuedAt: d.issuedAt, issuedBy: d.type === "INVOICE" ? { id: "u-owner", name: "Owner" } : null, source: d.source };
+  const booking = { ...s.booking, status: now ? now.status : null };
+  if (!d.current) {
+    // Never edited: `document` from what was issued (TVA included; the promo as a negative line).
+    const lines = [
+      ...s.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPrice, total: l.total })),
+      ...(s.discount ? [{ label: `Discount${s.discount.code ? ` ${s.discount.code}` : ""}`, quantity: 1, unitPrice: -s.discount.amount, unitPriceEur: -s.discount.amount, total: -s.discount.amount }] : []),
+    ];
+    const ht = r2(s.total - (s.tax ?? 0));
+    return {
+      ...head,
+      ...s,
+      booking,
+      version: 1,
+      edited: false,
+      updatedAt: null,
+      document: { number: d.number, client: { name: s.customer.name, company: null, address: s.customer.address, taxId: null, email: s.customer.email, phone: s.customer.phone }, currency: s.currency, lines, tax: { rate: s.taxRate ?? 0, mode: "INCLUDED" }, notes: null, exchange: null },
+      totals: { ht, tva: s.tax ?? 0, ttc: s.total, paid: s.paid, due: s.due, amountInWords: inWords(s.total, s.currency) },
+    };
+  }
+  const c = d.current.data;
+  const lines = c.lines.map((l) => ({ ...l, total: r2(l.quantity * l.unitPrice) }));
+  const t = totalsOf(lines.map((l) => l.total), c.tax.rate, c.tax.mode);
+  const paid = r2(s.paid * (c.currency === "MAD" ? (c.exchange?.rate ?? 1) : 1));
+  const due = r2(Math.max(0, t.ttc - paid));
+  return {
+    ...head,
+    ...s,
+    number: c.number,
+    booking,
+    customer: { name: c.client.name ?? "", email: c.client.email, phone: c.client.phone, address: c.client.address, country: s.customer.country },
+    lines: lines.map((l) => ({ label: l.label, detail: null, quantity: l.quantity, unitPrice: l.unitPrice, total: l.total, unitPriceEur: l.unitPriceEur })),
+    currency: c.currency,
+    subtotal: t.ttc,
+    discount: null,
+    taxRate: c.tax.rate,
+    tax: t.tva,
+    total: t.ttc,
+    paid,
+    due,
+    version: d.current.version,
+    edited: true,
+    updatedAt: d.current.at,
+    document: { ...c, lines },
+    totals: { ht: t.ht, tva: t.tva, ttc: t.ttc, paid, due, amountInWords: inWords(t.ttc, c.currency) },
+  };
 }
 
 // ---------------- a small PDF made in the browser (mock only) ----------------
@@ -206,4 +249,142 @@ export function pdfUrl(doc: BillingDoc): string {
     { text: "Mock document (no backend).", size: 8, gap: 40 },
   ]);
   return URL.createObjectURL(blob);
+}
+
+// ---------------- edit (design/billing-edit/contract.md): versions + history; the original stays ----------------
+
+const RATE = 10.8537;
+const todayKey = () => dayOf(new Date().toISOString());
+/** GET /billing/exchange-rate (mock: today's ExchangeRate-API rate, cached). */
+export async function rate(): Promise<ExchangeRate> {
+  await wait(160);
+  return { rate: RATE, rateDate: todayKey(), source: "open.er-api.com", fetchedAt: new Date().toISOString(), stale: false, message: null, attribution: { text: "Rates By Exchange Rate API", url: "https://www.exchangerate-api.com" } };
+}
+
+export async function history(id: string): Promise<BillingVersion[]> {
+  await wait(200);
+  const d = DOCS.find((x) => x.id === id);
+  if (!d) throw new ApiError(404, "document_not_found", "This document was not found.");
+  return clone(d.history ?? []);
+}
+
+function totalsOf(lineTotals: number[], taxRate: number, mode: TaxMode) {
+  const sum = r2(lineTotals.reduce((n, x) => n + r2(x), 0));
+  if (mode === "ADDED") {
+    const tva = r2((sum * taxRate) / 100);
+    return { ht: sum, tva, ttc: r2(sum + tva) };
+  }
+  const ht = r2((sum * 100) / (100 + taxRate));
+  return { ht, tva: r2(sum - ht), ttc: sum };
+}
+
+// French words for an amount (the PDF's "arrêté à la somme de …"): whole units + centimes.
+const UNITS = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize"];
+const TENS = ["", "dix", "vingt", "trente", "quarante", "cinquante", "soixante", "soixante", "quatre-vingt", "quatre-vingt"];
+function under100(n: number): string {
+  if (n <= 16) return UNITS[n];
+  if (n < 20) return `dix-${UNITS[n - 10]}`;
+  const t = Math.floor(n / 10);
+  let u = n % 10;
+  if (t === 7 || t === 9) u += 10;
+  const head = TENS[t];
+  if (u === 0) return t === 8 ? "quatre-vingts" : head;
+  if ((u === 1 || u === 11) && t < 8) return `${head} et ${UNITS[u]}`;
+  return `${head}-${under100(u)}`;
+}
+function under1000(n: number): string {
+  const h = Math.floor(n / 100);
+  const r = n % 100;
+  const head = h === 0 ? "" : h === 1 ? "cent" : `${UNITS[h]} cent${r === 0 ? "s" : ""}`;
+  return [head, r ? under100(r) : ""].filter(Boolean).join(" ");
+}
+function words(n: number): string {
+  if (n === 0) return "zéro";
+  const parts: string[] = [];
+  const m = Math.floor(n / 1_000_000);
+  const k = Math.floor((n % 1_000_000) / 1000);
+  const r = n % 1000;
+  if (m) parts.push(`${m === 1 ? "un" : under1000(m)} million${m > 1 ? "s" : ""}`);
+  if (k) parts.push(k === 1 ? "mille" : `${under1000(k)} mille`);
+  if (r) parts.push(under1000(r));
+  return parts.join(" ");
+}
+function inWords(amount: number, currency: "EUR" | "MAD"): string {
+  const whole = Math.floor(Math.abs(amount));
+  const cents = Math.round((Math.abs(amount) - whole) * 100);
+  const unit = currency === "MAD" ? (whole > 1 ? "dirhams" : "dirham") : whole > 1 ? "euros" : "euro";
+  const text = `${words(whole)} ${unit}${cents ? ` et ${words(cents)} centime${cents > 1 ? "s" : ""}` : ""}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** PUT /billing/documents/{id}: the contract's checks; a new version + one history row (nothing changed: same version). */
+export async function update(id: string, body: BillingDocEdit): Promise<BillingDocument> {
+  await wait(420);
+  const d = DOCS.find((x) => x.id === id);
+  if (!d) throw new ApiError(404, "document_not_found", "This document was not found.");
+  const current = viewOf(d);
+  if (body.version !== current.version) throw new ApiError(409, "version_conflict", "Someone saved this document first. Read it again.");
+  const reasons: string[] = [];
+  const number = body.number.trim();
+  if (!/^[A-Za-z0-9\-/.]{1,20}$/.test(number)) reasons.push("number: 1 to 20 characters: letters, digits, - / .");
+  else if (DOCS.some((x) => x.id !== id && x.type === d.type && (x.current?.data.number ?? x.number).toUpperCase() === number.toUpperCase())) reasons.push(`number: already used by another ${d.type === "INVOICE" ? "invoice" : "receipt"}`);
+  if (body.client.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.client.email)) reasons.push("client.email: a valid email");
+  if (body.lines.length < 1 || body.lines.length > 50) reasons.push("lines: 1 to 50");
+  body.lines.forEach((l, i) => {
+    if (!l.label.trim() || l.label.length > 200) reasons.push(`lines[${i}].label: 1 to 200 characters`);
+    if (!(l.quantity > 0 && l.quantity <= 9999) || Math.round(l.quantity * 100) !== l.quantity * 100) reasons.push(`lines[${i}].quantity: more than 0, at most 9999, 2 decimals`);
+    if (!(l.unitPrice >= -1_000_000 && l.unitPrice <= 1_000_000)) reasons.push(`lines[${i}].unitPrice: -1 000 000 to 1 000 000`);
+  });
+  if (!(body.tax.rate >= 0 && body.tax.rate <= 100)) reasons.push("tax.rate: 0 to 100, 2 decimals at most");
+  if (body.currency === "MAD" && !body.exchange) reasons.push("exchange: required for MAD");
+  if (body.exchange?.mode === "RATE" && !((body.exchange.rate ?? 0) > 0)) reasons.push("exchange.rate: more than 0");
+  if ((body.notes ?? "").length > 1000) reasons.push("notes: 1000 characters at most");
+  if (reasons.length) throw new ApiError(400, "invalid_document", "Some information is not valid.", { reasons });
+
+  const today = todayKey();
+  let exchange: BillingExchange | null = null;
+  let lines = body.lines.map((l) => ({ label: l.label.trim(), quantity: l.quantity, unitPrice: r2(l.unitPrice), unitPriceEur: l.unitPriceEur }));
+  if (body.currency === "MAD" && body.exchange) {
+    const mode = body.exchange.mode;
+    if (mode === "MANUAL") {
+      const eur = lines.reduce((n, l) => n + (l.unitPriceEur ?? 0) * l.quantity, 0);
+      const madTotal = lines.reduce((n, l) => n + l.unitPrice * l.quantity, 0);
+      exchange = { mode, rate: eur > 0 ? Math.round((madTotal / eur) * 10000) / 10000 : null, rateDate: today, source: "manual", manual: true };
+    } else {
+      const rt = mode === "RATE" ? body.exchange.rate! : RATE;
+      lines = lines.map((l) => (l.unitPriceEur != null ? { ...l, unitPrice: r2(l.unitPriceEur * rt) } : l));
+      exchange = mode === "RATE" ? { mode, rate: rt, rateDate: today, source: "manual", manual: true } : { mode, rate: rt, rateDate: today, source: "open.er-api.com", manual: false };
+    }
+  }
+  const trim = (v: string | null) => (v && v.trim() ? v.trim() : null);
+  const data: Data = {
+    number,
+    client: { name: trim(body.client.name), company: trim(body.client.company), address: trim(body.client.address), taxId: trim(body.client.taxId), email: trim(body.client.email), phone: trim(body.client.phone) },
+    currency: body.currency,
+    lines,
+    tax: body.tax,
+    notes: trim(body.notes),
+    exchange,
+  };
+  // What changed (the contract's field names); the whole lines list when one line changed.
+  const doc0 = current.document!;
+  const was: Data = d.current?.data ?? { ...doc0, lines: doc0.lines.map((l) => ({ label: l.label, quantity: l.quantity, unitPrice: l.unitPrice, unitPriceEur: l.unitPriceEur })) };
+  const changes: BillingChange[] = [];
+  const add = (field: string, a: unknown, b: unknown) => {
+    if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) changes.push({ field, before: a ?? null, after: b ?? null });
+  };
+  add("number", was.number, data.number);
+  for (const k of ["name", "company", "address", "taxId", "email", "phone"] as const) add(`client.${k}`, was.client[k], data.client[k]);
+  add("currency", was.currency, data.currency);
+  add("lines", was.lines, data.lines);
+  add("tax.rate", was.tax.rate, data.tax.rate);
+  add("tax.mode", was.tax.mode, data.tax.mode);
+  add("notes", was.notes, data.notes);
+  add("exchange.rate", was.exchange?.rate ?? null, data.exchange?.rate ?? null);
+  add("exchange.mode", was.exchange?.mode ?? null, data.exchange?.mode ?? null);
+  if (!changes.length) return clone(current);
+  const version = (current.version ?? 1) + 1;
+  d.current = { data, version, at: new Date().toISOString() };
+  d.history = [{ version, at: new Date().toISOString(), by: { id: "u-owner", name: "Owner" }, changes }, ...(d.history ?? [])];
+  return clone(viewOf(d));
 }

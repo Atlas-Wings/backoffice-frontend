@@ -1,7 +1,7 @@
 // Batch 23 · Billing (design/batch-23/billing-contract.md, owner request 2026-12-23).
 // Two documents per booking: a Receipt (made by itself when the booking is created, R-YYYY-NNNN) and an
-// Invoice (only when the owner clicks "Create invoice", F-YYYY-NNNN, at most one). Documents are snapshots:
-// never changed, never deleted. BILLING_MOCK follows BOOKINGS_MOCK (lib/billing-mock.ts: same shapes, in memory).
+// Invoice (only when the owner clicks "Create invoice", F-YYYY-NNNN, at most one). Documents are snapshots,
+// never deleted; the owner can edit them (2026-12-26: number, client, currency, lines, TVA, notes; history kept). BILLING_MOCK follows BOOKINGS_MOCK (lib/billing-mock.ts: same shapes, in memory).
 // Shapes: the contract's FINAL (Backend V74).
 
 import { api } from "./api";
@@ -24,9 +24,20 @@ export type BillingRow = {
   invoice: BillingDoc | null;
 };
 
-/** A line of a document (TTC: tax included). The promo is not a line: it is `discount`. */
-export type BillingLine = { label: string; detail: string | null; quantity: number; unitPrice: number; total: number };
+/**
+ * A line of a document, in the document's currency. `tax.mode` INCLUDED (the default) = TTC prices; ADDED = HT.
+ * The promo is `discount` on documents never edited; an edited one has it as a negative line. `unitPriceEur` =
+ * the EUR price a MAD price comes from (design/billing-edit/contract.md).
+ */
+export type BillingLine = { label: string; detail?: string | null; quantity: number; unitPrice: number; total: number; unitPriceEur?: number | null };
 export type BillingCurrency = "EUR" | "MAD";
+/** INCLUDED = the prices already have the TVA in them (TTC); ADDED = the TVA comes on top (prices HT). */
+export type TaxMode = "INCLUDED" | "ADDED";
+/** AUTO = today's rate; RATE = a rate typed by the user; MANUAL = the MAD prices typed by the user. */
+export type ExchangeMode = "AUTO" | "RATE" | "MANUAL";
+/** MAD documents: the rate used (rateDate / source from the server; source "manual" when typed). */
+export type BillingExchange = { mode: ExchangeMode; rate: number | null; rateDate: string | null; source: string | null; manual: boolean };
+export type BillingClient = { name: string | null; company: string | null; address: string | null; taxId: string | null; email: string | null; phone: string | null };
 /**
  * GET /api/billing/documents/{id} (Backend 600f954): the stored snapshot, read only. Nulls = not known or
  * not stored (issuer: null today; customer address / country: null today; payments: empty today).
@@ -55,7 +66,61 @@ export type BillingDocument = {
   paid: number;
   due: number;
   payments: { at: string; method: string | null; amount: number }[];
+  // ---- Edit (design/billing-edit/contract.md). Left out by older servers = never edited. ----
+  version?: number;
+  edited?: boolean;
+  updatedAt?: string | null;
+  /** What the editor shows and sends back in PUT (with `version`). Each line's `total` is its amount. */
+  document?: BillingEditable;
+  /** Worked out by the server. `amountInWords`: French words for the TTC total. */
+  totals?: { ht: number; tva: number; ttc: number; paid: number; due: number; amountInWords: string | null };
 };
+export type BillingEditable = {
+  number: string;
+  client: BillingClient;
+  currency: BillingCurrency;
+  lines: (BillingEditLine & { total: number })[];
+  tax: { rate: number; mode: TaxMode };
+  notes: string | null;
+  /** MAD only (else null). */
+  exchange: BillingExchange | null;
+};
+export type BillingEditLine = { label: string; quantity: number; unitPrice: number; unitPriceEur: number | null };
+
+/** PUT /billing/documents/{id}: the whole editable document + the version read (409 version_conflict). */
+export type BillingDocEdit = {
+  number: string;
+  client: BillingClient;
+  currency: BillingCurrency;
+  lines: BillingEditLine[];
+  tax: { rate: number; mode: TaxMode };
+  notes: string | null;
+  /** null for EUR; MAD: AUTO (today's rate), RATE (+ rate typed), MANUAL (the MAD prices as typed). */
+  exchange: { mode: ExchangeMode; rate?: number } | null;
+  version: number;
+};
+/** GET /billing/documents/{id}/history → items, newest first. `before`/`after`: a value, or the whole list for `lines`. */
+export type BillingChange = { field: string; before: unknown; after: unknown };
+export type BillingVersion = { version: number; at: string; by: { id: string; name: string } | null; changes: BillingChange[] };
+/** GET /billing/exchange-rate?from=EUR&to=MAD (503 rate_unavailable = none ever stored: type the rate). */
+export type ExchangeRate = { rate: number; rateDate: string; source: string; fetchedAt?: string; stale: boolean; message: string | null; attribution: { text: string; url: string } | null };
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+/**
+ * The totals (the contract's rule, also the server's): INCLUDED: ttc = Σ lines, ht = ttc × 100 / (100 + rate),
+ * tva = ttc − ht. ADDED: ht = Σ lines, tva = round(ht × rate / 100), ttc = ht + tva. Line amounts rounded to 2.
+ */
+export function docTotals(lineTotals: number[], taxRate: number, mode: TaxMode) {
+  const sum = r2(lineTotals.reduce((n, x) => n + r2(x), 0));
+  const rate = Math.max(0, taxRate);
+  if (mode === "ADDED") {
+    const tva = r2((sum * rate) / 100);
+    return { ht: sum, tva, ttc: r2(sum + tva) };
+  }
+  const ht = r2((sum * 100) / (100 + rate));
+  return { ht, tva: r2(sum - ht), ttc: sum };
+}
+export const roundMoney = r2;
 
 export const productName = (r: BillingRow) => (typeof r.booking.product === "string" ? r.booking.product : r.booking.product.name);
 
@@ -82,12 +147,19 @@ export const BILLING_PATHS = {
   pdf: (id: string, download?: boolean) => `/api/billing/documents/${enc(id)}/pdf${download ? "?download=1" : ""}`,
   createInvoice: (bookingId: string) => `/bookings/${enc(bookingId)}/invoice`,
   document: (id: string) => `/billing/documents/${enc(id)}`,
+  history: (id: string) => `/billing/documents/${enc(id)}/history`,
+  rate: "/billing/exchange-rate?from=EUR&to=MAD",
 };
 
 export const billingApi = {
   /** One document's snapshot (404 document_not_found). */
   document: (id: string): Promise<BillingDocument> => (BILLING_MOCK ? mock.document(id) : api<BillingDocument>(BILLING_PATHS.document(id))),
   list: (q: BillingQuery): Promise<BillingPage> => (BILLING_MOCK ? mock.list(q) : api<BillingPage>(BILLING_PATHS.list(q))),
+  /** Owner only. 400 invalid_document {reasons: ["number: already used…", "lines[0].quantity: …"]}; 409 version_conflict. */
+  update: (id: string, body: BillingDocEdit): Promise<BillingDocument> => (BILLING_MOCK ? mock.update(id, body) : api<BillingDocument>(BILLING_PATHS.document(id), { method: "PUT", body })),
+  history: async (id: string): Promise<BillingVersion[]> => (BILLING_MOCK ? mock.history(id) : (await api<{ items: BillingVersion[] }>(BILLING_PATHS.history(id))).items),
+  /** Today's EUR → MAD rate (cached daily by the server; `stale` + `message` when old; show `attribution`). */
+  rate: (): Promise<ExchangeRate> => (BILLING_MOCK ? mock.rate() : api<ExchangeRate>(BILLING_PATHS.rate)),
   /** 201 the invoice (owner only); 409 invoice_exists {number} when it has one already; 404 booking_not_found. */
   createInvoice: (bookingId: string): Promise<BillingDoc> => (BILLING_MOCK ? mock.createInvoice(bookingId) : api<BillingDoc>(BILLING_PATHS.createInvoice(bookingId), { method: "POST" })),
 };

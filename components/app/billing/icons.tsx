@@ -24,3 +24,4 @@ export const IconInvoice = make(Isx.ReceiptText);
 export const IconInvoiceAdd = make(Isx.ReceiptAdd);
 export const IconView = make(Isx.Eye);
 export const IconDownloadDoc = make(Isx.DocumentDownload);
+export const IconEditDoc = make(Isx.Edit2);
