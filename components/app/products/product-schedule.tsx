@@ -20,8 +20,8 @@ import { cardStart, generatedTimes, newKey, newSeatRange, newVehicleCard, num, s
 const MODES: { value: ScheduleMode; label: string }[] = [
   { value: "fixed", label: "Fixed times" },
   { value: "repeating", label: "Repeating" },
-  // batch-6 §4: opening hours, no start time (the customer comes any time in the window).
-  { value: "open", label: "Open hours" },
+  // batch-6 §4: a time slot ("open"; owner: shown as "Time slot"), no start time (the customer comes any time in the window).
+  { value: "open", label: "Time slot" },
 ];
 const EVERY = EVERY_MINUTES.map((m) => ({ value: String(m), label: `${m} min` }));
 /** How many generated times the preview shows before "+ N more". */
@@ -102,7 +102,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <p className={NOTE}>{o.schedMode === "open" ? "Open from “From” to “To”: no start time, the customer comes any time in a window. Bookings show “Open 09:00–17:00”." : "A start every few minutes inside each window, from “From” up to and including “To”."}</p>
+          <p className={NOTE}>{o.schedMode === "open" ? "A time slot from “From” to “To”: no start time, the customer comes any time in the slot. Bookings show “Time slot 09:00–17:00”." : "A start every few minutes inside each window, from “From” up to and including “To”."}</p>
           {o.windows.map((w, i) => {
             const we = e(`win:${w.key}`);
             return (
@@ -119,7 +119,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                   </Tip>
                 </div>
                 {we && <Err text={we} />}
-                {/* Open hours: the range only. Repeating: the times it makes (the note under the list). */}
+                {/* Time slot ("open"): the range only. Repeating: the times it makes (the note under the list). */}
                 {!we && slots && o.schedMode === "open" && (!inRange(w.from, slots) || !inRange(w.to, slots)) && <OutsideSlots slots={slots} />}
               </div>
             );
@@ -144,7 +144,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
           {o.schedMode === "open" ? (
             <div className="rounded-lg bg-muted/40 px-3 py-2.5 text-xs">
               <span className="font-medium">The form shows: </span>
-              <span className="tabular-nums">{o.windows.filter((w) => w.from && w.to).map((w) => `Open ${w.from}–${w.to}`).join(" · ") || "—"}</span>
+              <span className="tabular-nums">{o.windows.filter((w) => w.from && w.to).map((w) => `Time slot ${w.from}–${w.to}`).join(" · ") || "—"}</span>
             </div>
           ) : (
           <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">

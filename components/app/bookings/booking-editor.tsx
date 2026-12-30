@@ -931,7 +931,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                   >
                     {option.openHours ? (
                       // batch-6 §4: open hours, no start time to pick.
-                      <p className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium tabular-nums">{option.openHours.map((w) => `Open ${w.from}–${w.to}`).join(" · ")}</p>
+                      <p className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium tabular-nums">{option.openHours.map((w) => `Time slot ${w.from}–${w.to}`).join(" · ")}</p>
                     ) : d.date ? (
                       <div role="radiogroup" aria-label="Start time" className="flex flex-wrap gap-2">
                         {option.startTimes.map((t) => {

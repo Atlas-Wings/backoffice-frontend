@@ -313,11 +313,11 @@ export type Quote = {
 /** batch-8: "Paid €60 of €150 · €90 left" ("Paid €150 of €150" when nothing is left). */
 export const paidText = (p: Pick<BookingPrice, "amountPaid" | "total" | "leftToPay">) => `Paid ${eur(p.amountPaid)} of ${eur(p.total)}${(p.leftToPay ?? 0) > 0 ? ` · ${eur(p.leftToPay ?? 0)} left` : ""}`;
 
-/** The time of a booking: "09:30", or "Open hours" for an open-hours option (no start time). */
-export const timeText = (startTime: string | null | undefined) => startTime || "Open hours";
-/** Open-hours windows as text: "Open 09:00–17:00" (several: "Open 09:00–12:00, 14:00–18:00"). */
+/** The time of a booking: "09:30", or "Time slot" for a time-slot option (mode "open", no start time). */
+export const timeText = (startTime: string | null | undefined) => startTime || "Time slot";
+/** Time-slot windows as text: "Time slot 09:00–17:00" (several: "Time slot 09:00–12:00, 14:00–18:00"). */
 export const openHoursText = (windows: { from: string; to: string }[] | null | undefined) =>
-  windows?.length ? `Open ${windows.map((w) => `${w.from}–${w.to}`).join(", ")}` : "Open hours";
+  windows?.length ? `Time slot ${windows.map((w) => `${w.from}–${w.to}`).join(", ")}` : "Time slot";
 
 /** Warning codes as plain sentences. */
 export const WARNING_TEXT: Record<string, string> = {

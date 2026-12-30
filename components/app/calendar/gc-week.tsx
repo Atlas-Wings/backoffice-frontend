@@ -23,7 +23,7 @@ export function WeekCard({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking,
         e.stopPropagation();
         onPeek(b, e.currentTarget);
       }}
-      title={`${b.startTime ?? "Open hours"} · ${b.productName} · ${peopleText(b.peopleCount)} · ${b.customerName}`}
+      title={`${b.startTime ?? "Time slot"} · ${b.productName} · ${peopleText(b.peopleCount)} · ${b.customerName}`}
       className={cn("flex w-full min-w-0 flex-col gap-1 rounded-md border border-l-[calc(var(--aw-px)*3)] bg-card px-2 py-1.5 text-left text-[calc(var(--aw-px)*12)] outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring", LINE[b.status], b.status === "NEW" && NEW_TINT)}
     >
       <span className="flex items-center justify-between gap-1">
