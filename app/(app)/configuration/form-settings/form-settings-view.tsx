@@ -298,23 +298,13 @@ const PATHS: Record<string, DraftKey> = {
   "payment.defaultRule.allowFullPayment": "payRule",
 };
 
-const LOW_CONTRAST = "Too light: white text on it is hard to read.";
-
 /** 400 {reasons: ["dates.lastSlot: must be after …"]} → { lastSlot: "Must be after …" }. */
 function serverReasons(err: unknown): Partial<Record<DraftKey, string>> {
   const reasons = err instanceof ApiError ? (err.data?.reasons as unknown) : null;
   const out: Partial<Record<DraftKey, string>> = {};
-  // Batch 16c: 400 low_contrast (as the error code or inside a reason) → the owner's words under the accent.
-  if (err instanceof ApiError && err.code === "low_contrast") out.accent = LOW_CONTRAST;
   if (!Array.isArray(reasons)) return out;
   for (const r of reasons) {
     if (typeof r !== "string") continue;
-    if (r.includes("low_contrast")) {
-      // "appearance.accent: low_contrast (white text on it is 3.22:1, at least 4.5:1)"
-      const m = /([\d.]+:1)\D+([\d.]+:1)/.exec(r);
-      out.accent = m ? `${LOW_CONTRAST.slice(0, -1)} (${m[1]}, needs ${m[2]}).` : LOW_CONTRAST;
-      continue;
-    }
     const at = r.indexOf(": ");
     const key = at > 0 ? PATHS[r.slice(0, at)] : undefined;
     if (key && !out[key]) out[key] = r.slice(at + 2).replace(/^./, (c) => c.toUpperCase()).replace(/([^.])$/, "$1.");
@@ -370,7 +360,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         {/* Owner: settings left (the page's normal row spacing), the preview right at the height of that column (it grows past it when its content is taller, e.g. size 150); stacked below lg with its natural height. */}
         <div className="grid gap-x-8 py-0! lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*340)]">
           <div className={ROWS}>
-            <Row label="Accent colour" help="Buttons and chosen options on both forms. White text sits on it." changed={ch("accent")} below={below("accent")}>
+            <Row label="Accent colour" help="Buttons and chosen options on both forms." changed={ch("accent")} below={below("accent")}>
               {draft.appKnown ? <AccentField value={draft.accent} onChange={(v) => set?.("accent", v)} changed={ch("accent")} invalid={!!issues.accent} bones={bones} /> : <LockedNote />}
             </Row>
             <Row label="Size" help="The size of text and controls on both forms, 50% to 150%." changed={ch("size")} below={below("size")}>

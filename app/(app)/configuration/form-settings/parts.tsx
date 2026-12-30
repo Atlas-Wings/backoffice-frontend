@@ -98,7 +98,7 @@ export const FORM_FONTS = [
   { id: "playfair", name: "Playfair Display", css: "var(--font-playfair)" },
 ] as const;
 export type FormFont = (typeof FORM_FONTS)[number]["id"];
-/** The preset accents: the current teal first. White text on each is at least 4.5:1 (the server rule): 4.50, 6.70, 7.10, 6.29, 5.18, 14.68. */
+/** The preset accents: the current teal first. Any other "#rrggbb" can be saved too. */
 export const ACCENTS = [
   { hex: "#008768", name: "Teal" },
   { hex: "#1d4ed8", name: "Blue" },
