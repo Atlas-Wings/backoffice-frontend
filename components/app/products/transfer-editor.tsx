@@ -43,7 +43,7 @@ import { Segmented } from "./product-option-more";
 import { emptyZones, TransferZonesBlock, zoneProblems, zoneReasonKey, zonesBody, zonesDraft, type ZonesDraft } from "./transfer-zones";
 import { categoryOptions, useLoad } from "./parts";
 import { usePrefs } from "@/components/app/preferences-provider";
-import { EditorFrame, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
+import { EditorFrame, TabsFlag, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
 import { useBookingLink, type LinkProduct } from "./booking-link";
 import { fileItems, ImageGallery } from "./image-gallery";
 import type { ImageItem } from "./product-model";
@@ -1061,6 +1061,7 @@ export function TransferSkeleton() {
   );
   return (
     <div className={cn(tabs ? "flex flex-1 flex-col pb-4 md:min-h-0" : "pb-24", "max-md:pb-28")} aria-busy="true" aria-label="Loading the transfer page" data-aw-product-tabs={tabs || undefined}>
+      {tabs && <TabsFlag />}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Bone w={70} h={10} />

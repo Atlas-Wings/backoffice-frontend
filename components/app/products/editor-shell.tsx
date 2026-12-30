@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { IconChevronDown, IconDanger } from "@/components/app/icons";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { usePrefs } from "@/components/app/preferences-provider";
@@ -19,6 +19,27 @@ import type { SectionIcon } from "./product-fields";
 
 export type ShellSection<I extends string> = { id: I; label: string; icon: SectionIcon };
 export type Spy<I extends string> = { current: I; jump: (id: I) => void };
+
+// How many tab-mode editors are shown right now (a new one mounts before the old one hides).
+let tabsShown = 0;
+
+/**
+ * Sets <html data-aw-tabs-on> while a tab-mode product editor (or its loader) is really shown (shell.css: the fixed
+ * frame). Not a plain :has([data-aw-product-tabs]): Next keeps visited pages mounted but hidden (React Activity,
+ * cacheComponents), so a hidden editor locked the scroll of the next page (owner: "Form settings gets stuck").
+ * Layout effects clean up when the page unmounts or Next hides it. The same fix as fill.css / FillFlag.
+ */
+export function TabsFlag() {
+  useLayoutEffect(() => {
+    tabsShown += 1;
+    document.documentElement.setAttribute("data-aw-tabs-on", "");
+    return () => {
+      tabsShown = Math.max(0, tabsShown - 1);
+      if (tabsShown === 0) document.documentElement.removeAttribute("data-aw-tabs-on");
+    };
+  }, []);
+  return null;
+}
 
 /** The page's scroll box (the app shell may scroll an inner box, not the window). */
 export function scrollBox(el: HTMLElement | null): HTMLElement {
@@ -352,6 +373,7 @@ export function EditorFrame<I extends string>({
 }) {
   return (
     <>
+      {tabs && <TabsFlag />}
       <SectionChips sections={sections} bad={bad} spy={nav} top={top.header} chipsRef={top.chipsRef} />
       <div className={cn("grid grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*240)] items-start gap-6 max-lg:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*200)] max-md:grid-cols-1", tabs && "md:min-h-0 md:flex-1 md:items-stretch")}>
         <div className={cn("flex min-w-0 flex-col", tabs && "md:min-h-0")}>

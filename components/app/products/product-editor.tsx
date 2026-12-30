@@ -20,7 +20,7 @@ import { usePrefs } from "@/components/app/preferences-provider";
 import { useLoad } from "./parts";
 import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
-import { EditorFrame, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
+import { EditorFrame, TabsFlag, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
 import { FaqSection, FaqSkeleton } from "./product-faq";
 import { AccessSection, AccessSkeleton } from "./product-access";
 import { PerksSection } from "./product-perks";
@@ -458,6 +458,7 @@ export function EditorSkeleton({ isNew }: { isNew?: boolean }) {
   );
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading the product" data-aw-product-tabs={tabs || undefined}>
+      {tabs && <TabsFlag />}
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <Bone w={70} h={10} />

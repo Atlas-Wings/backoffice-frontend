@@ -29,11 +29,16 @@
  * Inset (desktop): .aw-main-scroll scrolls. Other styles and phones: the window scrolls.
  */
 /* …and the page fills the screen there, so the save bar sits at the bottom on a short tab too (product-editor). */
-.aw-main-scroll > div:has(> [data-aw-product-tabs]) {
+/*
+ * Every rule here needs <html data-aw-tabs-on> too (TabsFlag, editor-shell.tsx): Next keeps visited pages mounted
+ * but hidden (React Activity), so a plain :has([data-aw-product-tabs]) matched a HIDDEN editor and locked the scroll
+ * of the next page (owner: Form settings got stuck). Same fix as fill.css.
+ */
+:root[data-aw-tabs-on] .aw-main-scroll > div:has(> [data-aw-product-tabs]) {
   display: flex;
   flex-direction: column;
 }
-:root:has([data-aw-product-tabs]) {
+:root[data-aw-tabs-on]:has([data-aw-product-tabs]) {
   scrollbar-gutter: stable;
 }
 /*
@@ -42,22 +47,22 @@
  * So the page box itself does not scroll there: it is as tall as the window (Inset: the panel).
  */
 @media (min-width: 48rem) {
-  .aw-main-scroll > div:has(> [data-aw-product-tabs]) {
+  :root[data-aw-tabs-on] .aw-main-scroll > div:has(> [data-aw-product-tabs]) {
     min-height: 0;
   }
-  [data-slot="sidebar-inset"] > .aw-main-scroll:has([data-aw-product-tabs]) {
+  :root[data-aw-tabs-on] [data-slot="sidebar-inset"] > .aw-main-scroll:has([data-aw-product-tabs]) {
     overflow: hidden;
   }
-  [data-aw-style]:not([data-aw-style="inset"]) ~ [data-slot="sidebar-inset"]:has([data-aw-product-tabs]) {
+  :root[data-aw-tabs-on] [data-aw-style]:not([data-aw-style="inset"]) ~ [data-slot="sidebar-inset"]:has([data-aw-product-tabs]) {
     height: 100svh;
     min-height: 0;
   }
 }
 @media (min-width: 48rem) {
-  :root:has([data-aw-style="inset"]):has([data-aw-product-tabs]) {
+  :root[data-aw-tabs-on]:has([data-aw-style="inset"]):has([data-aw-product-tabs]) {
     scrollbar-gutter: auto;
   }
-  [data-aw-style="inset"] ~ [data-slot="sidebar-inset"] > .aw-main-scroll:has([data-aw-product-tabs]) {
+  :root[data-aw-tabs-on] [data-aw-style="inset"] ~ [data-slot="sidebar-inset"] > .aw-main-scroll:has([data-aw-product-tabs]) {
     scrollbar-gutter: stable;
   }
 }
