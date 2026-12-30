@@ -227,8 +227,7 @@ function OptionNotice({ option: o, error, onChange }: { option: OptionRow; error
         Minimum notice
         <span className="ml-1.5 text-[calc(var(--aw-px)*11.5)] font-normal text-muted-foreground">Optional</span>
       </label>
-      {/* The unit select grows with a wide font or a bigger text size ("Hours" never cut). */}
-      <span className="flex items-center gap-1.5 max-md:w-full [&_button[id$=-unit]]:w-auto [&_button[id$=-unit]]:min-w-[calc(var(--aw-px)*88)]">
+      <span className="flex items-center gap-1.5 max-md:w-full">
         <NoticeField id={id} label="Minimum notice" value={o.notice} unit={o.noticeUnit} onValue={(v) => onChange({ notice: v })} onUnit={(u) => onChange({ noticeUnit: u })} invalid={Boolean(error)} />
         {!empty && (
           <Tip label="Use the general notice">
