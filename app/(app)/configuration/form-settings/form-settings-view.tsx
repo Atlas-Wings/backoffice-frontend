@@ -55,7 +55,7 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "size", "font", "header", "corners", "background", "helpCountry", "helpNumber", "payOnline", "payRule", "timeToPay"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "payOnline", "payRule", "holdMinutes", "timeToPay"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
 export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
@@ -334,7 +334,7 @@ type BodyProps = {
   /** Batch 11: the saved switch and whether Stripe is set up on the server. */
   online?: { savedOn: boolean; available: boolean };
   bones?: boolean;
-  /** Owner (batch 16c): General settings (shared by both forms) or Booking form (booking form only). */
+  /** Owner (batch 16c): General settings (shared by both forms: look, languages, help, payment and hold) or Booking form (booking form only). */
   part: FormPart;
   /** A refused save (409 time_slots_conflict): shown under Time slots. */
   conflicts?: SlotConflict[];
@@ -413,6 +413,23 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </div>
       </Section>
 
+      <Section id="languages" title="Languages" below={issues.languages ? <div className="mt-2"><ErrorLine text={issues.languages} /></div> : undefined}>
+        {LANGUAGES.map((l) => {
+          const on = draft.languages.includes(l.id);
+          return (
+            <LanguageRow key={l.id} iso={l.region} name={l.name} bones={bones}>
+              <Toggle
+                label={`Offer ${l.name}`}
+                checked={on}
+                onChange={(v) => set?.("languages", LANGUAGES.map((x) => x.id).filter((id) => (id === l.id ? v : draft.languages.includes(id))))}
+                changed={!!savedLanguages && on !== savedLanguages.includes(l.id)}
+                bones={bones}
+              />
+            </LanguageRow>
+          );
+        })}
+      </Section>
+
       </>
       )}
 
@@ -471,34 +488,6 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </Row>
       </Section>
 
-      <Section id="languages" title="Languages" below={issues.languages ? <div className="mt-2"><ErrorLine text={issues.languages} /></div> : undefined}>
-        {LANGUAGES.map((l) => {
-          const on = draft.languages.includes(l.id);
-          return (
-            <LanguageRow key={l.id} iso={l.region} name={l.name} bones={bones}>
-              <Toggle
-                label={`Offer ${l.name}`}
-                checked={on}
-                onChange={(v) => set?.("languages", LANGUAGES.map((x) => x.id).filter((id) => (id === l.id ? v : draft.languages.includes(id))))}
-                changed={!!savedLanguages && on !== savedLanguages.includes(l.id)}
-                bones={bones}
-              />
-            </LanguageRow>
-          );
-        })}
-      </Section>
-
-      <Section id="hold" title="Payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
-        {/* Batch 16 (spot-hold-contract): on the booking form the hold IS the time to pay. */}
-        <Row
-          label="Hold time"
-          help="How long we keep the spots while the customer pays. A new hold starts when they change the date, time or option. 5 to 60 minutes."
-          changed={ch("holdMinutes")}
-          below={below("holdMinutes")}
-        >
-          {(draft.payKnown && draft.holdKnown) || bones ? <NumberField id="hold-time" label="Hold time" unit="minutes" value={draft.holdMinutes} onChange={(v) => set?.("holdMinutes", v)} changed={ch("holdMinutes")} invalid={!!issues.holdMinutes} bones={bones} /> : <LockedNote />}
-        </Row>
-      </Section>
       </>
       )}
 
@@ -544,6 +533,14 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           below={below("payRule")}
         >
           {draft.payKnown && <PaymentRuleField id="pay-rule" value={draft.payRule} onChange={(v) => set?.("payRule", v)} changed={ch("payRule")} invalid={!!issues.payRule} bones={bones} />}
+        </Row>
+        <Row
+          label="Hold time"
+          help="How long both forms keep the spots and the price while the client pays online. Booking form: a new hold starts when they change the option, date, time or tickets. Transfer form: when they change the trip or the car. 5 to 60 minutes."
+          changed={ch("holdMinutes")}
+          below={below("holdMinutes")}
+        >
+          {(draft.payKnown && draft.holdKnown) || bones ? <NumberField id="hold-time" label="Hold time" unit="minutes" value={draft.holdMinutes} onChange={(v) => set?.("holdMinutes", v)} changed={ch("holdMinutes")} invalid={!!issues.holdMinutes} bones={bones} /> : <LockedNote />}
         </Row>
         <Row label="Time to pay (transfer form)" help="An unpaid transfer booking is cancelled after this time, and its seats are freed. 30 to 1440 minutes." changed={ch("timeToPay")} below={below("timeToPay")}>
           {draft.payKnown && <NumberField id="time-to-pay" label="Time to pay" unit="minutes" value={draft.timeToPay} onChange={(v) => set?.("timeToPay", v)} changed={ch("timeToPay")} invalid={!!issues.timeToPay} bones={bones} />}

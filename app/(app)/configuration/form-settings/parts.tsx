@@ -7,7 +7,7 @@ import { isValidPhoneNumber, parsePhoneNumberFromString, type CountryCode } from
 // Date and time · Tickets · Languages · Help · Payment (batch 16: the Contact section is gone).
 
 export const PAGE_TITLE = "Form settings";
-export const PAGE_DESCRIPTION = "Settings for every booking form on book.atlaswings.ma.";
+export const PAGE_DESCRIPTION = "Settings for the booking form and the transfer form.";
 export const API_PATH = "/config/form-settings";
 
 /** Owner (batch 16c): Forms | General settings | Booking form | Transfer form. No ?tab = General settings (old links). */
