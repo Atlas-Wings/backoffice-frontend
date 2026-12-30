@@ -60,7 +60,8 @@ const LABEL = "flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 tex
 
 /**
  * Private? · Offered by (coming soon) · Max · Min · Seats per day, in one grid. It follows the card's own
- * width (container queries), not the screen's: 5 columns; then the two choices on one row and the three
+ * width (container queries), not the screen's: 5 columns (Seats per day wider, so its Limited / Unlimited
+ * switch stays on the label's line); then the two choices on one row and the three
  * numbers on the next (6 tracks); then 2 columns. Labels wrap, so nothing sticks out of its column with any
  * font or text size.
  */
@@ -78,7 +79,7 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
   const pErr = e("privacy");
   return (
     <div className="@container flex flex-col gap-2">
-      <div className="grid grid-cols-[max-content_max-content_repeat(3,minmax(0,1fr))] items-start gap-x-4 gap-y-3 @max-[57rem]:grid-cols-6 @max-[33rem]:grid-cols-2">
+      <div className="grid grid-cols-[max-content_max-content_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] items-start gap-x-4 gap-y-3 @max-[57rem]:grid-cols-6 @max-[33rem]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-1.5 @max-[57rem]:col-span-3 @max-[33rem]:col-span-2">
           <span className={LABEL}>
             <IconLock className="size-3.5 text-muted-foreground" />
