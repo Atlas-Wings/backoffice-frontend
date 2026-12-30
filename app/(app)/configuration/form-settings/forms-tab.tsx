@@ -193,6 +193,8 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
   };
   const activeSwitch = (f: BookingFormItem) => {
     const n = countOf(f);
+    // No WhatsApp number saved: the texts don't promise a WhatsApp button.
+    const noNumber = !help.loading && help.data === null;
     if (PUBLIC_FORMS.has(f.key))
       return (
         <FormActiveSwitch
@@ -201,9 +203,9 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
           label={`${f.name} active`}
           lockedReason={may.edit ? null : "You can't change the forms."}
           title={`Turn off the ${f.name}?`}
-          text="Clients can't send new requests. They see a message and your WhatsApp button. Payments already started can finish."
+          text={`Clients can't send new requests. ${noNumber ? "They see a message." : "They see a message and your WhatsApp button."} Payments already started can finish.`}
           warning={
-            !help.loading && help.data === null ? (
+            noNumber ? (
               <>
                 No WhatsApp number is saved, so clients get no WhatsApp button.{" "}
                 <a href="/configuration/form-settings?tab=general#help" className="font-medium underline underline-offset-2">
@@ -220,7 +222,7 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
             announceFormActive(f.key, saved.active ?? on);
           }}
           onText={`The ${f.name} is on. Clients can send requests again.`}
-          offText={`The ${f.name} is off. Clients see the WhatsApp message.`}
+          offText={`The ${f.name} is off. ${noNumber ? "Clients see a message." : "Clients see the WhatsApp message."}`}
           failText={
             f.key === "transfer"
               ? (err, on) => {
