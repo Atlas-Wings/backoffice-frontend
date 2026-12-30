@@ -905,8 +905,9 @@ function FormOffLine({ className }: { className?: string }) {
       <IconDanger className="size-3.5 shrink-0" />
       <span>
         The Transfer form is off: the link does not work.{" "}
-        <Link href={SETTINGS_HREF} className="underline underline-offset-2 hover:no-underline">
-          Turn it on
+        {/* Owner (30 Dec): the on/off is only in the Forms tab. */}
+        <Link href="/configuration/form-settings?tab=forms" className="underline underline-offset-2 hover:no-underline">
+          Turn it on in Forms
         </Link>
       </span>
     </p>

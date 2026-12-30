@@ -20,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { CONFIG_PATHS, toList, type Brand } from "@/lib/config";
-import { legalApi, type LegalRow } from "@/lib/legal";
 import { PRODUCT_PATHS, type VehicleClass } from "@/lib/products";
 import {
   QUOTE_PATH,
@@ -28,7 +27,6 @@ import {
   TF_LIMITS,
   TRANSFER_PATH,
   TRANSFER_DEFAULTS,
-  TRUST_LINE_DEFAULT,
   TYPES,
   estimateKm,
   eur,
@@ -51,7 +49,6 @@ import {
 import { cn } from "@/lib/utils";
 import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
 import { TIMES } from "./parts";
-import { Textarea } from "@/components/app/textarea";
 
 // Configuration › Form settings › Transfer form (design/transfer-form/SPEC.md §3, §5–6, api-contract.md (a),
 // approved shots backoffice/b01–b41). The Settings tab's look: sections, label left / control right, and
@@ -59,28 +56,26 @@ import { Textarea } from "@/components/app/textarea";
 // Places, fares and extras are small inline tables (phones: they scroll sideways in their box).
 
 export const TRANSFER_TITLE = "Form settings";
-export const TRANSFER_DESCRIPTION = "Settings for the booking forms on book.atlaswings.ma and the transfer form.";
+export const TRANSFER_DESCRIPTION = "Settings for the booking form and the transfer form.";
 
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
-const AREA = "min-h-16 w-full resize-y rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:opacity-50 max-md:text-base dark:bg-input/30";
 const px = (n: number) => `calc(var(--aw-px)*${n})`;
 
 /** `payDefault`: Form settings' default deposit rule, as text (the "Use the default" note). */
-type Loaded = { settings: TransferSettings; classes: VehicleClass[]; legal: LegalRow[]; brands: Brand[]; payDefault: string | null };
+type Loaded = { settings: TransferSettings; classes: VehicleClass[]; brands: Brand[]; payDefault: string | null };
 
 /** The last answer (this browser tab): the tab opens at once from it, then asks again. */
 let cache: Loaded | null = null;
 async function loadAll(): Promise<Loaded> {
-  const [settings, classes, legal, brands, payDefault] = await Promise.all([
+  const [settings, classes, brands, payDefault] = await Promise.all([
     api<unknown>(TRANSFER_PATH).then(normalizeTransfer),
     api<unknown>(PRODUCT_PATHS.classes).then((d) => toList<VehicleClass>(d)).catch(() => cache?.classes ?? []),
-    legalApi.list().catch(() => cache?.legal ?? []),
     api<unknown>(CONFIG_PATHS.brands).then((d) => toList<Brand>(d)).catch(() => cache?.brands ?? []),
     api<{ payment?: { defaultRule?: unknown } }>("/config/form-settings")
       .then((f) => (f.payment?.defaultRule ? ruleText(ruleOf(f.payment.defaultRule, "none")) : null))
       .catch(() => cache?.payDefault ?? null),
   ]);
-  cache = { settings, classes, legal, brands, payDefault };
+  cache = { settings, classes, brands, payDefault };
   return cache;
 }
 /** Asked when the Form settings page opens, so the tab is ready when it is picked. */
@@ -126,19 +121,16 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
 
-  // The Forms table turned the transfer form on or off: the saved value follows, and the draft too
-  // unless the owner already changed it here (their unsaved choice stays).
+  // The Forms table turned the transfer form on or off: the saved value follows (the checks of an open form use it).
   useFormActiveListener((key, on) => {
     if (key !== "transfer" || on === saved.general.active) return;
-    const was = saved.general.active;
     const next = { ...saved, general: { ...saved.general, active: on } };
     setSaved(next);
-    setDraft((d) => (d.active === was ? { ...d, active: on } : d));
     if (cache) cache = { ...cache, settings: next };
   });
   const offered = (id: string) => classes.some((c) => c.id === id && c.active && c.capacity);
   const changes = transferChanges(draft, savedDraft);
-  const issues = transferProblems(draft, offered);
+  const issues = transferProblems(draft, offered, saved.general.active);
   const blocked = Object.keys(issues).length > 0;
   const n = changes.size;
 
@@ -163,7 +155,10 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
     setPending(true);
     setError(null);
     try {
-      const next = normalizeTransfer(await api<unknown>(TRANSFER_PATH, { method: "PUT", body: toTransferBody(draft) }));
+      // The on/off, the off message and the texts go back as the server holds them NOW (another tab may have
+      // turned the form off since this one opened; the PUT needs every key).
+      const held = normalizeTransfer(await api<unknown>(TRANSFER_PATH));
+      const next = normalizeTransfer(await api<unknown>(TRANSFER_PATH, { method: "PUT", body: toTransferBody(draft, held) }));
       // Max bags live on the vehicle classes (their own API): one PUT per changed class.
       const failed: string[] = [];
       let nextClasses = classes;
@@ -208,17 +203,10 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={TRANSFER_TITLE} description={TRANSFER_DESCRIPTION} />
       {tabs}
-      {done && !n ? (
+      {done && !n && (
         <p role="status" className={cn(NOTE_LINE, "mb-5")}>
           <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
           Saved. The transfer form uses the new settings now.
-        </p>
-      ) : (
-        <p className="mb-5 flex items-start gap-2.5 rounded-[calc(var(--radius)*1.1)] border bg-muted/50 px-3.5 py-2.5 text-[calc(var(--aw-px)*12.5)]">
-          <IconInfo className="mt-px size-4 flex-none text-sky-600 dark:text-sky-400" />
-          <span>
-            These settings are only for <b className="font-semibold">transfer.atlaswings.ma</b>. The server works out every price again, so a changed price is safe at once.
-          </span>
         </p>
       )}
       {!canEdit && (
@@ -234,7 +222,6 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
           changes={changes}
           issues={shown}
           classes={classes}
-          legal={loaded.legal}
           canBags={canBags}
           payDefault={loaded.payDefault}
           tryBox={<TryPrice d={draft} saved={savedDraft} changed={n > 0} classes={classes} brand={loaded.brands.find((b) => b.active)?.publicId ?? loaded.brands[0]?.publicId ?? null} />}
@@ -287,7 +274,6 @@ type BodyProps = {
   changes?: Set<string>;
   issues?: Record<string, string>;
   classes: VehicleClass[];
-  legal?: LegalRow[];
   canBags?: boolean;
   /** Form settings' default deposit rule, as text. */
   payDefault?: string | null;
@@ -301,7 +287,7 @@ const STEP_OPTIONS: SelectOption[] = ROUNDING_STEPS.map((s) => ({ value: String(
 const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
 const LAST_TIME_OPTIONS: SelectOption[] = [...TIME_OPTIONS, { value: "23:59", label: "23:59" }];
 
-function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], canBags, payDefault, tryBox, bones }: BodyProps) {
+function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payDefault, tryBox, bones }: BodyProps) {
   const ch = (k: string) => changes.has(k);
   const chAny = (k: string) => [...changes].some((c) => c === k || c.startsWith(`${k}.`));
   const err = (...keys: string[]) => {
@@ -318,13 +304,6 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
   return (
     <>
       <Section id="tf-general" title="General">
-        <Row label="Transfer form" help="Off: transfer.atlaswings.ma shows the message below and takes no requests." keepInline changed={ch("active")}>
-          <Toggle label="Transfer form on" checked={d.active} onChange={(v) => set?.({ active: v })} changed={ch("active")} bones={bones} />
-        </Row>
-        <Row label="Message when the form is off" help="Shown on the page instead of the form." changed={ch("offMessage")} below={<>
-          <TextArea id="tf-off" label="Message when the form is off" value={d.offMessage} max={TF_LIMITS.offMessage} rows={2} onChange={(v) => set?.({ offMessage: v })} changed={ch("offMessage")} invalid={!!issues.offMessage} bones={bones} />
-          {err("offMessage")}
-        </>} />
         <Row label="Transfer types" help="Turn off a type to hide it from the form." changed={chAny("types")} below={<>
           <div className="grid gap-2.5 sm:grid-cols-2">
             {TYPES.map((t) => {
@@ -517,33 +496,6 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, legal = [], c
         </Row>
         <Row label="Deposit" help={`What the customer pays online with Stripe. Online payment must be on in Settings › Online payment.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
           <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault defaultNote={payDefault ?? undefined} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
-        </Row>
-      </Section>
-
-      <Section id="tf-texts" title="Texts">
-        <Row label="Trust line" help="Under the form on step 1. Keep only what is true for every trip." changed={ch("trustLine")} below={<>
-          <TextLine id="tf-trust" label="Trust line" value={d.trustLine} max={TF_LIMITS.trustLine} placeholder={TRUST_LINE_DEFAULT} onChange={(v) => set?.({ trustLine: v })} changed={ch("trustLine")} invalid={!!issues.trustLine} bones={bones} />
-          {err("trustLine")}
-        </>} />
-        <Row label="Intro text" help="Under the title on step 1." changed={ch("intro")} below={<>
-          <TextArea id="tf-intro" label="Intro text" value={d.intro} max={TF_LIMITS.text} rows={2} placeholder="e.g. A fixed price for your trip, not a meter." onChange={(v) => set?.({ intro: v })} changed={ch("intro")} invalid={!!issues.intro} bones={bones} />
-          {err("intro")}
-        </>} />
-        <Row label="Thank-you message" help="On the “Request sent” page." changed={ch("thankYou")} below={<>
-          <TextArea id="tf-thanks" label="Thank-you message" value={d.thankYou} max={TF_LIMITS.text} rows={2} placeholder="e.g. Thank you! We confirm by email or WhatsApp, usually within 1 hour." onChange={(v) => set?.({ thankYou: v })} changed={ch("thankYou")} invalid={!!issues.thankYou} bones={bones} />
-          {err("thankYou")}
-        </>} />
-        <Row label="Terms link" help="The legal page linked under the Send button." changed={ch("terms")}>
-          <Sel
-            id="tf-terms"
-            label="Terms link"
-            value={d.terms}
-            options={[{ value: "", label: "No link" }, ...legal.filter((l) => l.active || l.id === d.terms).map((l) => ({ value: l.id, label: l.brand ? `${l.title} · ${l.brand.name}` : l.title }))]}
-            onChange={(v) => set?.({ terms: v })}
-            changed={ch("terms")}
-            bones={bones}
-            w={240}
-          />
         </Row>
       </Section>
     </>
@@ -822,19 +774,7 @@ function Seg({ label, value, options, onChange, changed, disabled, bones }: { la
   );
 }
 
-function TextArea({ id, label, value, max, rows, placeholder, onChange, changed, invalid, bones }: { id: string; label: string; value: string; max: number; rows: number; placeholder?: string; onChange: (v: string) => void; changed?: boolean; invalid?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-16 w-full rounded-lg")} />;
-  return (
-    <div>
-      <Textarea id={id} aria-label={label} rows={rows} value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} className={cn(AREA, changed && CHANGED)} />
-    </div>
-  );
-}
 
-function TextLine({ id, label, value, max, placeholder, onChange, changed, invalid, bones }: { id: string; label: string; value: string; max: number; placeholder?: string; onChange: (v: string) => void; changed?: boolean; invalid?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-full rounded-lg max-md:h-11")} />;
-  return <Input id={id} aria-label={label} value={value} maxLength={max + 20} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} className={cn(changed && CHANGED)} />;
-}
 
 /** A small input inside a table row (an optional € before or unit after). */
 function Cell({ label, value, onChange, changed, invalid, disabled, bones, pre, suf, numeric, mono, max, placeholder }: { label: string; value: string; onChange: (v: string) => void; changed?: boolean; invalid?: boolean; disabled?: boolean; bones?: boolean; pre?: string; suf?: string; numeric?: boolean; mono?: boolean; max?: number; placeholder?: string }) {
@@ -923,7 +863,6 @@ export function TransferLoader({ tabs }: { tabs?: ReactNode }) {
     <div className="pb-24" aria-busy="true" aria-label="Loading transfer settings">
       <PageHeader title={TRANSFER_TITLE} description={TRANSFER_DESCRIPTION} />
       {tabs}
-      <span className={cn(BONE, "mb-5 block h-[calc(var(--aw-px)*40)] w-full rounded-[calc(var(--radius)*1.1)]")} />
       <div className="pointer-events-none select-none [&_b]:text-transparent [&_h2]:text-foreground [&_small]:text-transparent">
         <Body d={{ ...d, golfCourses: [{ key: "g1", name: "", pin: "", active: true }, { key: "g2", name: "", pin: "", active: true }], extras: [{ key: "x1", name: "", price: "", maxQuantity: "", active: true }, { key: "x2", name: "", price: "", maxQuantity: "", active: true }] }} classes={classes} bones />
       </div>

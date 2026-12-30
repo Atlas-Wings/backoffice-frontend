@@ -80,9 +80,6 @@ export const TRANSFER_DEFAULTS: TransferSettings = {
 // ---------- limits (the backend checks the same) ----------
 
 export const TF_LIMITS = {
-  offMessage: 300,
-  text: 1000,
-  trustLine: 200,
   discount: [0, 50],
   minNoticeHours: [0, 720],
   maxMonthsAhead: [1, 24],
@@ -166,9 +163,8 @@ export type DArea = { key: string; id?: string; name: string; pin: string; radiu
 export type DPrice = { key: string; vehicleClassId: string; baseFare: string; perKm: string; minimumFare: string; active: boolean };
 export type DExtra = { key: string; id?: string; name: string; price: string; maxQuantity: string; active: boolean };
 
+/** Owner (30 Dec): the on/off, the off message and the texts are not edited on the Transfer form tab; a save sends back what the server holds. */
 export type TransferDraft = {
-  active: boolean;
-  offMessage: string;
   types: Record<TransferType, boolean>;
   roundTrip: boolean;
   discount: string;
@@ -197,12 +193,6 @@ export type TransferDraft = {
   freeCancel: string;
   /** Batch 11: the deposit rule. */
   pay: RuleDraft;
-  intro: string;
-  /** Owner (26 Dec): the info box moved into each transfer product. Not edited here any more: the stored value is only carried back unchanged. */
-  infoBox: string;
-  thankYou: string;
-  terms: string;
-  trustLine: string;
   /** Max bags per vehicle class id (Vehicle classes API, 0..60, empty = no limit), as typed. */
   bags: Record<string, string>;
 };
@@ -215,8 +205,6 @@ const ALL_DAY = (from: string, to: string) => from === "00:00" && to === "23:59"
 export function toTransferDraft(s: TransferSettings, bags: Record<string, number | null> = {}): TransferDraft {
   const hours = s.window.serviceHours;
   return {
-    active: s.general.active,
-    offMessage: s.general.offMessage,
     types: { ...s.general.types },
     roundTrip: s.general.roundTrip,
     discount: String(s.general.roundTripDiscountPercent),
@@ -241,11 +229,6 @@ export function toTransferDraft(s: TransferSettings, bags: Record<string, number
     flightRequired: s.rules.flightRequiredForAirportPickup,
     freeCancel: s.rules.freeCancellationHours == null ? "" : String(s.rules.freeCancellationHours),
     pay: ruleDraft(s.rules.payment),
-    intro: s.texts.intro,
-    infoBox: s.texts.infoBox,
-    thankYou: s.texts.thankYou,
-    terms: s.texts.termsLegalPageId ?? "",
-    trustLine: s.texts.trustLine,
     bags: Object.fromEntries(Object.entries(bags).map(([id, n]) => [id, n == null ? "" : String(n)])),
   };
 }
@@ -262,12 +245,17 @@ const MONEY_RE = /^\d{1,5}(\.\d{1,2})?$/;
 export const moneyOf = (v: string) => (MONEY_RE.test(v.trim()) ? Number(v) : NaN);
 export const wholeOf = (v: string) => (/^\d{1,4}$/.test(v.trim()) ? Number(v) : NaN);
 
-export function toTransferBody(d: TransferDraft) {
+/**
+ * `held`: the server's settings read just before the save. Its on/off (the Forms table's value), off message and
+ * texts go back unchanged: the server needs every key (a missing general.active would save off), and the form may
+ * have been turned on or off in the Forms tab while this tab was open.
+ */
+export function toTransferBody(d: TransferDraft, held: TransferSettings) {
   const pin = (t: string) => parsePin(t) ?? { lat: 0, lng: 0 };
-  const texts = { intro: d.intro.trim(), infoBox: d.infoBox, thankYou: d.thankYou.trim(), termsLegalPageId: d.terms || null, trustLine: d.trustLine.trim() };
+  const texts = held.texts;
   return {
     version: TRANSFER_VERSION,
-    general: { active: d.active, offMessage: d.offMessage.trim(), types: d.types, roundTrip: d.roundTrip, roundTripDiscountPercent: Number(d.discount), roundingStep: d.roundingStep },
+    general: { active: held.general.active, offMessage: held.general.offMessage, types: d.types, roundTrip: d.roundTrip, roundTripDiscountPercent: Number(d.discount), roundingStep: d.roundingStep },
     window: {
       minNoticeHours: noticeHours(d.minNoticeHours, d.minNoticeUnit),
       maxMonthsAhead: Number(d.maxMonthsAhead),
@@ -326,7 +314,8 @@ export function transferChanges(d: TransferDraft, saved: TransferDraft): Set<str
 
 // ---------- problems (plain A1 English), by path ----------
 
-export function transferProblems(d: TransferDraft, offered: (classId: string) => boolean): Record<string, string> {
+/** `active`: the saved on/off (the Forms table): an open form needs a type and a car class with fares. */
+export function transferProblems(d: TransferDraft, offered: (classId: string) => boolean, active: boolean): Record<string, string> {
   const p: Record<string, string> = {};
   const whole = (path: string, v: string, [lo, hi]: readonly [number, number], unit: string) => {
     const n = wholeOf(v);
@@ -336,7 +325,6 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     const n = moneyOf(v);
     if (!(n >= 0 && n <= max)) p[path] = `Enter an amount from 0 to ${max} euros, 2 decimals at most.`;
   };
-  if (d.offMessage.trim().length > TF_LIMITS.offMessage) p.offMessage = `Use ${TF_LIMITS.offMessage} characters or fewer.`;
   whole("discount", d.discount, TF_LIMITS.discount, "%");
   const notice = noticeProblem(d.minNoticeHours, d.minNoticeUnit);
   if (notice) p.minNoticeHours = notice;
@@ -360,7 +348,7 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     if (!parsePin(a.pin)) p[`${at}.pin`] = "Paste the pin from Google Maps, like 31.6069, -8.0363.";
   }
   if (d.serviceArea.length === 0) p.serviceArea = "Add at least 1 city or region.";
-  else if (d.active && !d.serviceArea.some((a) => a.active)) p.serviceArea = "Turn on at least 1 city or region, or turn the form off.";
+  else if (active && !d.serviceArea.some((a) => a.active)) p.serviceArea = "Turn on at least 1 city or region, or turn the form off in the Forms tab.";
   for (const a of d.serviceArea) {
     const at = `serviceArea.${a.key}`;
     if (!a.name.trim() || a.name.trim().length > TF_LIMITS.areaName) p[`${at}.name`] = `Enter a name of 1 to ${TF_LIMITS.areaName} characters.`;
@@ -391,11 +379,9 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
   const pay = ruleProblem(d.pay);
   if (pay) p.pay = pay;
   if (d.freeCancel.trim()) whole("freeCancel", d.freeCancel, TF_LIMITS.freeCancellationHours, "hours, or leave it empty");
-  for (const k of ["intro", "thankYou"] as const) if (d[k].trim().length > TF_LIMITS.text) p[k] = `Use ${TF_LIMITS.text} characters or fewer.`;
-  if (d.trustLine.trim().length > TF_LIMITS.trustLine) p.trustLine = `Use ${TF_LIMITS.trustLine} characters or fewer.`;
-  if (d.active) {
-    if (!Object.values(d.types).some(Boolean)) p.types = "Turn on at least 1 transfer type, or turn the form off.";
-    if (!d.prices.some((r) => r.active && offered(r.vehicleClassId))) p.prices = "Turn on at least 1 car class with fares, or turn the form off.";
+  if (active) {
+    if (!Object.values(d.types).some(Boolean)) p.types = "Turn on at least 1 transfer type, or turn the form off in the Forms tab.";
+    if (!d.prices.some((r) => r.active && offered(r.vehicleClassId))) p.prices = "Turn on at least 1 car class with fares, or turn the form off in the Forms tab.";
   }
   return p;
 }
@@ -403,7 +389,6 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
 // ---------- server reasons ----------
 
 const SECTION_PATHS: Record<string, string> = {
-  "general.offMessage": "offMessage",
   "general.types": "types",
   "general.roundTripDiscountPercent": "discount",
   "window.minNoticeHours": "minNoticeHours",
@@ -418,9 +403,6 @@ const SECTION_PATHS: Record<string, string> = {
   "rules.payment.depositType": "pay",
   "rules.payment.depositValue": "pay",
   "rules.payment.allowFullPayment": "pay",
-  "texts.intro": "intro",
-  "texts.thankYou": "thankYou",
-  "texts.trustLine": "trustLine",
   prices: "prices",
 };
 const LIST_FIELDS: Record<string, keyof TransferDraft> = {
