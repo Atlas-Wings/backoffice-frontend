@@ -54,6 +54,8 @@ export type ProductOptions = {
   perkPricings?: string[];
   /** Form settings › Time slots: the start times an option may use (missing = the whole day). */
   timeSlots?: { firstSlot: string; lastSlot: string; slotStepMinutes: number };
+  /** Form settings › Booking form › Minimum notice (hours): the general one an option's own notice overrides. */
+  minNoticeHours?: number | null;
 };
 
 export type ProductRow = {
@@ -140,6 +142,11 @@ export type ProductOptionItem = {
   /** Update 2: "Is this option private?" Yes / No / Both. Required on save; migrated options: null. */
   privacy?: OptionPrivacy | null;
   guide?: OptionGuide | null;
+  /**
+   * The option's own minimum notice in hours (0–720; 0 = until the last minute), overriding the general one.
+   * null = the general one. Left out (a server before it) = the field is hidden and no key is sent.
+   */
+  minNoticeHours?: number | null;
   /** Several guides (design/multiple-guides). Left out (a server before it) = read `guide` as one, see optionGuides. */
   guides?: OptionGuideItem[] | null;
   dropoff?: OptionDropoff | null;

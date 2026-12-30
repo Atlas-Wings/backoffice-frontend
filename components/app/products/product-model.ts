@@ -5,6 +5,7 @@
 import { ApiError } from "@/lib/api";
 import { ruleBody, ruleDraft, ruleKey, ruleOf, ruleProblem, type RuleDraft } from "@/lib/payment-rule";
 import type { ProductLabel } from "@/lib/labels";
+import { noticeFromHours, noticeHours, noticeProblem, type NoticeUnit } from "@/lib/notice";
 import {
   DESCRIPTION_MAX,
   DURATION_DAYS_MAX,
@@ -221,6 +222,9 @@ export type OptionRow = {
   /** Update 3: no daily seat limit (seatsPerDay null). */
   seatsUnlimited: boolean;
   guides: GuideRow[];
+  /** The option's own minimum notice as typed ("" = the general one from Form settings; "0" = until the last minute). */
+  notice: string;
+  noticeUnit: NoticeUnit;
   dropoff: DropoffDraft;
   itinerary: ItineraryDraft;
   /** By people type code. */
@@ -404,6 +408,8 @@ export const itineraryBody = (i: ItineraryDraft): OptionItinerary => ({
 export type FaqRow = { key: string; question: string; answer: string };
 
 export type Draft = {
+  /** The server knows an option's own minimum notice (it sent minNoticeHours): else the field is hidden, no key sent. */
+  noticeKnown: boolean;
   name: string;
   /** The website URL name (design/product-slug). */
   slug: string;
@@ -497,7 +503,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 
 /** A new option added to a product: "No time" (owner 2026-12-30), Unlimited seats. */
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "none", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guides: [], dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "none", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guides: [], notice: "", noticeUnit: "hours", dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -513,6 +519,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
     };
   }
   return {
+    noticeKnown: typeof o.minNoticeHours === "number" || p.options.some((x) => "minNoticeHours" in x),
     name: p.name,
     slug: p.slug ?? "",
     slugTouched: Boolean(p.id),
@@ -540,6 +547,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       // Older data without its own capacity: the product's (the migration copies it the same way).
       ...capacityDraft(x.capacity ?? p.capacity ?? DEFAULT_CAPACITY),
       guides: guidesDraft(x),
+      ...(x.minNoticeHours != null ? (({ value, unit }) => ({ notice: value, noticeUnit: unit }))(noticeFromHours(x.minNoticeHours)) : { notice: "", noticeUnit: "hours" as NoticeUnit }),
       dropoff: dropoffDraft(x.dropoff),
       active: x.active !== false,
       tier: x.tier ?? null,
@@ -681,6 +689,7 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       // Both shapes: a server with multiple guides reads `guides` (it wins); an older one reads `guide`.
       guide: guideBody(o.guides),
       guides: guidesBody(o.guides),
+      ...(d.noticeKnown ? { minNoticeHours: noticeBody(o) } : {}),
       dropoff: dropoffBody(o.dropoff, o.pickup.mode),
       itinerary: itineraryBody(o.itinerary),
     })),
@@ -718,7 +727,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.ribbon?.trim() || null, ribbonColorBody(o.ribbonColor), o.ribbonFont || null, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guidesBody(o.guides), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.ribbon?.trim() || null, ribbonColorBody(o.ribbonColor), o.ribbonFont || null, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guidesBody(o.guides), noticeBody(o), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -823,6 +832,8 @@ function dropoffKey(o: OptionRow, rest: string[]): string {
 
 const capacityDraft = (c: Capacity) => ({ minPeople: str(c.minPeople), maxPeople: str(c.maxPeople), seats: str(c.seatsPerDay), seatsUnlimited: c.seatsPerDay === null });
 
+/** The option's own notice in hours; "" = null (the general one). 0 is a real value (until the last minute). */
+export const noticeBody = (o: Pick<OptionRow, "notice" | "noticeUnit">): number | null => (o.notice.trim() === "" ? null : noticeHours(o.notice, o.noticeUnit));
 const guidePrice = (g: GuideRow) => (g.included ? null : g.price.trim() === "" ? null : Number(g.price.trim().replace(",", ".")));
 /** The whole list, in order (API.md): a new guide has no id; a stored one is never left out (off instead). */
 export function guidesBody(list: GuideRow[]): OptionGuideItem[] {
@@ -870,6 +881,11 @@ function optionMoreProblems(o: OptionRow, p: Problems) {
     // Unlimited (Update 3): no number to check.
   } else if (!(seats >= 1 && seats <= OPTION_SEATS_MAX)) p[`${k}:seats`] = "A whole number from 1 to 10,000.";
   else if (min >= 1 && seats < min) p[`${k}:seats`] = `At least the min people (${min}).`;
+  // Its own minimum notice: empty = the general one; else a whole number in its unit (0 is fine).
+  if (o.notice.trim() !== "") {
+    const np = noticeProblem(o.notice, o.noticeUnit);
+    if (np) p[`${k}:notice`] = np;
+  }
   // Guides (design/multiple-guides): no name error (optional), no error for several included guides.
   if (o.guides.length > GUIDES_MAX) p[`${k}:guides`] = `${GUIDES_MAX} guides at most.`;
   for (const g of o.guides) {
@@ -1210,6 +1226,7 @@ export function serverProblems(err: unknown, d: Draft): Problems {
         key = s && f ? `opt:${o.key}:stop:${s.key}:${f}` : `opt:${o.key}:itinerary`;
       }
       else if (sub === "capacity") key = `opt:${o.key}:${({ minPeople: "minPeople", maxPeople: "maxPeople", seatsPerDay: "seats" } as Record<string, string>)[parts[2]] ?? "seats"}`;
+      else if (sub === "minNoticeHours") key = `opt:${o.key}:notice`;
       else if (sub === "guide" || sub === "guides") {
         // options[i].guides[j].name|… → that guide's field; the old options[i].guide.… → the default guide's.
         const gs = sub === "guides" ? (pi !== undefined ? o.guides[Number(pi)] : undefined) : (defaultGuide(o.guides) ?? o.guides[0]);

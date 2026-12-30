@@ -150,6 +150,8 @@ let PRODUCTS: Product[] = [
     [
       option("Guided group tour + lunch", "Small group (up to 15), shared vehicle, lunch in a Berber house.", 480, ["08:00", "09:30", "14:00"], { adult: [20, 24], child: [10, null], infant: [0, null] }, {
         tier: "MOST_POPULAR",
+        // Its own minimum notice (overrides the general 24 h).
+        minNoticeHours: 2,
         // design/multiple-guides: the made-up guides of the SPEC (an unnamed local guide, Salma, Youssef).
         guides: [
           { id: "g-local", active: true, name: null, type: "local", languages: ["en"], otherLanguage: null, included: false, price: 25, extra: null },
@@ -245,7 +247,7 @@ export async function brands(): Promise<LinkBrand[]> {
 
 export async function options(): Promise<ProductOptions> {
   await wait(250);
-  return clone({ categories: CATEGORIES, peopleTypes: PEOPLE, trustSignals: TRUST, freeCancellationHours: [24, 48, 72], infantsCountTowardMax: true, currency: "EUR" as const, timeSlots: { firstSlot: "08:00", lastSlot: "20:00", slotStepMinutes: 15 } });
+  return clone({ categories: CATEGORIES, peopleTypes: PEOPLE, trustSignals: TRUST, freeCancellationHours: [24, 48, 72], infantsCountTowardMax: true, currency: "EUR" as const, timeSlots: { firstSlot: "08:00", lastSlot: "20:00", slotStepMinutes: 15 }, minNoticeHours: 24 });
 }
 export async function list(year: number): Promise<ProductRow[]> {
   await wait();

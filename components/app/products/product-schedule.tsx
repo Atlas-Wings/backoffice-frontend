@@ -7,11 +7,13 @@ import { Tip } from "@/components/app/tip";
 import { Switch } from "@/components/ui/switch";
 import { TICKET_RANGES_MAX, VEHICLE_PRICE_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday, repeatingStarts, windowEnd } from "@/lib/products";
 import { cn } from "@/lib/utils";
-import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
+import { IconClock, IconCross, IconPeople, IconPlus, IconTrash } from "./icons";
 import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, OutsideSlots, TimeChips, TimeSelect } from "./product-fields";
 import { PriceTag } from "./parts";
 import { Segmented } from "./product-option-more";
-import { inRange, inSlots, slotTimes, useTimeSlots } from "./time-slots";
+import { inRange, inSlots, slotTimes, useOptionNotice, useTimeSlots } from "./time-slots";
+import { NoticeField } from "@/app/(app)/configuration/form-settings/notice-field";
+import { noticeFromHours, noticeHours } from "@/lib/notice";
 import { cardStart, generatedTimes, newKey, newSeatRange, newVehicleCard, num, seatFroms, type AgeRow, type OptionRow, type PriceCell, type SeatRangeRow, type VehicleCard } from "./product-model";
 
 // design/option-schedule-people-info: each option's start times (weekdays + fixed times or repeating
@@ -199,6 +201,56 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
       )}
       {e("times") && <Err text={e("times")!} />}
       {e("times") && /Form settings/.test(e("times")!) && <SlotsLink />}
+      <OptionNotice option={o} error={e("notice")} onChange={onChange} />
+    </div>
+  );
+}
+
+/** "24 hours" / "2 days" / "1 hour" (saved hours, in the unit the field would show). */
+const noticeText = (hours: number) => {
+  const { value, unit } = noticeFromHours(hours);
+  return `${value} ${Number(value) === 1 ? unit.slice(0, -1) : unit}`;
+};
+
+/**
+ * The option's own minimum notice (owner 2026-12-30): empty = the general one from Form settings; filled
+ * overrides it (0 = until the last minute; empty and 0 are never the same). The ✕ goes back to the general one.
+ */
+function OptionNotice({ option: o, error, onChange }: { option: OptionRow; error?: string; onChange: (c: Partial<OptionRow>) => void }) {
+  const { known, hours } = useOptionNotice();
+  if (!known) return null;
+  const id = `o-notice-${o.key}`;
+  const empty = o.notice.trim() === "";
+  return (
+    <div className="flex flex-col gap-1.5 pt-1">
+      <label htmlFor={id} className="text-[calc(var(--aw-px)*13)] font-medium">
+        Minimum notice
+        <span className="ml-1.5 text-[calc(var(--aw-px)*11.5)] font-normal text-muted-foreground">Optional</span>
+      </label>
+      {/* The unit select grows with a wide font or a bigger text size ("Hours" never cut). */}
+      <span className="flex items-center gap-1.5 max-md:w-full [&_button[id$=-unit]]:w-auto [&_button[id$=-unit]]:min-w-[calc(var(--aw-px)*88)]">
+        <NoticeField id={id} label="Minimum notice" value={o.notice} unit={o.noticeUnit} onValue={(v) => onChange({ notice: v })} onUnit={(u) => onChange({ noticeUnit: u })} invalid={Boolean(error)} />
+        {!empty && (
+          <Tip label="Use the general notice">
+            <button type="button" aria-label="Clear: use the general notice from Form settings" onClick={() => onChange({ notice: "", noticeUnit: "hours" })} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
+              <IconCross className="size-3.5" />
+            </button>
+          </Tip>
+        )}
+      </span>
+      {error ? (
+        <Err text={error} />
+      ) : empty ? (
+        <p className={NOTE}>
+          Empty: {hours != null ? noticeText(hours) : "the general notice"}, from{" "}
+          <Link href="/configuration/form-settings?tab=booking" className="underline underline-offset-2 hover:no-underline">
+            Form settings
+          </Link>
+          .
+        </p>
+      ) : (
+        <p className={NOTE}>How long before the start a customer can still book this option.{noticeHours(o.notice, o.noticeUnit) === 0 ? " 0 = until the last minute." : ""}</p>
+      )}
     </div>
   );
 }

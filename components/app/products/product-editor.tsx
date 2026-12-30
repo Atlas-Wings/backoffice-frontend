@@ -26,7 +26,7 @@ import { AccessSection, AccessSkeleton } from "./product-access";
 import { PerksSection } from "./product-perks";
 import { AdditionalInfoSection } from "./product-additional";
 import { OptionsSection } from "./product-options";
-import { TimeSlotsContext, parseSlots } from "./time-slots";
+import { OptionNoticeContext, TimeSlotsContext, parseSlots } from "./time-slots";
 import {
   CancelSection,
   DepositSection,
@@ -93,6 +93,9 @@ const SHELL_SECTIONS: readonly ShellSection<SectionId>[] = SECTIONS.map((s) => (
 function Editor({ product, options, isNew, owner }: { product: Product; options: ProductOptions; isNew: boolean; owner: boolean }) {
   // Form settings › Time slots: the start times the options may use (GET /products/options).
   const slots = useMemo(() => parseSlots(options.timeSlots), [options.timeSlots]);
+  // The option's own minimum notice: shown when the server knows it; the help shows the general one.
+  const noticeKnown = typeof options.minNoticeHours === "number" || product.options.some((x) => "minNoticeHours" in x);
+  const notice = useMemo(() => ({ known: noticeKnown, hours: typeof options.minNoticeHours === "number" ? options.minNoticeHours : null }), [noticeKnown, options.minNoticeHours]);
   const router = useRouter();
   const defs = options.peopleTypes;
   const roots = options.categories;
@@ -378,7 +381,9 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         </div>
         <div className={only("options")}>
           <TimeSlotsContext value={slots}>
-            <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+            <OptionNoticeContext value={notice}>
+              <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+            </OptionNoticeContext>
           </TimeSlotsContext>
         </div>
         <div className={only("deposit")}>

@@ -22,10 +22,19 @@ import { ItineraryBlock } from "./product-itinerary";
 import { PeopleBlock, ScheduleBlock } from "./product-schedule";
 import { DropoffBlock, GuidesBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
 import { AREA, BlockTitle, Card, Err, Field, ListEditor, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
-import { generatedTimes, newKey, newOption, num, optionMinutes, optionProblems, optionTypes, type OptionRow, type ExtraRow, type TextItem } from "./product-model";
+import { generatedTimes, newKey, newOption, noticeBody, num, optionMinutes, optionProblems, optionTypes, type OptionRow, type ExtraRow, type TextItem } from "./product-model";
 import { Textarea } from "@/components/app/textarea";
+import { noticeFromHours } from "@/lib/notice";
 
 const copyItems = (l: TextItem[]) => l.map((i) => ({ key: newKey(), text: i.text }));
+
+/** "Notice 2 h" / "Notice 2 days", only when the option has its own minimum notice (empty = the general one). */
+function noticeLine(o: OptionRow): string | null {
+  const h = noticeBody(o);
+  if (h == null || Number.isNaN(h)) return null;
+  const { value, unit } = noticeFromHours(h);
+  return unit === "days" ? `Notice ${value} ${value === "1" ? "day" : "days"}` : `Notice ${value} h`;
+}
 
 /** "8 h · 08:00, 09:30 · from €20" (the closed card's line). */
 function optionLine(o: OptionRow) {
@@ -45,7 +54,7 @@ function optionLine(o: OptionRow) {
         : times.length > 4
           ? `${times.length} start times`
           : times.join(", ") || null;
-  return [durationText(optionMinutes(o)), timeText, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guides), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
+  return [durationText(optionMinutes(o)), timeText, from != null ? `from ${euro(from)}` : null, capacityLine(o), noticeLine(o), guideLine(o.guides), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
 }
 
 /**

@@ -52,3 +52,10 @@ export const TimeSlotsContext = createContext<TimeSlots | null>(null);
 
 /** The workspace time slots; null = none known (the whole day, every 15 min). */
 export const useTimeSlots = () => useContext(TimeSlotsContext);
+
+/**
+ * The option's own minimum notice (owner 2026-12-30): `known` = the server has the field (else it is hidden);
+ * `hours` = the general one from Form settings › Booking form (null = not sent by the server).
+ */
+export const OptionNoticeContext = createContext<{ known: boolean; hours: number | null }>({ known: false, hours: null });
+export const useOptionNotice = () => useContext(OptionNoticeContext);
