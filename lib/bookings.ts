@@ -345,6 +345,20 @@ export function timeText(b: BookingTime | string | null | undefined): string {
   if (t.scheduleMode === "open") return openHoursText(t.scheduleWindows);
   return "Time slot";
 }
+/**
+ * The table's Trip cell (owner 2026-12-30): fits without "…": "01:00 next day"; a time slot without the word:
+ * "18:00–03:00+1" (several: the first, then "+N"); "No time". The full text (timeText) goes in the tooltip.
+ */
+export function timeCompact(b: BookingTime | string | null | undefined): string {
+  const t = asTime(b);
+  if (t.startTime) return t.startsNextDay ? `${t.startTime} next day` : t.startTime;
+  if (t.scheduleMode === "none") return "No time";
+  const ws = t.scheduleMode === "open" ? (t.scheduleWindows ?? []) : [];
+  if (!ws.length) return "Time slot";
+  // No space before "+1": with tabular digits it fits the cell exactly (every window has the same width).
+  const first = `${ws[0].from}–${ws[0].to}${endsNextDay(ws[0]) ? "+1" : ""}`;
+  return ws.length > 1 ? `${first} +${ws.length - 1}` : first;
+}
 /** The short form for tight cells (calendar chips): "09:30", "01:00 +1", "Slot", "No time". The full text goes in the tooltip. */
 export function timeShort(b: BookingTime | string | null | undefined): string {
   const t = asTime(b);

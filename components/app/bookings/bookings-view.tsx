@@ -40,6 +40,7 @@ import {
   methodText,
   peopleShort,
   peopleText,
+  timeCompact,
   timeText,
   saveBookingNav,
   type Booking,
@@ -372,8 +373,11 @@ function columns(): DataTableColumn<BookingRow>[] {
       cell: (r) => (
         <span className={TWO}>
           <b className="font-medium whitespace-nowrap">{tripDay(r.tripDate)}</b>
-          {/* "01:00 (next day)", "Time slot 18:00–03:00 (next day)", "No time": cut with … (tooltip), the row keeps its size. */}
-          <Truncate text={timeText(r)} className={cn(SUB, "tabular-nums")} />
+          {/* Owner: a text that fits the cell ("01:00 next day", "18:00–03:00 +1", "No time"); the full one in the tooltip. */}
+          <Tip label={timeText(r)}>
+            {/* Slightly tight so "18:00–03:00+1" fits the 104px column (a larger text size still cuts it with …). */}
+            <small className={cn(SUB, "tracking-[-0.03em] tabular-nums")}>{timeCompact(r)}</small>
+          </Tip>
         </span>
       ),
       skeleton: () => (
