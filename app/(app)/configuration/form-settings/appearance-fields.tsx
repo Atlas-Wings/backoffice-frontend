@@ -11,7 +11,7 @@ import { useWorkspaceIcon } from "@/components/app/workspace-icon";
 import { WORKSPACE_PATH, safeFaviconUrl } from "@/lib/favicon";
 import { cn } from "@/lib/utils";
 import { BONE } from "../../settings/general/parts";
-import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormBackground, type FormCorners, type FormFont, type FormHeader } from "./parts";
+import { ACCENTS, ACCENT_TEXTS, FORM_FONTS, SIZE, isHex, type AccentText, type FormBackground, type FormCorners, type FormFont, type FormHeader } from "./parts";
 
 // Batch 16c: Configuration › Form settings › Appearance (both public forms).
 // The accent swatches + a hex field, the font select (each name in its own font)
@@ -302,7 +302,7 @@ function PreviewLogo() {
     );
   }
   return (
-    <span className="grid size-[2em] flex-none place-items-center rounded-(--rb) bg-(--fa) text-white">
+    <span className="grid size-[2em] flex-none place-items-center rounded-(--rb) bg-(--fa) text-(--fi)">
       <span className="text-[0.72em] font-bold tracking-tight">AW</span>
     </span>
   );
@@ -319,6 +319,7 @@ function PreviewLogo() {
  */
 export function FormPreview({
   accent,
+  accentText = "white",
   size,
   font,
   header = "logo_name",
@@ -327,6 +328,8 @@ export function FormPreview({
   bones,
 }: {
   accent: string;
+  /** The words and icons on the accent (owner's choice). */
+  accentText?: AccentText;
   size: number;
   font: FormFont;
   header?: FormHeader;
@@ -338,6 +341,7 @@ export function FormPreview({
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = {
     "--fa": color,
+    "--fi": ACCENT_TEXTS.find((t) => t.value === accentText)!.hex,
     "--rb": RADII[corners].box,
     "--re": RADII[corners].el,
     fontFamily: fontCss(font),
@@ -359,7 +363,7 @@ export function FormPreview({
           <div className="flex items-center justify-between gap-2 rounded-(--re) border-[1.5px] border-(--fa) bg-[color-mix(in_oklab,var(--fa)_10%,transparent)] px-[0.85em] py-[0.6em]">
             <span className="flex items-center gap-[0.55em]">
               <span className="grid size-[1.05em] place-items-center rounded-full bg-(--fa)">
-                <span className="size-[0.4em] rounded-full bg-white" />
+                <span className="size-[0.4em] rounded-full bg-(--fi)" />
               </span>
               <span className="font-medium">Group tour</span>
             </span>
@@ -387,7 +391,7 @@ export function FormPreview({
                 <IconSuccess className="size-[1.1em] flex-none text-(--fa)" />
                 Free cancellation up to 24 hours before.
               </p>
-              <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-white">Pay €44.20</span>
+              <span className="flex h-[2.7em] items-center justify-center rounded-(--re) bg-(--fa) font-semibold text-(--fi)">Pay €44.20</span>
             </div>
           </div>
         </div>

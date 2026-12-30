@@ -24,6 +24,7 @@ import { AccentField, ChoiceField, CornerIcon, FontSelect, FormPreview, SizeFiel
 import { Segmented } from "@/components/app/products/product-option-more";
 import {
   API_PATH,
+  ACCENT_TEXTS,
   DEFAULTS,
   LANGUAGES,
   NUM_W,
@@ -55,7 +56,7 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "payOnline", "payRule", "holdMinutes", "timeToPay"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "payOnline", "payRule", "holdMinutes", "timeToPay"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
 export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
@@ -287,6 +288,7 @@ const PATHS: Record<string, DraftKey> = {
   "payment.holdMinutes": "holdMinutes",
   appearance: "accent",
   "appearance.accent": "accent",
+  "appearance.accentText": "accentText",
   "appearance.size": "size",
   "appearance.font": "font",
   "appearance.header": "header",
@@ -363,6 +365,9 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             <Row label="Accent colour" help="Buttons and chosen options on both forms." changed={ch("accent")} below={below("accent")}>
               {draft.appKnown ? <AccentField value={draft.accent} onChange={(v) => set?.("accent", v)} changed={ch("accent")} invalid={!!issues.accent} bones={bones} /> : <LockedNote />}
             </Row>
+            <Row label="Text on the colour" help="The words and icons on buttons and chosen options, on both forms." changed={ch("accentText")} below={below("accentText")}>
+              {draft.appKnown && <ChoiceField label="Text on the colour" value={draft.accentText} options={ACCENT_TEXTS} onChange={(t) => set?.("accentText", t)} changed={ch("accentText")} bones={bones} boneW={150} />}
+            </Row>
             <Row label="Size" help="The size of text and controls on both forms, 50% to 150%." changed={ch("size")} below={below("size")}>
               {draft.appKnown && <SizeField value={Number(draft.size)} onChange={(n) => set?.("size", String(n))} changed={ch("size")} invalid={!!issues.size} bones={bones} />}
             </Row>
@@ -397,7 +402,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           </div>
           {draft.appKnown && (
             <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
-              <FormPreview accent={draft.accent} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
+              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
             </div>
           )}
         </div>

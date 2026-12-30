@@ -51,7 +51,7 @@ export type FormSettings = {
  * `header`, `corners`, `background`: null = the server has no such key yet (that row is locked, nothing is sent).
  * `background` "default" = the server's null: each form keeps its own look (booking white, transfer warm).
  */
-export type Appearance = { accent: string; size: FormSize; font: FormFont; header: FormHeader | null; corners: FormCorners | null; background: FormBackground | null };
+export type Appearance = { accent: string; accentText: AccentText; size: FormSize; font: FormFont; header: FormHeader | null; corners: FormCorners | null; background: FormBackground | null };
 /** Owner (batch 16c): the corners of cards, chips and buttons on both forms. */
 export const CORNERS = [
   { value: "sharp", label: "Sharp" },
@@ -73,6 +73,12 @@ export const HEADERS = [
   { value: "logo_only", label: "Logo only" },
 ] as const;
 export type FormHeader = (typeof HEADERS)[number]["value"];
+/** Owner (30 Dec): the words and icons on the accent, chosen by the owner (no automatic switch). Missing in the answer = white. */
+export const ACCENT_TEXTS = [
+  { value: "white", label: "White", hex: "#ffffff" },
+  { value: "dark", label: "Dark", hex: "#1d1d1f" },
+] as const;
+export type AccentText = (typeof ACCENT_TEXTS)[number]["value"];
 /** The owner picks any size from 50% to 150%, in steps of 5 (the server checks the same). */
 export const SIZE = { min: 50, max: 150, step: 5 } as const;
 export type FormSize = number;
@@ -116,7 +122,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
-  appearance: { accent: "#008768", size: 90, font: "jakarta", header: "logo_name", corners: "soft", background: "default" },
+  appearance: { accent: "#008768", accentText: "white", size: 90, font: "jakarta", header: "logo_name", corners: "soft", background: "default" },
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -172,6 +178,7 @@ export type Draft = {
   appKnown: boolean;
   /** As typed (may be half a hex code); only a full #rrggbb can be saved. */
   accent: string;
+  accentText: AccentText;
   size: string;
   font: FormFont;
   /** Batch 16c: false = the server sends no appearance.header yet (the row is locked, nothing is sent). */
@@ -209,6 +216,7 @@ export function normalize(raw: unknown): FormSettings {
       r.appearance && typeof r.appearance === "object"
         ? {
             accent: typeof r.appearance.accent === "string" && isHex(r.appearance.accent) ? r.appearance.accent.toLowerCase() : d.appearance!.accent,
+            accentText: r.appearance.accentText === "dark" ? "dark" : "white",
             size: sizeOk(Number(r.appearance.size)) ? Number(r.appearance.size) : d.appearance!.size,
             font: FORM_FONTS.some((f) => f.id === r.appearance.font) ? r.appearance.font : d.appearance!.font,
             header: HEADERS.some((h) => h.value === r.appearance.header) ? r.appearance.header : null,
@@ -245,6 +253,7 @@ export function toDraft(s: FormSettings): Draft {
     holdMinutes: String(s.payment?.holdMinutes ?? 15),
     appKnown: s.appearance !== null,
     accent: s.appearance?.accent ?? DEFAULTS.appearance!.accent,
+    accentText: s.appearance?.accentText ?? "white",
     size: String(s.appearance?.size ?? DEFAULTS.appearance!.size),
     font: s.appearance?.font ?? DEFAULTS.appearance!.font,
     headerKnown: !!s.appearance?.header,
@@ -285,6 +294,7 @@ export function toBody(d: Draft) {
       ? {
           appearance: {
             accent: d.accent.trim().toLowerCase(),
+            accentText: d.accentText,
             size: Number(d.size),
             font: d.font,
             ...(d.headerKnown ? { header: d.header } : {}),
