@@ -42,6 +42,7 @@ import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-o
 import { ImageGallery, fileItems } from "./image-gallery";
 import { fitCar, type CarFit } from "./car-backdrop";
 import { CarThumb } from "./car-panel";
+import { CarPanelField } from "./car-panel-field";
 import { CarPreviewDialog } from "./car-preview-dialog";
 import type { ImageItem } from "./product-model";
 import { cn } from "@/lib/utils";
@@ -339,6 +340,8 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
   return (
     <>
       <PageHeader title={TITLE} description={DESCRIPTION} action={newButton} />
+      {/* Owner: one panel colour for every car (design/car-panel-colour). A plain line, no box. */}
+      <CarPanelField say={say} />
       <DataTable
         tableId="config-vehicle-classes"
         label="Vehicle classes"

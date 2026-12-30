@@ -22,13 +22,31 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 const fontCss = (id: FormFont) => FORM_FONTS.find((f) => f.id === id)?.css ?? "inherit";
 
 /** The preset swatches, then a hex field (its chip shows the typed colour). */
-export function AccentField({ value, onChange, changed, invalid, bones }: { value: string; onChange: (v: string) => void; changed?: boolean; invalid?: boolean; bones?: boolean }) {
+export function AccentField({
+  value,
+  onChange,
+  changed,
+  invalid,
+  bones,
+  id = "form-accent",
+  name = "Accent colour",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  changed?: boolean;
+  invalid?: boolean;
+  bones?: boolean;
+  /** The hex field's id (the Vehicle classes panel colour reuses this picker). */
+  id?: string;
+  /** What the colour is, for screen readers ("Panel colour"). */
+  name?: string;
+}) {
   if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*380)] rounded-(--radius-control) max-md:w-full")} />;
   const v = value.trim().toLowerCase();
   const custom = !ACCENTS.some((a) => a.hex === v);
   return (
     <span className="flex flex-wrap items-center gap-2.5 max-md:w-full">
-      <span role="radiogroup" aria-label="Accent colour presets" className="flex items-center gap-1.5">
+      <span role="radiogroup" aria-label={`${name} presets`} className="flex items-center gap-1.5">
         {ACCENTS.map((a) => {
           const on = a.hex === v;
           return (
@@ -59,14 +77,14 @@ export function AccentField({ value, onChange, changed, invalid, bones }: { valu
           style={{ background: isHex(v) ? v : "transparent" }}
         />
         <Input
-          id="form-accent"
+          id={id}
           value={value}
           onChange={(e) => {
             const t = e.target.value.replace(/[^#0-9a-fA-F]/g, "").slice(0, 7);
             onChange(t && !t.startsWith("#") ? `#${t}` : t);
           }}
           spellCheck={false}
-          aria-label="Accent colour code"
+          aria-label={`${name} code`}
           aria-invalid={invalid || undefined}
           placeholder="#008768"
           className={cn("pl-8 font-mono uppercase", custom && changed && CHANGED)}

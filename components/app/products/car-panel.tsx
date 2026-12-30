@@ -12,7 +12,7 @@ import { IconImage } from "./icons";
 //   box 600×400 (3:2) · panel x 91 to 373 (w 283), y 0 to 400 (full height) · corners 28 px.
 // In CSS, relative to the 3:2 box (so it scales with any size):
 //   left 15.1667% · width 47.1667% · top 0 · height 100% · border-radius 9.894% / 7%
-//   (28/283 of the panel's width, 28/400 of its height), colour = Form settings accent.
+//   (28/283 of the panel's width, 28/400 of its height), colour = appearance.carPanel, else the accent.
 
 export const PANEL_FALLBACK = "#008768";
 
@@ -26,39 +26,52 @@ export const PANEL_STYLE: CSSProperties = {
   borderRadius: `${(28 / 283) * 100}% / ${(28 / 400) * 100}%`,
 };
 
-// ── The Form settings accent (workspace-wide, not the per-user back office accent) ──
-// Read once and shared by every car on screen; Form settings calls setFormAccent after a save,
-// so every car changes colour at once. A failed read = the forms' default teal.
-let accent: string | null = null;
-let reading: Promise<string> | null = null;
-const listeners = new Set<(v: string) => void>();
-const clean = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : PANEL_FALLBACK);
+// ── The panel colour: Form settings appearance.carPanel, else the form accent ──
+// (design/car-panel-colour/contract.md). Read once and shared by every car on screen. Form settings
+// calls setFormAccent after a save (it never sends carPanel, so the server keeps it); the Vehicle
+// classes page calls setCarPanel after saving the panel colour. Every car follows at once.
+// A failed read = the forms' default teal, no own colour.
+type Look = { accent: string; carPanel: string | null };
+let look: Look | null = null;
+let reading: Promise<Look> | null = null;
+const listeners = new Set<(v: Look) => void>();
+const hex = (v: unknown) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : null);
+const clean = (v: unknown) => hex(v) ?? PANEL_FALLBACK;
+const tell = () => listeners.forEach((l) => l(look!));
 
-/** The accent now (read from the server the first time). */
-export function readFormAccent(): Promise<string> {
-  if (accent) return Promise.resolve(accent);
-  reading ??= api<{ appearance?: { accent?: unknown } | null }>("/config/form-settings")
-    .then((s) => clean(s?.appearance?.accent))
-    .catch(() => PANEL_FALLBACK)
+/** The accent and the panel colour now (read from the server the first time). */
+export function readFormLook(): Promise<Look> {
+  if (look) return Promise.resolve(look);
+  reading ??= api<{ appearance?: { accent?: unknown; carPanel?: unknown } | null }>("/config/form-settings")
+    .then((s) => ({ accent: clean(s?.appearance?.accent), carPanel: hex(s?.appearance?.carPanel) }))
+    .catch(() => ({ accent: PANEL_FALLBACK, carPanel: null }))
     .then((v) => {
-      setFormAccent(v);
+      look ??= v;
       reading = null;
-      return v;
+      tell();
+      return look;
     });
   return reading;
 }
 
-/** Form settings saved a new accent: every car on screen follows. */
+/** Form settings saved a new accent: cars with no own panel colour follow. */
 export function setFormAccent(v: string) {
-  accent = clean(v);
-  listeners.forEach((l) => l(accent!));
+  look = { accent: clean(v), carPanel: look?.carPanel ?? null };
+  tell();
 }
 
-export function useFormAccent(): string {
-  const [v, setV] = useState(accent ?? PANEL_FALLBACK);
+/** The Vehicle classes page saved the panel colour (null = same as the form accent). */
+export function setCarPanel(v: string | null) {
+  look = { accent: look?.accent ?? PANEL_FALLBACK, carPanel: hex(v) };
+  tell();
+}
+
+/** { accent, carPanel } kept up to date. */
+export function useFormLook(): Look {
+  const [v, setV] = useState<Look>(look ?? { accent: PANEL_FALLBACK, carPanel: null });
   useEffect(() => {
     listeners.add(setV);
-    void readFormAccent().then(setV);
+    void readFormLook().then(setV);
     return () => {
       listeners.delete(setV);
     };
@@ -66,9 +79,15 @@ export function useFormAccent(): string {
   return v;
 }
 
+/** The colour every panel uses: carPanel ?? accent. */
+export function usePanelColour(): string {
+  const v = useFormLook();
+  return v.carPanel ?? v.accent;
+}
+
 /** The panel alone (for a 3:2 box that is already there). */
 export function CarPanel({ colour }: { colour?: string }) {
-  const auto = useFormAccent();
+  const auto = usePanelColour();
   return <span aria-hidden style={{ ...PANEL_STYLE, background: colour ?? auto }} />;
 }
 
