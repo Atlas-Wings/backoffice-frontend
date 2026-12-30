@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AccentField } from "@/app/(app)/configuration/form-settings/appearance-fields";
 import { isHex } from "@/app/(app)/configuration/form-settings/parts";
+import { Bone } from "@/components/app/data-table/parts";
 import { ToolbarPopover } from "@/components/app/data-table/popover";
 import { IconSuccess } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
@@ -17,10 +18,11 @@ import { IconArrowRight } from "./icons";
 // so nothing else changes; Form settings never sends it, so saving there keeps it.
 
 const T = (px: number) => `text-[length:calc(calc(var(--aw-px)*${px})*var(--aw-text-scale))]`;
-const DOT = "inline-block size-[calc(var(--aw-px)*14)] shrink-0 rounded-full ring-1 ring-foreground/15";
+/** The ring keeps a light colour (e.g. #F5E6C8) easy to see on white. */
+const DOT = "inline-block size-[calc(var(--aw-px)*14)] shrink-0 rounded-full ring-1 ring-foreground/25";
 
-export function CarPanelField({ say, canEdit = true }: { say: (text: string) => void; canEdit?: boolean }) {
-  const { accent, carPanel } = useFormLook();
+export function CarPanelField({ say, canEdit = true, bones = false }: { say: (text: string) => void; canEdit?: boolean; bones?: boolean }) {
+  const { accent, carPanel, ready } = useFormLook();
   const shown = carPanel ?? accent;
   const [open, setOpen] = useState(false);
   const [same, setSame] = useState(true);
@@ -65,6 +67,18 @@ export function CarPanelField({ say, canEdit = true }: { say: (text: string) => 
     setBusy(false);
   }
 
+  // Owner rule: the skeleton has the same line, so nothing moves when it loads (the page skeleton,
+  // and until the colour is read).
+  if (bones || !ready)
+    return (
+      <div aria-hidden className={cn("flex min-w-0 items-center gap-x-2.5 pb-3", T(12.5))}>
+        <span className="font-medium">Panel colour</span>
+        <span className="inline-flex h-8 items-center gap-2 px-2">
+          <Bone w={14} h={14} r={7} />
+          <Bone w={120} h={10} />
+        </span>
+      </div>
+    );
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 pb-3", T(12.5))}>
       <span className="font-medium">Panel colour</span>
@@ -97,7 +111,7 @@ export function CarPanelField({ say, canEdit = true }: { say: (text: string) => 
               setSame(true);
               setError(null);
             }}
-            className={cn("flex items-center gap-2.5 rounded-(--radius-control) px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", same && "bg-muted font-medium")}
+            className={cn("flex items-center gap-2.5 rounded-(--radius-control) px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", T(12.5), same && "bg-muted font-medium")}
           >
             <span aria-hidden className={DOT} style={{ background: accent }} />
             <span className="flex min-w-0 flex-1 flex-col leading-tight">

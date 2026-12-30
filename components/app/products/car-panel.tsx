@@ -66,9 +66,9 @@ export function setCarPanel(v: string | null) {
   tell();
 }
 
-/** { accent, carPanel } kept up to date. */
-export function useFormLook(): Look {
-  const [v, setV] = useState<Look>(look ?? { accent: PANEL_FALLBACK, carPanel: null });
+/** { accent, carPanel } kept up to date; `ready` = read from the server (or failed) at least once. */
+export function useFormLook(): Look & { ready: boolean } {
+  const [v, setV] = useState<Look | null>(look);
   useEffect(() => {
     listeners.add(setV);
     void readFormLook().then(setV);
@@ -76,7 +76,7 @@ export function useFormLook(): Look {
       listeners.delete(setV);
     };
   }, []);
-  return v;
+  return v ? { ...v, ready: true } : { accent: PANEL_FALLBACK, carPanel: null, ready: false };
 }
 
 /** The colour every panel uses: carPanel ?? accent. */

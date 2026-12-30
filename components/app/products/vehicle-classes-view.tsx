@@ -341,7 +341,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
     <>
       <PageHeader title={TITLE} description={DESCRIPTION} action={newButton} />
       {/* Owner: one panel colour for every car (design/car-panel-colour). A plain line, no box. */}
-      <CarPanelField say={say} />
+      <CarPanelField say={say} bones={forceLoading} />
       <DataTable
         tableId="config-vehicle-classes"
         label="Vehicle classes"
