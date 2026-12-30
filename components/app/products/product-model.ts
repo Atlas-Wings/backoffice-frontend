@@ -468,8 +468,8 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
     needToKnow: { whatToBring: [], notAllowed: [], accessibility: [], additionalInfo: [] },
     trustSignals: [],
     peopleTypes: defs.map((t) => ({ code: t.code, enabled: !t.infant, minAge: t.minAge, maxAge: t.maxAge, minCount: 0, maxCount: null })),
-    // Owner: a new option has no daily seat limit (Unlimited) until set.
-    options: [{ name: "", description: null, durationMinutes: null, startTimes: [], included: [], notIncluded: [], prices: [], capacity: { minPeople: 1, maxPeople: 15, seatsPerDay: null } }],
+    // Owner: a new option has no daily seat limit (Unlimited) until set, and "No time" (2026-12-30).
+    options: [{ name: "", description: null, durationMinutes: null, startTimes: [], schedule: { weekdays: [...ALL_DAYS], mode: "none", times: [], windows: [], everyMinutes: null }, included: [], notIncluded: [], prices: [], capacity: { minPeople: 1, maxPeople: 15, seatsPerDay: null } }],
     freeCancellationHours: 24,
     pickup: { available: false, note: null },
     capacity: { minPeople: 1, maxPeople: 15, seatsPerDay: 30 },
@@ -485,8 +485,9 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
   };
 }
 
+/** A new option added to a product: "No time" (owner 2026-12-30), Unlimited seats. */
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "none", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {

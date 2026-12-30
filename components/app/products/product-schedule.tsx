@@ -18,12 +18,12 @@ import { cardStart, generatedTimes, newKey, newSeatRange, newVehicleCard, num, s
 // windows) and how it prices people (Travelers, or By age type).
 
 const MODES: { value: ScheduleMode; label: string }[] = [
+  // Owner 2026-12-30 (option-times A): a date only, the days stay. First, and the default of a new option.
+  { value: "none", label: "No time" },
   { value: "fixed", label: "Fixed times" },
   { value: "repeating", label: "Repeating" },
   // batch-6 §4: a time slot ("open"; owner: shown as "Time slot"), no start time (the customer comes any time in the window).
   { value: "open", label: "Time slot" },
-  // Owner 2026-12-30 (option-times A): a date only, the days stay.
-  { value: "none", label: "No time" },
 ];
 const EVERY = EVERY_MINUTES.map((m) => ({ value: String(m), label: `${m} min` }));
 /** How many generated times the preview shows before "+ N more". */
