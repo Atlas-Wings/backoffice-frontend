@@ -243,7 +243,14 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                       />
                     </Field>
                     {/* Owner 2026-12-26: the ribbon replaces the tiers (the stored tier is kept, not shown). */}
-                    <RibbonRow id={`o-ribbon-${o.key}`} value={o.ribbon} onChange={(ribbon) => edit(o.key, { ribbon })} error={e("ribbon")} className="col-span-3 max-md:col-span-1" />
+                    <RibbonRow
+                      id={`o-ribbon-${o.key}`}
+                      value={{ text: o.ribbon, color: o.ribbonColor, font: o.ribbonFont }}
+                      onChange={(v) => edit(o.key, { ...("text" in v ? { ribbon: v.text ?? null } : {}), ...("color" in v ? { ribbonColor: v.color ?? null } : {}), ...("font" in v ? { ribbonFont: v.font ?? null } : {}) })}
+                      error={e("ribbon")}
+                      colorError={e("ribbonColor") ?? e("ribbonFont")}
+                      className="col-span-3 max-md:col-span-1"
+                    />
                   </div>
                   <div>
                     <ScheduleBlock option={o} issues={issues} onChange={(c) => edit(o.key, c)} />

@@ -92,7 +92,13 @@ import {
 } from "@/lib/products";
 
 let keySeq = 0;
+
 export const newKey = () => `k${++keySeq}`;
+
+/** A ribbon colour: "#rrggbb". */
+export const RIBBON_HEX = /^#[0-9a-f]{6}$/i;
+/** The ribbon colour as sent: lower case, or null (empty / not a colour yet = default). */
+export const ribbonColorBody = (v: string | null) => (v?.trim() && RIBBON_HEX.test(v.trim()) ? v.trim().toLowerCase() : null);
 /** A new option gets its own id now (the contract allows a client UUID). */
 export const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `id-${Date.now()}-${++keySeq}`);
 
@@ -154,6 +160,10 @@ export type OptionRow = {
   tier: OptionTier | null;
   /** The ribbon on the form's option card: null = off; a string (maybe "") = on. Empty when on = sent as null. */
   ribbon: string | null;
+  /** The strip's colour as typed ("" or null = default green); sent lower case, or null. Kept while the ribbon is off. */
+  ribbonColor: string | null;
+  /** The strip's font id (null = the form's font). Kept while the ribbon is off. */
+  ribbonFont: string | null;
   description: string;
   /** Update 2: "Is this option private?" (null = migrated, the owner must pick). */
   privacy: OptionPrivacy | null;
@@ -447,7 +457,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -494,6 +504,8 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       active: x.active !== false,
       tier: x.tier ?? null,
       ribbon: x.ribbon ?? null,
+      ribbonColor: x.ribbonColor ?? null,
+      ribbonFont: x.ribbonFont ?? null,
       safety: safetyDraft(x.safety),
       itinerary: itineraryDraft(x.itinerary),
       prices: { ...Object.fromEntries(x.prices.map((c) => [c.peopleType, { price: str(c.price), old: str(c.oldPrice) }])), ...travelerCell(x) },
@@ -604,6 +616,8 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       active: o.active,
       tier: o.tier,
       ribbon: o.ribbon?.trim() || null,
+      ribbonColor: ribbonColorBody(o.ribbonColor),
+      ribbonFont: o.ribbonFont || null,
       name: o.name.trim(),
       description: o.description.trim() || null,
       privacy: o.privacy,
@@ -662,7 +676,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.ribbon?.trim() || null, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.ribbon?.trim() || null, ribbonColorBody(o.ribbonColor), o.ribbonFont || null, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -996,6 +1010,7 @@ export function problems(d: Draft): Problems {
     const rb = o.ribbon?.trim() ?? "";
     if (rb.length > RIBBON_MAX) p[`${k}:ribbon`] = `Use ${RIBBON_MAX} characters or fewer.`;
     else if (/[\r\n]/.test(o.ribbon ?? "")) p[`${k}:ribbon`] = "One line of plain text.";
+    if (o.ribbonColor?.trim() && !RIBBON_HEX.test(o.ribbonColor.trim())) p[`${k}:ribbonColor`] = "Enter a colour like #008768.";
     names.add(n);
     if (o.description.trim().length > OPTION_DESCRIPTION_MAX) p[`${k}:description`] = `Use ${OPTION_DESCRIPTION_MAX} characters or fewer.`;
     const mins = optionMinutes(o);
@@ -1118,7 +1133,7 @@ export function serverProblems(err: unknown, d: Draft): Problems {
       const sub = parts[1]?.replace(/\[.*\]$/, "");
       const pi = /\[(\d+)\]/.exec(parts[1] ?? "")?.[1];
       if (!o) key = "section:options";
-      else if (sub === "name" || sub === "description" || sub === "tier" || sub === "ribbon") key = `opt:${o.key}:${sub}`;
+      else if (sub === "name" || sub === "description" || sub === "tier" || sub === "ribbon" || sub === "ribbonColor" || sub === "ribbonFont") key = `opt:${o.key}:${sub}`;
       else if (sub === "durationMinutes") key = `opt:${o.key}:duration`;
       else if (sub === "startTimes" || sub === "schedule") key = parts[2] === "weekdays" ? `opt:${o.key}:days` : `opt:${o.key}:times`;
       else if (sub === "people") key = peopleKey(o, parts.slice(2));

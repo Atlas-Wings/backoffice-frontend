@@ -19,7 +19,7 @@ import { ACCENTS, FORM_FONTS, SIZE, isHex, type FormBackground, type FormCorners
 // colour, size and font; the preview follows the back office's light / dark mode.
 
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
-const fontCss = (id: FormFont) => FORM_FONTS.find((f) => f.id === id)?.css ?? "inherit";
+export const fontCss = (id: FormFont) => FORM_FONTS.find((f) => f.id === id)?.css ?? "inherit";
 
 /** The preset swatches, then a hex field (its chip shows the typed colour). */
 export function AccentField({
@@ -96,16 +96,46 @@ export function AccentField({
 
 /** The 6 fonts; each name is written in its own font (in the list and the box). */
 export function FontSelect({ value, onChange, changed, bones }: { value: FormFont; onChange: (v: FormFont) => void; changed?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*220)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />;
+  return <FontChoice id="form-font" label="Font" value={value} onChange={(v) => v && onChange(v)} changed={changed} bones={bones} />;
+}
+
+/**
+ * The font picker (each name in its own font). `defaultLabel` adds a first choice for null, e.g. "Form font"
+ * (the product editor's option ribbon reuses it).
+ */
+export function FontChoice({
+  id,
+  label,
+  value,
+  onChange,
+  defaultLabel,
+  changed,
+  invalid,
+  bones,
+  className,
+}: {
+  id: string;
+  label: string;
+  value: FormFont | null;
+  onChange: (v: FormFont | null) => void;
+  defaultLabel?: string;
+  changed?: boolean;
+  invalid?: boolean;
+  bones?: boolean;
+  className?: string;
+}) {
+  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*220)] rounded-(--radius-control) max-md:h-11 max-md:w-full", className)} />;
+  const options = [...(defaultLabel ? [{ value: "", label: defaultLabel }] : []), ...FORM_FONTS.map((f) => ({ value: f.id, label: f.name }))];
   return (
-    <span className="block w-[calc(var(--aw-px)*220)] max-md:w-full" style={{ fontFamily: fontCss(value) }}>
+    <span className={cn("block w-[calc(var(--aw-px)*220)] max-md:w-full", className)} style={value ? { fontFamily: fontCss(value) } : undefined}>
       <OptionSelect
-        id="form-font"
-        label="Font"
-        value={value}
-        onChange={(v) => onChange(v as FormFont)}
-        options={FORM_FONTS.map((f) => ({ value: f.id, label: f.name }))}
-        item={(o) => <span style={{ fontFamily: fontCss(o.value as FormFont) }}>{o.label}</span>}
+        id={id}
+        label={label}
+        value={value ?? ""}
+        onChange={(v) => onChange(v ? (v as FormFont) : null)}
+        options={options}
+        item={(o) => <span style={o.value ? { fontFamily: fontCss(o.value as FormFont) } : undefined}>{o.label}</span>}
+        invalid={invalid}
         className={cn("w-full", changed && CHANGED)}
       />
     </span>

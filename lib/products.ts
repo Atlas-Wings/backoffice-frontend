@@ -111,6 +111,8 @@ export const OPTION_TIERS: { value: OptionTier; label: string }[] = [
 
 /** The ribbon (options[i].ribbon): trimmed, 24 characters at most, one line. */
 export const RIBBON_MAX = 24;
+/** The strip's colour on the booking form when the option has none (booking.css .oc-rib: "our fixed green, not the accent"). */
+export const RIBBON_DEFAULT_COLOR = "#008768";
 
 export type ProductOptionItem = {
   id?: string;
@@ -119,6 +121,10 @@ export type ProductOptionItem = {
   tier?: OptionTier | null;
   /** Owner 2026-12-26 (Backend 9e0dc34): the words on the strip of this option's card on the booking form. null = no ribbon. */
   ribbon?: string | null;
+  /** Owner 2026-12-30 (Backend 1ae99d4): the strip's own colour "#rrggbb"; null or left out = today's green. Kept while the ribbon is off. */
+  ribbonColor?: string | null;
+  /** The strip's own font: one of the 16 Form settings font ids; null or left out = the form's font. Kept while the ribbon is off. */
+  ribbonFont?: string | null;
   /** Owner (spot-hold): false = not on the booking forms (staff still see it; bookings stay). Left out = true. */
   active?: boolean;
   description: string | null;

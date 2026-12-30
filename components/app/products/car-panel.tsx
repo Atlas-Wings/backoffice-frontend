@@ -31,7 +31,8 @@ export const PANEL_STYLE: CSSProperties = {
 // calls setFormAccent after a save (it never sends carPanel, so the server keeps it); the Vehicle
 // classes page calls setCarPanel after saving the panel colour. Every car follows at once.
 // A failed read = the forms' default teal, no own colour.
-type Look = { accent: string; carPanel: string | null };
+/** `font`: the forms' font id (the option ribbon's sample uses it when the option has none). */
+type Look = { accent: string; carPanel: string | null; font: string | null };
 let look: Look | null = null;
 let reading: Promise<Look> | null = null;
 const listeners = new Set<(v: Look) => void>();
@@ -42,9 +43,9 @@ const tell = () => listeners.forEach((l) => l(look!));
 /** The accent and the panel colour now (read from the server the first time). */
 export function readFormLook(): Promise<Look> {
   if (look) return Promise.resolve(look);
-  reading ??= api<{ appearance?: { accent?: unknown; carPanel?: unknown } | null }>("/config/form-settings")
-    .then((s) => ({ accent: clean(s?.appearance?.accent), carPanel: hex(s?.appearance?.carPanel) }))
-    .catch(() => ({ accent: PANEL_FALLBACK, carPanel: null }))
+  reading ??= api<{ appearance?: { accent?: unknown; carPanel?: unknown; font?: unknown } | null }>("/config/form-settings")
+    .then((s) => ({ accent: clean(s?.appearance?.accent), carPanel: hex(s?.appearance?.carPanel), font: typeof s?.appearance?.font === "string" ? s.appearance.font : null }))
+    .catch(() => ({ accent: PANEL_FALLBACK, carPanel: null, font: null }))
     .then((v) => {
       look ??= v;
       reading = null;
@@ -55,14 +56,14 @@ export function readFormLook(): Promise<Look> {
 }
 
 /** Form settings saved a new accent: cars with no own panel colour follow. */
-export function setFormAccent(v: string) {
-  look = { accent: clean(v), carPanel: look?.carPanel ?? null };
+export function setFormAccent(v: string, font?: string | null) {
+  look = { accent: clean(v), carPanel: look?.carPanel ?? null, font: font !== undefined ? font : (look?.font ?? null) };
   tell();
 }
 
 /** The Vehicle classes page saved the panel colour (null = same as the form accent). */
 export function setCarPanel(v: string | null) {
-  look = { accent: look?.accent ?? PANEL_FALLBACK, carPanel: hex(v) };
+  look = { accent: look?.accent ?? PANEL_FALLBACK, carPanel: hex(v), font: look?.font ?? null };
   tell();
 }
 
@@ -76,7 +77,7 @@ export function useFormLook(): Look & { ready: boolean } {
       listeners.delete(setV);
     };
   }, []);
-  return v ? { ...v, ready: true } : { accent: PANEL_FALLBACK, carPanel: null, ready: false };
+  return v ? { ...v, ready: true } : { accent: PANEL_FALLBACK, carPanel: null, font: null, ready: false };
 }
 
 /** The colour every panel uses: carPanel ?? accent. */

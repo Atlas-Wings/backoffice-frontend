@@ -128,7 +128,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
       setSaved(next);
       setDraft(toDraft(next));
       // Every vehicle class image draws its panel in this accent (car-panel.tsx): follow at once.
-      if (next.appearance?.accent) setFormAccent(next.appearance.accent);
+      if (next.appearance?.accent) setFormAccent(next.appearance.accent, next.appearance.font);
       setTried(false);
       setDone(true);
       setConflicts([]);
