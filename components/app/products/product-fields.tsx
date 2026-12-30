@@ -199,7 +199,7 @@ export function BlockTitle({ icon, title, aside, sub }: { icon?: ReactNode; titl
   return (
     <div className="flex flex-col gap-0.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
+        <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold [&>svg]:shrink-0">
           {icon}
           {title}
         </h3>

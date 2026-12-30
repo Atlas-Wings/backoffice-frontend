@@ -23,10 +23,11 @@ function Head({ icon, title, children }: { icon: ReactNode; title: string; child
   return <BlockTitle icon={icon} title={title} aside={children} />;
 }
 
-/** A small segmented choice (the same look as Pickup's None / Places / Radius). `null` = nothing chosen yet. */
+/** A small segmented choice (the same look as Pickup's None / Places / Radius). `null` = nothing chosen yet.
+ * Too narrow for one line (a wide font, a bigger text size): the choices wrap, never leave the column. */
 export function Segmented<V extends string>({ label, value, options, onChange, className, invalid }: { label: string; value: V | null; invalid?: boolean; options: { value: V; label: string; hidden?: boolean }[]; onChange: (v: V) => void; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} aria-invalid={invalid || undefined} className={cn("inline-flex rounded-lg bg-muted p-0.5 max-md:w-full", invalid && "ring-1 ring-destructive", className)}>
+    <div role="radiogroup" aria-label={label} aria-invalid={invalid || undefined} className={cn("inline-flex max-w-full flex-wrap rounded-lg bg-muted p-0.5 max-md:w-full", invalid && "ring-1 ring-destructive", className)}>
       {options
         .filter((o) => !o.hidden)
         .map((o) => (
@@ -54,16 +55,19 @@ const SEAT_MODES: { value: "limited" | "unlimited"; label: string }[] = [
   { value: "limited", label: "Limited" },
   { value: "unlimited", label: "Unlimited" },
 ];
-const LABEL = "flex h-5 items-center gap-1.5 text-[calc(var(--aw-px)*12.5)] font-medium whitespace-nowrap";
+// Labels may wrap (owner 2026-12-30): with a wide font or a bigger text size nothing leaves its column.
+const LABEL = "flex min-h-5 min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[calc(var(--aw-px)*12.5)] font-medium";
 
 /**
  * Private? · Offered by (coming soon) · Max · Min · Seats per day, in one grid. It follows the card's own
- * width (container queries), not the screen's: 5 columns, then 3, then 2, so nothing sticks out of the column.
+ * width (container queries), not the screen's: 5 columns; then the two choices on one row and the three
+ * numbers on the next (6 tracks); then 2 columns. Labels wrap, so nothing sticks out of its column with any
+ * font or text size.
  */
 export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionRow; issues: Record<string, string>; onChange: (c: Partial<OptionRow>) => void }) {
   const e = (f: string) => issues[`opt:${o.key}:${f}`];
   const box = (key: "minPeople" | "maxPeople" | "seats", label: string, title: string) => (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5 @max-[57rem]:col-span-2 @max-[33rem]:col-span-1">
       <label htmlFor={`o-${key}-${o.key}`} className={LABEL} title={title}>
         {label}
       </label>
@@ -74,8 +78,8 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
   const pErr = e("privacy");
   return (
     <div className="@container flex flex-col gap-2">
-      <div className="grid grid-cols-[max-content_max-content_repeat(3,minmax(0,1fr))] items-start gap-x-4 gap-y-3 @max-[57rem]:grid-cols-[max-content_max-content_minmax(0,1fr)] @max-[33rem]:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-1.5 @max-[33rem]:col-span-2">
+      <div className="grid grid-cols-[max-content_max-content_repeat(3,minmax(0,1fr))] items-start gap-x-4 gap-y-3 @max-[57rem]:grid-cols-6 @max-[33rem]:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5 @max-[57rem]:col-span-3 @max-[33rem]:col-span-2">
           <span className={LABEL}>
             <IconLock className="size-3.5 text-muted-foreground" />
             Is this option private?
@@ -83,7 +87,7 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
           <Segmented label="Is this option private?" value={o.privacy} options={PRIVACY_CHOICES} onChange={(privacy) => onChange({ privacy })} invalid={Boolean(pErr)} className="max-md:w-full" />
           {pErr ? <Err text={pErr} /> : o.id && !o.privacy && <small className="text-xs text-amber-700 dark:text-amber-400">Choose one before you save.</small>}
         </div>
-        <div aria-disabled="true" className="pointer-events-none flex min-w-0 flex-col gap-1.5 opacity-60 select-none @max-[33rem]:col-span-2">
+        <div aria-disabled="true" className="pointer-events-none flex min-w-0 flex-col gap-1.5 opacity-60 select-none @max-[57rem]:col-span-3 @max-[33rem]:col-span-2">
           <span className={LABEL}>
             Offered by
             <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/12 px-2 py-0.5 text-[calc(var(--aw-px)*11)] font-medium text-blue-700 dark:text-blue-300">
@@ -102,9 +106,9 @@ export function OptionTopGrid({ option: o, issues, onChange }: { option: OptionR
         {box("maxPeople", "Max participants", "Per booking, all people together.")}
         {box("minPeople", "Min participants", "Per booking, all people together.")}
         {/* Update 3: Limited / Unlimited; Unlimited hides the number (sends null). */}
-        <div className="flex min-w-0 flex-col gap-1.5 @max-[33rem]:col-span-2">
+        <div className="flex min-w-0 flex-col gap-1.5 @max-[57rem]:col-span-2 @max-[33rem]:col-span-2">
           <span className={cn(LABEL, "justify-between")}>
-            <label htmlFor={`o-seats-${o.key}`} title="All bookings of this option together. The calendars count it.">
+            <label htmlFor={`o-seats-${o.key}`} className="min-w-0" title="All bookings of this option together. The calendars count it.">
               Seats per day
             </label>
             <Segmented label="Seats per day" value={o.seatsUnlimited ? "unlimited" : "limited"} options={SEAT_MODES} onChange={(v) => onChange({ seatsUnlimited: v === "unlimited" })} className="h-5 p-px [&>button]:px-1.5 [&>button]:py-0 [&>button]:text-[calc(var(--aw-px)*10.5)] max-md:w-auto max-md:[&>button]:py-0" />
