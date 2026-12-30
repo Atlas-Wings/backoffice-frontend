@@ -138,16 +138,20 @@ export function FormActiveSwitch({
   );
 }
 
-/** The server's 400 reasons for turning the transfer form on, in plain words (design/form-off). */
+/**
+ * The server's 400 reasons for turning the transfer form on, in plain words (design/form-off). Backend 6db8335:
+ * 400 invalid_booking_form, every reason starts with "general.active: " (the Transfer tab's own checks), so the
+ * words after it tell which one it is.
+ */
 const MISSING: [test: RegExp, text: string][] = [
-  [/^general\.types/, "turn on at least 1 transfer type"],
-  [/^prices/, "give at least 1 car class its fares"],
-  [/service area|^places\.serviceArea|^general\.active/, "add (or turn on) at least 1 city or region"],
+  [/\btype\b/i, "turn on at least 1 transfer type"],
+  [/price|fare/i, "give at least 1 car class its fares"],
+  [/service area/i, "add (or turn on) at least 1 city or region"],
 ];
 export function transferOnRefused(err: unknown): ReactNode {
   const reasons = err instanceof ApiError && Array.isArray(err.data?.reasons) ? (err.data.reasons as unknown[]).filter((r): r is string => typeof r === "string") : [];
   if (!reasons.length) return errorMessage(err);
-  const plain = [...new Set(reasons.map((r) => MISSING.find(([t]) => t.test(r))?.[1] ?? r))];
+  const plain = [...new Set(reasons.map((r) => MISSING.find(([t]) => t.test(r))?.[1] ?? r.replace(/^[\w.]+: /, "")))];
   return (
     <>
       The Transfer form can&apos;t turn on yet: {plain.join(", ")}.{" "}

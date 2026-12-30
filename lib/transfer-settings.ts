@@ -453,9 +453,17 @@ export function transferServerReasons(err: unknown, d: TransferDraft): { fields:
         continue;
       }
     }
-    // "general.active: add (or turn on) at least one service area first" belongs to the Service area table.
+    // Turning the form on (backend 6db8335, "general.active: …"): each reason goes to its own section.
     if (path === "general.active" && /service area/i.test(text)) {
       fields.serviceArea = text;
+      continue;
+    }
+    if (path === "general.active" && /\btype\b/i.test(text)) {
+      fields.types = text;
+      continue;
+    }
+    if (path === "general.active" && /price/i.test(text)) {
+      fields.prices = text;
       continue;
     }
     const key = SECTION_PATHS[path];
