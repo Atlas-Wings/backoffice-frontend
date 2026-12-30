@@ -68,9 +68,13 @@ function Frame({ title, alert, children }: { title: string; alert?: boolean; chi
     const html = document.documentElement;
     const overflow = html.style.overflow;
     html.style.overflow = "hidden";
+    // shell.css lifts the Inset panel's isolation only while an error page is really shown (a plain :has() also
+    // matched an error page Next keeps mounted but hidden).
+    html.setAttribute("data-aw-error-on", "");
     return () => {
       changed.forEach((element) => element.removeAttribute("inert"));
       html.style.overflow = overflow;
+      html.removeAttribute("data-aw-error-on");
     };
   }, []);
 

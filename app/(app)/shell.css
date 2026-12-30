@@ -138,8 +138,9 @@
 
 /*
  * A full-screen error page shown inside the shell (a page not found, no access):
- * the Inset panel's isolation would keep it under the sidebar, so drop it then.
+ * the Inset panel's isolation would keep it under the sidebar, so drop it then. Only while it is really shown
+ * (<html data-aw-error-on>, error-screens.tsx): Next keeps visited pages mounted but hidden.
  */
-[data-aw-style] ~ [data-slot="sidebar-inset"]:has([data-aw-error]) {
+:root[data-aw-error-on] [data-aw-style] ~ [data-slot="sidebar-inset"]:has([data-aw-error]) {
   isolation: auto;
 }
