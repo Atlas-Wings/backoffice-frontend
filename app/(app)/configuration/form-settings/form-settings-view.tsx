@@ -366,7 +366,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
               {draft.appKnown ? <AccentField value={draft.accent} onChange={(v) => set?.("accent", v)} changed={ch("accent")} invalid={!!issues.accent} bones={bones} /> : <LockedNote />}
             </Row>
             <Row label="Text on the colour" help="The words and icons on buttons and chosen options, on both forms." changed={ch("accentText")} below={below("accentText")}>
-              {draft.appKnown && <ChoiceField label="Text on the colour" value={draft.accentText} options={ACCENT_TEXTS} onChange={(t) => set?.("accentText", t)} changed={ch("accentText")} bones={bones} boneW={150} />}
+              {draft.appKnown && <ChoiceField label="Text on the colour" value={draft.accentText} options={ACCENT_TEXTS} onChange={(t) => set?.("accentText", t)} changed={ch("accentText")} bones={bones} boneW={159} />}
             </Row>
             <Row label="Size" help="The size of text and controls on both forms, 50% to 150%." changed={ch("size")} below={below("size")}>
               {draft.appKnown && <SizeField value={Number(draft.size)} onChange={(n) => set?.("size", String(n))} changed={ch("size")} invalid={!!issues.size} bones={bones} />}
