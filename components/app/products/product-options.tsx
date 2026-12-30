@@ -20,7 +20,7 @@ import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { DROP_LINE, HANDLE_CLASS, moved, useRowDrag } from "./row-drag";
 import { ItineraryBlock } from "./product-itinerary";
 import { PeopleBlock, ScheduleBlock } from "./product-schedule";
-import { DropoffBlock, GuideBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
+import { DropoffBlock, GuidesBlock, OptionTopGrid, Segmented, capacityLine, guideLine } from "./product-option-more";
 import { AREA, BlockTitle, Card, Err, Field, ListEditor, NOTE, NumberBox, useReorder, type SectionProps } from "./product-fields";
 import { generatedTimes, newKey, newOption, num, optionMinutes, optionProblems, optionTypes, type OptionRow, type ExtraRow, type TextItem } from "./product-model";
 import { Textarea } from "@/components/app/textarea";
@@ -45,7 +45,7 @@ function optionLine(o: OptionRow) {
         : times.length > 4
           ? `${times.length} start times`
           : times.join(", ") || null;
-  return [durationText(optionMinutes(o)), timeText, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guide), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
+  return [durationText(optionMinutes(o)), timeText, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guides), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
 }
 
 /**
@@ -107,7 +107,8 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
     toggle(o.key, true);
   };
   const duplicate = (o: OptionRow) => {
-    const copy: OptionRow = { ...o, key: newKey(), id: null, savedStarts: [], savedWindowTimes: [], name: `${o.name} (copy)`.slice(0, 80), included: copyItems(o.included), notIncluded: copyItems(o.notIncluded), prices: JSON.parse(JSON.stringify(o.prices)) };
+    // A copied option's guides are new guides (no ids: guide ids belong to their option, API.md).
+    const copy: OptionRow = { ...o, key: newKey(), id: null, guides: o.guides.map((g) => ({ ...g, key: newKey(), id: null })), savedStarts: [], savedWindowTimes: [], name: `${o.name} (copy)`.slice(0, 80), included: copyItems(o.included), notIncluded: copyItems(o.notIncluded), prices: JSON.parse(JSON.stringify(o.prices)) };
     set("options", (l) => {
       const i = l.findIndex((x) => x.key === o.key);
       return [...l.slice(0, i + 1), copy, ...l.slice(i + 1)];
@@ -286,7 +287,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
                   </div>
                   {/* Guide (design/option-capacity-guide-dropoff), pickup (design/pickup-zones), drop-off. */}
                   <div>
-                    <GuideBlock option={o} issues={issues} onChange={(guide) => edit(o.key, { guide })} />
+                    <GuidesBlock option={o} issues={issues} onChange={(guides) => edit(o.key, { guides })} />
                   </div>
                   <div>
                     <PickupBlock option={o} issues={issues} onChange={(pickup) => edit(o.key, { pickup })} />

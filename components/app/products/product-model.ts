@@ -76,6 +76,12 @@ import {
   type GuideType,
   type OptionDropoff,
   type OptionGuide,
+  type OptionGuideItem,
+  GUIDE_EXTRA_MAX,
+  GUIDE_NAME_MAX,
+  GUIDES_MAX,
+  defaultGuide,
+  optionGuides,
   type PickupMode,
   SLUG_MAX,
   SLUG_MIN,
@@ -131,16 +137,20 @@ export function pickupDraft(p: OptionPickup | null | undefined): PickupDraft {
   };
 }
 
-/** Guide of one option (design/option-capacity-guide-dropoff). Price as typed. */
-export type GuideDraft = { provided: boolean; type: GuideType | null; languages: GuideLanguage[]; other: string; included: boolean; price: string };
+/**
+ * One guide of an option (design/multiple-guides): the client picks one per booking. Price, name and extra as
+ * typed. `id` null = new (the server gives one). No Delete: Active off hides it on the form.
+ */
+export type GuideRow = { key: string; id: string | null; active: boolean; name: string; type: GuideType | null; languages: GuideLanguage[]; other: string; included: boolean; price: string; extra: string };
 /** Drop-off of one option: "other" is a named map pin OR a typed address (`how`); "radius" = center + rings (batch 13). */
 export type DropoffDraft = { mode: DropoffMode; how: "pin" | "address"; place: { name: string; lat: number; lng: number } | null; address: string; center: PickupDraft["center"]; rings: RingRow[] };
-export const emptyGuide = (): GuideDraft => ({ provided: false, type: null, languages: [], other: "", included: true, price: "" });
+/** A new guide (SPEC B): a local guide with a price per booking, no language yet; it opens unfolded. */
+export const newGuide = (): GuideRow => ({ key: newKey(), id: null, active: true, name: "", type: "local", languages: [], other: "", included: false, price: "", extra: "" });
 export const emptyDropoff = (): DropoffDraft => ({ mode: "none", how: "pin", place: null, address: "", center: null, rings: [] });
 const DEFAULT_CAPACITY: Capacity = { minPeople: 1, maxPeople: 15, seatsPerDay: 30 };
-function guideDraft(g: OptionGuide | null | undefined): GuideDraft {
-  if (!g || !g.provided) return emptyGuide();
-  return { provided: true, type: g.type ?? null, languages: [...(g.languages ?? [])], other: g.otherLanguage ?? "", included: g.included ?? true, price: str(g.price) };
+/** The option's guides (an older server's single `guide` = one guide, see optionGuides). */
+function guidesDraft(x: { guide?: OptionGuide | null; guides?: OptionGuideItem[] | null }): GuideRow[] {
+  return optionGuides(x).map((g) => ({ key: newKey(), id: g.id ?? null, active: g.active !== false, name: g.name ?? "", type: g.type ?? null, languages: [...(g.languages ?? [])], other: g.otherLanguage ?? "", included: g.included ?? false, price: str(g.price), extra: g.extra ?? "" }));
 }
 function dropoffDraft(d: OptionDropoff | null | undefined): DropoffDraft {
   if (!d) return emptyDropoff();
@@ -210,7 +220,7 @@ export type OptionRow = {
   seats: string;
   /** Update 3: no daily seat limit (seatsPerDay null). */
   seatsUnlimited: boolean;
-  guide: GuideDraft;
+  guides: GuideRow[];
   dropoff: DropoffDraft;
   itinerary: ItineraryDraft;
   /** By people type code. */
@@ -487,7 +497,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 
 /** A new option added to a product: "No time" (owner 2026-12-30), Unlimited seats. */
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "none", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "none", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guides: [], dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {
@@ -529,7 +539,7 @@ export function toDraft(p: Product, o: ProductOptions): Draft {
       pickup: pickupDraft(x.pickup),
       // Older data without its own capacity: the product's (the migration copies it the same way).
       ...capacityDraft(x.capacity ?? p.capacity ?? DEFAULT_CAPACITY),
-      guide: guideDraft(x.guide),
+      guides: guidesDraft(x),
       dropoff: dropoffDraft(x.dropoff),
       active: x.active !== false,
       tier: x.tier ?? null,
@@ -668,7 +678,9 @@ export function toBody(d: Draft, saved: Product, defs: PeopleTypeDef[]): Product
       }),
       pickup: pickupBody(o.pickup),
       capacity: { minPeople: num(o.minPeople), maxPeople: num(o.maxPeople), seatsPerDay: o.seatsUnlimited ? null : num(o.seats) },
-      guide: guideBody(o.guide),
+      // Both shapes: a server with multiple guides reads `guides` (it wins); an older one reads `guide`.
+      guide: guideBody(o.guides),
+      guides: guidesBody(o.guides),
       dropoff: dropoffBody(o.dropoff, o.pickup.mode),
       itinerary: itineraryBody(o.itinerary),
     })),
@@ -706,7 +718,7 @@ const PARTS: { key: string; of: (d: Draft) => unknown }[] = [
   { key: "highlights", of: (d) => d.highlights.map((i) => i.text) },
   {
     key: "options",
-    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.ribbon?.trim() || null, ribbonColorBody(o.ribbonColor), o.ribbonFont || null, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guideBody(o.guide), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
+    of: (d) => d.options.map((o) => [o.id, o.active, o.tier, o.ribbon?.trim() || null, ribbonColorBody(o.ribbonColor), o.ribbonFont || null, o.privacy, o.name.trim(), o.description.trim(), optionMinutes(o), scheduleBody(o), peopleBody(o), o.perkIds, safetyBody(o.safety), o.included.map((i) => i.text), o.notIncluded.map((i) => i.text), optionTypes(o).map((t) => [t.code, o.prices[t.code] ?? null]), pickupBody(o.pickup), [o.minPeople, o.maxPeople, o.seatsUnlimited ? null : o.seats], guidesBody(o.guides), dropoffBody(o.dropoff, o.pickup.mode), itineraryBody(o.itinerary)]),
   },
   { key: "people", of: (d) => d.people },
   { key: "included", of: (d) => d.included.map((i) => i.text) },
@@ -811,17 +823,26 @@ function dropoffKey(o: OptionRow, rest: string[]): string {
 
 const capacityDraft = (c: Capacity) => ({ minPeople: str(c.minPeople), maxPeople: str(c.maxPeople), seats: str(c.seatsPerDay), seatsUnlimited: c.seatsPerDay === null });
 
-/** Not provided: everything else empty (the server ignores it anyway). */
-export function guideBody(g: GuideDraft): OptionGuide {
-  if (!g.provided) return { provided: false, type: null, languages: [], otherLanguage: null, included: true, price: null };
-  return {
-    provided: true,
-    type: g.type,
+const guidePrice = (g: GuideRow) => (g.included ? null : g.price.trim() === "" ? null : Number(g.price.trim().replace(",", ".")));
+/** The whole list, in order (API.md): a new guide has no id; a stored one is never left out (off instead). */
+export function guidesBody(list: GuideRow[]): OptionGuideItem[] {
+  return list.map((g) => ({
+    ...(g.id ? { id: g.id } : {}),
+    active: g.active,
+    name: g.name.trim() || null,
+    type: g.type ?? "local",
     languages: g.languages,
     otherLanguage: g.languages.includes("other") ? g.other.trim() || null : null,
     included: g.included,
-    price: g.included ? null : g.price.trim() === "" ? null : Number(g.price.trim().replace(",", ".")),
-  };
+    price: guidePrice(g),
+    extra: g.extra.trim() || null,
+  }));
+}
+/** The old single `guide` (for a server before multiple guides): the default guide, or none. */
+export function guideBody(list: GuideRow[]): OptionGuide {
+  const g = defaultGuide(list);
+  if (!g) return { provided: false, type: null, languages: [], otherLanguage: null, included: true, price: null };
+  return { provided: true, type: g.type, languages: g.languages, otherLanguage: g.languages.includes("other") ? g.other.trim() || null : null, included: g.included, price: guidePrice(g) };
 }
 /** "Same as pickup" is only possible with a pickup; "other" sends the pin OR the address. */
 export function dropoffBody(d: DropoffDraft, pickup: PickupDraft["mode"]): OptionDropoff {
@@ -835,7 +856,7 @@ export function dropoffBody(d: DropoffDraft, pickup: PickupDraft["mode"]): Optio
   return { mode: d.mode === "samePickup" ? "samePickup" : "none", place: null, address: null };
 }
 
-/** Keys: "opt:<key>:minPeople|maxPeople|seats", "…:guide:type|languages|other|price", "…:dropoff", "…:dropoff:name|address". */
+/** Keys: "opt:<key>:minPeople|maxPeople|seats", "…:guides", "…:guide:<guide key>:type|languages|other|price|name|extra", "…:dropoff", "…:dropoff:name|address". */
 function optionMoreProblems(o: OptionRow, p: Problems) {
   const k = `opt:${o.key}`;
   // Capacity (the same rules as before, now per option).
@@ -849,17 +870,20 @@ function optionMoreProblems(o: OptionRow, p: Problems) {
     // Unlimited (Update 3): no number to check.
   } else if (!(seats >= 1 && seats <= OPTION_SEATS_MAX)) p[`${k}:seats`] = "A whole number from 1 to 10,000.";
   else if (min >= 1 && seats < min) p[`${k}:seats`] = `At least the min people (${min}).`;
-  // Guide
-  const g = o.guide;
-  if (g.provided) {
-    if (!g.type) p[`${k}:guide:type`] = "Choose the guide type.";
-    if (!g.languages.length) p[`${k}:guide:languages`] = "Pick at least 1 language.";
+  // Guides (design/multiple-guides): no name error (optional), no error for several included guides.
+  if (o.guides.length > GUIDES_MAX) p[`${k}:guides`] = `${GUIDES_MAX} guides at most.`;
+  for (const g of o.guides) {
+    const gk = `${k}:guide:${g.key}`;
+    if (!g.type) p[`${gk}:type`] = "Choose the guide type.";
+    if (!g.languages.length) p[`${gk}:languages`] = "Pick at least one language";
     if (g.languages.includes("other")) {
       const other = g.other.trim();
-      if (!other) p[`${k}:guide:other`] = "Enter the other language.";
-      else if (other.length > OTHER_LANGUAGE_MAX) p[`${k}:guide:other`] = `Use ${OTHER_LANGUAGE_MAX} characters or fewer.`;
+      if (!other) p[`${gk}:other`] = "Enter the other language.";
+      else if (other.length > OTHER_LANGUAGE_MAX) p[`${gk}:other`] = `Use ${OTHER_LANGUAGE_MAX} characters or fewer.`;
     }
-    if (!g.included && !(money(g.price) >= 0 && money(g.price) <= 1_000_000)) p[`${k}:guide:price`] = "Enter the price per booking (0 or more).";
+    if (!g.included && !(money(g.price) >= 0 && money(g.price) <= 1_000_000)) p[`${gk}:price`] = "Set a price, or mark it as included";
+    if (g.name.trim().length > GUIDE_NAME_MAX) p[`${gk}:name`] = `${GUIDE_NAME_MAX} characters at most.`;
+    if (g.extra.trim().length > GUIDE_EXTRA_MAX) p[`${gk}:extra`] = `${GUIDE_EXTRA_MAX} characters at most.`;
   }
   // Drop-off
   const d = o.dropoff;
@@ -1186,7 +1210,12 @@ export function serverProblems(err: unknown, d: Draft): Problems {
         key = s && f ? `opt:${o.key}:stop:${s.key}:${f}` : `opt:${o.key}:itinerary`;
       }
       else if (sub === "capacity") key = `opt:${o.key}:${({ minPeople: "minPeople", maxPeople: "maxPeople", seatsPerDay: "seats" } as Record<string, string>)[parts[2]] ?? "seats"}`;
-      else if (sub === "guide") key = `opt:${o.key}:guide:${({ type: "type", languages: "languages", otherLanguage: "other", price: "price" } as Record<string, string>)[(parts[2] ?? "").replace(/\[.*\]$/, "")] ?? "type"}`;
+      else if (sub === "guide" || sub === "guides") {
+        // options[i].guides[j].name|… → that guide's field; the old options[i].guide.… → the default guide's.
+        const gs = sub === "guides" ? (pi !== undefined ? o.guides[Number(pi)] : undefined) : (defaultGuide(o.guides) ?? o.guides[0]);
+        const f = ({ type: "type", languages: "languages", otherLanguage: "other", price: "price", name: "name", extra: "extra" } as Record<string, string>)[(parts[2] ?? "").replace(/\[.*\]$/, "")];
+        key = gs ? `opt:${o.key}:guide:${gs.key}:${f ?? "languages"}` : `opt:${o.key}:guides`;
+      }
       else if (sub === "dropoff") key = dropoffKey(o, parts.slice(2));
       else key = `opt:${o.key}:name`;
     } else if (head === "freeCancellationHours") key = "section:cancel";

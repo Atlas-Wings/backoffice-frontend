@@ -140,6 +140,8 @@ export type ProductOptionItem = {
   /** Update 2: "Is this option private?" Yes / No / Both. Required on save; migrated options: null. */
   privacy?: OptionPrivacy | null;
   guide?: OptionGuide | null;
+  /** Several guides (design/multiple-guides). Left out (a server before it) = read `guide` as one, see optionGuides. */
+  guides?: OptionGuideItem[] | null;
   dropoff?: OptionDropoff | null;
   /** design/option-itinerary: stops in order; the server computes the road route on save. */
   itinerary?: OptionItinerary | null;
@@ -315,6 +317,33 @@ export const GUIDE_LANGUAGES: { value: GuideLanguage; label: string; flag: strin
   { value: "other", label: "Other", flag: null },
 ];
 export const OTHER_LANGUAGE_MAX = 40;
+/**
+ * Several guides per option (design/multiple-guides, API.md): the client picks one per booking. `id` left out =
+ * a new guide (the server gives one); `active` left out = true; name / extra null = none (the form shows the type).
+ * No Delete: a stored guide is turned off, never left out of the PUT.
+ */
+export type OptionGuideItem = { id?: string | null; active?: boolean; name: string | null; type: GuideType; languages: GuideLanguage[]; otherLanguage: string | null; included: boolean; price: number | null; extra: string | null };
+export const GUIDES_MAX = 10;
+export const GUIDE_NAME_MAX = 60;
+export const GUIDE_EXTRA_MAX = 80;
+/** The type's name ("Local guide"). */
+export const guideTypeLabel = (t: GuideType | null | undefined) => GUIDE_TYPES.find((x) => x.value === t)?.label ?? "Guide";
+/** A guide's title everywhere: its name, else its type's name. */
+export const guideLabel = (g: { name?: string | null; type: GuideType | null }) => g.name?.trim() || guideTypeLabel(g.type);
+/** "English, French" (Other = its text). */
+export const guideLanguagesText = (g: { languages: GuideLanguage[]; otherLanguage?: string | null }) => g.languages.map((l) => (l === "other" ? g.otherLanguage || "Other" : (GUIDE_LANGUAGES.find((x) => x.value === l)?.label ?? l))).join(", ");
+/**
+ * The option's guides as a list. A server before multiple guides sends only `guide`: read it as one guide
+ * (no id, no name), so the page works whichever side goes live first.
+ */
+export function optionGuides(x: { guide?: OptionGuide | null; guides?: OptionGuideItem[] | null }): OptionGuideItem[] {
+  if (Array.isArray(x.guides)) return x.guides;
+  const g = x.guide;
+  if (!g?.provided || !g.type) return [];
+  return [{ id: null, active: true, name: null, type: g.type, languages: [...(g.languages ?? [])], otherLanguage: g.otherLanguage ?? null, included: g.included ?? true, price: g.price ?? null, extra: null }];
+}
+/** The "default guide" (API.md): the first active included guide, else the first active guide. */
+export const defaultGuide = <G extends { active?: boolean; included: boolean }>(list: G[]): G | null => list.find((g) => g.active !== false && g.included) ?? list.find((g) => g.active !== false) ?? null;
 export type OptionPrivacy = "private" | "shared" | "both";
 export const PRIVACY_CHOICES: { value: OptionPrivacy; label: string }[] = [
   { value: "private", label: "Yes" },

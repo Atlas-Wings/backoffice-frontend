@@ -150,10 +150,16 @@ let PRODUCTS: Product[] = [
     [
       option("Guided group tour + lunch", "Small group (up to 15), shared vehicle, lunch in a Berber house.", 480, ["08:00", "09:30", "14:00"], { adult: [20, 24], child: [10, null], infant: [0, null] }, {
         tier: "MOST_POPULAR",
+        // design/multiple-guides: the made-up guides of the SPEC (an unnamed local guide, Salma, Youssef).
+        guides: [
+          { id: "g-local", active: true, name: null, type: "local", languages: ["en"], otherLanguage: null, included: false, price: 25, extra: null },
+          { id: "g-salma", active: true, name: "Salma", type: "certified", languages: ["en", "fr", "es", "ar"], otherLanguage: null, included: false, price: 40, extra: null },
+          { id: "g-youssef", active: true, name: "Youssef", type: "local", languages: ["fr", "ar"], otherLanguage: null, included: false, price: 55, extra: "Teaches you how to cook a tagine" },
+        ],
         included: ["Lunch in a Berber house", "English or French guide"],
         notIncluded: ["Private vehicle", "Drinks at lunch"],
       }),
-      option("Guided private tour + lunch", "Your own car and guide, at your pace.", 480, ["08:00"], { adult: [45, 55], child: [25, null], infant: [0, null] }, { tier: "PREMIUM", included: ["Private vehicle", "Lunch in a Berber house"] }),
+      option("Guided private tour + lunch", "Your own car and guide, at your pace.", 480, ["08:00"], { adult: [45, 55], child: [25, null], infant: [0, null] }, { tier: "PREMIUM", included: ["Private vehicle", "Lunch in a Berber house"], guide: { provided: true, type: "driver", languages: ["en", "fr"], otherLanguage: null, included: true, price: null } }),
     ],
     214,
     true,
@@ -271,6 +277,8 @@ export async function save(id: string | null, body: ProductRequest): Promise<Pro
     id: o.id ?? newId("o"),
     startTimes: [...o.startTimes].sort(),
     prices: o.prices.map((x) => ({ ...x, discountPercent: discount(x.price, x.oldPrice) })),
+    // Several guides: a new guide gets an id, active left out = true (as the server).
+    ...(o.guides ? { guides: o.guides.map((g) => ({ ...g, id: g.id ?? newId("g"), active: g.active !== false })) } : {}),
   }));
   const peopleTypes = PEOPLE.map((t) => {
     const v = body.peopleTypes.find((x) => x.code === t.code);
