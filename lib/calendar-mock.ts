@@ -5,11 +5,11 @@
 
 import { ApiError } from "./api";
 import * as bookings from "./bookings-mock";
-import type { BookingLists, BookingStatus, PaymentStatus } from "./bookings";
+import { timeSortKey, type BookingLists, type BookingStatus, type PaymentStatus } from "./bookings";
 import { addDays, todayKey } from "./config";
 import type { CalBooking, CalDay, CalQuery, CalRange, CalRule, ProductCell, ProductSeats, Raise, RuleInput, RulePreview } from "./calendar";
 
-const key = (b: { startTime: string | null; startsNextDay?: boolean }) => (b.startTime ? `${b.startsNextDay ? 1 : 0}${b.startTime}` : "9");
+const key = timeSortKey;
 const wait = (ms = 320) => new Promise((r) => setTimeout(r, ms));
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const bad = (...reasons: string[]) => new ApiError(400, "invalid_rule", "Some information is not valid.", { reasons });

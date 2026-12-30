@@ -29,7 +29,7 @@ export function WeekCard({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking,
     >
       <span className="flex items-center justify-between gap-1">
         <b className={cn("min-w-0 truncate text-[calc(var(--aw-px)*13)] font-semibold tabular-nums", b.status === "CANCELLED" && "line-through")}>{timeShort(b)}</b>
-        <span className="inline-flex items-center gap-0.5 text-[calc(var(--aw-px)*11)] text-muted-foreground tabular-nums">
+        <span className="inline-flex shrink-0 items-center gap-0.5 text-[calc(var(--aw-px)*11)] text-muted-foreground tabular-nums">
           <IconPeople className="size-3" />
           {b.peopleCount}
         </span>

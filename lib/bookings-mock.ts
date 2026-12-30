@@ -5,6 +5,7 @@
 
 import { ApiError } from "./api";
 import {
+  timeSortKey,
   peopleText,
   type AvailabilityDay,
   type Assignment,
@@ -704,7 +705,7 @@ export async function list(q: BookingQuery): Promise<BookingPage> {
     if (b.toCheck && !q.archived) counts.toCheck += 1;
   }
   const dir = q.sort === "createdAt" || q.sort === "tripDate" ? 1 : -1;
-  const key = q.sort === "tripDate" || q.sort === "-tripDate" ? (b: Booking) => `${b.tripDate} ${b.startTime}` : (b: Booking) => b.createdAt;
+  const key = q.sort === "tripDate" || q.sort === "-tripDate" ? (b: Booking) => `${b.tripDate} ${timeSortKey(b)}` : (b: Booking) => b.createdAt;
   const shown = (q.archived ? live : live.filter((b) => (!q.status || b.status === q.status) && (!q.toCheck || b.toCheck))).sort((a, b) => dir * key(a).localeCompare(key(b)));
   const size = Math.min(100, Math.max(1, q.size ?? 25));
   const page = Math.max(0, q.page ?? 0);
@@ -1002,7 +1003,7 @@ export async function trips(when: "next" | "past"): Promise<Trip[]> {
   const today = T();
   return db()
     .filter((b) => b.assignedTo?.id === ME_FLEET && (when === "next" ? b.tripDate >= today && b.status === "ASSIGNED" : b.tripDate < today && (b.status === "ASSIGNED" || b.status === "DONE")))
-    .sort((a, b) => (when === "next" ? 1 : -1) * `${a.tripDate} ${a.startTime}`.localeCompare(`${b.tripDate} ${b.startTime}`))
+    .sort((a, b) => (when === "next" ? 1 : -1) * `${a.tripDate} ${timeSortKey(a)}`.localeCompare(`${b.tripDate} ${timeSortKey(b)}`))
     .slice(0, 100)
     .map((b) => ({
       id: b.id,

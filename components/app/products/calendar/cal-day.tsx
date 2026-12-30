@@ -316,13 +316,15 @@ function DayBookings({ date, productId, phone }: { date: string; productId: stri
     );
   if (error) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[calc(var(--aw-px)*12.5)] text-destructive">{error}</p>;
   if (!list.length) return <p className="rounded-[var(--radius)] border px-3.5 py-3 text-[calc(var(--aw-px)*12.5)] text-muted-foreground">No bookings this day.</p>;
+  // A time slot booking shows its hours ("18:00–03:00 +1"): the time column is wider for the whole list, so the rows line up.
+  const wide = list.some((b) => !b.startTime && b.scheduleMode === "open" && !!b.scheduleWindows?.length);
   return (
     <div className="overflow-hidden rounded-[var(--radius)] border text-[calc(var(--aw-px)*13)]">
       {list.map((b) => (
         <Link
           key={b.id}
           href={phone ? `/bookings/${b.id}` : `/bookings?open=${b.id}`}
-          className={cn("grid grid-cols-[calc(var(--aw-px)*52)_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-l-4 px-3.5 py-2.5 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
+          className={cn("grid grid-cols-[calc(var(--aw-px)*52)_minmax(0,1fr)_auto]", wide && "grid-cols-[calc(var(--aw-px)*100)_minmax(0,1fr)_auto]", "items-center gap-x-3 border-b border-l-4 px-3.5 py-2.5 outline-none last:border-b-0 hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
         >
           <b title={timeText(b)} className="truncate font-semibold tabular-nums">{timeShort(b)}</b>
           <span className="flex min-w-0 flex-col">

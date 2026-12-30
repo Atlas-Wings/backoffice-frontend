@@ -13,6 +13,10 @@ import { LINE, StatusDot, Thumb, bookingsWord, peopleText } from "./gc-kit";
 import { DayTags } from "./gc-month";
 
 const ROW = "grid grid-cols-[calc(var(--aw-px)*72)_minmax(0,1.6fr)_minmax(0,1fr)_calc(var(--aw-px)*104)] items-center gap-3 border-b border-l-[calc(var(--aw-px)*3)] px-4 py-3 last:border-b-0";
+/** A day with a time slot booking: the time column fits "18:00–03:00 +1" (one width for the whole list, so the rows line up). */
+const WIDE = "grid-cols-[calc(var(--aw-px)*132)_minmax(0,1.6fr)_minmax(0,1fr)_calc(var(--aw-px)*104)]";
+/** True when a booking shows its time-slot hours (wider than a start time). */
+const hasHours = (list: DayBooking[] | null) => !!list?.some((b) => !b.startTime && b.scheduleMode === "open" && !!b.scheduleWindows?.length);
 
 /**
  * Day (design v1 §3): one row per booking (time · product + customer + people ·
@@ -49,7 +53,7 @@ export function DayList({ date, day, list, imageOf, today, onPeek }: { date: str
               key={b.id}
               type="button"
               onClick={(e) => onPeek(b, e.currentTarget)}
-              className={cn(ROW, "w-full text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
+              className={cn(ROW, hasHours(list) && WIDE, "w-full text-left outline-none hover:bg-muted/50 focus-visible:bg-muted/60", LINE[b.status])}
             >
               <b title={timeText(b)} className={cn("truncate text-[calc(var(--aw-px)*17)] font-semibold tabular-nums", b.status === "CANCELLED" && "text-muted-foreground line-through")}>{timeShort(b)}</b>
               <span className="flex min-w-0 items-center gap-3">
@@ -145,7 +149,7 @@ export function DayCards({ list, onOpen }: { list: DayBooking[] | null; onOpen: 
           key={b.id}
           type="button"
           onClick={() => onOpen(b)}
-          className={cn("grid grid-cols-[calc(var(--aw-px)*64)_minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-l-4 px-4 py-3.5 text-left outline-none last:border-b-0 focus-visible:bg-muted/60", LINE[b.status])}
+          className={cn("grid grid-cols-[calc(var(--aw-px)*64)_minmax(0,1fr)] gap-x-3", hasHours(list) && "grid-cols-[calc(var(--aw-px)*144)_minmax(0,1fr)]", "gap-y-1.5 border-b border-l-4 px-4 py-3.5 text-left outline-none last:border-b-0 focus-visible:bg-muted/60", LINE[b.status])}
         >
           <b title={timeText(b)} className={cn("row-span-3 truncate pt-0.5 text-[calc(var(--aw-px)*18)] font-semibold tabular-nums", b.status === "CANCELLED" && "text-muted-foreground line-through")}>{timeShort(b)}</b>
           <span className="flex min-w-0 items-start justify-between gap-2">

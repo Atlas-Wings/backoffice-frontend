@@ -199,7 +199,7 @@ export function Chip({ b, onPeek }: { b: DayBooking; onPeek: (b: DayBooking, el:
       title={`${timeText(b)} · ${b.productName} · ${peopleText(b.peopleCount)} · ${b.customerName}`}
       className={cn("flex h-[calc(var(--aw-px)*21)] w-full min-w-0 items-center gap-1.5 rounded-[calc(var(--aw-px)*4)] border border-l-[calc(var(--aw-px)*3)] bg-card px-1.5 text-left text-[calc(var(--aw-px)*11.5)] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", LINE[b.status], b.status === "NEW" && NEW_TINT)}
     >
-      <b className="shrink-0 font-semibold tabular-nums">{timeShort(b)}</b>
+      <b className="max-w-full shrink-0 truncate font-semibold tabular-nums">{timeShort(b)}</b>
       <span className="min-w-0 truncate">{shortName(b.productName)}</span>
     </button>
   );

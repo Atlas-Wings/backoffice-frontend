@@ -189,7 +189,7 @@ export function GcLegend() {
       <L icon={<Counts d={{ bookingCount: 9, peopleCount: 24 }} row />}>Bookings · people</L>
       <L icon={<span className="text-[calc(var(--aw-px)*11.5)] font-medium text-muted-foreground">+3 more</span>}>More bookings: open the day</L>
       <L icon={<b className="text-[calc(var(--aw-px)*11.5)] font-semibold tabular-nums">01:00 +1</b>}>Starts the next day (after midnight)</L>
-      <L icon={<b className="text-[calc(var(--aw-px)*11.5)] font-semibold">Slot</b>}>A time slot (hours in the booking)</L>
+      <L icon={<b className="text-[calc(var(--aw-px)*11.5)] font-semibold tabular-nums">18:00–03:00 +1</b>}>A time slot: its hours</L>
       <L icon={<b className="text-[calc(var(--aw-px)*11.5)] font-semibold">No time</b>}>The date only</L>
       <L icon={<i className="block h-3.5 w-[calc(var(--aw-px)*22)] rounded-[calc(var(--aw-px)*3)] border border-l-[calc(var(--aw-px)*3)] border-l-muted-foreground/35 bg-card" />}>Cancelled (only with that filter)</L>
       <L icon={<i className="awc-hatch block size-3 rounded-[calc(var(--aw-px)*3)] border" />}>Hatched day: stopped</L>

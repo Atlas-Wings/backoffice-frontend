@@ -359,16 +359,26 @@ export function timeCompact(b: BookingTime | string | null | undefined): string 
   const first = `${ws[0].from}–${ws[0].to}${endsNextDay(ws[0]) ? "+1" : ""}`;
   return ws.length > 1 ? `${first} +${ws.length - 1}` : first;
 }
-/** The short form for tight cells (calendar chips): "09:30", "01:00 +1", "Slot", "No time". The full text goes in the tooltip. */
+/**
+ * The short form for tight cells (calendar chips): "09:30", "01:00 +1", a time slot by its hours "18:00–03:00 +1"
+ * (several: "09:00–12:00, 14:00–18:00"; the cell cuts it with …), "No time". Old bookings without hours: "Slot".
+ * The full text (timeText) goes in the tooltip.
+ */
 export function timeShort(b: BookingTime | string | null | undefined): string {
   const t = asTime(b);
   if (t.startTime) return t.startsNextDay ? `${t.startTime} +1` : t.startTime;
-  return t.scheduleMode === "none" ? "No time" : "Slot";
+  if (t.scheduleMode === "none") return "No time";
+  const ws = t.scheduleMode === "open" ? (t.scheduleWindows ?? []) : [];
+  return ws.length ? ws.map((w) => `${w.from}–${w.to}${endsNextDay(w) ? " +1" : ""}`).join(", ") : "Slot";
 }
 /** "No time" or a time slot: no start time to place it on a time line. */
 export const noStartTime = (b: BookingTime) => !b.startTime;
-/** Sort key in a day: the same-day starts by time, then the next-day starts, then the no-time / time-slot ones. */
-export const timeSortKey = (b: BookingTime) => (b.startTime ? `${b.startsNextDay ? 1 : 0}${b.startTime}` : "9");
+/**
+ * Sort key in a day (owner 2026-12-30): the bookings without a time first ("No time", then the time slots by
+ * their first start), then the start times by the clock, the next-day starts last (after the evening).
+ */
+export const timeSortKey = (b: BookingTime) =>
+  b.startTime ? `2${b.startsNextDay ? 1 : 0}${b.startTime}` : b.scheduleMode === "none" ? "0" : `1${(b.scheduleMode === "open" && b.scheduleWindows?.[0]?.from) || ""}`;
 
 /** Warning codes as plain sentences. */
 export const WARNING_TEXT: Record<string, string> = {
