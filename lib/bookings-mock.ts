@@ -35,6 +35,7 @@ import {
   type Quote,
   type Trip,
 } from "./bookings";
+import type { GuideLanguage } from "./products";
 import { addDays, todayKey } from "./config";
 import { docsOf } from "./billing-mock";
 
@@ -86,7 +87,11 @@ const PRODUCTS: ProductDef[] = [
     peopleTypes: [ADULT, CHILD, INFANT],
     options: [
       // Batch 19: Safety items per option (the owner's order; null = up to 20).
-      { id: "o-ourika-group", name: "Guided group tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 20, child: 10, infant: 0 }, safety: [{ kind: "child_seat", name: "Child seat", price: 5, maxQuantity: 3 }, { kind: "booster", name: "Booster seat", price: 3, maxQuantity: 2 }] },
+      { id: "o-ourika-group", name: "Guided group tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 20, child: 10, infant: 0 }, guidesLive: true, guides: [
+        { id: "g-local", active: true, name: null, type: "local", languages: ["en"], otherLanguage: null, included: false, price: 25, extra: null },
+        { id: "g-salma", active: true, name: "Salma", type: "certified", languages: ["en", "fr", "es", "ar"], otherLanguage: null, included: false, price: 40, extra: null },
+        { id: "g-youssef", active: true, name: "Youssef", type: "local", languages: ["fr", "ar"], otherLanguage: null, included: false, price: 55, extra: "Teaches you how to cook a tagine" },
+      ], safety: [{ kind: "child_seat", name: "Child seat", price: 5, maxQuantity: 3 }, { kind: "booster", name: "Booster seat", price: 3, maxQuantity: 2 }] },
       { id: "o-ourika-private", name: "Guided private tour + lunch", sub: "8 h", startTimes: ["08:00", "09:30"], prices: { adult: 45, child: 30, infant: 0 }, safety: [{ kind: "booster", name: "Booster seat", price: 0, maxQuantity: null }, { kind: "child_seat", name: "Child seat", price: 5, maxQuantity: 3 }] },
     ],
     extraDefs: [
@@ -719,6 +724,27 @@ export async function get(id: string): Promise<Booking> {
   return out(b);
 }
 
+/**
+ * Several guides (API.md): guideId = that active guide (its one language); guide:false = none (unless one is
+ * included); left out on an edit of the same option = the stored copy; left out on a new booking = the first
+ * included guide, else none. undefined = keep the stored copy.
+ */
+function guideFor(p: ProductDef, input: BookingInput, old: Booking | null): { copy: NonNullable<Booking["guide"]>; price: number | null } | null | undefined {
+  const o = p.options.find((x) => x.id === input.optionId);
+  const list = (o?.guides ?? []).filter((g) => g.active !== false && g.id);
+  const asCopy = (g: (typeof list)[number], langs?: GuideLanguage[]) => ({ copy: { id: g.id ?? null, name: g.name, type: g.type, languages: langs ?? g.languages, otherLanguage: g.otherLanguage, included: g.included, price: g.price, extra: g.extra }, price: g.included ? null : g.price });
+  const incl = list.find((g) => g.included);
+  if (input.guideId) {
+    const g = list.find((x) => x.id === input.guideId);
+    if (!g) throw fail(400, "invalid_booking", "Some information is not valid. Please check and try again.", ["guideId: not one of this option's active guides"]);
+    if ((input.guideLanguages?.length ?? 0) > 1) throw fail(400, "invalid_booking", "Some information is not valid. Please check and try again.", ["guideLanguages: choose 1 language"]);
+    return asCopy(g, input.guideLanguages?.length ? input.guideLanguages : undefined);
+  }
+  if (input.guide === false) return incl ? asCopy(incl) : null;
+  if (old && old.optionId === input.optionId && input.guide === undefined) return undefined;
+  return incl ? asCopy(incl) : null;
+}
+
 export async function quote(input: BookingInput, bookingId?: string): Promise<Quote> {
   await wait(160);
   const p = productOf(input.productId);
@@ -730,6 +756,14 @@ export async function quote(input: BookingInput, bookingId?: string): Promise<Qu
     price.people = old.price.people;
     if (sameExtras(old, input)) price.extras = old.price.extras;
     price.total = Math.round((price.people.reduce((s, l) => s + l.amount, 0) + price.extras.reduce((s, e) => s + e.amount, 0) + (price.safety ?? []).reduce((s, e) => s + e.amount, 0)) * 100) / 100;
+    price.leftToPay = price.total;
+  }
+  // Several guides: the picked guide's price once per booking (an included one adds nothing).
+  const gd = guideFor(p, input, old);
+  const gPrice = gd === undefined ? (old?.price.guidePrice ?? null) : (gd?.price ?? null);
+  if (gPrice != null) {
+    price.guidePrice = gPrice;
+    price.total = Math.round((price.total + gPrice) * 100) / 100;
     price.leftToPay = price.total;
   }
   // Batch 17: staff edits keep the promo (percent re-applied, fixed the same €), as the server.
@@ -804,6 +838,10 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
     brand: BRANDS.find((x) => x.id === input.brandId) ?? null,
     channel: CHANNELS.find((c) => c.id === input.channelId) ?? null,
     internalNote: input.internalNote,
+    ...(() => {
+      const gd = guideFor(p, input, old);
+      return gd === undefined ? {} : { guide: gd?.copy ?? null };
+    })(),
   };
   if (old) {
     const before: Record<string, unknown> = {};

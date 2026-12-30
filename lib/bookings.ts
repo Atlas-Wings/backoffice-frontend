@@ -12,7 +12,7 @@ import type { BookingBilling } from "./billing";
 import { api, ApiError } from "./api";
 import * as mock from "./bookings-mock";
 import type { ApiCalendar } from "./product-calendar";
-import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, perkName, TRAVELER, durationText, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
+import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, perkName, TRAVELER, durationText, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type OptionGuideItem, optionGuides, type Product, type ProductOptions, type ProductPage } from "./products";
 
 export const BOOKINGS_MOCK = false;
 
@@ -62,6 +62,8 @@ export type BookingRow = {
   locked: boolean;
   /** Still NEW after the trip date: not locked, someone must check it. */
   toCheck: boolean;
+  /** Several guides: the booking's guide copy (for the export; left out by a server without it = empty cells). */
+  guide?: BookingGuide | null;
   /** Batch 16b: how the latest payment was made (null = nothing paid; older servers: left out). */
   paymentMethod?: PayMethod | null;
   /** The latest payment's card ("visa") and last 4 digits (cards and wallets), else null. */
@@ -127,7 +129,17 @@ export type BookingZone = { mode: "radius" | "places"; lat: number | null; lng: 
 /** "up to 10 km" (a ring) or the place's name. */
 export const zoneText = (z: BookingZone) => (z.ringKm != null ? `up to ${Number.isInteger(z.ringKm) ? z.ringKm : z.ringKm.toFixed(1)} km` : (z.zone ?? "zone"));
 /** The booking's copy of its option's guide and drop-off (V35; older bookings: null). */
-export type BookingGuide = { type: GuideType | null; languages: GuideLanguage[]; otherLanguage: string | null; included: boolean; price: number | null };
+export type BookingGuide = {
+  /** Several guides (design/multiple-guides): the guide picked; an older booking: null (shown by its type). */
+  id?: string | null;
+  name?: string | null;
+  type: GuideType | null;
+  languages: GuideLanguage[];
+  otherLanguage: string | null;
+  included: boolean;
+  price: number | null;
+  extra?: string | null;
+};
 export type BookingDropoff = { mode: DropoffMode; place: { name: string; lat: number; lng: number } | null; address: string | null };
 export type HistoryLine = {
   at: string;
@@ -293,6 +305,9 @@ export type BookingInput = {
   channelId: string | null;
   /** The option's guide when it is not included: true adds it (its price once per booking). Left out on edit = the stored copy stays. */
   guide?: boolean;
+  /** Several guides (API.md): the guide picked (an active one) and its ONE language. Left out on edit = the stored copy stays. */
+  guideId?: string;
+  guideLanguages?: GuideLanguage[];
   /** Create only: CONFIRMED (default, owner) or NEW. Ignored on PUT. */
   status?: "NEW" | "CONFIRMED";
   internalNote: string | null;
@@ -468,6 +483,10 @@ export type FormOption = {
   minPeople?: number;
   maxPeople?: number;
   guide?: OptionGuide | null;
+  /** Several guides: the ACTIVE ones, in order (an older server's single guide = one, without id). */
+  guides?: OptionGuideItem[];
+  /** The server knows several guides (it sent `guides`): pick by guideId; else the old guide checkbox. */
+  guidesLive?: boolean;
   /** The days it runs (left out = every day). */
   weekdays?: Weekday[];
   /** People of this option: Travelers (one count) or its age types. Left out = the product's. */
@@ -635,6 +654,8 @@ async function realProduct(id: string): Promise<FormProduct> {
       minPeople: x.capacity?.minPeople ?? p.capacity.minPeople,
       maxPeople: x.capacity?.maxPeople ?? p.capacity.maxPeople,
       guide: x.guide ?? null,
+      guides: optionGuides(x).filter((g) => g.active !== false),
+      guidesLive: Array.isArray(x.guides),
       weekdays: x.schedule?.weekdays,
       privacy: x.privacy ?? null,
       peopleTypes: optionPeople(x, x.capacity?.maxPeople ?? p.capacity.maxPeople),

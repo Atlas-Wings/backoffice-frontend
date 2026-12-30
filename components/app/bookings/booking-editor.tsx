@@ -20,11 +20,84 @@ import { Truncate } from "@/components/app/data-table/truncate";
 import { bookingsApi, eur, openHoursText, peopleOf, startText, peopleText, SAFETY_NAME, warningText, type SafetyKind, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
 import { SafetyIcon } from "./safety-icons";
 import { todayKey } from "@/lib/config";
-import { guideText, weekdayOf } from "@/lib/products";
+import { guideLabel, guideLanguagesText, guideText, guideTypeLabel, weekdayOf, GUIDE_LANGUAGES, type GuideLanguage, type GuideType } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
 import { Textarea } from "@/components/app/textarea";
+
+/**
+ * Pick one guide (design/multiple-guides): "No guide" first when none is included; else the first included guide is
+ * the default. Each row: name (or type), type · languages · extra, the price or "Included". The chosen guide with
+ * several languages asks for one. `kept`: the booking's own guide when it is no longer offered (kept as booked).
+ */
+function GuidePicker({ d, set, option, kept, changed, error }: { d: Draft; set: (c: Partial<Draft>) => void; option: FormOption; kept: Booking["guide"] | null; changed: boolean; error?: string }) {
+  const guides = (option.guides ?? []).filter((g) => g.id);
+  if (!guides.length && !kept) return null;
+  const incl = guides.find((g) => g.included);
+  const startLang = (d.guideStart.split("|")[1] || null) as GuideLanguage | null;
+  // Nothing picked: the server gives the first included guide (shown chosen), else no guide.
+  const chosen = d.guideId ?? incl?.id ?? null;
+  const row = (on: boolean) => cn("flex cursor-pointer items-start gap-3 rounded-(--radius) border px-3 py-2", on && "border-foreground/40");
+  const meta = (g: { name?: string | null; type: GuideType | null; languages: GuideLanguage[]; otherLanguage?: string | null; extra?: string | null }) =>
+    [g.name?.trim() ? guideTypeLabel(g.type) : null, guideLanguagesText(g), g.extra?.trim() || null].filter(Boolean).join(" · ");
+  return (
+    <Field label="Guide" changed={changed} error={error}>
+      <div role="radiogroup" aria-label="Guide" className="space-y-2">
+        {!incl && (
+          <label className={row(chosen === null)}>
+            <input type="radio" name="guide" checked={chosen === null} onChange={() => set({ guideId: null, guideLang: null })} className="mt-0.5 size-4 shrink-0 accent-primary" />
+            <span className="flex min-w-0 flex-col leading-tight">
+              <b className="text-sm font-semibold">No guide</b>
+              <small className={HINT}>Explore on their own</small>
+            </span>
+          </label>
+        )}
+        {kept && (
+          <label className={row(chosen === KEPT)}>
+            <input type="radio" name="guide" checked={chosen === KEPT} onChange={() => set({ guideId: KEPT, guideLang: startLang })} className="mt-0.5 size-4 shrink-0 accent-primary" />
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <b className="truncate text-sm font-semibold">{guideLabel(kept)}</b>
+              <small className={cn(HINT, "truncate")}>{[meta(kept), "as booked (no longer offered)"].filter(Boolean).join(" · ")}</small>
+            </span>
+            <span className="shrink-0 text-sm tabular-nums">{kept.included ? "Included" : kept.price != null ? `+${eur(kept.price)}` : ""}</span>
+          </label>
+        )}
+        {guides.map((g) => {
+          const on = chosen === g.id;
+          return (
+            <div key={g.id} className={row(on)} onClick={() => !on && set({ guideId: g.id!, guideLang: g.languages.length === 1 ? g.languages[0] : null })}>
+              <input type="radio" name="guide" aria-label={guideLabel(g)} checked={on} onChange={() => set({ guideId: g.id!, guideLang: g.languages.length === 1 ? g.languages[0] : null })} className="mt-0.5 size-4 shrink-0 accent-primary" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5 leading-tight">
+                <span className="flex min-w-0 flex-col">
+                  <b className="truncate text-sm font-semibold" title={guideLabel(g)}>
+                    {guideLabel(g)}
+                  </b>
+                  <small className={cn(HINT, "truncate")} title={meta(g)}>
+                    {meta(g)}
+                  </small>
+                </span>
+                {on && g.languages.length > 1 && (
+                  <span role="radiogroup" aria-label="Guide language" className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+                    {g.languages.map((l) => {
+                      const lOn = (d.guideId === g.id || (d.guideId === null && chosen === g.id) ? d.guideLang : null) === l;
+                      return (
+                        <button key={l} type="button" role="radio" aria-checked={lOn} onClick={() => set({ guideId: g.id!, guideLang: l })} className={cn("h-7 rounded-full border px-2.5 text-xs", lOn ? "border-foreground/50 bg-muted font-semibold" : "text-muted-foreground hover:text-foreground", error && !d.guideLang && "border-destructive")}>
+                          {l === "other" ? g.otherLanguage || "Other" : (GUIDE_LANGUAGES.find((x) => x.value === l)?.label ?? l)}
+                        </button>
+                      );
+                    })}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 text-sm tabular-nums">{g.included ? "Included" : `+${eur(g.price ?? 0)}`}</span>
+            </div>
+          );
+        })}
+      </div>
+    </Field>
+  );
+}
 
 /** The products map (client-only, Leaflet), for a drop-off point inside the option's rings (batch 13). */
 const ZoneMap = dynamic(() => import("@/components/app/products/pickup-map"), { ssr: false, loading: () => <span aria-hidden className="block h-full w-full animate-pulse bg-muted motion-reduce:animate-none" /> });
@@ -75,8 +148,15 @@ type Draft = {
    * so an edit never clears what the client gave on the form. A new product = null.
    */
   keepPickup: string | null;
-  /** The option's guide when it is not included: added (its price once per booking). */
-  guide: boolean;
+  /**
+   * The guide picked (design/multiple-guides): an id of the option's guides, KEPT (the booking's own copy of a
+   * guide with no id, or one turned off since), or null (no guide). An older server: the one guide, by id-less KEPT.
+   */
+  guideId: string | null;
+  /** Its ONE language (null = not picked; a guide with one language needs none). */
+  guideLang: GuideLanguage | null;
+  /** "id|lang" at the start: unchanged on an edit = left out, so the stored copy stays (two languages too). */
+  guideStart: string;
   pickup: string;
   /** Batch 13: the drop-off point when the option's drop-off is by radius (null = not set). */
   dropoff: { lat: number; lng: number; address: string } | null;
@@ -113,7 +193,13 @@ function fromBooking(b: Booking): Draft {
     people: Object.fromEntries(b.people.map((p) => [p.code, p.count])),
     extras: Object.fromEntries(b.price.extras.map((e) => [e.id, e.quantity])),
     safety: Object.fromEntries((b.price.safety ?? []).map((x) => [x.kind, x.quantity])),
-    guide: b.price.guidePrice != null,
+    ...(() => {
+      // Taken = included, or a price was added (an older booking keeps a copy of a guide it did not take).
+      const taken = b.guide && (b.guide.included || b.price.guidePrice != null) ? b.guide : null;
+      const guideId = taken ? (taken.id ?? KEPT) : null;
+      const guideLang = taken?.languages.length === 1 ? taken.languages[0] : null;
+      return { guideId, guideLang, guideStart: `${guideId}|${guideLang}` };
+    })(),
     pickup: b.pickupAddress ?? "",
     dropoff: b.dropoffZone?.lat != null && b.dropoffZone.lng != null ? { lat: b.dropoffZone.lat, lng: b.dropoffZone.lng, address: b.dropoff?.address ?? b.dropoffZone.zone ?? "" } : null,
     flight: b.flight ?? "",
@@ -143,7 +229,9 @@ function blank(l: BookingLists): Draft {
     people: {},
     extras: {},
     safety: {},
-    guide: false,
+    guideId: null,
+    guideLang: null,
+    guideStart: "null|null",
     pickup: "",
     dropoff: null,
     flight: "",
@@ -169,11 +257,26 @@ export function vehicleFor(vehicles: { vehicleClassId: string; maxPeople: number
   const fit = vehicles.filter((v) => v.maxPeople >= people).sort((a, b) => a.price - b.price);
   return fit.find((v) => v.vehicleClassId === picked)?.vehicleClassId ?? fit[0]?.vehicleClassId ?? null;
 }
-/** The option's guide when it can be added for a price (provided, not included). */
+/** The booking's own guide copy (no id, or turned off since): kept as it is unless another one is picked. */
+const KEPT = "__kept";
+/** The option's guide when it can be added for a price (provided, not included): an older server's checkbox. */
 const paidGuide = (p: FormProduct | null, optionId: string) => {
   const g = p?.options.find((o) => o.id === optionId)?.guide;
   return g?.provided && !g.included ? g : null;
 };
+/**
+ * The guide part of the request. Unchanged → left out (the stored copy stays, or the server gives a new booking
+ * the first included guide). Several guides: guideId + its one language; none = guide:false. An older server
+ * (no `guides`): the old guide:true/false for a paid guide.
+ */
+function guideInput(d: Draft, p: FormProduct | null): Pick<BookingInput, "guide" | "guideId" | "guideLanguages"> {
+  const o = p?.options.find((x) => x.id === d.optionId);
+  if (!o || `${d.guideId}|${d.guideLang}` === d.guideStart) return {};
+  if (!o.guidesLive) return paidGuide(p, d.optionId) ? { guide: d.guideId !== null } : {};
+  const g = o.guides?.find((x) => x.id && x.id === d.guideId);
+  if (g?.id) return { guideId: g.id, ...(d.guideLang && g.languages.includes(d.guideLang) ? { guideLanguages: [d.guideLang] } : {}) };
+  return d.guideId === null ? { guide: false } : {};
+}
 
 /** batch-6 §1: does this option offer this perk? (no list = every perk, as before) */
 const offers = (p: FormProduct | null, optionId: string, extraId: string) => {
@@ -220,8 +323,7 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     safety: Object.entries(d.safety)
       .filter(([k, q]) => (q ?? 0) > 0 && p?.options.find((o) => o.id === d.optionId)?.safety?.some((x) => x.kind === k))
       .map(([kind, quantity]) => ({ kind: kind as SafetyKind, quantity: quantity ?? 0 })),
-    // Only for an option whose guide is not included (else the server says "this option has no guide").
-    ...(paidGuide(p, d.optionId) ? { guide: d.guide } : {}),
+    ...guideInput(d, p),
     pickupAddress: p?.pickup ? d.pickup.trim() || null : d.keepPickup,
     // Batch 13: only for an option whose drop-off is by radius; left out on an edit = the stored point stays.
     ...(p?.options.find((o) => o.id === d.optionId)?.dropoffRadius && d.dropoff ? { dropoff: { lat: d.dropoff.lat, lng: d.dropoff.lng, address: d.dropoff.address.trim() || null } } : {}),
@@ -582,7 +684,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (ex(o.extras) !== ex(d.extras)) out.push({ key: "extras", text: "Experience add-ons" });
     if (ex(o.safety as Record<string, number>) !== ex(d.safety as Record<string, number>)) out.push({ key: "safety", text: "Safety" });
     if (o.custom !== d.custom || (d.custom && (money(o.customTotal) !== money(d.customTotal) || money(o.customDeposit) !== money(d.customDeposit)))) out.push({ key: "price", text: "Price set by hand" });
-    if (o.guide !== d.guide) out.push({ key: "guide", text: d.guide ? "Guide added" : "Guide removed" });
+    if (`${d.guideId}|${d.guideLang}` !== d.guideStart) out.push({ key: "guide", text: d.guideId === null ? "Guide removed" : o.guideId === null ? "Guide added" : "Guide changed" });
     if (o.pickup !== d.pickup || o.flight !== d.flight) out.push({ key: "pickup", text: "Pickup" });
     if (JSON.stringify(o.dropoff) !== JSON.stringify(d.dropoff)) out.push({ key: "dropoff", text: "Drop-off" });
     if (o.name !== d.name || o.phone !== d.phone || o.country !== d.country || o.email !== d.email) out.push({ key: "customer", text: "Customer" });
@@ -637,6 +739,9 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       else if (d.dropoff.address.trim().length > 200) errs.dropoff = "Use 200 characters or fewer.";
     }
     if (prod && seatsChosen < 1) errs.people = "Add at least one person.";
+    // A guide picked with several languages: one language (the server takes one only).
+    const pickedGuide = option?.guidesLive ? option.guides?.find((g) => g.id && g.id === d.guideId) : undefined;
+    if (pickedGuide && pickedGuide.languages.length > 1 && `${d.guideId}|${d.guideLang}` !== d.guideStart && !d.guideLang) errs.guide = "Pick a language for the guide.";
     if (d.name.trim().length < 2) errs.name = d.name.trim() ? "Use 2 characters or more." : "Enter the customer's name.";
     const e164 = toE164(d.country, d.phone);
     if (!e164) errs.phone = d.phone.trim() ? "This phone number is not valid." : "Enter a phone number.";
@@ -691,10 +796,12 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
       }
       if (onDeposit) setErrors((x) => ({ ...x, customDeposit: `The deposit must be ${onDeposit.replace(/^customPrice\.deposit:\s*0 to /, "€0 to €")}.` }));
       if (reasons.some((r) => r.startsWith("customPrice:"))) setErrors((x) => ({ ...x, customTotal: "You can't set the price by hand. Ask the owner (Bookings › Edit)." }));
+      const onGuide = reasons.find((r) => /^guide(Id|Languages)?\b/.test(r));
+      if (onGuide) setErrors((x) => ({ ...x, guide: /languages/i.test(onGuide) ? "Pick one language for the guide." : "This guide is not offered on this option any more. Pick another one." }));
       const onDrop = reasons.find((r) => r.startsWith("dropoff"));
       if (onDrop) setErrors((x) => ({ ...x, dropoff: onDrop.replace(/^dropoff[\w.]*:\s*/, "").replace(/^./, (c) => c.toUpperCase()) }));
       // Reasons shown under their own fields: one plain line on top; others keep the server's text.
-      const placed = (r: string) => /^(customPrice|safety|tripDate|dropoff)/.test(r);
+      const placed = (r: string) => /^(customPrice|safety|tripDate|dropoff|guide)/.test(r);
       setAlert(err instanceof ApiError && err.code === "invalid_booking" && reasons.length ? (reasons.every(placed) ? "Check the fields in red." : `${errorMessage(err)} (${reasons.filter((r) => !placed(r)).join(", ")})`) : errorMessage(err));
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -905,7 +1012,8 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                             const next = peopleOf(prod, o.id);
                             const kept = Object.fromEntries(next.filter((t) => (d.people[t.code] ?? 0) > 0).map((t) => [t.code, d.people[t.code]]));
                             const people = Object.keys(kept).length ? kept : next[0] ? { [next[0].code]: Math.min(2, o.maxPeople ?? prod.maxPeople) } : {};
-                            set({ optionId: o.id, time: o.startTimes.includes(d.time) ? d.time : "", people });
+                            // Another option = its own guides: none picked yet (the server gives an included one).
+                            set({ optionId: o.id, time: o.startTimes.includes(d.time) ? d.time : "", people, ...(o.id !== d.optionId ? { guideId: null, guideLang: null } : {}) });
                           }}
                           className="size-4 shrink-0 accent-primary"
                         />
@@ -1063,8 +1171,9 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     <Input id="nb-flight" value={d.flight} onChange={(e) => set({ flight: e.target.value })} maxLength={FLIGHT_MAX} placeholder="Flight number (optional)" className={FIELD} />
                   </Field>
                 )}
-                {/* The option's guide (V33): not included → "Add a guide (+€X)"; included → shown. */}
-                {option?.guide?.provided && (
+                {/* Several guides (design/multiple-guides): pick one guide and its language. An older server: the
+                    option's one guide, as before (not included → "Add a guide (+€X)"; included → shown). */}
+                {option && !option.guidesLive && option.guide?.provided && (
                   <Field label="Guide" changed={changed("guide")}>
                     {option.guide.included ? (
                       <p className="flex items-center gap-2 rounded-(--radius) border px-3 py-2 text-sm">
@@ -1072,8 +1181,8 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                         <span className={HINT}>{guideText(option.guide)}</span>
                       </p>
                     ) : (
-                      <label className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2", d.guide && "border-foreground/40")}>
-                        <input type="checkbox" checked={d.guide} onChange={(e) => set({ guide: e.target.checked })} className="size-4 shrink-0 accent-primary" />
+                      <label className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2", d.guideId !== null && "border-foreground/40")}>
+                        <input type="checkbox" checked={d.guideId !== null} onChange={(e) => set({ guideId: e.target.checked ? KEPT : null, guideLang: null })} className="size-4 shrink-0 accent-primary" />
                         <span className="flex min-w-0 flex-col leading-tight">
                           <b className="text-sm font-semibold">Add a guide (+{eur(option.guide.price ?? 0)})</b>
                           <small className={HINT}>{guideText(option.guide)} · once per booking</small>
@@ -1082,6 +1191,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     )}
                   </Field>
                 )}
+                {option?.guidesLive && <GuidePicker d={d} set={set} option={option} kept={orig && orig.optionId === d.optionId && orig.guide && d.guideStart.split("|")[0] !== "null" && !option.guides?.some((g) => g.id && g.id === orig.guide?.id) ? orig.guide : null} changed={changed("guide")} error={errors.guide} />}
                 {/* Batch 19: Safety (Booster seat, Child seat) before the add-ons, in the owner's order. */}
                 {option?.safety && option.safety.length > 0 && (
                   <Field label="Safety" changed={changed("safety")} error={errors.safety}>
