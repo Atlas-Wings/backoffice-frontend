@@ -371,7 +371,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </Row>
             <Row label="Header" help="The top of both forms: the brand logo and its name, or only the logo." changed={ch("header")} below={below("header")}>
               {bones ? (
-                <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*220)] rounded-lg max-md:w-full")} />
+                <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*200)] rounded-lg max-md:h-11 max-md:w-full")} />
               ) : draft.appKnown && draft.headerKnown ? (
                 <span className={cn("inline-flex rounded-lg max-md:w-full", ch("header") && "ring-3 ring-amber-500/25")}>
                   <Segmented label="Header" value={draft.header} options={HEADERS.map((h) => ({ value: h.value, label: h.label }))} onChange={(h) => set?.("header", h)} />
@@ -382,14 +382,14 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </Row>
             <Row label="Corners" help="The corners of cards, choices and buttons on both forms." changed={ch("corners")} below={below("corners")}>
               {bones || (draft.appKnown && draft.cornersKnown) ? (
-                <ChoiceField label="Corners" value={draft.corners} options={CORNERS.map((c) => ({ ...c, icon: <CornerIcon kind={c.value} /> }))} onChange={(c) => set?.("corners", c)} changed={ch("corners")} bones={bones} />
+                <ChoiceField label="Corners" value={draft.corners} options={CORNERS.map((c) => ({ ...c, icon: <CornerIcon kind={c.value} /> }))} onChange={(c) => set?.("corners", c)} changed={ch("corners")} bones={bones} boneW={241} />
               ) : (
                 <LockedNote />
               )}
             </Row>
             <Row label="Page background" help="The colour of the page behind both forms. Default: booking form white, transfer form warm." changed={ch("background")} below={below("background")}>
               {bones || (draft.appKnown && draft.backgroundKnown) ? (
-                <ChoiceField label="Page background" value={draft.background} options={BACKGROUNDS} onChange={(b) => set?.("background", b)} changed={ch("background")} bones={bones} />
+                <ChoiceField label="Page background" value={draft.background} options={BACKGROUNDS} onChange={(b) => set?.("background", b)} changed={ch("background")} bones={bones} boneW={356} />
               ) : (
                 <LockedNote />
               )}

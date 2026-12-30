@@ -41,7 +41,7 @@ export function AccentField({
   /** What the colour is, for screen readers ("Panel colour"). */
   name?: string;
 }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*380)] rounded-(--radius-control) max-md:w-full")} />;
+  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*304)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />;
   const v = value.trim().toLowerCase();
   const custom = !ACCENTS.some((a) => a.hex === v);
   return (
@@ -144,7 +144,7 @@ export function FontChoice({
 
 /** Size: − · a slider (50–150, steps of 5; arrow keys, Page Up/Down, Home/End) · + · the value. */
 export function SizeField({ value, onChange, changed, invalid, bones }: { value: number; onChange: (v: number) => void; changed?: boolean; invalid?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*300)] rounded-(--radius-control) max-md:w-full")} />;
+  if (bones) return <span className={cn(BONE, "block h-7 w-[calc(var(--aw-px)*300)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />;
   const v = Number.isFinite(value) ? Math.min(SIZE.max, Math.max(SIZE.min, value)) : 90;
   const step = (d: number) => onChange(Math.min(SIZE.max, Math.max(SIZE.min, Math.round((v + d) / SIZE.step) * SIZE.step)));
   return (
@@ -185,6 +185,7 @@ export function ChoiceField<V extends string>({
   onChange,
   changed,
   bones,
+  boneW = 260,
 }: {
   label: string;
   value: V;
@@ -192,8 +193,10 @@ export function ChoiceField<V extends string>({
   onChange: (v: V) => void;
   changed?: boolean;
   bones?: boolean;
+  /** The loader's width (aw-px): the loaded control's own width, so the help next to it wraps the same. */
+  boneW?: number;
 }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*260)] rounded-lg max-md:w-full")} />;
+  if (bones) return <span className={cn(BONE, "block h-8 w-(--bone-w) rounded-lg max-md:h-11 max-md:w-full")} style={{ "--bone-w": `calc(var(--aw-px) * ${boneW})` } as CSSProperties} />;
   const move = (d: number, group: HTMLElement) => {
     const i = (options.findIndex((o) => o.value === value) + d + options.length) % options.length;
     onChange(options[i].value);
@@ -331,7 +334,7 @@ export function FormPreview({
   background?: FormBackground;
   bones?: boolean;
 }) {
-  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*270)] rounded-xl")} />;
+  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*307)] rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = {
     "--fa": color,
