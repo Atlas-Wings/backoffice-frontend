@@ -15,6 +15,7 @@ import { Pager } from "@/components/app/data-table/pager";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Truncate } from "@/components/app/data-table/truncate";
 import type { DataTableColumn } from "@/components/app/data-table/types";
+import { IconDanger } from "@/components/app/icons";
 import { useCanMany } from "@/components/app/permissions";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { Tip } from "@/components/app/tip";
@@ -30,6 +31,7 @@ import { formatDateTime } from "@/lib/users";
 import { cn } from "@/lib/utils";
 import { FormSettingsView } from "./form-settings-view";
 import { preloadTransfer, TransferTab } from "./transfer-tab";
+import { announceFormActive, FormActiveSwitch, subscribeFormActive, transferOnRefused, useFormActiveListener } from "./form-active";
 import type { Tab } from "./parts";
 import { Textarea } from "@/components/app/textarea";
 
@@ -105,6 +107,17 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
 
 // The last lists seen (this browser tab): the Forms tab shows them at once, then asks again.
 const cache: { forms: BookingFormItem[] | null; categories: Category[] | null } = { forms: null, categories: null };
+/** The saved help WhatsApp number (null = none): the Turn off question warns without one. */
+const loadHelpNumber = () =>
+  api<{ help?: { whatsappNumber?: string | null } | null }>("/config/form-settings")
+    .then((s) => s?.help?.whatsappNumber || null)
+    .catch(() => "unknown");
+// The cached list follows an on/off from the Transfer form tab too (the table opens from it).
+subscribeFormActive((key, on) => {
+  cache.forms = cache.forms?.map((x) => (x.key === key ? { ...x, active: on } : x)) ?? null;
+});
+/** The two public forms (design/form-off): their switch closes the form to new requests. */
+const PUBLIC_FORMS = new Set(["booking", "transfer"]);
 const loadForms = () => bookingFormsApi.list().then((l) => (cache.forms = l));
 const loadCategories = () =>
   api<unknown>(CONFIG_PATHS.categories)
@@ -157,6 +170,14 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
     forms.setData((l) => (l ? (l.some((x) => x.key === f.key) ? l.map((x) => (x.key === f.key ? { ...x, ...f } : x)) : [...l, f]) : l));
     setBookingFormsCache(null);
   };
+  const help = useLoad(loadHelpNumber, []);
+  /** Why the transfer form could not turn on (the server's reasons in plain words), or null. */
+  const [refused, setRefused] = useState<ReactNode>(null);
+  // The Transfer form tab saved its on/off: the row follows (one value, design/form-off).
+  useFormActiveListener((key, on) => {
+    forms.setData((l) => l?.map((x) => (x.key === key ? { ...x, active: on } : x)) ?? l);
+    if (key === "transfer" && on) setRefused(null);
+  });
   const table = useClientTable({ rows: forms.data, search, filters: FILTERS, sorts: SORTS, defaultSort: { key: "name", dir: "asc" } });
   const open = (item: BookingFormItem | null) => setSheet((s) => ({ open: true, item, n: s.n + 1 }));
   const catCell = (f: BookingFormItem) => {
@@ -172,6 +193,47 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
   };
   const activeSwitch = (f: BookingFormItem) => {
     const n = countOf(f);
+    if (PUBLIC_FORMS.has(f.key))
+      return (
+        <FormActiveSwitch
+          key={`${f.key}:${f.active}`}
+          value={f.active}
+          label={`${f.name} active`}
+          lockedReason={may.edit ? null : "You can't change the forms."}
+          title={`Turn off the ${f.name}?`}
+          text="Clients can't send new requests. They see a message and your WhatsApp button. Payments already started can finish."
+          warning={
+            !help.loading && help.data === null ? (
+              <>
+                No WhatsApp number is saved, so clients get no WhatsApp button.{" "}
+                <a href="/configuration/form-settings?tab=general#help" className="font-medium underline underline-offset-2">
+                  Add one in General settings
+                </a>
+                .
+              </>
+            ) : undefined
+          }
+          save={async (on) => {
+            if (f.key === "transfer") setRefused(null);
+            const saved = await bookingFormsApi.setActive(f.key, on);
+            changed(saved);
+            announceFormActive(f.key, saved.active ?? on);
+          }}
+          onText={`The ${f.name} is on. Clients can send requests again.`}
+          offText={`The ${f.name} is off. Clients see the WhatsApp message.`}
+          failText={
+            f.key === "transfer"
+              ? (err, on) => {
+                  if (!on) return errorMessage(err);
+                  // Refused turn-on: the switch went back; what is missing stays on the page (not a toast).
+                  setRefused(transferOnRefused(err));
+                  return null;
+                }
+              : undefined
+          }
+          say={say}
+        />
+      );
     return (
       <PopoverSwitch
         key={`${f.key}:${f.active}`}
@@ -302,6 +364,12 @@ function FormsTab({ tabs }: { tabs: ReactNode }) {
     <FillPage>
       <PageHeader title="Form settings" description="Settings for every booking form, and the booking forms." action={newButton} />
       {tabs}
+      {refused && (
+        <p role="alert" className="mb-3 flex items-start gap-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-destructive">
+          <IconDanger className="mt-px size-4 shrink-0" />
+          <span>{refused}</span>
+        </p>
+      )}
       <DataTable
         tableId="config-booking-forms"
         label="Forms"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { announceFormActive, useFormActiveListener } from "./form-active";
 import { CarThumb } from "@/components/app/products/car-panel";
 import { NoticeField } from "./notice-field";
 import Link from "next/link";
@@ -125,6 +126,16 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
 
+  // The Forms table turned the transfer form on or off: the saved value follows, and the draft too
+  // unless the owner already changed it here (their unsaved choice stays).
+  useFormActiveListener((key, on) => {
+    if (key !== "transfer" || on === saved.general.active) return;
+    const was = saved.general.active;
+    const next = { ...saved, general: { ...saved.general, active: on } };
+    setSaved(next);
+    setDraft((d) => (d.active === was ? { ...d, active: on } : d));
+    if (cache) cache = { ...cache, settings: next };
+  });
   const offered = (id: string) => classes.some((c) => c.id === id && c.active && c.capacity);
   const changes = transferChanges(draft, savedDraft);
   const issues = transferProblems(draft, offered);
@@ -168,6 +179,8 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
       }
       setClasses(nextClasses);
       setSaved(next);
+      // One value with the Forms table (design/form-off): the table's row follows.
+      if (next.general.active !== saved.general.active) announceFormActive("transfer", next.general.active);
       const fresh = toTransferDraft(next, bagsOf(nextClasses));
       setDraft(failed.length ? { ...fresh, bags: draft.bags } : fresh);
       if (cache) cache = { ...cache, settings: next, classes: nextClasses };
