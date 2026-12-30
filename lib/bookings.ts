@@ -374,11 +374,12 @@ export function timeShort(b: BookingTime | string | null | undefined): string {
 /** "No time" or a time slot: no start time to place it on a time line. */
 export const noStartTime = (b: BookingTime) => !b.startTime;
 /**
- * Sort key in a day (owner 2026-12-30): the bookings without a time first ("No time", then the time slots by
- * their first start), then the start times by the clock, the next-day starts last (after the evening).
+ * Sort key in a day (owner 2026-12-30, the same as the server's sort=tripDate, Backend d240adf): the bookings
+ * without a time first ("No time" and old bookings without a time, then the time slots by their first start),
+ * then the start times by the clock, the next-day starts last (after the evening).
  */
 export const timeSortKey = (b: BookingTime) =>
-  b.startTime ? `2${b.startsNextDay ? 1 : 0}${b.startTime}` : b.scheduleMode === "none" ? "0" : `1${(b.scheduleMode === "open" && b.scheduleWindows?.[0]?.from) || ""}`;
+  b.startTime ? `2${b.startsNextDay ? 1 : 0}${b.startTime}` : b.scheduleMode === "open" ? `1${b.scheduleWindows?.[0]?.from ?? ""}` : "0";
 
 /** Warning codes as plain sentences. */
 export const WARNING_TEXT: Record<string, string> = {
