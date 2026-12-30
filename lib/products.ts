@@ -165,7 +165,8 @@ export const WEEKDAYS: { value: Weekday; label: string }[] = [
   { value: "sun", label: "Sun" },
 ];
 /** batch-6 §4: "open" = opening hours (windows), no start time. */
-export type ScheduleMode = "fixed" | "repeating" | "open";
+/** "none" (owner 2026-12-30, "No time"): a date only, the weekdays stay; no times, no windows. */
+export type ScheduleMode = "fixed" | "repeating" | "open" | "none";
 export type OptionSchedule = { weekdays: Weekday[]; mode: ScheduleMode; times: string[]; windows: { from: string; to: string }[]; everyMinutes: number | null };
 export const EVERY_MINUTES = [15, 30, 45, 60] as const;
 export const FIXED_TIMES_MAX = 48;
@@ -229,19 +230,48 @@ export const OPTION_PEOPLE_TYPES: { code: PeopleCode; label: string; minAge: num
 /** Travelers mode: one price row with this code. */
 export const TRAVELER = "traveler";
 const hm = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
-/** The start times of a schedule: fixed times, or from, from + every … up to and including to, per window. */
+/**
+ * A window in minutes from its day's start (Backend 7927b10, option-times B): a "to" at or before "from" ends the
+ * NEXT day (18:00–03:00 = 1080–1620; 18:00–00:00 = until midnight, 1080–1440). null = a time missing, or from = to.
+ */
+export function windowSpan(from: string, to: string): [number, number] | null {
+  const a = hm(from);
+  const b = hm(to);
+  if (Number.isNaN(a) || Number.isNaN(b) || a === b) return null;
+  return [a, b < a ? b + 1440 : b];
+}
+/** "ends the next day" (past midnight) / "until midnight" (ends at 00:00) / null (same day or not valid). */
+export function windowEnd(from: string, to: string): "nextDay" | "midnight" | null {
+  const s = windowSpan(from, to);
+  return !s ? null : s[1] > 1440 ? "nextDay" : s[1] === 1440 ? "midnight" : null;
+}
+/**
+ * The starts a repeating schedule makes, in the order of its day: from, from + every … up to and including to, per
+ * window; a start after midnight (inside a window that began the evening before) is on the next day and comes last.
+ */
+export function repeatingStarts(windows: { from: string; to: string }[], every: number, max = GENERATED_TIMES_MAX): { time: string; nextDay: boolean }[] {
+  const at = new Map<number, string>();
+  if (!(every > 0)) return [];
+  for (const w of windows) {
+    const s = windowSpan(w.from, w.to);
+    if (!s) continue;
+    for (let m = s[0]; m <= s[1] && at.size <= max; m += every) {
+      const c = m % 1440;
+      at.set(m, `${String(Math.floor(c / 60)).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}`);
+    }
+  }
+  const seen = new Set<string>();
+  return [...at.entries()]
+    .sort((x, y) => x[0] - y[0])
+    .filter(([, t]) => !seen.has(t) && Boolean(seen.add(t)))
+    .map(([m, time]) => ({ time, nextDay: m >= 1440 }));
+}
+/** The start times of a schedule: fixed times, or the repeating starts (next-day ones last); open / none: none. */
 export function scheduleTimes(s: OptionSchedule | null | undefined, fallback: string[] = []): string[] {
   if (!s) return [...fallback].sort();
   if (s.mode === "fixed") return [...s.times].sort();
-  if (s.mode === "open") return [];
-  const out = new Set<string>();
-  for (const w of s.windows) {
-    const a = hm(w.from);
-    const b = hm(w.to);
-    if (!(a < b) || !s.everyMinutes) continue;
-    for (let m = a; m <= b && out.size < GENERATED_TIMES_MAX; m += s.everyMinutes) out.add(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
-  }
-  return [...out].sort();
+  if (s.mode !== "repeating") return [];
+  return repeatingStarts(s.windows, s.everyMinutes ?? 0, GENERATED_TIMES_MAX - 1).map((x) => x.time);
 }
 /** "mon" … "sun" of a YYYY-MM-DD day. */
 export const weekdayOf = (date: string): Weekday => (["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const)[new Date(`${date}T00:00:00Z`).getUTCDay()];

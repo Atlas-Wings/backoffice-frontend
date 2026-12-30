@@ -89,6 +89,8 @@ import {
   type ProductImage,
   type ProductOptions,
   type ProductRequest,
+  repeatingStarts,
+  windowSpan,
 } from "@/lib/products";
 
 let keySeq = 0;
@@ -263,20 +265,13 @@ export function optionTypes(o: Pick<OptionRow, "peopleMode" | "ptypes">): { code
   return OPTION_PEOPLE_TYPES.filter((t) => t.code === "adult" || o.ptypes[t.code].on).map((t) => ({ code: t.code, label: t.label }));
 }
 const toMin = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : NaN);
-const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 /** Repeating: from, from + every … up to and including to, for each window (sorted, unique). Fixed: the chips. */
 export function generatedTimes(o: Pick<OptionRow, "schedMode" | "startTimes" | "windows" | "every">): string[] {
   if (o.schedMode === "fixed") return [...o.startTimes].sort();
-  // Open hours: no start times (the customer comes any time in the windows).
-  if (o.schedMode === "open") return [];
-  const out = new Set<string>();
-  for (const w of o.windows) {
-    const a = toMin(w.from);
-    const b = toMin(w.to);
-    if (!(a < b) || !(o.every > 0)) continue;
-    for (let m = a; m <= b && out.size <= GENERATED_TIMES_MAX; m += o.every) out.add(toTime(m));
-  }
-  return [...out].sort();
+  // Time slot ("open") and "No time": no start times.
+  if (o.schedMode !== "repeating") return [];
+  // Evening first, then the starts after midnight (the next day), as Backend 7927b10 lists them.
+  return repeatingStarts(o.windows, o.every).map((x) => x.time);
 }
 function scheduleDraft(x: ProductOptionItem) {
   const s = x.schedule;
@@ -292,7 +287,7 @@ export const scheduleBody = (o: OptionRow): OptionSchedule => ({
   weekdays: ALL_DAYS.filter((d) => o.weekdays.includes(d)),
   mode: o.schedMode,
   times: o.schedMode === "fixed" ? [...o.startTimes].sort() : [],
-  windows: o.schedMode !== "fixed" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
+  windows: o.schedMode === "repeating" || o.schedMode === "open" ? o.windows.map((w) => ({ from: w.from, to: w.to })) : [],
   everyMinutes: o.schedMode === "repeating" ? o.every : null,
 });
 /**
@@ -864,18 +859,22 @@ function scheduleProblems(o: OptionRow, p: Problems) {
     else if (o.startTimes.length > FIXED_TIMES_MAX) p[`${k}:times`] = `${FIXED_TIMES_MAX} times at most.`;
     return;
   }
+  // "No time": a date only (the weekdays stay).
+  if (o.schedMode === "none") return;
   const open = o.schedMode === "open";
   if (!o.windows.length) p[`${k}:times`] = "Add at least 1 window.";
   else if (o.windows.length > WINDOWS_MAX) p[`${k}:times`] = `${WINDOWS_MAX} windows at most.`;
   const ok: { key: string; a: number; b: number; i: number }[] = [];
   o.windows.forEach((w, i) => {
-    const a = toMin(w.from);
-    const b = toMin(w.to);
-    if (Number.isNaN(a) || Number.isNaN(b)) p[`${k}:win:${w.key}`] = "Enter both times.";
-    else if (!(a < b)) p[`${k}:win:${w.key}`] = "“To” must be after “From”.";
-    else ok.push({ key: w.key, a, b, i });
+    // A "To" earlier than "From" ends the next day (18:00–03:00); 00:00 = until midnight (Backend 7927b10).
+    const span = windowSpan(w.from, w.to);
+    if (Number.isNaN(toMin(w.from)) || Number.isNaN(toMin(w.to))) p[`${k}:win:${w.key}`] = "Enter both times.";
+    else if (!span) p[`${k}:win:${w.key}`] = "Use two different times.";
+    else ok.push({ key: w.key, a: span[0], b: span[1], i });
   });
-  for (const x of ok) for (const y of ok) if (x.i < y.i && x.a <= y.b && y.a <= x.b && !p[`${k}:win:${y.key}`]) p[`${k}:win:${y.key}`] = `It overlaps window ${x.i + 1}.`;
+  // Around the clock (the same windows come back every open day): 18:00–03:00 overlaps 01:00–05:00. Touching counts.
+  const meet = (x: (typeof ok)[number], y: (typeof ok)[number]) => [-1440, 0, 1440].some((d) => x.a <= y.b + d && y.a + d <= x.b);
+  for (const x of ok) for (const y of ok) if (x.i < y.i && meet(x, y) && !p[`${k}:win:${y.key}`]) p[`${k}:win:${y.key}`] = `They overlap: window ${x.i + 1} and window ${y.i + 1}.`;
   if (open) return;
   if (!(EVERY_MINUTES as readonly number[]).includes(o.every)) p[`${k}:times`] = "Choose every 15, 30, 45 or 60 min.";
   else if (generatedTimes(o).length > GENERATED_TIMES_MAX) p[`${k}:times`] = `${GENERATED_TIMES_MAX} start times a day at most. Use fewer or shorter windows.`;

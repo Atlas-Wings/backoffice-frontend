@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { OptionSelect } from "@/components/app/data-table/option-select";
 import { Tip } from "@/components/app/tip";
 import { Switch } from "@/components/ui/switch";
-import { TICKET_RANGES_MAX, VEHICLE_PRICE_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday } from "@/lib/products";
+import { TICKET_RANGES_MAX, VEHICLE_PRICE_RANGES_MAX, VEHICLE_ROWS_MAX, productsApi, type VehicleClass, EVERY_MINUTES, OPTION_PEOPLE_TYPES, TRAVELER, WEEKDAYS, WINDOWS_MAX, type PeopleCode, type PeopleMode, type ScheduleMode, type Weekday, repeatingStarts, windowEnd } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconClock, IconPeople, IconPlus, IconTrash } from "./icons";
 import { BlockTitle, Err, MoneyBox, NOTE, NumberBox, OutsideSlots, TimeChips, TimeSelect } from "./product-fields";
@@ -22,6 +22,8 @@ const MODES: { value: ScheduleMode; label: string }[] = [
   { value: "repeating", label: "Repeating" },
   // batch-6 §4: a time slot ("open"; owner: shown as "Time slot"), no start time (the customer comes any time in the window).
   { value: "open", label: "Time slot" },
+  // Owner 2026-12-30 (option-times A): a date only, the days stay.
+  { value: "none", label: "No time" },
 ];
 const EVERY = EVERY_MINUTES.map((m) => ({ value: String(m), label: `${m} min` }));
 /** How many generated times the preview shows before "+ N more". */
@@ -50,6 +52,11 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
     onChange({ windows: [...o.windows, { key: newKey(), from, to }] });
   };
   const times = o.schedMode === "repeating" ? generatedTimes(o) : [];
+  // The preview's chips: evening first, then the starts after midnight, marked "next day".
+  const starts = o.schedMode === "repeating" ? repeatingStarts(o.windows, o.every) : [];
+  // Past midnight: the first evening starts, then the first next-day ones, so both show before "+ N more".
+  const later = starts.filter((x) => x.nextDay);
+  const shown = later.length ? [...starts.filter((x) => !x.nextDay).slice(0, PREVIEW_N - Math.min(4, later.length)), ...later.slice(0, 4)] : starts.slice(0, PREVIEW_N);
   const timesOutside = slots ? times.filter((t) => !inSlots(t, slots)).length : 0;
   return (
     <div className="flex flex-col gap-3">
@@ -94,15 +101,17 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
         {e("days") && <Err text={e("days")!} />}
       </div>
-      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...(schedMode !== "fixed" && !o.windows.length ? { windows: [{ key: newKey(), from: fit("09:00"), to: fit(schedMode === "open" ? "17:00" : "12:00") }] } : {}) })} className="self-start max-md:self-stretch" />
-      {o.schedMode === "fixed" ? (
+      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...((schedMode === "repeating" || schedMode === "open") && !o.windows.length ? { windows: [{ key: newKey(), from: fit("09:00"), to: fit(schedMode === "open" ? "17:00" : "12:00") }] } : {}) })} className="self-start max-md:self-stretch" />
+      {o.schedMode === "none" ? (
+        <p className={NOTE}>The customer chooses a date only.</p>
+      ) : o.schedMode === "fixed" ? (
         <div className="flex flex-col gap-1">
           <p className={NOTE}>The customer chooses one of these times.</p>
           <TimeChips value={o.startTimes} slots={slots} onChange={(startTimes) => onChange({ startTimes })} />
         </div>
       ) : (
         <div className="flex flex-col gap-2">
-          <p className={NOTE}>{o.schedMode === "open" ? "A time slot from “From” to “To”: no start time, the customer comes any time in the slot. Bookings show “Time slot 09:00–17:00”." : "A start every few minutes inside each window, from “From” up to and including “To”."}</p>
+          <p className={NOTE}>{o.schedMode === "open" ? "A time slot from “From” to “To”: no start time, the customer comes any time in the slot. Bookings show “Time slot 09:00–17:00”. A “To” earlier than “From” ends the next day." : "A start every few minutes inside each window, from “From” up to and including “To”. A “To” earlier than “From” ends the next day."}</p>
           {o.windows.map((w, i) => {
             const we = e(`win:${w.key}`);
             return (
@@ -111,7 +120,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                   <span className="w-[calc(var(--aw-px)*72)] text-xs text-muted-foreground max-md:w-full">Window {i + 1}</span>
                   <TimeSelect value={w.from} slots={slots} rangeOnly={o.schedMode === "open"} onChange={(from) => setWin(w.key, { from })} label={`Window ${i + 1} from`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
                   <span className="text-xs text-muted-foreground">to</span>
-                  <TimeSelect value={w.to} slots={slots} rangeOnly={o.schedMode === "open"} onChange={(to) => setWin(w.key, { to })} label={`Window ${i + 1} to`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
+                  <TimeSelect value={w.to} slots={slots} fullDay onChange={(to) => setWin(w.key, { to })} label={`Window ${i + 1} to`} invalid={Boolean(we)} className="w-[calc(var(--aw-px)*116)] max-md:flex-1" />
                   <Tip label="Remove this window">
                     <button type="button" aria-label={`Remove window ${i + 1}`} onClick={() => onChange({ windows: o.windows.filter((x) => x.key !== w.key) })} className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground max-md:size-11">
                       <IconTrash className="size-4" />
@@ -119,8 +128,12 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                   </Tip>
                 </div>
                 {we && <Err text={we} />}
+                {/* Past midnight (Backend 7927b10): the window belongs to the day it starts. */}
+                {!we && windowEnd(w.from, w.to) && (
+                  <span className={cn(NOTE, "pl-[calc(var(--aw-px)*80)] max-md:pl-0")}>{windowEnd(w.from, w.to) === "nextDay" ? `Ends the next day at ${w.to}.` : "Until midnight."}</span>
+                )}
                 {/* Time slot ("open"): the range only. Repeating: the times it makes (the note under the list). */}
-                {!we && slots && o.schedMode === "open" && (!inRange(w.from, slots) || !inRange(w.to, slots)) && <OutsideSlots slots={slots} />}
+                {!we && slots && o.schedMode === "open" && (!inRange(w.from, slots) || (!windowEnd(w.from, w.to) && !inRange(w.to, slots))) && <OutsideSlots slots={slots} />}
               </div>
             );
           })}
@@ -144,7 +157,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
           {o.schedMode === "open" ? (
             <div className="rounded-lg bg-muted/40 px-3 py-2.5 text-xs">
               <span className="font-medium">The form shows: </span>
-              <span className="tabular-nums">{o.windows.filter((w) => w.from && w.to).map((w) => `Time slot ${w.from}–${w.to}`).join(" · ") || "—"}</span>
+              <span className="tabular-nums">{o.windows.filter((w) => w.from && w.to).map((w) => `Time slot ${w.from}–${w.to}${windowEnd(w.from, w.to) === "nextDay" ? " (next day)" : ""}`).join(" · ") || "—"}</span>
             </div>
           ) : (
           <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">
@@ -153,12 +166,13 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
             </span>
             {times.length > 0 && (
               <div className="flex flex-wrap gap-1">
-                {times.slice(0, PREVIEW_N).map((t) => (
-                  <span key={t} className="rounded-md border bg-background px-1.5 py-0.5 text-xs tabular-nums">
-                    {t}
+                {shown.map((t) => (
+                  <span key={t.time} className="rounded-md border bg-background px-1.5 py-0.5 text-xs tabular-nums">
+                    {t.time}
+                    {t.nextDay && <span className="ml-1 text-muted-foreground">next day</span>}
                   </span>
                 ))}
-                {times.length > PREVIEW_N && <span className="px-1 py-0.5 text-xs text-muted-foreground">+ {times.length - PREVIEW_N} more</span>}
+                {times.length > shown.length && <span className="px-1 py-0.5 text-xs text-muted-foreground">+ {times.length - shown.length} more</span>}
               </div>
             )}
           </div>

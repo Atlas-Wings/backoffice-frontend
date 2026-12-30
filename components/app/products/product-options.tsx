@@ -7,7 +7,7 @@ import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTION_DESCRIPTION_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText } from "@/lib/products";
+import { DURATION_DAYS_MAX, DURATION_HOURS_MAX, OPTION_DESCRIPTION_MAX, OPTIONS_MAX, durationText, euro, perkName, perkPriceText, windowEnd } from "@/lib/products";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { RibbonRow } from "./option-ribbon";
@@ -36,7 +36,16 @@ function optionLine(o: OptionRow) {
   const first = rows.length && !ranged ? num(o.prices[rows[0].code]?.price ?? "") : -1;
   const from = first >= 0 ? first : prices.length ? Math.min(...prices) : null;
   const times = generatedTimes(o);
-  return [durationText(optionMinutes(o)), times.length > 4 ? `${times.length} start times` : times.join(", ") || null, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guide), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
+  // The times as the editor names them: "No time", "Time slot 18:00–03:00 (next day)", or the start times.
+  const timeText =
+    o.schedMode === "none"
+      ? "No time"
+      : o.schedMode === "open"
+        ? o.windows.filter((w) => w.from && w.to).map((w) => `Time slot ${w.from}–${w.to}${windowEnd(w.from, w.to) === "nextDay" ? " (next day)" : ""}`).join(", ") || null
+        : times.length > 4
+          ? `${times.length} start times`
+          : times.join(", ") || null;
+  return [durationText(optionMinutes(o)), timeText, from != null ? `from ${euro(from)}` : null, capacityLine(o), guideLine(o.guide), pickupLine(o.pickup)].filter(Boolean).join(" · ") || "Not set yet";
 }
 
 /**

@@ -254,10 +254,10 @@ export function OutsideSlots({ slots, count }: { slots: TimeSlots; count?: numbe
  * One time from the slot list (`slots`, or the whole day every 15 min). A saved time that is
  * not in the list stays shown and picked, in amber.
  */
-export function TimeSelect({ value, onChange, slots, rangeOnly, label, invalid, className }: { value: string; onChange: (v: string) => void; slots: TimeSlots | null; rangeOnly?: boolean; label: string; invalid?: boolean; className?: string }) {
-  const list = slotTimes(slots ?? ALL_DAY);
-  // Open hours: only the range counts (the server checks no grid there).
-  const ok = (t: string) => !slots || (rangeOnly ? inRange(t, slots) : inSlots(t, slots));
+export function TimeSelect({ value, onChange, slots, rangeOnly, fullDay, label, invalid, className }: { value: string; onChange: (v: string) => void; slots: TimeSlots | null; rangeOnly?: boolean; /** A window's end (option times B): any time of the day on the slots' step, as it may end after midnight. */ fullDay?: boolean; label: string; invalid?: boolean; className?: string }) {
+  const list = slotTimes(fullDay ? { ...ALL_DAY, step: slots?.step ?? ALL_DAY.step } : (slots ?? ALL_DAY));
+  // Open hours: only the range counts (the server checks no grid there). A window's end: never marked.
+  const ok = (t: string) => fullDay || !slots || (rangeOnly ? inRange(t, slots) : inSlots(t, slots));
   const outside = Boolean(value && !ok(value));
   const items = (value && !list.includes(value) ? [...list, value].sort() : list).map((t) => ({ value: t, label: t }));
   return (
