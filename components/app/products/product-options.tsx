@@ -107,7 +107,7 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
     toggle(o.key, true);
   };
   const duplicate = (o: OptionRow) => {
-    const copy: OptionRow = { ...o, key: newKey(), id: null, name: `${o.name} (copy)`.slice(0, 80), included: copyItems(o.included), notIncluded: copyItems(o.notIncluded), prices: JSON.parse(JSON.stringify(o.prices)) };
+    const copy: OptionRow = { ...o, key: newKey(), id: null, savedStarts: [], savedWindowTimes: [], name: `${o.name} (copy)`.slice(0, 80), included: copyItems(o.included), notIncluded: copyItems(o.notIncluded), prices: JSON.parse(JSON.stringify(o.prices)) };
     set("options", (l) => {
       const i = l.findIndex((x) => x.key === o.key);
       return [...l.slice(0, i + 1), copy, ...l.slice(i + 1)];

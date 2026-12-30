@@ -90,8 +90,10 @@ import {
   type ProductOptions,
   type ProductRequest,
   repeatingStarts,
+  scheduleTimes,
   windowSpan,
 } from "@/lib/products";
+import { inRange, inSlots, type TimeSlots } from "./time-slots";
 
 let keySeq = 0;
 
@@ -182,6 +184,12 @@ export type OptionRow = {
   schedMode: ScheduleMode;
   windows: WindowRow[];
   every: number;
+  /**
+   * The times this option had when it was loaded (the server's TimeSlots rule: a time the option already had is kept;
+   * a NEW one outside the Form settings range is refused). Start times, and a Time slot window's from / same-day to.
+   */
+  savedStarts: string[];
+  savedWindowTimes: string[];
   /** People pricing of this option: one Traveler price, or a price per age type. */
   peopleMode: PeopleMode;
   ptypes: Record<PeopleCode, AgeRow>;
@@ -273,6 +281,30 @@ export function generatedTimes(o: Pick<OptionRow, "schedMode" | "startTimes" | "
   // Evening first, then the starts after midnight (the next day), as Backend 7927b10 lists them.
   return repeatingStarts(o.windows, o.every).map((x) => x.time);
 }
+/** A Time slot window's times the server checks: its from, and its to when it ends the same day (TimeSlots.used). */
+const usedWindowTimes = (windows: { from: string; to: string }[]) => windows.flatMap((w) => [w.from, ...(w.to > w.from ? [w.to] : [])]);
+
+/**
+ * New times outside the Form settings time slots (the server refuses them; times the option already had are kept):
+ * an error at the window (repeating starts, Time slot from / to) or at the times (fixed). null slots = the whole day.
+ */
+export function slotProblems(d: Draft, slots: TimeSlots | null): Problems {
+  const p: Problems = {};
+  if (!slots) return p;
+  const text = `Outside the booking time slots (${slots.first}–${slots.last}). Change them in Form settings.`;
+  for (const o of d.options) {
+    const k = `opt:${o.key}`;
+    const newStart = (t: string) => !o.savedStarts.includes(t) && !inSlots(t, slots);
+    if (o.schedMode === "fixed") {
+      if (o.startTimes.some(newStart)) p[`${k}:times`] = text;
+    } else if (o.schedMode === "repeating") {
+      for (const w of o.windows) if (repeatingStarts([w], o.every).some((x) => newStart(x.time))) p[`${k}:win:${w.key}`] = text;
+    } else if (o.schedMode === "open") {
+      for (const w of o.windows) if (usedWindowTimes([w]).some((t) => !o.savedWindowTimes.includes(t) && !inRange(t, slots))) p[`${k}:win:${w.key}`] = text;
+    }
+  }
+  return p;
+}
 function scheduleDraft(x: ProductOptionItem) {
   const s = x.schedule;
   return {
@@ -281,7 +313,9 @@ function scheduleDraft(x: ProductOptionItem) {
     startTimes: [...(s?.mode === "fixed" ? s.times : s ? [] : x.startTimes)].sort(),
     windows: (s?.windows ?? []).map((w) => ({ key: newKey(), from: w.from, to: w.to })),
     every: s?.everyMinutes ?? 30,
-  } satisfies Pick<OptionRow, "weekdays" | "schedMode" | "startTimes" | "windows" | "every">;
+    savedStarts: scheduleTimes(s, x.startTimes),
+    savedWindowTimes: usedWindowTimes(s?.mode === "open" ? s.windows : []),
+  } satisfies Pick<OptionRow, "weekdays" | "schedMode" | "startTimes" | "windows" | "every" | "savedStarts" | "savedWindowTimes">;
 }
 export const scheduleBody = (o: OptionRow): OptionSchedule => ({
   weekdays: ALL_DAYS.filter((d) => o.weekdays.includes(d)),
@@ -452,7 +486,7 @@ export function emptyProduct(defs: PeopleTypeDef[]): Product {
 }
 
 export function newOption(): OptionRow {
-  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
+  return { key: newKey(), id: null, active: true, name: "", tier: null, ribbon: null, ribbonColor: null, ribbonFont: null, description: "", privacy: null, durUnit: "hours", durAmount: "", savedMinutes: null, durationEdited: false, startTimes: [], weekdays: [...ALL_DAYS], schedMode: "fixed", windows: [], every: 30, savedStarts: [], savedWindowTimes: [], peopleMode: "travelers", ptypes: defaultAges(), vcards: [], safety: safetyDraft(null), tranges: [], perkIds: [], included: [], notIncluded: [], pickup: emptyPickup(), ...capacityDraft(DEFAULT_CAPACITY), seatsUnlimited: true, guide: emptyGuide(), dropoff: emptyDropoff(), itinerary: { stops: [], route: null, routeKey: "" }, prices: {} };
 }
 
 export function toDraft(p: Product, o: ProductOptions): Draft {

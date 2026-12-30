@@ -29,6 +29,15 @@ const EVERY = EVERY_MINUTES.map((m) => ({ value: String(m), label: `${m} min` })
 /** How many generated times the preview shows before "+ N more". */
 const PREVIEW_N = 12;
 
+/** Form settings › Booking form › Time slots (where the range is changed). */
+function SlotsLink() {
+  return (
+    <Link href="/configuration/form-settings?tab=booking" className="self-start text-xs font-medium underline underline-offset-2 hover:no-underline">
+      Open Form settings › Time slots
+    </Link>
+  );
+}
+
 function Head({ icon, title, sub, aside }: { icon: ReactNode; title: string; sub?: string; aside?: ReactNode }) {
   return <BlockTitle icon={icon} title={title} sub={sub} aside={aside} />;
 }
@@ -54,10 +63,12 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
   const times = o.schedMode === "repeating" ? generatedTimes(o) : [];
   // The preview's chips: evening first, then the starts after midnight, marked "next day".
   const starts = o.schedMode === "repeating" ? repeatingStarts(o.windows, o.every) : [];
-  // Past midnight: the first evening starts, then the first next-day ones, so both show before "+ N more".
-  const later = starts.filter((x) => x.nextDay);
-  const shown = later.length ? [...starts.filter((x) => !x.nextDay).slice(0, PREVIEW_N - Math.min(4, later.length)), ...later.slice(0, 4)] : starts.slice(0, PREVIEW_N);
-  const timesOutside = slots ? times.filter((t) => !inSlots(t, slots)).length : 0;
+  // In order (evening, then after midnight); "+ N more" opens the full list. "until 03:00 next day" when a window passes midnight.
+  const [allStarts, setAllStarts] = useState(false);
+  const shown = allStarts ? starts : starts.slice(0, PREVIEW_N);
+  const lastEnd = o.windows.filter((w) => windowEnd(w.from, w.to) === "nextDay").map((w) => w.to).sort().pop();
+  // Saved times outside the range only (kept by the server); new ones are an error at their window.
+  const timesOutside = slots ? times.filter((t) => !inSlots(t, slots) && o.savedStarts.includes(t)).length : 0;
   return (
     <div className="flex flex-col gap-3">
       <Head icon={<IconClock className="size-4 text-muted-foreground" />} title="Start times" sub="The same times on every ticked day. Unticked days are closed for this option." />
@@ -101,7 +112,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
         {e("days") && <Err text={e("days")!} />}
       </div>
-      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...((schedMode === "repeating" || schedMode === "open") && !o.windows.length ? { windows: [{ key: newKey(), from: fit("09:00"), to: fit(schedMode === "open" ? "17:00" : "12:00") }] } : {}) })} className="self-start max-md:self-stretch" />
+      <Segmented label="Start time type" value={o.schedMode} options={MODES} onChange={(schedMode) => onChange({ schedMode, ...((schedMode === "repeating" || schedMode === "open") && !o.windows.length ? { windows: [{ key: newKey(), from: fit("09:00"), to: fit(schedMode === "open" ? "17:00" : "12:00") }] } : {}) })} className="self-start max-xl:grid max-xl:w-full max-xl:max-w-[calc(var(--aw-px)*420)] max-xl:grid-cols-2 max-md:max-w-none max-md:self-stretch [&>button]:min-w-0" />
       {o.schedMode === "none" ? (
         <p className={NOTE}>The customer chooses a date only.</p>
       ) : o.schedMode === "fixed" ? (
@@ -128,12 +139,13 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                   </Tip>
                 </div>
                 {we && <Err text={we} />}
+                {we && /Form settings/.test(we) && <SlotsLink />}
                 {/* Past midnight (Backend 7927b10): the window belongs to the day it starts. */}
                 {!we && windowEnd(w.from, w.to) && (
                   <span className={cn(NOTE, "pl-[calc(var(--aw-px)*80)] max-md:pl-0")}>{windowEnd(w.from, w.to) === "nextDay" ? `Ends the next day at ${w.to}.` : "Until midnight."}</span>
                 )}
                 {/* Time slot ("open"): the range only. Repeating: the times it makes (the note under the list). */}
-                {!we && slots && o.schedMode === "open" && (!inRange(w.from, slots) || (!windowEnd(w.from, w.to) && !inRange(w.to, slots))) && <OutsideSlots slots={slots} />}
+                {!we && slots && o.schedMode === "open" && ((!inRange(w.from, slots) && o.savedWindowTimes.includes(w.from)) || (!windowEnd(w.from, w.to) && !inRange(w.to, slots) && o.savedWindowTimes.includes(w.to))) && <OutsideSlots slots={slots} />}
               </div>
             );
           })}
@@ -148,9 +160,10 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
               <small className={NOTE}>{WINDOWS_MAX} windows at most.</small>
             )}
             {o.schedMode === "repeating" && (
-            <span className="flex items-center gap-2 max-md:w-full">
-              <span className="text-xs text-muted-foreground">Every</span>
-              <Segmented label="Every" value={String(o.every)} options={EVERY} onChange={(v) => onChange({ every: Number(v) })} className="max-md:flex-1" />
+            <span className="flex min-w-0 items-center gap-2 max-xl:w-full">
+              <span className="shrink-0 text-xs text-muted-foreground">Every</span>
+              {/* Never wider than the content (owner): four equal parts below 1280 px. */}
+              <Segmented label="Every" value={String(o.every)} options={EVERY} onChange={(v) => onChange({ every: Number(v) })} className="max-xl:grid max-xl:min-w-0 max-xl:flex-1 max-xl:grid-cols-4 [&>button]:min-w-0 max-xl:[&>button]:px-1" />
             </span>
             )}
           </div>
@@ -163,6 +176,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
           <div className="flex flex-col gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5">
             <span className="text-xs font-medium">
               {times.length} start {times.length === 1 ? "time" : "times"} a day
+              {lastEnd && <span className="font-normal text-muted-foreground">, until {lastEnd} next day</span>}
             </span>
             {times.length > 0 && (
               <div className="flex flex-wrap gap-1">
@@ -172,7 +186,11 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
                     {t.nextDay && <span className="ml-1 text-muted-foreground">next day</span>}
                   </span>
                 ))}
-                {times.length > shown.length && <span className="px-1 py-0.5 text-xs text-muted-foreground">+ {times.length - shown.length} more</span>}
+                {starts.length > PREVIEW_N && (
+                  <button type="button" onClick={() => setAllStarts((v) => !v)} title={allStarts ? undefined : starts.map((x) => `${x.time}${x.nextDay ? " (next day)" : ""}`).join(", ")} className="rounded-md px-1.5 py-0.5 text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+                    {allStarts ? "Show less" : `+ ${starts.length - PREVIEW_N} more`}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -180,6 +198,7 @@ export function ScheduleBlock({ option: o, issues, onChange }: { option: OptionR
         </div>
       )}
       {e("times") && <Err text={e("times")!} />}
+      {e("times") && /Form settings/.test(e("times")!) && <SlotsLink />}
     </div>
   );
 }

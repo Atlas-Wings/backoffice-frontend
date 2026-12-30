@@ -18,7 +18,7 @@ import { IconArrowLeft, IconCalendarB, IconLink } from "./icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { usePrefs } from "@/components/app/preferences-provider";
 import { useLoad } from "./parts";
-import { SECTIONS, changedParts, emptyProduct, imageItems, problems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
+import { SECTIONS, changedParts, emptyProduct, imageItems, problems, slotProblems, sectionOf, serverProblems, toBody, toDraft, type Draft, type ImageItem, type Problems, type SectionId } from "./product-model";
 import { SECTION_ICONS, type SetDraft } from "./product-fields";
 import { EditorFrame, TabsFlag, useEditorNav, useLeaveGuard, type ShellSection } from "./editor-shell";
 import { FaqSection, FaqSkeleton } from "./product-faq";
@@ -109,7 +109,8 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   const changed = useMemo(() => new Set(changedParts(draft, savedDraft)), [draft, savedDraft]);
   const n = changed.size;
   const dirty = n > 0;
-  const all = useMemo(() => problems(draft), [draft]);
+  // + new option times outside Form settings › Time slots (the server refuses them).
+  const all = useMemo(() => ({ ...slotProblems(draft, slots), ...problems(draft) }), [draft, slots]);
   const shown = useMemo(() => ({ ...server, ...(tried ? all : {}) }), [server, tried, all]);
   const badBy = useMemo(() => {
     const out: Partial<Record<SectionId, number>> = {};
