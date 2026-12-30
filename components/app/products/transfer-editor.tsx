@@ -585,7 +585,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
         aside={
           <div className="flex flex-col items-start gap-1.5 border-t pt-4">
             <FromSettings />
-            <p className={NOTE}>= set once for all transfers, in Configuration › Form settings › Transfer.</p>
+            <p className={NOTE}>= set once for all transfers, in Configuration › Form settings › Transfer form.</p>
             <Link href={SETTINGS_HREF} className="rounded-sm text-[calc(var(--aw-px)*12.5)] font-medium underline underline-offset-2 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring">
               Open Transfer settings
             </Link>

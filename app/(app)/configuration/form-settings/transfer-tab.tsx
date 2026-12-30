@@ -332,7 +332,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
         <Row label="Currency" help="Every transfer price is set and shown in euros.">
           <span className="inline-flex items-center gap-[calc(var(--aw-px)*5)] text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
             <Isx.Lock1 size="12" color="currentColor" />
-            EUR · € (owner&apos;s decision)
+            EUR · €
           </span>
         </Row>
         <Row label="Round prices to" help="Each leg and the total are rounded to this step." changed={ch("roundingStep")}>
@@ -494,7 +494,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
             <span>before</span>
           </span>
         </Row>
-        <Row label="Deposit" help={`What the customer pays online with Stripe. Online payment must be on in Settings › Online payment.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
+        <Row label="Deposit" help={`What the customer pays online with Stripe. Online payment must be on in General settings.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
           <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault defaultNote={payDefault ?? undefined} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
         </Row>
       </Section>

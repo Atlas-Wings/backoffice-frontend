@@ -371,7 +371,7 @@ export function DepositSection({ draft, set, issues, changed }: SectionProps) {
           invalid={!!issues["section:deposit"]}
           className="items-start [&>span]:justify-start [&>span]:text-left"
         />
-        <p className={NOTE}>Online payment works only when it is on in Form settings › Online payment. “No deposit”: the form ends with “Send request”.</p>
+        <p className={NOTE}>Online payment works only when it is on in Form settings › General settings. “No deposit”: the form ends with “Send request”.</p>
       </div>
     </Card>
   );
