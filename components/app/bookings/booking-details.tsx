@@ -18,7 +18,7 @@ import { SafetyIcon } from "./safety-icons";
 import { CreateInvoiceDialog, DocLinks, useCanInvoice } from "@/components/app/billing/doc-links";
 import { IconInvoice, IconInvoiceAdd, IconReceipt } from "@/components/app/billing/icons";
 import { actionLogUrl, todayKey } from "@/lib/config";
-import { dropoffText, guideText, productsApi } from "@/lib/products";
+import { dropoffText, guideLabel, guideLanguagesText, guideTypeLabel, productsApi } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import type { BookingActions } from "./actions";
 import { canPayByLink, expiresAt, expiresIn, openLink } from "./payment-link-sheet";
@@ -709,8 +709,13 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
           )}
           {b.guide && (
             <Row k="Guide" icon={<IconSeats />}>
-              {guideText(b.guide)}
-              <span className="text-muted-foreground"> · {b.guide.included ? "included" : b.price.guidePrice != null ? `${eur(b.price.guidePrice)} per booking` : "not taken"}</span>
+              {/* Several guides: the name (else the type), its type, the language(s), then the extra. Old bookings: as before. */}
+              <Truncate text={[guideLabel(b.guide), b.guide.name?.trim() ? guideTypeLabel(b.guide.type) : null, guideLanguagesText(b.guide) || null, b.guide.included ? "included" : b.price.guidePrice != null ? `${eur(b.price.guidePrice)} per booking` : "not taken"].filter(Boolean).join(" · ")} />
+              {b.guide.extra?.trim() && (
+                <span className="block text-muted-foreground">
+                  <Truncate text={b.guide.extra.trim()} />
+                </span>
+              )}
             </Row>
           )}
           {b.vehicleClass && (
@@ -837,7 +842,7 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
               <PriceRow
                 a={
                   <>
-                    Guide <span className="text-muted-foreground">{b.guide ? guideText(b.guide).replace(/^[^·]*· ?/, "") : ""}</span>
+                    Guide <span className="text-muted-foreground">{b.guide ? [b.guide.name?.trim() || null, guideLanguagesText(b.guide) || null].filter(Boolean).join(" · ") : ""}</span>
                   </>
                 }
                 b={<span className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-muted-foreground">per booking</span>}

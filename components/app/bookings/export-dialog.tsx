@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconDownload } from "@/components/app/icons";
 import { eur, peopleText, timeText, type BookingRow } from "@/lib/bookings";
+import { guideLabel, guideLanguagesText, guideTypeLabel } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { PAYMENT, STATUS, phoneText, tripDayLong } from "./parts";
 
@@ -42,9 +43,11 @@ export const EXPORT_FIELDS: Field[] = [
   { id: "pickup", group: "Pickup / Drop-off", label: "Pickup address" },
   { id: "flight", group: "Pickup / Drop-off", label: "Flight" },
   { id: "dropoff", group: "Pickup / Drop-off", label: "Drop-off" },
-  { id: "guide", group: "Guide", label: "Guide (type)" },
-  { id: "guideLanguages", group: "Guide", label: "Guide languages" },
-  { id: "guidePrice", group: "Guide", label: "Guide price" },
+  // Several guides (design/multiple-guides): the name, else the type's label (API.md). From the row's guide copy.
+  { id: "guideName", group: "Guide", label: "Guide name", value: (r) => (r.guide ? guideLabel(r.guide) : "") },
+  { id: "guide", group: "Guide", label: "Guide (type)", value: (r) => (r.guide ? guideTypeLabel(r.guide.type) : "") },
+  { id: "guideLanguages", group: "Guide", label: "Guide languages", value: (r) => (r.guide ? guideLanguagesText(r.guide) : "") },
+  { id: "guidePrice", group: "Guide", label: "Guide price", value: (r) => (!r.guide ? "" : r.guide.included ? "Included" : r.guide.price != null ? eur(r.guide.price) : "") },
   { id: "total", group: "Price", label: "Total", value: (r) => eur(r.total) },
   { id: "payment", group: "Price", label: "Payment status", value: (r) => PAYMENT[r.paymentStatus].label },
   { id: "extras", group: "Price", label: "Experience add-ons" },
