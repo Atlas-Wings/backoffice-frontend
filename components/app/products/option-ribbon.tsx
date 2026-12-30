@@ -59,6 +59,7 @@ export function RibbonRow({
     color: ribbonInk(bg),
     fontFamily: font ? fontCss(font) : undefined,
   } as CSSProperties;
+  const shown = value.text?.trim() || "Most popular";
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {/* Owner: flat like the other blocks of an option (no box): the heading line with the switch, then the fields. */}
@@ -69,68 +70,81 @@ export function RibbonRow({
         sub={on ? "The words on the strip of this option's card on the form, its colour and its font." : "Off: no strip on this option's card."}
       />
       {on && (
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-col gap-1.5 max-md:w-full">
-            <label htmlFor={id} className={cn("font-medium", T(12.5))}>
-              Text
-            </label>
-            <span className="flex flex-wrap items-center gap-3 max-md:w-full">
-              <span className="relative w-[calc(var(--aw-px)*220)] max-md:w-full">
-                <Input id={id} value={value.text ?? ""} maxLength={RIBBON_MAX} placeholder="Most popular" aria-invalid={error ? true : undefined} onChange={(e) => onChange({ text: e.target.value.replace(/[\r\n]/g, " ") })} className="pr-14" />
-                <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[calc(var(--aw-px)*11)] text-muted-foreground tabular-nums">
-                  {(value.text ?? "").length} / {RIBBON_MAX}
-                </span>
-              </span>
-              {/* The strip as the form draws it (booking.css .oc-rib): gradient, bold capitals, and the folded tail
-                  hanging from the strip's bottom right corner (.oc-rib::after: top 100%, right 0). */}
-              <span role="img" aria-label={`Ribbon sample: ${value.text?.trim() || "Most popular"}`} className="inline-flex pb-[calc(var(--aw-px)*7)]">
-                <span className="relative inline-flex">
-                  <span
-                    style={strip}
-                    className={cn(
-                      "relative flex h-[calc(var(--aw-px)*22)] max-w-[calc(var(--aw-px)*200)] items-center overflow-hidden rounded-l-[calc(var(--aw-px)*5)] px-[calc(var(--aw-px)*11)] font-extrabold tracking-[0.035em] whitespace-nowrap uppercase shadow-[0_1px_2.5px_rgb(0_0_0/0.18)]",
-                      "bg-[linear-gradient(180deg,color-mix(in_oklab,var(--rc)_78%,white)_0%,var(--rc)_48%,color-mix(in_oklab,var(--rc)_86%,black)_100%)]",
-                      T(11)
-                    )}
-                  >
-                    <span className="truncate">{value.text?.trim() || "Most popular"}</span>
+        // Owner 2026-12-30 (ribbon-layout): left, Text | Font on one row and Colour under them; right, a dashed
+        // "Preview" card as high as both rows, the live strip in its centre. By the block's own width (the option
+        // column is narrow at 768): narrow = the fields, then the card at full width.
+        <div className="@container">
+        <div className="grid items-stretch gap-x-6 gap-y-4 @min-[640px]:grid-cols-[minmax(0,1fr)_calc(var(--aw-px)*250)]">
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="grid items-start gap-x-4 gap-y-3 @min-[440px]:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor={id} className={cn("font-medium", T(12.5))}>
+                  Text
+                </label>
+                <span className="relative block w-full">
+                  <Input id={id} value={value.text ?? ""} maxLength={RIBBON_MAX} placeholder="Most popular" aria-invalid={error ? true : undefined} onChange={(e) => onChange({ text: e.target.value.replace(/[\r\n]/g, " ") })} className="pr-[calc(var(--aw-px)*64)]" />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[calc(var(--aw-px)*11)] text-muted-foreground tabular-nums">
+                    {(value.text ?? "").length} / {RIBBON_MAX}
                   </span>
-                  <span
-                    aria-hidden
-                    className="absolute top-full right-0 size-0 border-t-[calc(var(--aw-px)*7)] border-r-[calc(var(--aw-px)*7)] border-r-transparent"
-                    style={{ borderTopColor: `color-mix(in oklab, ${bg} 55%, black)` }}
-                  />
                 </span>
+                {error && <Err text={error} />}
+              </div>
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <span className={cn("font-medium", T(12.5))}>Font</span>
+                <FontChoice id={`${id}-font`} label="Ribbon font" value={value.font as FormFont | null} onChange={(f) => onChange({ font: f })} defaultLabel="Form font" className="w-full" />
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className={cn("font-medium", T(12.5))}>Colour</span>
+              <span className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!own}
+                  onClick={() => onChange({ color: null })}
+                  className={cn("inline-flex h-8 items-center gap-2 rounded-(--radius-control) px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", T(12.5), !own && "bg-muted font-medium")}
+                >
+                  <span aria-hidden className="grid size-[calc(var(--aw-px)*18)] place-items-center rounded-full text-white ring-1 ring-foreground/25" style={{ background: RIBBON_DEFAULT_COLOR }}>
+                    {!own && <IconSuccess className="size-3" />}
+                  </span>
+                  Default
+                </button>
+                {/* The Form settings colour picker (presets + hex), reused as it is. */}
+                <AccentField id={`${id}-colour`} name="Ribbon colour" value={value.color ?? ""} onChange={(c) => onChange({ color: c || null })} invalid={!!colorError} />
+              </span>
+              {colorError && <Err text={colorError} />}
+            </div>
+          </div>
+          {/* The owner's inner card (asked for by name, so it is allowed): dashed, "Preview" in its top left corner. */}
+          <div className="relative flex min-h-[calc(var(--aw-px)*110)] min-w-0 items-center justify-center rounded-xl border border-dashed px-4 py-7">
+            <span aria-hidden className="absolute top-2 left-3 text-[calc(var(--aw-px)*11)] leading-4 text-muted-foreground">
+              Preview
+            </span>
+            {/* The strip as the form draws it (booking.css .oc-rib): gradient, bold capitals, one line cut with "…"
+                (the full words in the tooltip), and the folded tail hanging from its bottom right corner. */}
+            <span role="img" aria-label={`Ribbon sample: ${shown}`} title={shown} className="inline-flex max-w-full min-w-0 pb-[calc(var(--aw-px)*7)]">
+              <span className="relative inline-flex max-w-full min-w-0">
+                <span
+                  style={strip}
+                  className={cn(
+                    "relative flex h-[calc(var(--aw-px)*22)] max-w-full min-w-0 items-center overflow-hidden rounded-l-[calc(var(--aw-px)*5)] px-[calc(var(--aw-px)*11)] font-extrabold tracking-[0.035em] whitespace-nowrap uppercase shadow-[0_1px_2.5px_rgb(0_0_0/0.18)]",
+                    "bg-[linear-gradient(180deg,color-mix(in_oklab,var(--rc)_78%,white)_0%,var(--rc)_48%,color-mix(in_oklab,var(--rc)_86%,black)_100%)]",
+                    T(11)
+                  )}
+                >
+                  <span className="truncate">{shown}</span>
+                </span>
+                <span
+                  aria-hidden
+                  className="absolute top-full right-0 size-0 border-t-[calc(var(--aw-px)*7)] border-r-[calc(var(--aw-px)*7)] border-r-transparent"
+                  style={{ borderTopColor: `color-mix(in oklab, ${bg} 55%, black)` }}
+                />
               </span>
             </span>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1.5 max-md:w-full">
-            <span className={cn("font-medium", T(12.5))}>Colour</span>
-            <span className="flex flex-wrap items-center gap-2.5 max-md:w-full">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={!own}
-                onClick={() => onChange({ color: null })}
-                className={cn("inline-flex h-8 items-center gap-2 rounded-(--radius-control) px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring", T(12.5), !own && "bg-muted font-medium")}
-              >
-                <span aria-hidden className="grid size-[calc(var(--aw-px)*18)] place-items-center rounded-full text-white ring-1 ring-foreground/25" style={{ background: RIBBON_DEFAULT_COLOR }}>
-                  {!own && <IconSuccess className="size-3" />}
-                </span>
-                Default
-              </button>
-              {/* The Form settings colour picker (presets + hex), reused as it is. */}
-              <AccentField id={`${id}-colour`} name="Ribbon colour" value={value.color ?? ""} onChange={(c) => onChange({ color: c || null })} invalid={!!colorError} />
-            </span>
-          </div>
-          <div className="flex min-w-0 flex-col gap-1.5 max-md:w-full">
-            <span className={cn("font-medium", T(12.5))}>Font</span>
-            <FontChoice id={`${id}-font`} label="Ribbon font" value={value.font as FormFont | null} onChange={(f) => onChange({ font: f })} defaultLabel="Form font" />
           </div>
         </div>
+        </div>
       )}
-      {error && <Err text={error} />}
-      {colorError && <Err text={colorError} />}
     </div>
   );
 }

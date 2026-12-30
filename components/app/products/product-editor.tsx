@@ -382,7 +382,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
         <div className={only("options")}>
           <TimeSlotsContext value={slots}>
             <OptionNoticeContext value={notice}>
-              <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} />
+              <OptionsSection {...props} productId={saved.id || null} bad={badBy.options ?? 0} hidden={tabs && nav.current !== "options"} />
             </OptionNoticeContext>
           </TimeSlotsContext>
         </div>
