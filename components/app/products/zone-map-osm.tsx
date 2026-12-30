@@ -8,7 +8,7 @@ import L from "leaflet";
 import { MapContainer, Marker, Polygon, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { MAP_HOME } from "@/lib/products";
 import type { ZonePoint } from "@/lib/transfer-zones";
-import { Controls, SearchBox, SizeWatch } from "./pickup-map";
+import { Controls, SearchBox, SizeWatch } from "./pickup-map-osm";
 import { centroid, midpoints, type ZoneMapImplProps } from "./zone-map-parts";
 
 const r6 = (n: number) => Number(n.toFixed(6));
