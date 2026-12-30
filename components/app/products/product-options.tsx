@@ -77,7 +77,7 @@ function switchUnit(o: OptionRow, unit: OptionRow["durUnit"]): Partial<OptionRow
   return n % 24 === 0 ? { durUnit: unit, durAmount: String(n / 24), durationEdited: true } : { durUnit: unit, durationEdited: true };
 }
 
-export function OptionsSection({ draft, set, issues, changed, bad, productId }: SectionProps & { bad: number; /** The saved product (the itinerary's route Retry). */ productId?: string | null }) {
+export function OptionsSection({ draft, set, issues, changed, bad, productId, hidden }: SectionProps & { bad: number; /** The saved product (the itinerary's route Retry). */ productId?: string | null; /** Tab mode: another section is shown. */ hidden?: boolean }) {
   // Owner: every option starts closed (add and edit pages); the owner opens the one they want.
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   // Owner: one option open at a time; opening one closes the other, clicking the open one closes it. Settings ›
@@ -92,6 +92,12 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId }: 
       else n.delete(key);
       return n;
     });
+  // Owner 2026-12-30: going to another section closes every option (the draft and its problems stay).
+  const [wasHidden, setWasHidden] = useState(hidden);
+  if (hidden !== wasHidden) {
+    setWasHidden(hidden);
+    if (hidden) setOpen(new Set());
+  }
   const order = useReorder(draft.options, (next) => set("options", next));
   const edit = (key: string, change: Partial<OptionRow>) => set("options", (l) => l.map((o) => (o.key === key ? { ...o, ...change } : o)));
   // Owner: copy an option's itinerary to others (new stops, same order); the targets become unsaved changes.
