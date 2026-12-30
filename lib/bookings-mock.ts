@@ -19,6 +19,7 @@ import {
   type BookingStatus,
   type CancelReason,
   type FleetMember,
+  type FormOption,
   type FormProduct,
   type HistoryLine,
   type PaymentLink,
@@ -129,6 +130,8 @@ const PRODUCTS: ProductDef[] = [
     options: [
       { id: "o-ess-car", name: "Car · up to 3 people", sub: "3 h", startTimes: ["07:00", "10:00", "14:00"], prices: { adult: 30, child: 30 } },
       { id: "o-ess-van", name: "Van · up to 8 people", sub: "3 h", startTimes: ["07:00", "10:00", "14:00"], prices: { adult: 20, child: 20 } },
+      // Owner 2026-12-30: a time slot past midnight.
+      { id: "o-ess-night", name: "Night drive · time slot", sub: "18:00–03:00", startTimes: [], openHours: [{ from: "18:00", to: "03:00" }], prices: { adult: 25, child: 25 } },
     ],
     extraDefs: [{ id: "x-stop", name: "Stop at an argan co-op", type: "other", pricing: "perGroup", price: 10 }],
     minPeople: 1,
@@ -148,6 +151,8 @@ const PRODUCTS: ProductDef[] = [
     options: [
       { id: "o-mer-shared", name: "Shared camp · 3 days", sub: "2 nights", startTimes: ["07:00", "09:00"], prices: { adult: 360, child: 260, infant: 0 } },
       { id: "o-mer-private", name: "Private camp · 3 days", sub: "2 nights", startTimes: ["07:00"], prices: { adult: 520, child: 380, infant: 0 } },
+      // Owner 2026-12-30: an option with no time (the date only).
+      { id: "o-mer-flex", name: "Flexible start · no time", sub: "3 days", startTimes: [], noTime: true, prices: { adult: 340, child: 240, infant: 0 } },
     ],
     extraDefs: [{ id: "x-quad", name: "Quad bike, 1 h", type: "other", pricing: "perPerson", price: 35 }],
     minPeople: 1,
@@ -164,7 +169,11 @@ const PRODUCTS: ProductDef[] = [
     pickupHint: null,
     transfer: false,
     peopleTypes: [ADULT, CHILD, INFANT],
-    options: [{ id: "o-aga-dinner", name: "Sunset + dinner", sub: "5 h", startTimes: ["15:00", "17:00"], prices: { adult: 75, child: 45, infant: 0 } }],
+    options: [
+      { id: "o-aga-dinner", name: "Sunset + dinner", sub: "5 h", startTimes: ["15:00", "17:00"], prices: { adult: 75, child: 45, infant: 0 } },
+      // Owner 2026-12-30: repeating starts 21:00–01:00: the ones after midnight are on the next day.
+      { id: "o-aga-night", name: "Stars night", sub: "4 h", startTimes: ["21:00", "22:00", "23:00", "00:00", "01:00"], nextDayTimes: ["00:00", "01:00"], prices: { adult: 60, child: 40, infant: 0 } },
+    ],
     extraDefs: [{ id: "x-camel2", name: "Camel ride at sunset", type: "other", pricing: "perPerson", price: 15 }],
     minPeople: 1,
     maxPeople: 12,
@@ -451,7 +460,7 @@ function build(s: Seed): Booking {
     optionId: o.id,
     optionName: o.name,
     tripDate,
-    startTime: s.time,
+    ...timeOf(o, s.time),
     peopleCount: count,
     people: p.peopleTypes.map((t) => ({ code: t.code, label: t.label, count: s.people[t.code] ?? 0 })).filter((x) => x.count > 0),
     assignedTo: fleet ? { id: fleet.id, name: fleet.name, fleetType: fleet.fleetType } : null,
@@ -534,6 +543,10 @@ function seed(): Booking[] {
         line(ago(2), "BOOKING_CREATED", null, null, { source: "FORM" }),
       ],
     },
+    // Owner 2026-12-30: a next-day start, no time, a time slot past midnight.
+    { ref: "AW-N1GHT", created: ago(4), trip: 2, time: "01:00", product: "p-aga", option: "o-aga-night", people: { adult: 2 }, name: "Léa Fontaine", phone: "+33612345678", email: "lea.fontaine@gmail.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false },
+    { ref: "AW-N0T1M", created: ago(7), trip: 3, time: "", product: "p-mer", option: "o-mer-flex", people: { adult: 2 }, name: "Marco Rossi", phone: "+393331234567", email: "marco.rossi@gmail.com", status: "CONFIRMED", pay: "DEPOSIT_PAID", channel: "ch-phone", brand: "b-aw" },
+    { ref: "AW-SL0TS", created: ago(9), trip: 2, time: "", product: "p-ess", option: "o-ess-night", people: { adult: 3 }, name: "Nadia Benali", phone: "+212612345678", email: "nadia.benali@gmail.com", status: "CONFIRMED", pay: "UNPAID", channel: "ch-web", brand: "b-mt" },
     { ref: "AW-Q4T7R", created: ago(18), trip: 1, time: "14:30", product: "p-rak", option: "o-rak-comfort", people: { adult: 2 }, name: "James Whitfield", phone: "+447700900412", email: "j.whitfield@outlook.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-mt", seen: false, pickup: "Hotel La Mamounia, Avenue Bab Jdid", flight: "AT 811 · lands 14:05", vclass: "Comfort" },
     { ref: "AW-9XB2L", created: ago(62), trip: 6, time: "09:00", product: "p-mer", option: "o-mer-shared", people: { adult: 2, child: 2 }, name: "Familie Becker", phone: "+491512345678", email: "becker.family@web.de", status: "NEW", pay: "UNPAID", channel: "ch-gyg", brand: "b-aw", seen: false, pickupLater: true },
     { ref: "AW-M3H8D", created: ago(185), trip: 2, time: "17:00", product: "p-aga", option: "o-aga-dinner", people: { adult: 4 }, name: "Sofia Rossi", phone: "+393331234567", email: "sofia.rossi@libero.it", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false },
@@ -603,6 +616,12 @@ function out(b: Booking): Booking {
 }
 /** Batch 23: the bookings for the billing mock (lib/billing-mock.ts). */
 export const billingBookings = () => db();
+/** Owner 2026-12-30 (Backend 7927b10): the booking's time fields from its option (no time / time slot / next day). */
+function timeOf(o: FormOption, time: string | null) {
+  if (o.noTime) return { startTime: null, startsNextDay: false, scheduleMode: "none" as const, scheduleWindows: null };
+  if (o.openHours) return { startTime: null, startsNextDay: false, scheduleMode: "open" as const, scheduleWindows: o.openHours };
+  return { startTime: time, startsNextDay: Boolean(time && o.nextDayTimes?.includes(time)), scheduleMode: "repeating" as const, scheduleWindows: null };
+}
 const toRow = (b: Booking): BookingRow => ({
   id: b.id,
   reference: b.reference,
@@ -611,6 +630,9 @@ const toRow = (b: Booking): BookingRow => ({
   optionName: b.optionName,
   tripDate: b.tripDate,
   startTime: b.startTime,
+  startsNextDay: b.startsNextDay,
+  scheduleMode: b.scheduleMode,
+  scheduleWindows: b.scheduleWindows,
   customerName: b.customer.fullName,
   customerPhone: b.customer.phone,
   peopleCount: b.peopleCount,
@@ -769,7 +791,7 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
     optionId: o.id,
     optionName: o.name,
     tripDate: input.tripDate,
-    startTime: input.startTime ?? null,
+    ...timeOf(o, input.startTime ?? null),
     peopleCount: peopleNow.reduce((s, x) => s + x.count, 0),
     people: peopleNow,
     seats: q.seats,
@@ -987,6 +1009,9 @@ export async function trips(when: "next" | "past"): Promise<Trip[]> {
       reference: b.reference,
       tripDate: b.tripDate,
       startTime: b.startTime,
+      startsNextDay: b.startsNextDay,
+      scheduleMode: b.scheduleMode,
+      scheduleWindows: b.scheduleWindows,
       status: b.status,
       productName: b.product.name,
       optionName: b.optionName,

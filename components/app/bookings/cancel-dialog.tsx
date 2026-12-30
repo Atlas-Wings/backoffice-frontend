@@ -49,7 +49,7 @@ export function CancelDialog({ booking, onClose, onSaved }: { booking: Booking; 
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel booking {booking.reference}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {booking.customer.fullName} · {tripDay(booking.tripDate)} · {timeText(booking.startTime)} · {seats} {seats === 1 ? "person" : "people"}. The {seats} {seats === 1 ? "seat goes" : "seats go"} back to the
+              {booking.customer.fullName} · {tripDay(booking.tripDate)} · {timeText(booking)} · {seats} {seats === 1 ? "person" : "people"}. The {seats} {seats === 1 ? "seat goes" : "seats go"} back to the
               calendar.
             </AlertDialogDescription>
           </AlertDialogHeader>

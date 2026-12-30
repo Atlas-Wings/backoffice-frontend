@@ -7,7 +7,7 @@
 
 import { api, ApiError, errorMessage } from "./api";
 import * as mock from "./calendar-mock";
-import { BOOKINGS_MOCK, type Assignee, type BookingStatus, type PaymentStatus } from "./bookings";
+import { BOOKINGS_MOCK, type Assignee, type BookingStatus, type PaymentStatus, type ScheduleKind, type TimeWindow } from "./bookings";
 import { calendarApi, type CalendarDay } from "./product-calendar";
 
 export const GLOBAL_CAL_MOCK = BOOKINGS_MOCK;
@@ -24,8 +24,12 @@ export type ScopeType = "ALL" | "CATEGORY" | "BRAND" | "PRODUCT" | "OPTION";
 export type CalBooking = {
   id: string;
   reference: string;
-  /** null = an open-hours option (no start time). */
+  /** null = a time-slot option or no time (see timeText in lib/bookings). */
   startTime: string | null;
+  /** Owner 2026-12-30 (Backend 7927b10): "01:00 (next day)", mode, windows. */
+  startsNextDay?: boolean;
+  scheduleMode?: ScheduleKind | null;
+  scheduleWindows?: TimeWindow[] | null;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
   productId: string;

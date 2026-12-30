@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Bone } from "@/components/app/data-table/parts";
+import { Truncate } from "@/components/app/data-table/truncate";
 import { EmptyState } from "@/components/app/page-ui";
 import { buttonVariants } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api";
@@ -25,7 +26,8 @@ function TripCard({ b }: { b: Trip }) {
   return (
     <article className="space-y-2.5 rounded-[calc(var(--radius)*1.2)] border bg-card p-4">
       <div className="flex items-center justify-between gap-2">
-        <b className="text-[length:calc(calc(var(--aw-px)*22)*var(--aw-text-scale))] leading-none font-semibold tabular-nums">{timeText(b.startTime)}</b>
+        {/* A long time ("Time slot 18:00–03:00 (next day)") is cut with … (tooltip): the card keeps its size. */}
+        <Truncate text={timeText(b)} className="min-w-0 text-[length:calc(calc(var(--aw-px)*22)*var(--aw-text-scale))] leading-none font-semibold tabular-nums" />
         <StatusPill status={b.status} />
       </div>
       <h3 className="text-[length:calc(calc(var(--aw-px)*14)*var(--aw-text-scale))] font-semibold">{b.productName}</h3>

@@ -11,7 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { errorMessage } from "@/lib/api";
 import { BrandLogo } from "@/components/app/config/brand-logo";
-import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, methodText, openHoursText, paidText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PayMethod, type PaymentStatus } from "@/lib/bookings";
+import { bookingsApi, cancelReasonLabel, eur, paidOnline, inputFrom, methodText, openHoursText, paidText, timeText, peopleText, PRIVACY_LABEL, zoneText, type Booking, type BookingStatus, type HistoryLine, type PayMethod, type PaymentStatus } from "@/lib/bookings";
 import { MethodPicker, PayMethodLogo } from "./pay-method";
 import { IconPromo } from "@/components/app/promo/icons";
 import { SafetyIcon } from "./safety-icons";
@@ -629,7 +629,15 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             </span>
           </div>
           <Row k="Date" icon={<IconCalendarB />}>
-            <b className="font-semibold">{tripDayLong(b.tripDate)}</b> · <span className="tabular-nums">{b.startTime ?? <OpenHours productId={b.product.id} optionId={b.optionId} />}</span>
+            {/* Owner 2026-12-30: "01:00 (next day)", "Time slot 18:00–03:00 (next day)"; no time = the date only.
+                Old bookings (mode null) without a time: the option's windows, as before. */}
+            <b className="font-semibold">{tripDayLong(b.tripDate)}</b>
+            {b.scheduleMode === "none" && !b.startTime ? null : (
+              <>
+                {" · "}
+                <span className="tabular-nums">{b.startTime || b.scheduleMode ? timeText(b) : <OpenHours productId={b.product.id} optionId={b.optionId} />}</span>
+              </>
+            )}
           </Row>
           <Row k="People" icon={<IconPeopleB />}>
             {peopleText(b.people)}{" "}

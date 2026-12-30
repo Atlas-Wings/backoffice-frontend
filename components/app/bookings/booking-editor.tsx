@@ -16,7 +16,8 @@ import { Switch } from "@/components/ui/switch";
 import { useCan } from "@/components/app/permissions";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ApiError, errorMessage } from "@/lib/api";
-import { bookingsApi, eur, peopleOf, peopleText, SAFETY_NAME, warningText, type SafetyKind, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
+import { Truncate } from "@/components/app/data-table/truncate";
+import { bookingsApi, eur, openHoursText, peopleOf, startText, peopleText, SAFETY_NAME, warningText, type SafetyKind, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
 import { SafetyIcon } from "./safety-icons";
 import { todayKey } from "@/lib/config";
 import { guideText, weekdayOf } from "@/lib/products";
@@ -201,8 +202,11 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     productId: d.productId,
     optionId: d.optionId,
     tripDate: d.date,
-    // Open hours (batch-6 §4): no start time.
-    startTime: p?.options.find((o) => o.id === d.optionId)?.openHours ? null : d.time,
+    // Open hours (batch-6 §4) and "no time" (owner 2026-12-30): no start time.
+    startTime: (() => {
+      const o = p?.options.find((x) => x.id === d.optionId);
+      return o?.openHours || o?.noTime ? null : d.time;
+    })(),
     ...(() => {
       const vs = p?.options.find((o) => o.id === d.optionId)?.vehicles;
       return vs ? { vehicleClassId: vehicleFor(vs, Object.values(d.people).reduce((a, n) => a + n, 0), d.vehicleClassId) } : {};
@@ -625,7 +629,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     const errs: Record<string, string> = {};
     if (!d.productId) errs.productId = "Choose a product.";
     if (d.productId && !d.date) errs.date = "Choose a day.";
-    if (d.date && !d.time && !option?.openHours) errs.time = "Choose a start time.";
+    if (d.date && !d.time && !option?.openHours && !option?.noTime) errs.time = "Choose a start time.";
     if (option?.vehicles && !vehicleFor(option.vehicles, seatsChosen, d.vehicleClassId)) errs.vehicle = "No vehicle takes this many people.";
     if (option?.dropoffRadius) {
       if (!d.dropoff) errs.dropoff = "Set the drop-off point on the map.";
@@ -722,7 +726,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
           <IconCalendarB className="size-3.5 text-muted-foreground" />
           <span className="text-muted-foreground">Date</span>
           <b className="ml-2 font-semibold">{tripDayLong(d.date)}</b>
-          {d.time && <span className="tabular-nums">· {d.time}</span>}
+          {d.time && !option?.noTime && !option?.openHours && <span className="tabular-nums">· {startText(d.time, option?.nextDayTimes?.includes(d.time))}</span>}
         </p>
       )}
       {shownPrice && d.date && (
@@ -929,13 +933,18 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                     error={errors.time}
                     hint={d.date && seatsLeft !== null ? `${seatsLeft} ${seatsLeft === 1 ? "seat" : "seats"} left on ${shortDay(d.date)}.` : undefined}
                   >
-                    {option.openHours ? (
-                      // batch-6 §4: open hours, no start time to pick.
-                      <p className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium tabular-nums">{option.openHours.map((w) => `Time slot ${w.from}–${w.to}`).join(" · ")}</p>
+                    {option.noTime ? (
+                      // Owner 2026-12-30: an option with no time: the booking has the date only.
+                      <p className={HINT}>No time: this option is booked for the day only.</p>
+                    ) : option.openHours ? (
+                      // batch-6 §4: open hours, no start time to pick ("Time slot 18:00–03:00 (next day)").
+                      <Truncate text={openHoursText(option.openHours)} className="text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-medium tabular-nums" />
                     ) : d.date ? (
                       <div role="radiogroup" aria-label="Start time" className="flex flex-wrap gap-2">
+                        {/* In the order of the evening: the times after midnight come last, marked "next day". */}
                         {option.startTimes.map((t) => {
                           const on = t === d.time;
+                          const next = option.nextDayTimes?.includes(t);
                           return (
                             <button
                               key={t}
@@ -944,6 +953,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                               role="radio"
                               aria-checked={on}
                               onClick={() => set({ time: t })}
+                              aria-label={next ? startText(t, true) : undefined}
                               className={cn(
                                 "min-w-[calc(var(--aw-px)*68)] rounded-(--radius-control) border px-3 py-2 text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] font-semibold tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                                 on && "border-foreground bg-muted/70",
@@ -951,6 +961,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                               )}
                             >
                               {t}
+                              {next && <small className="block text-[length:calc(calc(var(--aw-px)*10.5)*var(--aw-text-scale))] leading-tight font-normal text-muted-foreground">next day</small>}
                             </button>
                           );
                         })}

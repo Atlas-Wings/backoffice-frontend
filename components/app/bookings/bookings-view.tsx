@@ -367,12 +367,13 @@ function columns(): DataTableColumn<BookingRow>[] {
       width: "104px",
       csv: [
         { label: "Trip date", value: (r) => tripDayLong(r.tripDate) },
-        { label: "Start time", value: (r) => timeText(r.startTime) },
+        { label: "Start time", value: (r) => timeText(r) },
       ],
       cell: (r) => (
         <span className={TWO}>
           <b className="font-medium whitespace-nowrap">{tripDay(r.tripDate)}</b>
-          <small className={cn(SUB, "tabular-nums")}>{timeText(r.startTime)}</small>
+          {/* "01:00 (next day)", "Time slot 18:00–03:00 (next day)", "No time": cut with … (tooltip), the row keeps its size. */}
+          <Truncate text={timeText(r)} className={cn(SUB, "tabular-nums")} />
         </span>
       ),
       skeleton: () => (
@@ -530,9 +531,7 @@ function PhoneCards({ rows, onOpen }: { rows: BookingRow[] | null; onOpen: (r: B
               {r.pickupLater && <PickupLaterBadge />}
               <span className="flex items-center gap-1.5 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))] text-muted-foreground [&_svg]:size-3.5">
                 <IconCalendarB />
-                <span className="tabular-nums">
-                  {tripDay(r.tripDate)} · {timeText(r.startTime)}
-                </span>
+                <Truncate text={`${tripDay(r.tripDate)} · ${timeText(r)}`} className="min-w-0 tabular-nums" />
                 <span>·</span>
                 <IconPeopleB />
                 {peopleShort(r.people)}

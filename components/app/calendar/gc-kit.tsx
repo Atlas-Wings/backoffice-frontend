@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { IconCross, IconLock, IconPeople, IconTicket } from "@/components/app/products/icons";
 import { Tip } from "@/components/app/tip";
 import { shortDay } from "@/components/app/products/calendar/cal-kit";
-import type { BookingStatus } from "@/lib/bookings";
+import { timeSortKey, timeText, type BookingStatus } from "@/lib/bookings";
 import { sp } from "@/lib/px";
 
 // The global calendar's small parts (design/calendar/v1). The v3 product calendar gives
@@ -146,8 +146,9 @@ export function useCal(q: CalQuery, ver: number, off = false) {
 
 export const daysBy = (r: CalRange | null) => new Map((r?.days ?? []).map((d) => [d.date, d]));
 /** The bookings by day, with the product picture (from the lists). */
+/** The bookings of each day, in the order of the day: by time, then the next-day starts (01:00 +1), then no time / time slots. */
 export function bookingsBy(r: CalRange | null, imageOf: (productId: string) => string | null) {
-  return new Map((r?.days ?? []).map((d) => [d.date, d.bookings.map((b): DayBooking => ({ ...b, tripDate: d.date, imageUrl: imageOf(b.productId) }))]));
+  return new Map((r?.days ?? []).map((d) => [d.date, [...d.bookings].sort((a, b) => timeSortKey(a).localeCompare(timeSortKey(b))).map((b): DayBooking => ({ ...b, tripDate: d.date, imageUrl: imageOf(b.productId) }))]));
 }
 
 /**
@@ -203,7 +204,7 @@ export function BookingPeek({ peek, onClose, onOpen, onAssign }: { peek: Peek; o
                 </span>
                 <Popover.Title className="text-[calc(var(--aw-px)*13.5)] leading-snug font-semibold">{b.productName}</Popover.Title>
                 <Popover.Description className="text-[calc(var(--aw-px)*12)] text-muted-foreground">
-                  {shortDay(b.tripDate)} · {b.startTime ?? "Time slot"}
+                  {shortDay(b.tripDate)} · {timeText(b)}
                 </Popover.Description>
                 <span className="flex items-center gap-1.5 text-[calc(var(--aw-px)*12)]">
                   <IconPeople className="size-3.5 text-muted-foreground" />

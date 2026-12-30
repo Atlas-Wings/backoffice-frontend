@@ -58,7 +58,7 @@ export function AssignDialog({ booking, vehicleClasses, onClose, onSaved }: { bo
 
   const verb = now ? "Reassign" : "Assign";
   const title = `${verb} ${booking.reference}`;
-  const sub = `${tripDay(booking.tripDate)} · ${timeText(booking.startTime)} · ${booking.product.name} · ${booking.peopleCount} ${booking.peopleCount === 1 ? "person" : "people"}`;
+  const sub = `${tripDay(booking.tripDate)} · ${timeText(booking)} · ${booking.product.name} · ${booking.peopleCount} ${booking.peopleCount === 1 ? "person" : "people"}`;
   const nameOf = (key: string | null) => fleet?.find((f) => f.id === key)?.name ?? null;
 
   async function go(key: string | null) {

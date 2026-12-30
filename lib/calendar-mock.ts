@@ -9,6 +9,7 @@ import type { BookingLists, BookingStatus, PaymentStatus } from "./bookings";
 import { addDays, todayKey } from "./config";
 import type { CalBooking, CalDay, CalQuery, CalRange, CalRule, ProductCell, ProductSeats, Raise, RuleInput, RulePreview } from "./calendar";
 
+const key = (b: { startTime: string | null; startsNextDay?: boolean }) => (b.startTime ? `${b.startsNextDay ? 1 : 0}${b.startTime}` : "9");
 const wait = (ms = 320) => new Promise((r) => setTimeout(r, ms));
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const bad = (...reasons: string[]) => new ApiError(400, "invalid_rule", "Some information is not valid.", { reasons });
@@ -192,7 +193,7 @@ async function allBookings(from: string, to: string, q: Partial<CalQuery>, produ
     const r = await bookings.list({ from, to, brandId: q.brandId, assignedTo: q.assignedTo, size: 100, page, sort: "tripDate" });
     for (const b of r.items)
       if (ids.has(b.product.id))
-        out.push({ id: b.id, reference: b.reference, tripDate: b.tripDate, startTime: b.startTime, status: b.status, paymentStatus: b.paymentStatus, productId: b.product.id, productName: b.product.name, optionName: b.optionName, peopleCount: b.peopleCount, customerName: b.customerName, assignedTo: b.assignedTo, brandId: q.brandId ?? null });
+        out.push({ id: b.id, reference: b.reference, tripDate: b.tripDate, startTime: b.startTime, startsNextDay: b.startsNextDay, scheduleMode: b.scheduleMode, scheduleWindows: b.scheduleWindows, status: b.status, paymentStatus: b.paymentStatus, productId: b.product.id, productName: b.product.name, optionName: b.optionName, peopleCount: b.peopleCount, customerName: b.customerName, assignedTo: b.assignedTo, brandId: q.brandId ?? null });
     if (page + 1 >= r.totalPages) break;
   }
   const fleetOk = (b: B) => !q.assignedTo || (q.assignedTo === "none" ? !b.assignedTo : b.assignedTo?.id === q.assignedTo);
@@ -227,7 +228,8 @@ export async function range(q: CalQuery): Promise<CalRange> {
   // Seats and the top border: active products in the category / product filters.
   const products = all.filter((p) => (!q.productId || p.id === q.productId) && (!q.categoryId || p.category === q.categoryId));
   const [avail, every, picked] = await Promise.all([availOf(products, q.from, q.to), allBookings(q.from, q.to, {}, products), allBookings(q.from, q.to, q, products)]);
-  const shown = picked.filter((b) => q.statuses.includes(b.status)).sort((a, b) => (a.startTime ?? "").localeCompare(b.startTime ?? ""));
+  const shown = picked.filter((b) => q.statuses.includes(b.status))// The order of the day (owner 2026-12-30): by time, the next-day starts after, no time / time slots last.
+    .sort((a, b) => key(a).localeCompare(key(b)));
   const one = q.productId ? products[0] : null;
   // Stops and raises "for the filtered scope" (contract).
   const forScope = (r: CalRule) =>

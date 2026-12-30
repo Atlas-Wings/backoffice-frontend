@@ -12,7 +12,7 @@ import type { BookingBilling } from "./billing";
 import { api, ApiError } from "./api";
 import * as mock from "./bookings-mock";
 import type { ApiCalendar } from "./product-calendar";
-import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, perkName, TRAVELER, durationText, scheduleTimes, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
+import { OPTION_PEOPLE_TYPES, PRODUCT_PATHS, perkName, TRAVELER, durationText, type DropoffMode, type OptionPrivacy, type ProductOptionItem, type Weekday, type GuideLanguage, type GuideType, type OptionGuide, type Product, type ProductOptions, type ProductPage } from "./products";
 
 export const BOOKINGS_MOCK = false;
 
@@ -41,8 +41,12 @@ export type BookingRow = {
   optionName: string;
   /** "YYYY-MM-DD", Africa/Casablanca */
   tripDate: string;
-  /** "HH:mm"; null = an open-hours option (batch-6 §4: no start time). */
+  /** "HH:mm"; null = a time-slot option (mode "open") or an option with no time (mode "none"). */
   startTime: string | null;
+  /** Owner 2026-12-30 (Backend 7927b10): the times below; see timeText. */
+  startsNextDay?: boolean;
+  scheduleMode?: ScheduleKind | null;
+  scheduleWindows?: TimeWindow[] | null;
   customerName: string;
   customerPhone: string;
   peopleCount: number;
@@ -313,11 +317,44 @@ export type Quote = {
 /** batch-8: "Paid €60 of €150 · €90 left" ("Paid €150 of €150" when nothing is left). */
 export const paidText = (p: Pick<BookingPrice, "amountPaid" | "total" | "leftToPay">) => `Paid ${eur(p.amountPaid)} of ${eur(p.total)}${(p.leftToPay ?? 0) > 0 ? ` · ${eur(p.leftToPay ?? 0)} left` : ""}`;
 
-/** The time of a booking: "09:30", or "Time slot" for a time-slot option (mode "open", no start time). */
-export const timeText = (startTime: string | null | undefined) => startTime || "Time slot";
-/** Time-slot windows as text: "Time slot 09:00–17:00" (several: "Time slot 09:00–12:00, 14:00–18:00"). */
-export const openHoursText = (windows: { from: string; to: string }[] | null | undefined) =>
-  windows?.length ? `Time slot ${windows.map((w) => `${w.from}–${w.to}`).join(", ")}` : "Time slot";
+// ---------------- a booking's time (owner 2026-12-30, Backend 7927b10): the ONE place these texts are made ----------------
+/** How the option gives its time: fixed / repeating start times, "open" = a time slot (windows), "none" = the date only. */
+export type ScheduleKind = "fixed" | "repeating" | "open" | "none";
+/** A window "18:00"–"03:00": `to` before `from` ends the next day; "00:00" = until midnight (same day). */
+export type TimeWindow = { from: string; to: string };
+/** The time fields of a booking (list row, details, driver trip, calendar booking). Old bookings: mode null. */
+export type BookingTime = { startTime: string | null; startsNextDay?: boolean | null; scheduleMode?: ScheduleKind | null; scheduleWindows?: TimeWindow[] | null };
+/** True when the window ends after midnight ("18:00–03:00"); "…–00:00" ends at midnight, the same day. */
+export const endsNextDay = (w: TimeWindow) => w.to !== "00:00" && w.to <= w.from;
+/** "18:00–03:00 (next day)" / "09:00–17:00" / "20:00–00:00". */
+export const windowText = (w: TimeWindow) => `${w.from}–${w.to}${endsNextDay(w) ? " (next day)" : ""}`;
+/** Time-slot windows as text: "Time slot 18:00–03:00 (next day)" (several: "Time slot 09:00–12:00, 14:00–18:00"). */
+export const openHoursText = (windows: TimeWindow[] | null | undefined) => (windows?.length ? `Time slot ${windows.map(windowText).join(", ")}` : "Time slot");
+/** "01:00 (next day)" / "09:30". */
+export const startText = (time: string, nextDay?: boolean | null) => (nextDay ? `${time} (next day)` : time);
+const asTime = (b: BookingTime | string | null | undefined): BookingTime => (b == null || typeof b === "string" ? { startTime: b ?? null } : b);
+/**
+ * A booking's time, as shown everywhere (tables, details, cards, exports, tooltips): "09:30"; "01:00 (next day)";
+ * a time slot: "Time slot 18:00–03:00 (next day)"; mode "none": "No time" (only the date matters). Old bookings
+ * (mode null) without a start time: "Time slot", as before. A plain start time string is accepted too.
+ */
+export function timeText(b: BookingTime | string | null | undefined): string {
+  const t = asTime(b);
+  if (t.startTime) return startText(t.startTime, t.startsNextDay);
+  if (t.scheduleMode === "none") return "No time";
+  if (t.scheduleMode === "open") return openHoursText(t.scheduleWindows);
+  return "Time slot";
+}
+/** The short form for tight cells (calendar chips): "09:30", "01:00 +1", "Slot", "No time". The full text goes in the tooltip. */
+export function timeShort(b: BookingTime | string | null | undefined): string {
+  const t = asTime(b);
+  if (t.startTime) return t.startsNextDay ? `${t.startTime} +1` : t.startTime;
+  return t.scheduleMode === "none" ? "No time" : "Slot";
+}
+/** "No time" or a time slot: no start time to place it on a time line. */
+export const noStartTime = (b: BookingTime) => !b.startTime;
+/** Sort key in a day: the same-day starts by time, then the next-day starts, then the no-time / time-slot ones. */
+export const timeSortKey = (b: BookingTime) => (b.startTime ? `${b.startsNextDay ? 1 : 0}${b.startTime}` : "9");
 
 /** Warning codes as plain sentences. */
 export const WARNING_TEXT: Record<string, string> = {
@@ -344,8 +381,11 @@ export type Trip = {
   id: string;
   reference: string;
   tripDate: string;
-  /** null = an open-hours option. */
+  /** null = a time-slot option or no time (see timeText). */
   startTime: string | null;
+  startsNextDay?: boolean;
+  scheduleMode?: ScheduleKind | null;
+  scheduleWindows?: TimeWindow[] | null;
   status: BookingStatus;
   productName: string;
   optionName: string;
@@ -414,6 +454,10 @@ export type FormOption = {
   vehicleCharge?: "VEHICLE" | "SEAT";
   /** batch-6 §4: open hours (no start time). */
   openHours?: { from: string; to: string }[];
+  /** Owner 2026-12-30: an option with no time (mode "none"): the booking has a date only. */
+  noTime?: boolean;
+  /** The start times that are on the day after the trip date (a repeating window past midnight), e.g. ["00:00", "01:00"]. */
+  nextDayTimes?: string[];
   /** Batch 13: the option's drop-off zone by radius (the booking asks for a drop-off point inside a ring). */
   dropoffRadius?: { center: { lat: number; lng: number; label?: string | null }; rings: { radiusKm: number; price: number | null }[] };
   /** batch-6 §1: the product perks this option offers (left out = every perk). */
@@ -507,6 +551,33 @@ function optionPeople(x: ProductOptionItem, max: number): FormPeopleType[] | und
   });
 }
 const ages = (min: number, max: number) => (max >= 99 ? `${min}+` : `${min}–${max}`);
+type OptionTimesInput = { mode: string; times: string[]; windows: TimeWindow[]; everyMinutes: number | null };
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/**
+ * An option's start times for the booking editor (owner 2026-12-30): in the order of the evening (the times after
+ * midnight of a window like 18:00–03:00 come last), and which of them are on the next day. Mode "none" / "open":
+ * none. The server's own list (options[].startTimes, same order) is used when it has one.
+ */
+export function optionTimes(s: OptionTimesInput | null | undefined, server: string[] = []): { startTimes: string[]; nextDayTimes?: string[] } {
+  if (s && (s.mode === "none" || s.mode === "open")) return { startTimes: [] };
+  if (!s || s.mode === "fixed") return { startTimes: s ? [...s.times].sort() : server.length ? server : [] };
+  const same: number[] = [];
+  const next: number[] = [];
+  for (const w of s.windows) {
+    if (!s.everyMinutes) continue;
+    const a = mins(w.from);
+    // "…–00:00" = until midnight (no start at 24:00); "18:00–03:00" = past midnight.
+    const b = w.to === "00:00" ? 24 * 60 - 1 : mins(w.to) <= a ? mins(w.to) + 24 * 60 : mins(w.to);
+    for (let m = a; m <= b; m += s.everyMinutes) (m >= 24 * 60 ? next : same).push(m >= 24 * 60 ? m - 24 * 60 : m);
+  }
+  const uniq = (xs: number[]) => [...new Set(xs)].sort((x, y) => x - y).map(hhmm);
+  const sameDay = uniq(same.filter((m) => m < 24 * 60));
+  const nextDay = uniq(next).filter((t) => !sameDay.includes(t));
+  const startTimes = server.length ? server : [...sameDay, ...nextDay];
+  return nextDay.length ? { startTimes, nextDayTimes: nextDay } : { startTimes };
+}
+
 async function realProduct(id: string): Promise<FormProduct> {
   const [p, o, classes] = await Promise.all([api<Product>(PRODUCT_PATHS.product(id)), api<ProductOptions>(PRODUCT_PATHS.options), api<{ id: string; name: string; capacity?: number | null }[]>(PRODUCT_PATHS.classes).catch(() => [] as { id: string; name: string; capacity?: number | null }[])]);
   const def = (code: string) => o.peopleTypes.find((t) => t.code === code);
@@ -534,7 +605,7 @@ async function realProduct(id: string): Promise<FormProduct> {
       name: x.name,
       // The same words as the product page (days + hours).
       sub: durationText(x.durationMinutes) ?? "",
-      startTimes: scheduleTimes(x.schedule, x.startTimes),
+      ...optionTimes(x.schedule as OptionTimesInput | null | undefined, x.startTimes),
       prices: Object.fromEntries(x.prices.map((pr) => [pr.peopleType, pr.price])),
       minPeople: x.capacity?.minPeople ?? p.capacity.minPeople,
       maxPeople: x.capacity?.maxPeople ?? p.capacity.maxPeople,
@@ -557,6 +628,7 @@ async function realProduct(id: string): Promise<FormProduct> {
           : undefined,
       vehicleCharge: x.people?.mode === "bySeat" ? "SEAT" : x.people?.mode === "byVehicle" ? "VEHICLE" : undefined,
       openHours: x.schedule?.mode === "open" ? x.schedule.windows : undefined,
+      noTime: (x.schedule?.mode as string | undefined) === "none" || undefined,
       dropoffRadius: x.dropoff?.mode === "radius" && x.dropoff.center ? { center: x.dropoff.center, rings: x.dropoff.rings ?? [] } : undefined,
       perkIds: x.perkIds,
       // Batch 19: options[i].safety (all of them, inactive too): the active ones, in position order.

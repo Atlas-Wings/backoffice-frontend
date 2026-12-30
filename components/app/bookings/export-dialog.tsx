@@ -34,7 +34,7 @@ export const EXPORT_FIELDS: Field[] = [
   { id: "product", group: "Trip", label: "Product", value: (r) => r.product.name },
   { id: "category", group: "Trip", label: "Category" },
   { id: "tripDate", group: "Trip", label: "Trip date", value: (r) => tripDayLong(r.tripDate) },
-  { id: "startTime", group: "Trip", label: "Start time", value: (r) => timeText(r.startTime) },
+  { id: "startTime", group: "Trip", label: "Start time", value: (r) => timeText(r) },
   { id: "option", group: "Option & people", label: "Option", value: (r) => r.optionName },
   { id: "privacy", group: "Option & people", label: "Private / shared" },
   { id: "people", group: "Option & people", label: "People", value: (r) => String(r.peopleCount) },
