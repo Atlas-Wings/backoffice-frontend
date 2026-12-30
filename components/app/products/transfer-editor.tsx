@@ -90,6 +90,8 @@ type Draft = {
   flightRequired: boolean;
   /** The day-trip gallery's items: "ok" = on the server (id), "staged" = a new file, uploaded on save. */
   photos: ImageItem[];
+  /** Show the cover photo on the transfer form. null = the server has no such key yet: no switch, nothing sent. */
+  showPhoto: boolean | null;
 };
 const toNum = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
 function emptyDraft(o: TransferOptions): Draft {
@@ -113,6 +115,7 @@ function emptyDraft(o: TransferOptions): Draft {
     freeCancellationHours: null,
     flightRequired: o.defaults.flightRequired,
     photos: [],
+    showPhoto: true,
   };
 }
 /** A saved transfer → the page's draft (prices: one row per active car class, plus any stored one). */
@@ -145,6 +148,7 @@ function fromProduct(p: TransferProduct, o: TransferOptions): Draft {
     freeCancellationHours: r?.freeCancellation == null ? null : String(r.freeCancellation.hours ?? ""),
     flightRequired: r?.flightRequired ?? o.defaults.flightRequired,
     photos: [...p.images].sort((a, b) => a.position - b.position).map((im) => ({ key: im.id, id: im.id, url: im.url, state: "ok" as const })),
+    showPhoto: typeof p.showPhotoOnForm === "boolean" ? p.showPhotoOnForm : null,
   };
 }
 /** `missing` paths → what the page marks: the route fields and the car class / city ids at those places. */
@@ -205,6 +209,9 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
       freeCancellation: d.freeCancellationHours == null ? null : { hours: toNum(d.freeCancellationHours) },
       flightRequired: d.flightRequired,
     },
+    // Saved transfer: sent when the server knows the key. New one: only "off" is sent (on is the server's
+    // default), so a server without the key still takes a normal create.
+    ...(d.showPhoto === null || (d.id === null && d.showPhoto) ? {} : { showPhotoOnForm: d.showPhoto }),
   };
 }
 
@@ -305,6 +312,24 @@ function RuleRow({ title, line, children, error }: { title: string; line: string
         <span className="flex shrink-0 flex-wrap items-center gap-2">{children}</span>
       </div>
       {error && <Err text={error} />}
+    </div>
+  );
+}
+
+/** Owner (30 Dec): beside the cover photo, whether the transfer form shows it. Without a photo: off-limits. */
+function PhotoOnForm({ on, hasPhoto, changed, onChange }: { on: boolean; hasPhoto: boolean; changed?: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="mt-2 flex items-center gap-3 border-t pt-3">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-tight">
+        <label htmlFor="t-photo-on-form" className={cn("flex items-center gap-1.5 text-[calc(var(--aw-px)*13)] font-semibold", !hasPhoto && "text-muted-foreground")}>
+          Show the photo on the form
+          {changed && <span role="img" aria-label="Not saved" className="size-[calc(var(--aw-px)*5)] shrink-0 rounded-full bg-amber-500" />}
+        </label>
+        <span className={NOTE}>{hasPhoto ? "Off: the transfer form hides it. The photo stays saved for your websites." : "Add a photo first."}</span>
+      </span>
+      <span className={cn("inline-flex shrink-0 rounded-[calc(var(--aw-px)*10)]", changed && "ring-3 ring-amber-500/25")}>
+        <Switch id="t-photo-on-form" checked={on} disabled={!hasPhoto} onCheckedChange={onChange} />
+      </span>
     </div>
   );
 }
@@ -662,6 +687,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             <div className="flex min-w-0 flex-col gap-1.5">
               <ImageGallery list={d.photos} setList={(next) => setD((x) => ({ ...x, photos: typeof next === "function" ? next(x.photos) : next }))} upload={upload} canUpload={false} max={TRANSFER_LIMITS.photos} createWord="the transfer" stagedSub={`They upload when you save. JPG, PNG or WebP, 5 MB, ${TRANSFER_LIMITS.photos} at most.`} />
               {shown.photos && <Err text={shown.photos} />}
+              {d.showPhoto !== null && <PhotoOnForm on={d.showPhoto} hasPhoto={d.photos.some((i) => i.state !== "bad")} changed={saved.showPhoto !== null && saved.showPhoto !== d.showPhoto} onChange={(v) => set("showPhoto", v)} />}
             </div>
             </div>
           </Card>
@@ -1103,6 +1129,15 @@ export function TransferSkeleton() {
                 <Bone w={56} h={10} />
                 <Bone w="85%" h={9} />
                 <span className="mt-1 min-h-44 flex-1 animate-pulse rounded-[calc(var(--radius)*0.9)] border border-dashed bg-muted/30 motion-reduce:animate-none" />
+                {/* Show the photo on the form. */}
+                <span className="mt-2 flex items-center gap-3 border-t pt-3">
+                  <span className="flex h-[calc(var(--aw-px)*50)] min-w-0 flex-1 flex-col justify-center gap-1.5">
+                    <Bone w={150} h={10} />
+                    <Bone w="95%" h={9} />
+                    <Bone w="55%" h={9} />
+                  </span>
+                  <Bone w={32} h={18} />
+                </span>
               </div>
             </div>
           </div>

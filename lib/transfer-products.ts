@@ -67,6 +67,8 @@ export type TransferRequest = {
   roundTripOn: boolean;
   nightExtraOn: boolean;
   rules: TransferRules;
+  /** Owner (30 Dec): false = the transfer form hides the cover photo (it stays saved for the websites). Missing = true. */
+  showPhotoOnForm?: boolean;
 };
 /** GET / POST / PUT response (Backend a8c7721). */
 export type TransferProduct = Omit<TransferRequest, "labelIds" | "destinationIds"> & {
@@ -189,7 +191,7 @@ async function mockSave(id: string | null, body: TransferRequest, images: number
   const zones: TransferZones | null =
     z?.mode === "drawn" ? { ...z, polygons: z.polygons.map((x) => ({ ...x, id: x.id ?? `zn-${++mockSeq}` })) } : z?.mode === "radius" ? { ...z, rings: z.rings.map((x) => ({ ...x, id: x.id ?? `rg-${++mockSeq}` })) } : null;
   const golf = body.kind === "GOLF";
-  const out: TransferProduct = { ...body, zones, fixedPrice: golf ? body.fixedPrice ?? null : null, prices: golf ? [] : body.prices, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: mockImages(images), missing: [], warnings: ["transfer_form_off"] };
+  const out: TransferProduct = { ...body, showPhotoOnForm: body.showPhotoOnForm ?? true, zones, fixedPrice: golf ? body.fixedPrice ?? null : null, prices: golf ? [] : body.prices, id: id ?? `tp-${++mockSeq}`, type: "TRANSFER", slug: body.slug || null, images: mockImages(images), missing: [], warnings: ["transfer_form_off"] };
   mockStore.set(out.id, out);
   return out;
 }
@@ -241,6 +243,7 @@ function mockBase(id: string, name: string, kind: TransferKind): TransferProduct
     roundTripOn: true,
     nightExtraOn: true,
     rules: { serviceHours: null, minNoticeHours: null, freeCancellation: null, flightRequired: true },
+    showPhotoOnForm: true,
     images: mockImages(1),
     missing: [],
   };
