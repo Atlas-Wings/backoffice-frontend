@@ -56,6 +56,8 @@ export function ImageGallery({
   createWord = "the product",
   stagedSub,
   hideTitle = false,
+  wrapSub = false,
+  className,
   car = false,
 }: {
   list: ImageItem[];
@@ -71,6 +73,10 @@ export function ImageGallery({
   stagedSub?: string;
   /** Inside a sheet section already called "Images". */
   hideTitle?: boolean;
+  /** The line under the title on up to two lines (else one line cut with "…"). */
+  wrapSub?: boolean;
+  /** On the root, e.g. flex-1 to fill a column. */
+  className?: string;
   /** Vehicle class images: 3:2 boxes with the panel drawn behind each car (car-panel.tsx), the car contained. */
   car?: boolean;
 }) {
@@ -119,10 +125,10 @@ export function ImageGallery({
   const info = cover ? [kindOf(cover), dims?.key === cover.key ? `${dims.w} × ${dims.h} px` : null, kb(cover.bytes ?? cover.file?.size)].filter(Boolean).join(" · ") : "";
   const sub = canUpload ? `The cover first. JPG, PNG or WebP, 5 MB, ${max} at most.` : (stagedSub ?? `They upload when you create ${createWord}. JPG, PNG or WebP, 5 MB.`);
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       {!hideTitle && <span className="text-[calc(var(--aw-px)*13)] font-medium">Images</span>}
       <p className={cn(NOTE, "-mt-0.5 mb-1 min-w-0")}>
-        <Truncate text={sub} />
+        {wrapSub ? <span className="line-clamp-2">{sub}</span> : <Truncate text={sub} />}
       </p>
       <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col rounded-[calc(var(--radius)*0.9)]", changed && "ring-3 ring-amber-500/15 ring-offset-4 ring-offset-background")}>
         {/* The cover card. */}

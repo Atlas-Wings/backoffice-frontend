@@ -685,7 +685,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             </Field>
             </div>
             <div className="flex min-w-0 flex-col gap-1.5">
-              <ImageGallery list={d.photos} setList={(next) => setD((x) => ({ ...x, photos: typeof next === "function" ? next(x.photos) : next }))} upload={upload} canUpload={false} max={TRANSFER_LIMITS.photos} createWord="the transfer" stagedSub={`They upload when you save. JPG, PNG or WebP, 5 MB, ${TRANSFER_LIMITS.photos} at most.`} />
+              <ImageGallery list={d.photos} setList={(next) => setD((x) => ({ ...x, photos: typeof next === "function" ? next(x.photos) : next }))} upload={upload} canUpload={false} max={TRANSFER_LIMITS.photos} createWord="the transfer" wrapSub className="md:flex-1" stagedSub={`They upload when you save. JPG, PNG or WebP, 5 MB, ${TRANSFER_LIMITS.photos} at most.`} />
               {shown.photos && <Err text={shown.photos} />}
               {d.showPhoto !== null && <PhotoOnForm on={d.showPhoto} hasPhoto={d.photos.some((i) => i.state !== "bad")} changed={saved.showPhoto !== null && saved.showPhoto !== d.showPhoto} onChange={(v) => set("showPhoto", v)} />}
             </div>
@@ -1080,6 +1080,19 @@ export function TransferSkeleton() {
       <span aria-hidden className="h-px flex-1 bg-border" />
     </span>
   );
+  const info = (h: number, hm: number, w: number, help?: boolean) => (
+    <span className="flex h-(--h) min-w-0 flex-col gap-1.5 max-md:h-(--hm)" style={{ "--h": `calc(var(--aw-px)*${h})`, "--hm": `calc(var(--aw-px)*${hm})` } as CSSProperties}>
+      <span className="flex h-[calc(var(--aw-px)*19.5)] shrink-0 items-center">
+        <Bone w={w} h={10} />
+      </span>
+      <span className="min-h-0 flex-1 animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
+      {help && (
+        <span className="flex h-[calc(var(--aw-px)*15.8)] shrink-0 items-center">
+          <Bone w="60%" h={9} />
+        </span>
+      )}
+    </span>
+  );
   const field = (w: number, h = 32, i = 0) => (
     <span key={i} className="flex min-w-0 flex-col gap-2">
       <Bone w={w} h={10} />
@@ -1116,14 +1129,16 @@ export function TransferSkeleton() {
             {title(120)}
             <Bone w={160} h={9} />
             <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-stretch gap-6 max-md:grid-cols-1 max-md:gap-5">
+              {/* Each field as high as the loaded one (desktop / phone, aw-px): label, control, help line. */}
               <div className="flex min-w-0 flex-col gap-4">
-                {field(44)}
-                {field(36, 32, 1)}
+                {info(83.8, 95.8, 44, true)}
+                {info(79.2, 91.2, 36, true)}
                 <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
-                  {field(64, 32, 2)}
-                  {field(90, 32, 3)}
+                  {info(58.4, 69.4, 64)}
+                  {info(58.4, 66.4, 90)}
                 </span>
-                {field(110, 76, 4)}
+                {info(119.1, 139.2, 110)}
+                {info(140.9, 161, 64, true)}
               </div>
               <div className="flex min-w-0 flex-col gap-2">
                 <Bone w={56} h={10} />
