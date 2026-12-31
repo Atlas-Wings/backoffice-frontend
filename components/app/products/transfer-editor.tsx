@@ -1020,6 +1020,12 @@ function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: Trans
             <span className={cn("flex min-w-0 items-center gap-2.5 max-md:order-1", !p.active && "text-muted-foreground")}>
               <CarThumb url={v!.imageUrl} size={36} />
               <Truncate text={v!.name} className="text-[calc(var(--aw-px)*13)] font-semibold" />
+              {/* Min passengers of the class (owner 2026-12-31): information only, set in Vehicle classes. */}
+              {v!.minCapacity != null && (
+                <span title="Min passengers, set in Vehicle classes: the form shows this car from this many people." className="shrink-0 text-[calc(var(--aw-px)*11.5)] font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                  from {v!.minCapacity} people
+                </span>
+              )}
             </span>
             <span className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:order-3">
               <IconPeople className="size-3.5" />

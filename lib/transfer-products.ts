@@ -97,7 +97,7 @@ export type TransferOptions = {
   areas: { id: string; name: string }[];
   /** GOLF: the golf courses of Transfer settings. */
   golfCourses?: { id: string; name: string }[];
-  vehicleClasses: { id: string; name: string; active: boolean; maxPeople: number | null; maxBags: number | null; imageUrl: string | null }[];
+  vehicleClasses: { id: string; name: string; active: boolean; maxPeople: number | null; /** Min passengers (owner 2026-12-31), information only; null / left out = none. */ minCapacity?: number | null; maxBags: number | null; imageUrl: string | null }[];
   defaults: {
     serviceHours: { from: string; to: string };
     minNoticeHours: number;
@@ -154,7 +154,7 @@ async function mockOptions(): Promise<TransferOptions> {
     vehicleClasses: [
       { id: "vc-sedan", name: "Sedan", active: true, maxPeople: 3, maxBags: 3, imageUrl: null },
       { id: "vc-van", name: "Van", active: true, maxPeople: 7, maxBags: 7, imageUrl: null },
-      { id: "vc-minibus", name: "Minibus", active: true, maxPeople: 16, maxBags: 16, imageUrl: null },
+      { id: "vc-minibus", name: "Minibus", active: true, maxPeople: 16, minCapacity: 8, maxBags: 16, imageUrl: null },
     ],
     defaults: {
       serviceHours: { from: "00:00", to: "23:59" },

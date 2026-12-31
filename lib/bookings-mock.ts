@@ -157,6 +157,12 @@ const PRODUCTS: ProductDef[] = [
     options: [
       { id: "o-mer-shared", name: "Shared camp · 3 days", sub: "2 nights", startTimes: ["07:00", "09:00"], prices: { adult: 360, child: 260, infant: 0 } },
       { id: "o-mer-private", name: "Private camp · 3 days", sub: "2 nights", startTimes: ["07:00"], prices: { adult: 520, child: 380, infant: 0 } },
+      // By vehicle with min passengers (owner 2026-12-31): the van is offered from 8 people.
+      { id: "o-mer-car", name: "Private 4×4 or van · 3 days", sub: "2 nights", startTimes: ["07:00"], prices: { adult: 0, child: 0, infant: 0 }, vehicleCharge: "VEHICLE", vehicles: [
+        { vehicleClassId: "vc-comfort", name: "Comfort", maxPeople: 3, minPeople: null, price: 900 },
+        { vehicleClassId: "vc-luxury", name: "Luxury", maxPeople: 6, minPeople: null, price: 1400 },
+        { vehicleClassId: "vc-van", name: "Van", maxPeople: 16, minPeople: 8, price: 2100 },
+      ] },
       // Owner 2026-12-30: an option with no time (the date only).
       { id: "o-mer-flex", name: "Flexible start · no time", sub: "3 days", startTimes: [], noTime: true, prices: { adult: 340, child: 240, infant: 0 } },
     ],
@@ -562,6 +568,8 @@ function seed(): Booking[] {
     },
     // Owner 2026-12-30: a next-day start, no time, a time slot past midnight.
     { ref: "AW-N1GHT", created: ago(4), trip: 2, time: "01:00", product: "p-aga", option: "o-aga-night", people: { adult: 2 }, name: "Léa Fontaine", phone: "+33612345678", email: "lea.fontaine@gmail.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-aw", seen: false },
+    // Min passengers (owner 2026-12-31): a van booking (van from 8 people); lowering it to 7 keeps the van, with a warning.
+    { ref: "AW-VAN09", created: ago(5), trip: 6, time: "07:00", product: "p-mer", option: "o-mer-car", people: { adult: 9 }, name: "Groupe Martin", phone: "+33612345679", email: "groupe.martin@gmail.com", status: "CONFIRMED", pay: "UNPAID", channel: "ch-phone", brand: "b-aw", manual: ME, vclass: "Van" },
     { ref: "AW-N0T1M", created: ago(7), trip: 3, time: "", product: "p-mer", option: "o-mer-flex", people: { adult: 2 }, name: "Marco Rossi", phone: "+393331234567", email: "marco.rossi@gmail.com", status: "CONFIRMED", pay: "DEPOSIT_PAID", channel: "ch-phone", brand: "b-aw" },
     { ref: "AW-SL0TS", created: ago(9), trip: 2, time: "", product: "p-ess", option: "o-ess-night", people: { adult: 3 }, name: "Nadia Benali", phone: "+212612345678", email: "nadia.benali@gmail.com", status: "CONFIRMED", pay: "UNPAID", channel: "ch-web", brand: "b-mt" },
     { ref: "AW-Q4T7R", created: ago(18), trip: 1, time: "14:30", product: "p-rak", option: "o-rak-comfort", people: { adult: 2 }, name: "James Whitfield", phone: "+447700900412", email: "j.whitfield@outlook.com", status: "NEW", pay: "UNPAID", channel: "ch-web", brand: "b-mt", seen: false, pickup: "Marrakech Menara (RAK)", flight: "AT 811 · lands 14:05", vclass: "Comfort", tr: tr({ label: "Riad Dar Anika, 112 Derb Sidi Bouloukat, Riad Zitoun el Kedim, Medina", lat: 31.630304, lng: -7.993517 }, { geometry: ROAD_AIRPORT_RIAD }) },

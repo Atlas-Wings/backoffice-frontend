@@ -400,6 +400,7 @@ export const timeSortKey = (b: BookingTime) =>
 export const WARNING_TEXT: Record<string, string> = {
   brand_stopped: "This brand is stopped that day (Calendar). You can still save a booking by hand.",
   vehicle_too_small: "The chosen vehicle takes fewer people than this booking. You can still save it by hand.",
+  vehicle_under_minimum: "The booking keeps its vehicle, though it is now under that vehicle's min passengers.",
 };
 export const warningText = (code: string) => WARNING_TEXT[code] ?? code.replace(/_/g, " ");
 
@@ -493,7 +494,7 @@ export type FormOption = {
   peopleTypes?: FormPeopleType[];
   privacy?: OptionPrivacy | null;
   /** batch-6 §2: "By vehicle" rows (a price per vehicle). */
-  vehicles?: { vehicleClassId: string; name: string; maxPeople: number; price: number }[];
+  vehicles?: { vehicleClassId: string; name: string; maxPeople: number; /** Min passengers (owner 2026-12-31): offered from this many people; null = no minimum. */ minPeople?: number | null; price: number }[];
   /** By vehicle = a whole-vehicle price; By seat (batch 13) = "SEAT": the price shown is the cheapest seat (the quote prices the ranges). */
   vehicleCharge?: "VEHICLE" | "SEAT";
   /** batch-6 §4: open hours (no start time). */
@@ -623,7 +624,7 @@ export function optionTimes(s: OptionTimesInput | null | undefined, server: stri
 }
 
 async function realProduct(id: string): Promise<FormProduct> {
-  const [p, o, classes] = await Promise.all([api<Product>(PRODUCT_PATHS.product(id)), api<ProductOptions>(PRODUCT_PATHS.options), api<{ id: string; name: string; capacity?: number | null }[]>(PRODUCT_PATHS.classes).catch(() => [] as { id: string; name: string; capacity?: number | null }[])]);
+  const [p, o, classes] = await Promise.all([api<Product>(PRODUCT_PATHS.product(id)), api<ProductOptions>(PRODUCT_PATHS.options), api<{ id: string; name: string; capacity?: number | null; minCapacity?: number | null }[]>(PRODUCT_PATHS.classes).catch(() => [] as { id: string; name: string; capacity?: number | null; minCapacity?: number | null }[])]);
   const def = (code: string) => o.peopleTypes.find((t) => t.code === code);
   const peopleTypes: FormPeopleType[] = p.peopleTypes
     .filter((t) => t.enabled)
@@ -668,7 +669,7 @@ async function realProduct(id: string): Promise<FormProduct> {
                 const c = classes.find((k) => k.id === v.vehicleClassId);
                 const seat = x.people?.mode === "bySeat";
                 const cheapest = seat ? (x.prices.find((pr) => pr.peopleType === v.vehicleClassId)?.price ?? Math.min(...(v.seatRanges ?? []).map((sr) => sr.price))) : (v.price ?? 0);
-                return { vehicleClassId: v.vehicleClassId, price: Number.isFinite(cheapest) ? cheapest : 0, name: c?.name ?? "Vehicle", maxPeople: c?.capacity ?? v.maxPeople ?? 0 }; // owner: the class capacity is the limit
+                return { vehicleClassId: v.vehicleClassId, price: Number.isFinite(cheapest) ? cheapest : 0, name: c?.name ?? "Vehicle", maxPeople: c?.capacity ?? v.maxPeople ?? 0, minPeople: c?.minCapacity ?? v.minCapacity ?? null }; // owner: the class capacity (and min passengers) are the limits
               })
               .sort((a, b) => a.price - b.price)
           : undefined,

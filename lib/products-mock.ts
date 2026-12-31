@@ -56,9 +56,10 @@ const findCategory = (id: string) => {
 
 // ---------------- vehicle classes (v2: a list on its own) ----------------
 let CLASSES: VehicleClass[] = [
-  { id: "vc-comfort", name: "Comfort", description: "Sedan or minivan, air conditioning", displayOrder: 0, active: true },
-  { id: "vc-luxury", name: "Luxury", description: "Mercedes E-Class or V-Class", displayOrder: 1, active: true },
-  { id: "vc-van", name: "Van", description: "Up to 16 people", displayOrder: 2, active: true },
+  { id: "vc-comfort", name: "Comfort", description: "Sedan or minivan, air conditioning", displayOrder: 0, active: true, capacity: 3, minCapacity: null },
+  { id: "vc-luxury", name: "Luxury", description: "Mercedes E-Class or V-Class", displayOrder: 1, active: true, capacity: 6, minCapacity: null },
+  // Min passengers (owner 2026-12-31): the van is offered from 8 people.
+  { id: "vc-van", name: "Van", description: "8 to 16 people", displayOrder: 2, active: true, capacity: 16, minCapacity: 8 },
   { id: "vc-4x4", name: "4×4", description: "For desert and mountain roads", displayOrder: 3, active: false },
 ];
 
@@ -343,8 +344,14 @@ export async function classes(): Promise<VehicleClass[]> {
   await wait();
   return clone([...CLASSES].sort((a, b) => a.displayOrder - b.displayOrder));
 }
-export async function saveClass(id: string | null, body: { name: string; description: string | null }): Promise<VehicleClass> {
+export async function saveClass(id: string | null, body: { name: string; description: string | null; capacity?: number | null; minCapacity?: number | null }): Promise<VehicleClass> {
   await wait();
+  // The server's checks (min-passengers API.md): the minimum is 1..max; the max can't go under a stored minimum.
+  const was = CLASSES.find((c) => c.id === id);
+  const cap = body.capacity !== undefined ? body.capacity : (was?.capacity ?? null);
+  const min = body.minCapacity !== undefined ? body.minCapacity : (was?.minCapacity ?? null);
+  if (min != null && cap != null && (min < 1 || min > cap))
+    throw new ApiError(400, "validation_error", "Check the fields in red.", { error: "validation_error", reasons: body.minCapacity !== undefined ? [`minCapacity: 1 to the max passengers (${cap})`] : [`capacity: not under the min passengers (${min})`] });
   if (CLASSES.some((c) => c.id !== id && c.name.trim().toLowerCase() === body.name.trim().toLowerCase()))
     throw new ApiError(409, "vehicle_class_name_taken", "A vehicle class with this name already exists.");
   const made = id ? null : newId("vc");
