@@ -566,26 +566,18 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
     >
       {error && <SheetAlert>{error}</SheetAlert>}
       <Section title="Details">
-        {/* Name, Max and Min passengers on one row (owner); the numbers keep their width, the name takes the rest. Phones: stacked. */}
-        <div className="flex items-start gap-3 max-sm:flex-col max-sm:items-stretch">
-          <div className="min-w-0 flex-1">
-            <Field id="vc-name" label="Name" help="Shown on the booking forms. 60 characters at most." error={nameError}>
-              <Input id="vc-name" name="name" defaultValue={item?.name} placeholder="e.g. Comfort" maxLength={60} autoFocus={!item} autoComplete="off" readOnly={pending} aria-invalid={nameError ? true : undefined} className={FIELD} />
-            </Field>
-          </div>
-          <div className="w-[calc(var(--aw-px)*120)] shrink-0">
-            <Field id="vc-capacity" label="Max passengers" help={`Up to ${VEHICLE_CAPACITY_MAX} people.`} error={capError}>
-              <Input id="vc-capacity" name="capacity" inputMode="numeric" defaultValue={item?.capacity ?? ""} placeholder="e.g. 4" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={capError ? true : undefined} className={`${FIELD} w-[calc(var(--aw-px)*120)]`} />
-            </Field>
-          </div>
-          {/* Owner 2026-12-31: next to Max passengers; its help is the line under the row (room for it). */}
-          <div className="w-[calc(var(--aw-px)*120)] shrink-0 max-sm:w-auto">
-            <Field id="vc-min" label="Min passengers" error={minError}>
-              <Input id="vc-min" name="minCapacity" inputMode="numeric" defaultValue={item?.minCapacity ?? ""} placeholder="e.g. 8" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={minError ? true : undefined} aria-describedby="vc-min-help" className={`${FIELD} w-[calc(var(--aw-px)*120)]`} />
-            </Field>
-          </div>
+        {/* Owner 2026-12-31: Name full width; then Min and Max passengers side by side (Min first), also on phones. */}
+        <Field id="vc-name" label="Name" help="Shown on the booking forms. 60 characters at most." error={nameError}>
+          <Input id="vc-name" name="name" defaultValue={item?.name} placeholder="e.g. Comfort" maxLength={60} autoFocus={!item} autoComplete="off" readOnly={pending} aria-invalid={nameError ? true : undefined} className={FIELD} />
+        </Field>
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field id="vc-min" label="Min passengers" help="Optional. Clients see this car from this number of people. Empty = always." error={minError}>
+            <Input id="vc-min" name="minCapacity" inputMode="numeric" defaultValue={item?.minCapacity ?? ""} placeholder="e.g. 8" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={minError ? true : undefined} className={FIELD} />
+          </Field>
+          <Field id="vc-capacity" label="Max passengers" help={`Up to ${VEHICLE_CAPACITY_MAX} people.`} error={capError}>
+            <Input id="vc-capacity" name="capacity" inputMode="numeric" defaultValue={item?.capacity ?? ""} placeholder="e.g. 4" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={capError ? true : undefined} className={FIELD} />
+          </Field>
         </div>
-        <p id="vc-min-help" className="-mt-1 text-xs text-muted-foreground">Min passengers, optional: clients see this car from this number of people. Empty = always.</p>
         <Field id="vc-description" label="Short line" help="Optional. 200 characters at most.">
           <Input id="vc-description" name="description" defaultValue={item?.description ?? ""} placeholder="e.g. Sedan or minivan, air conditioning" maxLength={200} autoComplete="off" readOnly={pending} className={FIELD} />
         </Field>
