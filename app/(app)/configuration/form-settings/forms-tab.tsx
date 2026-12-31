@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/app/page-ui";
 import { ConfigSheet, FIELD, Field, Section, SheetAlert } from "@/components/app/config/sheet-kit";
 import { effectiveForm, walk } from "@/components/app/config/category-tree";
@@ -32,7 +32,8 @@ import { cn } from "@/lib/utils";
 import { FormSettingsView } from "./form-settings-view";
 import { preloadTransfer, TransferTab } from "./transfer-tab";
 import { announceFormActive, FormActiveSwitch, subscribeFormActive, transferOnRefused, useFormActiveListener } from "./form-active";
-import type { Tab } from "./parts";
+import { TAB_LABELS, tabOf, type Tab } from "./parts";
+import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { Textarea } from "@/components/app/textarea";
 
 // Configuration › Form settings (batch-5 §5, batch-9 §3): Users-style tabs Settings | Forms (?tab=forms).
@@ -45,6 +46,15 @@ import { Textarea } from "@/components/app/textarea";
 
 export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; initial: unknown }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  // The address can change without a tab click (the "Form settings" breadcrumb, back / forward): the tab follows ?tab=.
+  const urlTab = tabOf(useSearchParams().get("tab"));
+  const [seenUrlTab, setSeenUrlTab] = useState(urlTab);
+  if (urlTab !== seenUrlTab) {
+    setSeenUrlTab(urlTab);
+    setTab(urlTab);
+  }
+  // Owner (31 Dec): the open tab is the last breadcrumb; "Form settings" links to the page's first tab.
+  usePageCrumbs([{ label: TAB_LABELS[tab] }]);
   const pick = (t: Tab) => {
     setTab(t);
     const url = new URL(window.location.href);
@@ -59,14 +69,7 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
         aria-label="Forms, general settings, booking form or transfer form"
         className="rounded-(--radius-control) border bg-muted/50 p-0.5 group-data-[orientation=horizontal]/tabs:h-[calc(var(--aw-px)*30)] max-md:w-full max-md:group-data-[orientation=horizontal]/tabs:h-11"
       >
-        {(
-          [
-            ["forms", "Forms"],
-            ["general", "General settings"],
-            ["booking", "Booking form"],
-            ["transfer", "Transfer form"],
-          ] as const
-        ).map(([k, label]) => (
+        {(["forms", "general", "booking", "transfer"] as const).map((k) => [k, TAB_LABELS[k]] as const).map(([k, label]) => (
           <TabsTrigger
             key={k}
             value={k}

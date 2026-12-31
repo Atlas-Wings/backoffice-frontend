@@ -13,6 +13,9 @@ export const API_PATH = "/config/form-settings";
 /** Owner (batch 16c): Forms | General settings | Booking form | Transfer form. No ?tab = General settings (old links). */
 export type Tab = "forms" | "general" | "booking" | "transfer";
 
+/** The tab names (the tab bar and the last breadcrumb: "Configuration › Form settings › Booking form"). */
+export const TAB_LABELS: Record<Tab, string> = { forms: "Forms", general: "General settings", booking: "Booking form", transfer: "Transfer form" };
+
 /** ?tab= → the tab. Old links: "settings" (and none) → General settings. */
 export function tabOf(v: unknown): Tab {
   return v === "forms" || v === "booking" || v === "transfer" ? v : "general";

@@ -8,6 +8,7 @@ import { useCan } from "@/components/app/permissions";
 import { Bone } from "@/components/app/data-table/parts";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
+import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
@@ -38,6 +39,7 @@ import {
   TIMES,
   changedKeys,
   tabOf,
+  TAB_LABELS,
   normalize,
   problems,
   toBody,
@@ -684,6 +686,8 @@ function TabsBone() {
 export function FormSettingsLoader({ tabs }: { tabs?: ReactNode } = {}) {
   // Owner (31 Dec): each tab loads with its own sections (?tab=booking / transfer); Forms and General: General's.
   const tab = tabOf(useSearchParams().get("tab"));
+  // The breadcrumb names the tab while it loads too (the tabs page takes it over).
+  usePageCrumbs([{ label: TAB_LABELS[tab] }]);
   if (tab === "transfer") return <TransferLoader tabs={tabs ?? <TabsBone />} />;
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">
