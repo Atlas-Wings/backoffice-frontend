@@ -992,7 +992,7 @@ function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: Trans
         label={label}
         disabled={!p.active || (which === "roundTrip" && !roundOn)}
         invalid={which === "oneWay" && Boolean(shown[`price:${p.vehicleClassId}`])}
-        placeholder={which === "roundTrip" && !roundOn ? "Off" : "0"}
+        placeholder={which === "roundTrip" ? (!roundOn ? "Off" : autoRound(p.oneWay, round) || "0") : "0"}
       />
     );
   };
