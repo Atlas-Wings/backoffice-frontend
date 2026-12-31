@@ -453,6 +453,8 @@ function VehicleCards({ option: o, issues, onChange }: { option: OptionRow; issu
       {o.vcards.map((c, ci) => {
         const ck = `${k}:veh:${c.key}`;
         const cap = capOf(c);
+        // Min passengers of the class (owner 2026-12-31): information only, set in Vehicle classes.
+        const min = classes?.find((x) => x.id === c.vehicleClassId)?.minCapacity ?? null;
         const used = new Set(o.vcards.filter((x) => x.key !== c.key).map((x) => x.vehicleClassId));
         const froms = seatFroms(c.ranges, cardStart(c));
         const chosenNoCap = Boolean(c.vehicleClassId) && classes !== null && !cap;
@@ -473,7 +475,10 @@ function VehicleCards({ option: o, issues, onChange }: { option: OptionRow; issu
                 className="w-full"
                 invalid={Boolean(issues[ck])}
               />
-              <span className="text-[calc(var(--aw-px)*12.5)] whitespace-nowrap text-muted-foreground tabular-nums">{cap ? seatWord(cap) : "— seats"}</span>
+              <span className="text-[calc(var(--aw-px)*12.5)] whitespace-nowrap text-muted-foreground tabular-nums">
+                {cap ? seatWord(cap) : "— seats"}
+                {min != null && <span title="Min passengers, set in Vehicle classes: the form shows this vehicle from this many people."> · from {min} people</span>}
+              </span>
               <Tip label="Remove this vehicle">
                 <button type="button" aria-label={`Remove vehicle ${ci + 1}`} onClick={() => onChange({ vcards: o.vcards.filter((x) => x.key !== c.key) })} className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
                   <IconTrash className="size-4" />

@@ -28,7 +28,6 @@ import {
   IconGallery,
   IconLink,
   IconLocation,
-  IconLock,
   IconMoon,
   IconPeople,
   IconRepeat,
@@ -51,7 +50,7 @@ import type { ImageItem } from "./product-model";
 // Products › New product › Transfer (design/transfer-product, owner v1): the day-trip editor's shell (editor-shell.tsx:
 // header, sections with an icon, the section menu on the right, "Product page in tabs" = one section at a time in a
 // fixed frame with Previous / Next; the same Info grid with the cover card on the right). One fixed price per car class
-// (no distance mode); the deposit comes from Transfer settings. Teal "From Transfer settings" = set once
+// (no distance mode); the deposit comes from Form settings › Transfer form. Teal "From Transfer settings" = set once
 // for all transfers: the product only picks from it or follows it.
 
 type SecId = "info" | "route" | "vehicles" | "rules";
@@ -64,7 +63,7 @@ const SECS: (ShellSection<SecId> & { sub: string })[] = [
 const SETTINGS_HREF = "/configuration/form-settings?tab=transfer";
 
 // ---------------- draft ----------------
-type PriceDraft = { vehicleClassId: string; active: boolean; oneWay: string; /** null = follows one way × 2 − the discount. */ roundTrip: string | null };
+type PriceDraft = { vehicleClassId: string; active: boolean; oneWay: string; /** null = follows one way × 2. */ roundTrip: string | null };
 type Draft = {
   id: string | null;
   status: TransferStatus;
@@ -168,11 +167,11 @@ function missingOf(p: TransferProduct | null): Missing {
   }
   return m;
 }
-type Round = { discount: number; step: number };
-/** The round trip the form uses when the owner types none (one way × 2 − the discount, the settings rounding). */
+type Round = { step: number };
+/** The round trip the form uses when the owner types none: one way × 2 (owner 2026-12-31, server 4de479d: no discount any more). */
 const autoRound = (oneWay: string, r: Round) => {
   const n = toNum(oneWay);
-  return n == null || Number.isNaN(n) || n <= 0 ? "" : String(autoRoundTrip(n, r.discount, r.step));
+  return n == null || Number.isNaN(n) || n <= 0 ? "" : String(autoRoundTrip(n, 0, r.step));
 };
 function toBody(d: Draft, status: TransferStatus): TransferRequest {
   const r = d.route;
@@ -198,7 +197,7 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
     route,
     zones: zonesBody(d.kind, d.zones),
     // Only the classes with a one-way price (the server wants more than €0 on every row it gets).
-    // A typed round trip is sent; an empty one = null (the form uses the settings discount).
+    // A typed round trip is sent; an empty one = null (the form uses one way × 2).
     fixedPrice: d.kind === "GOLF" ? toNum(d.fixedPrice) : null,
     prices: d.kind === "GOLF" ? [] : d.prices.filter((x) => (toNum(x.oneWay) ?? 0) > 0).map((x) => ({ vehicleClassId: x.vehicleClassId, active: x.active, oneWay: toNum(x.oneWay), roundTrip: d.roundTripOn && x.roundTrip != null && x.roundTrip.trim() ? toNum(x.roundTrip) : null })),
     roundTripOn: d.roundTripOn,
@@ -389,7 +388,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const say = (text: ReactNode) => setToast({ id: ++seq.current, text });
   const link = useBookingLink(say, { preload: true });
   const s = o.defaults;
-  const round: Round = { discount: s.roundTripDiscountPercent, step: s.roundingStep };
+  const round: Round = { step: s.roundingStep };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setRoute = (c: Partial<Draft["route"]>) => setD((x) => ({ ...x, route: { ...x.route, ...c } }));
   const setPrice = (id: string, c: Partial<PriceDraft>) => setD((x) => ({ ...x, prices: x.prices.map((p) => (p.vehicleClassId === id ? { ...p, ...c } : p)) }));
@@ -627,37 +626,32 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               <LabelRow label="Name" htmlFor="t-name" aside={<span className={cn(NOTE, "tabular-nums")}>{d.name.length} / {TRANSFER_LIMITS.name}</span>} />
               <Input id="t-name" value={d.name} maxLength={TRANSFER_LIMITS.name} placeholder="e.g. Marrakech Airport ↔ Hotel transfer" aria-invalid={shown.name ? true : undefined} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <LabelRow label="Kind" htmlFor="t-kind" />
-              {/* Owner 2026-12-25: our standard select (was 4 cards); each kind keeps its icon. */}
-              <OptionSelect
-                id="t-kind"
-                value={d.kind}
-                onChange={(v) => set("kind", v as TransferKind)}
-                label="Kind"
-                options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, label: k.name, icon: kindIcon(k.id) }))}
-                item={(opt) => (
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="grid size-4 shrink-0 place-items-center">{opt.icon}</span>
-                    <span className="flex min-w-0 flex-col leading-tight">
-                      <span>{opt.label}</span>
-                      <Truncate text={TRANSFER_KINDS.find((k) => k.id === opt.value)?.help ?? ""} className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground" />
-                    </span>
-                  </span>
-                )}
-              />
-              <p className={NOTE}>The kind decides the Route fields and the zones below.</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+            {/* Owner 2026-12-31: Category then Kind on one row (stacked on phones in that order). The booking
+                form is chosen on the Add button, so its locked field is gone. */}
+            <div className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
               <Field id="t-category" label="Category" error={shown.category}>
                 <OptionSelect id="t-category" value={d.categoryId ?? ""} onChange={(v) => set("categoryId", v || null)} options={categoryOptions(o.categories)} label="Category" placeholder="Pick a category" invalid={Boolean(shown.category)} />
               </Field>
               <div className="flex min-w-0 flex-col gap-1.5">
-                <LabelRow label="Booking form" chip />
-                <span className="flex h-8 items-center gap-2 rounded-lg border bg-muted/40 px-2.5 text-[calc(var(--aw-px)*13)] text-muted-foreground max-md:h-10">
-                  <Truncate text="Transfer form · transfer.atlaswings.ma" className="min-w-0 flex-1" />
-                  <IconLock className="size-3.5 shrink-0" aria-label="Set in Transfer settings" />
-                </span>
+                <LabelRow label="Kind" htmlFor="t-kind" />
+                {/* Owner 2026-12-25: our standard select (was 4 cards); each kind keeps its icon. */}
+                <OptionSelect
+                  id="t-kind"
+                  value={d.kind}
+                  onChange={(v) => set("kind", v as TransferKind)}
+                  label="Kind"
+                  options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, label: k.name, icon: kindIcon(k.id) }))}
+                  item={(opt) => (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="grid size-4 shrink-0 place-items-center">{opt.icon}</span>
+                      <span className="flex min-w-0 flex-col leading-tight">
+                        <span>{opt.label}</span>
+                        <Truncate text={TRANSFER_KINDS.find((k) => k.id === opt.value)?.help ?? ""} className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground" />
+                      </span>
+                    </span>
+                  )}
+                />
+                <p className={NOTE}>The kind decides the Route fields and the zones below.</p>
               </div>
             </div>
             <Field id="t-short" label="Short description" optional error={shown.short}>
@@ -827,8 +821,9 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             <OptionRow
               icon={<IconRepeat className="size-4" />}
               title="Round trip"
-              line={s.roundTrip ? `Round trip prices: one way × 2 – ${s.roundTripDiscountPercent}% (Transfer settings). Type your own to change one.` : "Off in Transfer settings: no round trips on the form."}
-              control={<Switch checked={s.roundTrip && d.roundTripOn} disabled={!s.roundTrip} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
+              // The round trip belongs to each product now (server 4de479d): no setting can turn it off.
+              line={d.roundTripOn ? "Round trip prices: one way × 2, type your own to change one." : "Off: this transfer is one way only on the form."}
+              control={<Switch checked={d.roundTripOn} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
             />
             <OptionRow icon={<IconMoon className="size-4" />} title="Night extra" chip line={nightLine} control={<Switch checked={s.night.enabled && d.nightExtraOn} disabled={!s.night.enabled} onCheckedChange={(v) => set("nightExtraOn", v)} aria-label="Night extra" />} />
               </>
@@ -891,7 +886,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 />
               </RuleRow>
             </div>
-            <p className={NOTE}>“Same” follows Transfer settings: if you change them there, this transfer changes too. The deposit comes from Transfer settings.</p>
+            <p className={NOTE}>“Same” follows Transfer settings: if you change them there, this transfer changes too. The deposit comes from Form settings › Transfer form.</p>
           </Card>
           </div>
 
@@ -987,7 +982,7 @@ function CityChips({ value, options, gone, onChange }: { value: string[]; option
 function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: TransferOptions; round: Round; setPrice: (id: string, c: Partial<PriceDraft>) => void; shown: Problems; gone: Set<string> }) {
   // A stored class no longer in the list (removed) still shows, so its price can be switched off.
   const rows = d.prices.map((p) => ({ p, v: o.vehicleClasses.find((v) => v.id === p.vehicleClassId) ?? { id: p.vehicleClassId, name: "Removed car class", active: false, maxPeople: null, maxBags: null, imageUrl: null } }));
-  const roundOn = d.roundTripOn && o.defaults.roundTrip;
+  const roundOn = d.roundTripOn;
   const money = (p: PriceDraft, which: "oneWay" | "roundTrip", label: string) => {
     const value = which === "oneWay" ? p.oneWay : (p.roundTrip ?? autoRound(p.oneWay, round));
     return (
@@ -997,7 +992,7 @@ function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: Trans
         label={label}
         disabled={!p.active || (which === "roundTrip" && !roundOn)}
         invalid={which === "oneWay" && Boolean(shown[`price:${p.vehicleClassId}`])}
-        placeholder={which === "roundTrip" && !roundOn ? "Off" : "0"}
+        placeholder={which === "roundTrip" ? (!roundOn ? "Off" : autoRound(p.oneWay, round) || "0") : "0"}
       />
     );
   };
@@ -1025,6 +1020,12 @@ function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: Trans
             <span className={cn("flex min-w-0 items-center gap-2.5 max-md:order-1", !p.active && "text-muted-foreground")}>
               <CarThumb url={v!.imageUrl} size={36} />
               <Truncate text={v!.name} className="text-[calc(var(--aw-px)*13)] font-semibold" />
+              {/* Min passengers of the class (owner 2026-12-31): information only, set in Vehicle classes. */}
+              {v!.minCapacity != null && (
+                <span title="Min passengers, set in Vehicle classes: the form shows this car from this many people." className="shrink-0 text-[calc(var(--aw-px)*11.5)] font-normal whitespace-nowrap text-muted-foreground tabular-nums">
+                  from {v!.minCapacity} people
+                </span>
+              )}
             </span>
             <span className="inline-flex items-center gap-1 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:order-3">
               <IconPeople className="size-3.5" />
@@ -1132,10 +1133,10 @@ export function TransferSkeleton() {
               {/* Each field as high as the loaded one (desktop / phone, aw-px): label, control, help line. */}
               <div className="flex min-w-0 flex-col gap-4">
                 {info(83.8, 95.8, 44, true)}
-                {info(79.2, 91.2, 36, true)}
-                <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+                {/* Category, then Kind with its help line (one row; stacked on phones). */}
+                <span className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
                   {info(58.4, 69.4, 64)}
-                  {info(58.4, 66.4, 90)}
+                  {info(79.2, 91.2, 36, true)}
                 </span>
                 {info(119.1, 139.2, 110)}
                 {info(140.9, 161, 64, true)}

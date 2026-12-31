@@ -34,10 +34,10 @@ import { PageHeader } from "@/components/app/page-ui";
 import { PopoverSwitch } from "@/components/app/popover-switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { errorMessage } from "@/lib/api";
+import { ApiError, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/users";
 import { actionLogUrl } from "@/lib/config";
-import { CLASS_IMAGES_MAX, VEHICLE_CAPACITY_MAX, imageError, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
+import { CLASS_IMAGES_MAX, VEHICLE_CAPACITY_MAX, imageError, passengersText, productsApi, type VehicleClass, type VehicleClassImage } from "@/lib/products";
 import { FileDropOverlay, useWindowFileDrop } from "@/components/app/file-drop-overlay";
 import { ImageGallery, fileItems } from "./image-gallery";
 import { fitCar, type CarFit } from "./car-backdrop";
@@ -226,6 +226,8 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
               <dd className="min-w-0 truncate">{c.description || none}</dd>
               <dt className="text-muted-foreground">Max passengers</dt>
               <dd className="tabular-nums">{c.capacity ? c.capacity : <span className="text-amber-700 dark:text-amber-400">Not set</span>}</dd>
+              <dt className="text-muted-foreground">Min passengers</dt>
+              <dd className="tabular-nums">{c.minCapacity ?? <span className="text-muted-foreground">None, always offered</span>}</dd>
               <dt className="text-muted-foreground">Max bags</dt>
               <dd className="tabular-nums">{c.maxBags == null ? "No limit" : c.maxBags}</dd>
               <dt className="text-muted-foreground">Images</dt>
@@ -298,10 +300,11 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
     },
     {
       id: "capacity",
-      label: "Max passengers",
+      // Owner 2026-12-31 (min passengers): "8 to 14", or "Up to 14" without a minimum.
+      label: "Passengers",
       width: "136px",
-      cell: (c) => (c.capacity ? <span className="tabular-nums">{c.capacity}</span> : <span className="text-amber-700 dark:text-amber-400">Not set</span>),
-      skeleton: () => <Bone w={24} h={10} />,
+      cell: (c) => (c.capacity ? <span className="tabular-nums">{passengersText(c.capacity, c.minCapacity)}</span> : <span className="text-amber-700 dark:text-amber-400">Not set</span>),
+      skeleton: () => <Bone w={56} h={10} />,
     },
     { id: "status", label: "Active", width: "96px", cell: activeSwitch, skeleton: () => <Bone w={36} h={20} r={10} /> },
   ];
@@ -376,7 +379,7 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
             meta: (
               <span className="min-w-0 flex-1 py-2 text-muted-foreground">
                 Place {indexOf(c) + 1} ·{" "}
-                {c.capacity ? <span className="tabular-nums">Max passengers {c.capacity}</span> : <span className="text-amber-700 dark:text-amber-400">Max passengers not set</span>}
+                {c.capacity ? <span className="tabular-nums">{passengersText(c.capacity, c.minCapacity)} passengers</span> : <span className="text-amber-700 dark:text-amber-400">Max passengers not set</span>}
               </span>
             ),
             menu: <RowMenu name={c.name} items={menu(c)} />,
@@ -430,6 +433,7 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
   const [error, setError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [capError, setCapError] = useState<string | null>(null);
+  const [minError, setMinError] = useState<string | null>(null);
   const [images, setImages] = useState<ImageItem[]>(() => toItems(item?.images));
   const patch = (key: string, change: Partial<ImageItem>) => setImages((l) => l.map((i) => (i.key === key ? { ...i, ...change } : i)));
   const shown = (i: ImageItem) => i.state === "ok" || i.state === "staged";
@@ -491,6 +495,8 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
     const description = String(data.get("description")).trim();
     const capText = String(data.get("capacity") ?? "").trim();
     const capacity = capText ? Number(capText) : null;
+    const minText = String(data.get("minCapacity") ?? "").trim();
+    const minCapacity = minText ? Number(minText) : null;
     setError(null);
     if (name.length < 2) {
       setNameError(name ? "Use 2 characters or more." : "Enter a name.");
@@ -503,9 +509,16 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
       return;
     }
     setCapError(null);
+    // Min passengers (optional): a whole number from 1 to this car's max.
+    const top = capacity ?? item?.capacity ?? VEHICLE_CAPACITY_MAX;
+    if (minCapacity !== null && !(Number.isInteger(minCapacity) && minCapacity >= 1 && minCapacity <= top)) {
+      setMinError(`A whole number from 1 to ${top}, or empty.`);
+      return;
+    }
+    setMinError(null);
     setPending(true);
     try {
-      const saved = await productsApi.saveClass(item?.id ?? null, { name, description: description || null, capacity });
+      const saved = await productsApi.saveClass(item?.id ?? null, { name, description: description || null, capacity, minCapacity });
       let final: VehicleClassImage[] | null = null;
       if (!item) {
         // The staged images go up now, in their order (the first is the cover).
@@ -527,8 +540,16 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
       onSaved({ ...saved, images: final ?? saved.images ?? [] }, item ? `${name} is saved.` : `${name} is created.`);
       onOpenChange(false);
     } catch (err) {
+      // The server's reasons under their own field ("minCapacity: 1 to the max passengers (14)", "capacity: not under…").
+      const reasons = err instanceof ApiError && Array.isArray(err.data?.reasons) ? (err.data.reasons as unknown[]).map(String) : [];
+      const reason = (f: string) => reasons.find((x) => x.startsWith(`${f}:`))?.slice(f.length + 1).trim();
+      const minWhy = reason("minCapacity");
+      const capWhy = reason("capacity");
       if (err instanceof Error && "code" in err && (err as { code: string }).code === "vehicle_class_name_taken") setNameError("A vehicle class with this name already exists.");
-      else setError(errorMessage(err));
+      else if (minWhy || capWhy) {
+        if (minWhy) setMinError(`Use ${minWhy}.`);
+        if (capWhy) setCapError(`Not under the min passengers: ${capWhy.match(/\((\d+)\)/)?.[1] ?? "the minimum"}.`);
+      } else setError(errorMessage(err));
     }
     setPending(false);
   }
@@ -545,18 +566,17 @@ function ClassSheet({ open, onOpenChange, item, onSaved }: { open: boolean; onOp
     >
       {error && <SheetAlert>{error}</SheetAlert>}
       <Section title="Details">
-        {/* Name and Max passengers on one row (owner); the number keeps its width, the name takes the rest. Phones: stacked. */}
-        <div className="flex items-start gap-3 max-sm:flex-col max-sm:items-stretch">
-          <div className="min-w-0 flex-1">
-            <Field id="vc-name" label="Name" help="Shown on the booking forms. 60 characters at most." error={nameError}>
-              <Input id="vc-name" name="name" defaultValue={item?.name} placeholder="e.g. Comfort" maxLength={60} autoFocus={!item} autoComplete="off" readOnly={pending} aria-invalid={nameError ? true : undefined} className={FIELD} />
-            </Field>
-          </div>
-          <div className="w-[calc(var(--aw-px)*120)] shrink-0">
-            <Field id="vc-capacity" label="Max passengers" help={`Up to ${VEHICLE_CAPACITY_MAX} people.`} error={capError}>
-              <Input id="vc-capacity" name="capacity" inputMode="numeric" defaultValue={item?.capacity ?? ""} placeholder="e.g. 4" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={capError ? true : undefined} className={`${FIELD} w-[calc(var(--aw-px)*120)]`} />
-            </Field>
-          </div>
+        {/* Owner 2026-12-31: Name full width; then Min and Max passengers side by side (Min first), also on phones. */}
+        <Field id="vc-name" label="Name" help="Shown on the booking forms. 60 characters at most." error={nameError}>
+          <Input id="vc-name" name="name" defaultValue={item?.name} placeholder="e.g. Comfort" maxLength={60} autoFocus={!item} autoComplete="off" readOnly={pending} aria-invalid={nameError ? true : undefined} className={FIELD} />
+        </Field>
+        <div className="grid grid-cols-2 items-start gap-3">
+          <Field id="vc-min" label="Min passengers" help="Optional. Clients see this car from this number of people. Empty = always." error={minError}>
+            <Input id="vc-min" name="minCapacity" inputMode="numeric" defaultValue={item?.minCapacity ?? ""} placeholder="e.g. 8" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={minError ? true : undefined} className={FIELD} />
+          </Field>
+          <Field id="vc-capacity" label="Max passengers" help={`Up to ${VEHICLE_CAPACITY_MAX} people.`} error={capError}>
+            <Input id="vc-capacity" name="capacity" inputMode="numeric" defaultValue={item?.capacity ?? ""} placeholder="e.g. 4" maxLength={2} autoComplete="off" readOnly={pending} aria-invalid={capError ? true : undefined} className={FIELD} />
+          </Field>
         </div>
         <Field id="vc-description" label="Short line" help="Optional. 200 characters at most.">
           <Input id="vc-description" name="description" defaultValue={item?.description ?? ""} placeholder="e.g. Sedan or minivan, air conditioning" maxLength={200} autoComplete="off" readOnly={pending} className={FIELD} />

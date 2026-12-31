@@ -26,6 +26,9 @@ export type VehicleClass = {
   images?: VehicleClassImage[];
   /** batch-6 §2: max passengers (1..60). Older classes: null until set (needed for "By vehicle"). */
   capacity?: number | null;
+  /** Owner 2026-12-31 (design/today-2026-12-31/min-passengers): the car is offered from this many people, 1..capacity;
+   *  null = no minimum. Left out on PUT = unchanged, null = cleared. */
+  minCapacity?: number | null;
   /** Transfer form (contract (a)): max bags 0..60, null = no limit. Left out on PUT = unchanged. */
   maxBags?: number | null;
   createdAt?: string | null;
@@ -127,6 +130,8 @@ export type ProductOptionItem = {
   ribbonColor?: string | null;
   /** The strip's own font: one of the 16 Form settings font ids; null or left out = the form's font. Kept while the ribbon is off. */
   ribbonFont?: string | null;
+  /** Owner 2026-12-31: the words' own colour "#rrggbb"; null or left out = Auto (dark or white by contrast). */
+  ribbonTextColor?: string | null;
   /** Owner (spot-hold): false = not on the booking forms (staff still see it; bookings stay). Left out = true. */
   active?: boolean;
   description: string | null;
@@ -197,7 +202,7 @@ export type SeatRange = { from: number; to: number; price: number; oldPrice: num
  * the whole vehicle" (`priceRanges`). `price` in answers = the cheapest row; a vehicle with only `price` = one row
  * 1..capacity. `seatRanges` is the removed bySeat mode (read only, before migration V67).
  */
-export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; price?: number; priceRanges?: SeatRange[]; seatRanges?: SeatRange[] };
+export type VehiclePrice = { vehicleClassId: string; maxPeople?: number | null; /** Read live from the class; left out when it has none. Never sent. */ minCapacity?: number | null; price?: number; priceRanges?: SeatRange[]; seatRanges?: SeatRange[] };
 /** batch-10 §3, removed in batch 13 (never sent; an older answer's "SEAT" is read as bySeat). */
 export type VehicleCharge = "VEHICLE" | "SEAT";
 /**
@@ -228,6 +233,10 @@ export const VEHICLE_PRICE_RANGES_MAX = 60;
 export const SEAT_RANGES_MAX = 10;
 export const SEAT_PRICE_MAX = 1_000_000;
 export const VEHICLE_CAPACITY_MAX = 60;
+/** The one rule (min-passengers SPEC): a car is offered when people <= its max and, when it has one, >= its minimum. */
+export const carFits = (people: number, max: number | null | undefined, min?: number | null) => (max == null || people <= max) && (min == null || people >= min);
+/** "8 to 14" with a minimum, "Up to 14" without; null = no max set. */
+export const passengersText = (max: number | null | undefined, min?: number | null) => (max ? (min ? `${min} to ${max}` : `Up to ${max}`) : null);
 /** The 5 types, in order, with the owner's default ages. Adult is always on in "By age type". */
 export const OPTION_PEOPLE_TYPES: { code: PeopleCode; label: string; minAge: number; maxAge: number }[] = [
   { code: "adult", label: "Adult", minAge: 18, maxAge: 64 },
@@ -398,7 +407,7 @@ export const MAP_HOME = { lat: 31.6295, lng: -7.9811, zoom: 11 };
 export type NeedToKnow = { whatToBring: string[]; notAllowed: string[]; accessibility: string[]; additionalInfo: string[] };
 /** seatsPerDay null = unlimited (Update 3). */
 export type Capacity = { minPeople: number; maxPeople: number; seatsPerDay: number | null };
-/** Batch 11: "default" = use Form settings › Online payment's default rule (value and full are then null / ignored). */
+/** Batch 11: "default" = use Form settings › Booking form › Online payment's default rule (value and full are then null / ignored). */
 export type Payment = { depositType: "default" | "none" | "fixed" | "percent"; depositValue: number | null; allowFullPayment: boolean };
 /** design/perks: Type → Perk (catalog item; Other = a free name) → Pricing → Price. "meal" is gone. */
 export type ExtraType = "food_drinks" | "accommodation" | "transport" | "experience" | "fees" | "other";
@@ -560,7 +569,7 @@ export const BOOKING_FORM_URL = (process.env.NEXT_PUBLIC_BOOKING_FORM_URL || "ht
 export const bookingLink = (brandPublicId: string, productId: string) =>
   `${BOOKING_FORM_URL}/?aw_brand=${encodeURIComponent(brandPublicId)}&aw_product=${encodeURIComponent(productId)}`;
 /** A brand for the link picker (from GET /config/brands, Owner only). */
-export type LinkBrand = { id: string; publicId: string; name: string; websiteUrl: string; active: boolean };
+export type LinkBrand = { id: string; publicId: string; name: string; websiteUrl: string; active: boolean; /** The logo address (with its ?v=); left out = built from the id. */ logoUrl?: string | null };
 
 // ---------------- calls (mock or real) ----------------
 
@@ -602,7 +611,7 @@ export const productsApi = {
   /** A hint while typing (the save checks again). Needs products.create or products.edit. */
   slugAvailable: (slug: string, excludeId?: string | null): Promise<SlugCheck> => api<SlugCheck>(PRODUCT_PATHS.slugAvailable(slug, excludeId)),
   classes: (): Promise<VehicleClass[]> => (PRODUCTS_MOCK ? mock.classes() : api<VehicleClass[]>(PRODUCT_PATHS.classes)),
-  saveClass: (id: string | null, body: { name: string; description: string | null; capacity?: number | null }): Promise<VehicleClass> =>
+  saveClass: (id: string | null, body: { name: string; description: string | null; capacity?: number | null; minCapacity?: number | null }): Promise<VehicleClass> =>
     PRODUCTS_MOCK ? mock.saveClass(id, body) : api<VehicleClass>(id ? PRODUCT_PATHS.classItem(id) : PRODUCT_PATHS.classes, { method: id ? "PUT" : "POST", body }),
   setClassActive: (id: string, on: boolean): Promise<VehicleClass> =>
     PRODUCTS_MOCK ? mock.setClassActive(id, on) : api<VehicleClass>(PRODUCT_PATHS.classActive(id, on), { method: "POST" }),

@@ -20,7 +20,7 @@ import { Truncate } from "@/components/app/data-table/truncate";
 import { bookingsApi, eur, openHoursText, peopleOf, startText, peopleText, SAFETY_NAME, warningText, type SafetyKind, type AvailabilityDay, type Booking, type BookingInput, type BookingLists, type FormProduct, type FormOption, type FormProductRow, type Quote } from "@/lib/bookings";
 import { SafetyIcon } from "./safety-icons";
 import { todayKey } from "@/lib/config";
-import { guideLabel, guideLanguagesText, guideText, guideTypeLabel, weekdayOf, GUIDE_LANGUAGES, type GuideLanguage, type GuideType } from "@/lib/products";
+import { carFits, guideLabel, passengersText, guideLanguagesText, guideText, guideTypeLabel, weekdayOf, GUIDE_LANGUAGES, type GuideLanguage, type GuideType } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
@@ -171,6 +171,8 @@ type Draft = {
   note: string;
   /** batch-6 §2: the vehicle picked ("By vehicle" options). */
   vehicleClassId: string;
+  /** The booking's own car (edit): kept even under its min passengers when staff lower the people (a warning only). */
+  keepVehicle: string;
 };
 
 const monthOf = (k: string) => k.slice(0, 7);
@@ -212,6 +214,7 @@ function fromBooking(b: Booking): Draft {
     status: "CONFIRMED",
     note: b.internalNote ?? "",
     vehicleClassId: b.vehicleClass?.id ?? "",
+    keepVehicle: b.vehicleClass?.id ?? "",
     custom: b.price.customTotal != null,
     customTotal: b.price.customTotal != null ? String(b.price.customTotal) : "",
     customDeposit: b.price.customDeposit != null ? String(b.price.customDeposit) : "",
@@ -245,6 +248,7 @@ function blank(l: BookingLists): Draft {
     status: "CONFIRMED",
     note: "",
     vehicleClassId: "",
+    keepVehicle: "",
     custom: false,
     customTotal: "",
     customDeposit: "",
@@ -252,9 +256,18 @@ function blank(l: BookingLists): Draft {
     keepPickup: null,
   };
 }
+type CarRow = { vehicleClassId: string; maxPeople: number; minPeople?: number | null; price: number };
+/** Does the car take this many people? Its max, and its min passengers when set (owner 2026-12-31). The booking's own
+ *  car (`keep`) stays offered under its minimum (the server keeps it with a warning), never over its max. */
+const takes = (v: CarRow, people: number, keep = "") => carFits(people, v.maxPeople, v.minPeople) || (v.vehicleClassId === keep && people <= v.maxPeople);
+/** No car fits only because of the minimums: the smallest minimum of the cars that would hold the group (else null). */
+function minNeeded(vehicles: CarRow[], people: number): number | null {
+  const mins = vehicles.filter((v) => people <= v.maxPeople && v.minPeople != null && people < v.minPeople).map((v) => v.minPeople!);
+  return mins.length ? Math.min(...mins) : null;
+}
 /** "By vehicle": the picked class if it still fits the people, else the cheapest that fits (null = none fits). */
-export function vehicleFor(vehicles: { vehicleClassId: string; maxPeople: number; price: number }[], people: number, picked: string): string | null {
-  const fit = vehicles.filter((v) => v.maxPeople >= people).sort((a, b) => a.price - b.price);
+export function vehicleFor(vehicles: CarRow[], people: number, picked: string, keep = ""): string | null {
+  const fit = vehicles.filter((v) => takes(v, people, keep)).sort((a, b) => a.price - b.price);
   return fit.find((v) => v.vehicleClassId === picked)?.vehicleClassId ?? fit[0]?.vehicleClassId ?? null;
 }
 /** The booking's own guide copy (no id, or turned off since): kept as it is unless another one is picked. */
@@ -312,7 +325,7 @@ function toInput(d: Draft, p: FormProduct | null): BookingInput {
     })(),
     ...(() => {
       const vs = p?.options.find((o) => o.id === d.optionId)?.vehicles;
-      return vs ? { vehicleClassId: vehicleFor(vs, Object.values(d.people).reduce((a, n) => a + n, 0), d.vehicleClassId) } : {};
+      return vs ? { vehicleClassId: vehicleFor(vs, Object.values(d.people).reduce((a, n) => a + n, 0), d.vehicleClassId, d.keepVehicle) } : {};
     })(),
     people: Object.fromEntries((p ? peopleOf(p, d.optionId) : []).map((t) => [t.code, d.people[t.code] ?? 0])),
     // Only the perks this option offers (batch-6 §1): ticked ones of another option are left out.
@@ -499,13 +512,15 @@ function ProductPicker({ products, value, onChange, invalid }: { products: FormP
 }
 
 /** "By vehicle" (batch-6 §2): the classes that take this many people, cheapest first. None fits = WhatsApp. */
-function VehiclePick({ vehicles, people, value, onChange, error, perSeat }: { vehicles: NonNullable<FormProduct["options"][number]["vehicles"]>; people: number; value: string; onChange: (id: string) => void; error?: string | null; /** batch-10 §3: the price is per seat (× people). */ perSeat?: boolean }) {
-  const fit = vehicles.filter((v) => v.maxPeople >= people).sort((a, b) => a.price - b.price);
+function VehiclePick({ vehicles, people, value, keep, onChange, error, perSeat }: { vehicles: NonNullable<FormProduct["options"][number]["vehicles"]>; people: number; value: string; /** The booking's own car (edit). */ keep: string; onChange: (id: string) => void; error?: string | null; /** batch-10 §3: the price is per seat (× people). */ perSeat?: boolean }) {
+  // Only the cars that fit (max, and min passengers when set): one under its minimum is hidden, not greyed.
+  const fit = vehicles.filter((v) => takes(v, people, keep)).sort((a, b) => a.price - b.price);
+  const need = fit.length ? null : minNeeded(vehicles, people);
   return (
     <Field id="nb-vehicle" label="Vehicle" error={error ?? null}>
       {fit.length === 0 ? (
         <p className="rounded-(--radius) border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[length:calc(calc(var(--aw-px)*12.5)*var(--aw-text-scale))]">
-          No vehicle takes {people} people. The booking form says “Contact us on WhatsApp”.
+          {need ? `No vehicle for ${people} ${people === 1 ? "person" : "people"}: the cars start at ${need} people.` : `No vehicle takes ${people} people. The booking form says “Contact us on WhatsApp”.`}
         </p>
       ) : (
         <div role="radiogroup" aria-label="Vehicle" className="flex flex-col gap-1.5">
@@ -515,8 +530,14 @@ function VehiclePick({ vehicles, people, value, onChange, error, perSeat }: { ve
               <label key={v.vehicleClassId} className={cn("flex cursor-pointer items-center gap-3 rounded-(--radius) border px-3 py-2", on && "border-foreground bg-muted/60")}>
                 <input type="radio" name="vehicle" checked={on} onChange={() => onChange(v.vehicleClassId)} className="size-4 shrink-0 accent-primary" />
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <b className="truncate font-semibold">{v.name}</b>
-                  <small className={HINT}>Up to {v.maxPeople} people</small>
+                  <b className="truncate font-semibold" title={v.name}>
+                    {v.name}
+                  </b>
+                  <small className={HINT}>{passengersText(v.maxPeople, v.minPeople)} people</small>
+                  {/* The booking's own car, kept under its minimum: said, not blocked (the server warns the same). */}
+                  {v.minPeople != null && people < v.minPeople && (
+                    <small className="text-[length:calc(calc(var(--aw-px)*11.5)*var(--aw-text-scale))] text-amber-700 dark:text-amber-400">Under its minimum of {v.minPeople} people: kept for this booking.</small>
+                  )}
                 </span>
                 {perSeat ? (
                   <span className="flex shrink-0 flex-col items-end leading-tight tabular-nums">
@@ -732,7 +753,10 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     if (!d.productId) errs.productId = "Choose a product.";
     if (d.productId && !d.date) errs.date = "Choose a day.";
     if (d.date && !d.time && !option?.openHours && !option?.noTime) errs.time = "Choose a start time.";
-    if (option?.vehicles && !vehicleFor(option.vehicles, seatsChosen, d.vehicleClassId)) errs.vehicle = "No vehicle takes this many people.";
+    if (option?.vehicles && !vehicleFor(option.vehicles, seatsChosen, d.vehicleClassId, d.keepVehicle)) {
+      const need = minNeeded(option.vehicles, seatsChosen);
+      errs.vehicle = need ? `The cars of this option start at ${need} people.` : "No vehicle takes this many people.";
+    }
     if (option?.dropoffRadius) {
       if (!d.dropoff) errs.dropoff = "Set the drop-off point on the map.";
       else if (!ringFor(option.dropoffRadius, d.dropoff)) errs.dropoff = "This point is outside the drop-off zones.";
@@ -1108,7 +1132,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                   </Field>
                   {option.vehicles && (
                     // batch-6 §2: the vehicles that fit the people, cheapest first; staff may pick another.
-                    <VehiclePick vehicles={option.vehicles} people={seatsChosen} value={d.vehicleClassId} onChange={(vehicleClassId) => set({ vehicleClassId })} error={errors.vehicle} perSeat={option.vehicleCharge === "SEAT"} />
+                    <VehiclePick vehicles={option.vehicles} people={seatsChosen} value={d.vehicleClassId} keep={d.keepVehicle} onChange={(vehicleClassId) => set({ vehicleClassId })} error={errors.vehicle} perSeat={option.vehicleCharge === "SEAT"} />
                   )}
                 </div>
               </div>

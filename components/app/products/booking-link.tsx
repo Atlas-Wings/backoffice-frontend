@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconCopy, IconDanger, IconSuccess } from "@/components/app/icons";
+import { CommandPalette } from "@/components/app/command-palette";
+import { BrandLogo } from "@/components/app/config/brand-logo";
 import { Tip } from "@/components/app/tip";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,11 +18,13 @@ import { bookingLink, productsApi, type LinkBrand } from "@/lib/products";
 import { IconLink } from "./icons";
 
 // "Copy booking link" (owner): the public form's link for one product, for a brand's website
-// (its Book button). One active brand: copied at once. Several: a small picker first. No active brand: said so.
+// (its Book button). One active brand: copied at once. Several: the brand palette first (real logos). No active brand: said so.
 // Day trips: the booking form (bookingLink). Transfers pass `link` (the Transfer form with the slug and the brand).
 
 export type LinkProduct = { id: string; name: string; active: boolean; /** The form's URL for a brand (default: the day-trip booking form). */ link?: (brandPublicId: string) => string; /** Why the form says "not available" while `active` is false (default: "… is off …"). */ offNote?: string };
 const offNote = (p: LinkProduct) => p.offNote ?? `${p.name} is off: the form says “not available” until you turn it on.`;
+/** The website without https:// and the end slash ("daytrip.ma"). */
+const siteOf = (b: LinkBrand) => (b.websiteUrl ?? "").replace(/^https?:\/\//, "").replace(/\/+$/, "");
 const urlOf = (p: LinkProduct, brandPublicId: string) => (p.link ? p.link(brandPublicId) : bookingLink(brandPublicId, p.id));
 
 async function writeClipboard(text: string) {
@@ -184,48 +188,48 @@ export function useBookingLink(say: (text: ReactNode) => void, opts: { preload?:
           {problem?.url && <CopyRow url={problem.url} onResult={(ok) => setProblem((p) => p && { ...p, copy: ok ? "ok" : "failed" })} />}
         </DialogContent>
       </Dialog>
-      <Dialog open={pick !== null} onOpenChange={(o) => !o && setPick(null)}>
-        <DialogContent size="md" className="gap-3">
-          <DialogHeader>
-            <DialogTitle>{pick?.mode === "open" ? "Open booking form" : "Copy booking link"}</DialogTitle>
-            <DialogDescription>
-              {pick?.mode === "open" ? "Which brand's form?" : "Which brand's website is the link for?"}
-            </DialogDescription>
-          </DialogHeader>
-          <ul className="flex flex-col gap-1.5">
-            {pick?.brands.map((b) => (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const p = pick.product;
-                    const mode = pick.mode;
-                    setPick(null);
-                    if (mode === "open") window.open(urlOf(p, b.publicId), "_blank", "noopener,noreferrer");
-                    else void done(p, b, true);
-                  }}
-                  className="flex min-h-11 w-full items-center gap-3 rounded-(--radius-control) border px-3 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <IconLink className="size-4 text-muted-foreground" />
-                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <span className="truncate text-[calc(var(--aw-px)*13.5)] font-medium">
-                      {b.name}
-                    </span>
-                    <span className="truncate text-[calc(var(--aw-px)*12)] text-muted-foreground">
-                      {b.websiteUrl
-                        .replace(/^https?:\/\//, "")
-                        .replace(/\/+$/, "")}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {pick && !pick.product.active && (
-            <p className="text-[calc(var(--aw-px)*12)] text-muted-foreground">{offNote(pick.product)}</p>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Owner 2026-12-31: the brand choice is our command palette, each row the brand's real logo (its own
+          fallback when none), the name and the website in grey. ↑ ↓, ↵, typing filters, Esc closes. */}
+      {pick && (
+        <CommandPalette
+          onClose={() => setPick(null)}
+          title={pick.mode === "open" ? "Open booking form" : "Copy booking link"}
+          description={pick.mode === "open" ? "Which brand's form?" : "Which brand's website is the link for?"}
+          placeholder={pick.mode === "open" ? "Which brand's form? Type a brand…" : "Which brand's website? Type a brand…"}
+          phonePlaceholder="Search a brand…"
+          searchLabel="Search the brands"
+          listLabel="Brands"
+          groups={(q) => [
+            {
+              key: "brands",
+              items: pick.brands
+                .filter((b) => !q || b.name.toLowerCase().includes(q) || siteOf(b).toLowerCase().includes(q))
+                .map((b) => ({
+                  key: b.id,
+                  label: b.name,
+                  title: siteOf(b) ? `${b.name} · ${siteOf(b)}` : b.name,
+                  leading: <BrandLogo brand={b} size={24} className="shrink-0" />,
+                  sub: siteOf(b) ? <span className="truncate text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">{siteOf(b)}</span> : undefined,
+                })),
+            },
+          ]}
+          emptyText={(q) => `No brand matches “${q}”.`}
+          enterHint={pick.mode === "open" ? "open the form" : "copy the link"}
+          phonePicksFirst
+          rowClassName="gap-2.5"
+          onPick={(key) => {
+            const b = pick.brands.find((x) => x.id === key);
+            if (!b) return;
+            const p = pick.product;
+            const mode = pick.mode;
+            setPick(null);
+            if (mode === "open") window.open(urlOf(p, b.publicId), "_blank", "noopener,noreferrer");
+            else void done(p, b, true);
+          }}
+          phoneAction={{ label: () => (pick.mode === "open" ? "Open the form" : "Copy the link"), pendingLabel: "…" }}
+          below={() => (!pick.product.active ? <p className="px-4 py-2 text-[length:calc(calc(var(--aw-px)*12)*var(--aw-text-scale))] text-muted-foreground">{offNote(pick.product)}</p> : null)}
+        />
+      )}
     </>
   );
 

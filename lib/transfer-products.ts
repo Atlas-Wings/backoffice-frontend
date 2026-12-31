@@ -97,13 +97,13 @@ export type TransferOptions = {
   areas: { id: string; name: string }[];
   /** GOLF: the golf courses of Transfer settings. */
   golfCourses?: { id: string; name: string }[];
-  vehicleClasses: { id: string; name: string; active: boolean; maxPeople: number | null; maxBags: number | null; imageUrl: string | null }[];
+  vehicleClasses: { id: string; name: string; active: boolean; maxPeople: number | null; /** Min passengers (owner 2026-12-31), information only; null / left out = none. */ minCapacity?: number | null; maxBags: number | null; imageUrl: string | null }[];
   defaults: {
     serviceHours: { from: string; to: string };
     minNoticeHours: number;
     freeCancellationHours: number | null;
     flightRequired: boolean;
-    /** Round trips on in Transfer settings (off = no round trip anywhere). */
+    /** Always true and 0 now (server 4de479d: the round trip belongs to each product); kept for old tabs. */
     roundTrip: boolean;
     roundTripDiscountPercent: number;
     roundingStep: number;
@@ -154,7 +154,7 @@ async function mockOptions(): Promise<TransferOptions> {
     vehicleClasses: [
       { id: "vc-sedan", name: "Sedan", active: true, maxPeople: 3, maxBags: 3, imageUrl: null },
       { id: "vc-van", name: "Van", active: true, maxPeople: 7, maxBags: 7, imageUrl: null },
-      { id: "vc-minibus", name: "Minibus", active: true, maxPeople: 16, maxBags: 16, imageUrl: null },
+      { id: "vc-minibus", name: "Minibus", active: true, maxPeople: 16, minCapacity: 8, maxBags: 16, imageUrl: null },
     ],
     defaults: {
       serviceHours: { from: "00:00", to: "23:59" },
@@ -162,7 +162,7 @@ async function mockOptions(): Promise<TransferOptions> {
       freeCancellationHours: 24,
       flightRequired: true,
       roundTrip: true,
-      roundTripDiscountPercent: 10,
+      roundTripDiscountPercent: 0,
       roundingStep: 1,
       night: { enabled: true, from: "22:00", to: "06:00", type: "percent", value: 20 },
       extras: [

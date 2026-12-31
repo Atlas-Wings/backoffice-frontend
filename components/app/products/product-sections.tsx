@@ -349,7 +349,7 @@ export function CancelSection({ draft, set, issues, changed, hours }: SectionPro
 
 // ---------------- Deposit (batch 11: online payment) ----------------
 
-/** The default rule of Form settings › Online payment (for the "Use the default" note). Asked once per page. */
+/** The default rule of Form settings › Booking form › Online payment (for the "Use the default" note). Asked once per page. */
 let defaultRuleAsk: Promise<string | null> | null = null;
 const loadDefaultRule = () =>
   (defaultRuleAsk ??= api<{ payment?: { defaultRule?: unknown } }>("/config/form-settings")
@@ -371,7 +371,7 @@ export function DepositSection({ draft, set, issues, changed }: SectionProps) {
           invalid={!!issues["section:deposit"]}
           className="items-start [&>span]:justify-start [&>span]:text-left"
         />
-        <p className={NOTE}>Online payment works only when it is on in Form settings › General settings. “No deposit”: the form ends with “Send request”.</p>
+        <p className={NOTE}>Online payment works only when it is on in Form settings › Booking form. “No deposit”: the form ends with “Send request”.</p>
       </div>
     </Card>
   );

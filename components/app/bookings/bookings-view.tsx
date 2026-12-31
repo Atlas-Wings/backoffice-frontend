@@ -1207,7 +1207,7 @@ export function BookingsView({ loading, openId, userId = "", archive: archiveAtL
               </button>
             </Tip>
           </div>
-          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton />}
+          {details && details.id === open ? <BookingDetails key={details.id} b={details} actions={actions} onChanged={changed} /> : <DetailsSkeleton transfer={Boolean((data?.items.find((x) => x.id === open) as { transfer?: unknown } | undefined)?.transfer)} />}
         </SheetContent>
       </Sheet>
       {actions.dialogs}
