@@ -51,7 +51,7 @@ import type { ImageItem } from "./product-model";
 // Products › New product › Transfer (design/transfer-product, owner v1): the day-trip editor's shell (editor-shell.tsx:
 // header, sections with an icon, the section menu on the right, "Product page in tabs" = one section at a time in a
 // fixed frame with Previous / Next; the same Info grid with the cover card on the right). One fixed price per car class
-// (no distance mode); the deposit comes from Transfer settings. Teal "From Transfer settings" = set once
+// (no distance mode); the deposit comes from Form settings › Transfer form. Teal "From Transfer settings" = set once
 // for all transfers: the product only picks from it or follows it.
 
 type SecId = "info" | "route" | "vehicles" | "rules";
@@ -891,7 +891,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
                 />
               </RuleRow>
             </div>
-            <p className={NOTE}>“Same” follows Transfer settings: if you change them there, this transfer changes too. The deposit comes from Transfer settings.</p>
+            <p className={NOTE}>“Same” follows Transfer settings: if you change them there, this transfer changes too. The deposit comes from Form settings › Transfer form.</p>
           </Card>
           </div>
 
