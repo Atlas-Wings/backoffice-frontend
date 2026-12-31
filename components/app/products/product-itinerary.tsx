@@ -47,18 +47,6 @@ export function decodePolyline(s: string): [number, number][] {
   return out;
 }
 
-/** Straight-line km between the stops (the fallback's distance). */
-function straightKm(stops: Pick<StopDraft, "lat" | "lng">[]): number {
-  const rad = (d: number) => (d * Math.PI) / 180;
-  let km = 0;
-  for (let i = 1; i < stops.length; i++) {
-    const a = stops[i - 1];
-    const b = stops[i];
-    const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-    km += 2 * 6371 * Math.asin(Math.sqrt(h));
-  }
-  return km;
-}
 const kmText = (km: number) => `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
 const timeText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
 
@@ -77,19 +65,35 @@ export function ItineraryBlock({ option: o, productId, issues, onChange, copy }:
 
   const key = stopsKey(it.stops);
   const stored = it.route && it.routeKey === key ? it.route : null;
-  // The road line while editing: asked again when the stops move (after a short pause); the stored
-  // route is used while the stops are the saved ones (unless it was straight and Retry is pressed).
-  const needs = it.stops.length > 1 && (!stored || (stored.source === "straight" && retry > 0));
+  // Owner 2026-12-31 (real-roads): never a straight line that looks like a route. The stored road is used
+  // while the stops are the saved ones; else (stops moved, or a stored "straight" route) the road is asked
+  // again by itself: loading = the pins only; one automatic retry; then "Road not found. Try again".
+  const needs = it.stops.length > 1 && (!stored || stored.source === "straight");
   useEffect(() => {
     if (!needs) return;
     let live = true;
     const points = it.stops.map((s) => ({ lat: s.lat, lng: s.lng }));
-    const t = setTimeout(() => {
+    // A saved option whose stored route is straight: the server makes it again (and keeps it); else the preview.
+    const again = !!(o.id && productId && stored?.source === "straight");
+    const ask = (): Promise<ItineraryRoute | null> => (again ? productsApi.retryRoute(productId!, o.id!) : productsApi.routePreview(points));
+    const road = (r: ItineraryRoute | null) => !!r && r.source !== "straight" && !!r.geometry;
+    let t = setTimeout(() => {
       setPreview({ key, state: "busy", route: null });
-      productsApi.routePreview(points).then(
-        (route) => live && setPreview({ key, state: route.source === "straight" ? "failed" : "ok", route }),
-        () => live && setPreview({ key, state: "failed", route: null })
-      );
+      const once = (left: number) =>
+        ask().then(
+          (r) => {
+            if (!live) return;
+            if (road(r)) setPreview({ key, state: "ok", route: r });
+            else if (left) t = setTimeout(() => once(left - 1), 1500);
+            else setPreview({ key, state: "failed", route: null });
+          },
+          () => {
+            if (!live) return;
+            if (left) t = setTimeout(() => once(left - 1), 1500);
+            else setPreview({ key, state: "failed", route: null });
+          }
+        );
+      once(1);
     }, 600);
     return () => {
       live = false;
@@ -101,16 +105,11 @@ export function ItineraryBlock({ option: o, productId, issues, onChange, copy }:
 
   const fresh = preview?.key === key ? preview : null;
   const route = needs ? (fresh?.state === "ok" ? fresh.route : null) : stored;
-  const failed = it.stops.length > 1 && (needs ? fresh?.state === "failed" : stored?.source === "straight");
-  const busy = needs && (!fresh || fresh.state === "busy");
-  const straight = it.stops.map((s) => [s.lat, s.lng] as [number, number]);
-  const line = it.stops.length > 1 ? (route && route.source !== "straight" ? decodePolyline(route.geometry) : straight) : undefined;
-  const summary =
-    it.stops.length < 2
-      ? null
-      : route && route.source !== "straight"
-        ? [kmText(route.distanceKm), route.durationMinutes != null ? timeText(route.durationMinutes) : null].filter(Boolean).join(" · ")
-        : `${kmText(straightKm(it.stops))} in a straight line`;
+  const failed = needs && fresh?.state === "failed";
+  const busy = needs && !failed && !route;
+  // Only a real road is drawn: while loading or when it failed, the map shows the pins alone.
+  const line = it.stops.length > 1 && route ? decodePolyline(route.geometry) : undefined;
+  const summary = it.stops.length < 2 ? null : route ? [kmText(route.distanceKm), route.durationMinutes != null ? timeText(route.durationMinutes) : null].filter(Boolean).join(" · ") : "";
 
   const add = (lat: number, lng: number, name = "") => {
     if (full) return;
@@ -264,31 +263,27 @@ export function ItineraryBlock({ option: o, productId, issues, onChange, copy }:
               onCenterMove={() => {}}
               onPinMove={(k, lat, lng) => editStop(k, { lat, lng })}
               line={line}
-              lineDashed={!route || route.source === "straight"}
               label="Map: click to add a stop"
               searchLabel="Search a place: a village, a waterfall…"
               fitLabel="Fit to the stops"
             />
           </div>
-          {summary && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <span className={cn("font-medium tabular-nums", busy && "text-muted-foreground")}>{busy ? "Finding the road…" : summary}</span>
-              {failed && !busy && (
-                <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                  Road route unavailable, showing straight lines.
-                  <button
-                    type="button"
-                    onClick={() => {
-                      // A saved option with a straight route: the server recomputes it; else the preview again.
-                      const saved = o.id && stored?.source === "straight" && productId;
-                      if (saved) productsApi.retryRoute(productId, o.id!).then((r) => r && set({ route: r, routeKey: key }), () => setRetry((n) => n + 1));
-                      else setRetry((n) => n + 1);
-                    }}
-                    className="font-semibold underline underline-offset-2 hover:no-underline"
-                  >
-                    Retry
+          {summary != null && (
+            <div className="flex min-h-4 flex-wrap items-center gap-x-3 gap-y-1 text-xs" aria-live="polite">
+              {busy ? (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  <span aria-hidden className="size-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent motion-reduce:animate-none" />
+                  Finding the road…
+                </span>
+              ) : failed ? (
+                <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  Road not found.
+                  <button type="button" onClick={() => (setPreview(null), setRetry((n) => n + 1))} className="font-semibold text-foreground underline underline-offset-2 hover:no-underline">
+                    Try again
                   </button>
                 </span>
+              ) : (
+                <span className="font-medium tabular-nums">{summary}</span>
               )}
             </div>
           )}
