@@ -28,7 +28,6 @@ import {
   IconGallery,
   IconLink,
   IconLocation,
-  IconLock,
   IconMoon,
   IconPeople,
   IconRepeat,
@@ -627,37 +626,32 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
               <LabelRow label="Name" htmlFor="t-name" aside={<span className={cn(NOTE, "tabular-nums")}>{d.name.length} / {TRANSFER_LIMITS.name}</span>} />
               <Input id="t-name" value={d.name} maxLength={TRANSFER_LIMITS.name} placeholder="e.g. Marrakech Airport ↔ Hotel transfer" aria-invalid={shown.name ? true : undefined} onChange={(e) => set("name", e.target.value)} />
             </Field>
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <LabelRow label="Kind" htmlFor="t-kind" />
-              {/* Owner 2026-12-25: our standard select (was 4 cards); each kind keeps its icon. */}
-              <OptionSelect
-                id="t-kind"
-                value={d.kind}
-                onChange={(v) => set("kind", v as TransferKind)}
-                label="Kind"
-                options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, label: k.name, icon: kindIcon(k.id) }))}
-                item={(opt) => (
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="grid size-4 shrink-0 place-items-center">{opt.icon}</span>
-                    <span className="flex min-w-0 flex-col leading-tight">
-                      <span>{opt.label}</span>
-                      <Truncate text={TRANSFER_KINDS.find((k) => k.id === opt.value)?.help ?? ""} className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground" />
-                    </span>
-                  </span>
-                )}
-              />
-              <p className={NOTE}>The kind decides the Route fields and the zones below.</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+            {/* Owner 2026-12-31: Category then Kind on one row (stacked on phones in that order). The booking
+                form is chosen on the Add button, so its locked field is gone. */}
+            <div className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
               <Field id="t-category" label="Category" error={shown.category}>
                 <OptionSelect id="t-category" value={d.categoryId ?? ""} onChange={(v) => set("categoryId", v || null)} options={categoryOptions(o.categories)} label="Category" placeholder="Pick a category" invalid={Boolean(shown.category)} />
               </Field>
               <div className="flex min-w-0 flex-col gap-1.5">
-                <LabelRow label="Booking form" chip />
-                <span className="flex h-8 items-center gap-2 rounded-lg border bg-muted/40 px-2.5 text-[calc(var(--aw-px)*13)] text-muted-foreground max-md:h-10">
-                  <Truncate text="Transfer form · transfer.atlaswings.ma" className="min-w-0 flex-1" />
-                  <IconLock className="size-3.5 shrink-0" aria-label="Set in Transfer settings" />
-                </span>
+                <LabelRow label="Kind" htmlFor="t-kind" />
+                {/* Owner 2026-12-25: our standard select (was 4 cards); each kind keeps its icon. */}
+                <OptionSelect
+                  id="t-kind"
+                  value={d.kind}
+                  onChange={(v) => set("kind", v as TransferKind)}
+                  label="Kind"
+                  options={TRANSFER_KINDS.filter((k) => o.kinds.includes(k.id)).map((k) => ({ value: k.id, label: k.name, icon: kindIcon(k.id) }))}
+                  item={(opt) => (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="grid size-4 shrink-0 place-items-center">{opt.icon}</span>
+                      <span className="flex min-w-0 flex-col leading-tight">
+                        <span>{opt.label}</span>
+                        <Truncate text={TRANSFER_KINDS.find((k) => k.id === opt.value)?.help ?? ""} className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground" />
+                      </span>
+                    </span>
+                  )}
+                />
+                <p className={NOTE}>The kind decides the Route fields and the zones below.</p>
               </div>
             </div>
             <Field id="t-short" label="Short description" optional error={shown.short}>
@@ -1132,10 +1126,10 @@ export function TransferSkeleton() {
               {/* Each field as high as the loaded one (desktop / phone, aw-px): label, control, help line. */}
               <div className="flex min-w-0 flex-col gap-4">
                 {info(83.8, 95.8, 44, true)}
-                {info(79.2, 91.2, 36, true)}
-                <span className="grid grid-cols-2 gap-4 max-md:grid-cols-1">
+                {/* Category, then Kind with its help line (one row; stacked on phones). */}
+                <span className="grid grid-cols-2 items-start gap-4 max-md:grid-cols-1">
                   {info(58.4, 69.4, 64)}
-                  {info(58.4, 66.4, 90)}
+                  {info(79.2, 91.2, 36, true)}
                 </span>
                 {info(119.1, 139.2, 110)}
                 {info(140.9, 161, 64, true)}
