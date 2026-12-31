@@ -58,7 +58,7 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "holdMinutes", "guideFlag"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "holdMinutes"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
 export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
@@ -404,7 +404,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           </div>
           {draft.appKnown && (
             <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
-              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} guideFlag={draft.guideFlag} bones={bones} />
+              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
             </div>
           )}
         </div>
@@ -425,10 +425,6 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </LanguageRow>
           );
         })}
-        {/* Owner (31 Dec): the booking form only: "(booking form)" in the label. A server without the key: on (the preview shows the flag), the row is locked, nothing is sent. */}
-        <Row label="Language flag on the receipt (booking form)" help="Shows the flag of the chosen guide language next to the guide in the price summary." keepInline changed={ch("guideFlag")} below={below("guideFlag")}>
-          {draft.guideFlagKnown || bones ? <Toggle label="Language flag on the receipt" checked={draft.guideFlag} onChange={(v) => set?.("guideFlag", v)} changed={ch("guideFlag")} bones={bones} /> : <LockedNote />}
-        </Row>
       </Section>
 
       </>
@@ -491,6 +487,13 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </Row>
       </Section>
 
+      {/* Owner (31 Dec): only the booking form has a guide, so its receipt setting is on this tab. A server without the key: on (locked, nothing is sent). */}
+      <Section id="receipt" title="Receipt">
+        <Row label="Language flag on the receipt" help="Shows the flag of the chosen guide language next to the guide in the price summary." keepInline changed={ch("guideFlag")} below={below("guideFlag")}>
+          {draft.guideFlagKnown || bones ? <Toggle label="Language flag on the receipt" checked={draft.guideFlag} onChange={(v) => set?.("guideFlag", v)} changed={ch("guideFlag")} bones={bones} /> : <LockedNote />}
+        </Row>
+      </Section>
+
       {/* Batch 11 (design/batch-11-payments): online payment with Stripe. Owner (31 Dec): per form; this one is the booking form's. */}
       <Section id="payment" title="Online payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
         {draft.payKnown && online?.savedOn && !online.available && (
@@ -523,7 +526,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
       <>
       {/* Owner (31 Dec): the help number and the hold time, both shared by both forms (online payment is on each form's tab; Time to pay is gone). */}
       <Section id="help" title="Help and hold time">
-        <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button. Empty: the form hides the button." below={below("helpNumber")}>
+        <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button on both forms. Empty: both forms hide the button." below={below("helpNumber")}>
           {bones ? (
             <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*320)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
           ) : (
