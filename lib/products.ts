@@ -562,7 +562,7 @@ export const BOOKING_FORM_URL = (process.env.NEXT_PUBLIC_BOOKING_FORM_URL || "ht
 export const bookingLink = (brandPublicId: string, productId: string) =>
   `${BOOKING_FORM_URL}/?aw_brand=${encodeURIComponent(brandPublicId)}&aw_product=${encodeURIComponent(productId)}`;
 /** A brand for the link picker (from GET /config/brands, Owner only). */
-export type LinkBrand = { id: string; publicId: string; name: string; websiteUrl: string; active: boolean };
+export type LinkBrand = { id: string; publicId: string; name: string; websiteUrl: string; active: boolean; /** The logo address (with its ?v=); left out = built from the id. */ logoUrl?: string | null };
 
 // ---------------- calls (mock or real) ----------------
 
