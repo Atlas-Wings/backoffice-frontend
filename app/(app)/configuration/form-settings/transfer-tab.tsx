@@ -520,7 +520,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
       </FoldSection>
 
       <Section id="tf-sec-try" title="Try a price">
-        {bones ? <Row label="Check your fares" help="Before you save: the km come from the server's route, the price from the fares on this page." below={<span className={cn(BONE, "block h-[calc(var(--aw-px)*96)] w-full rounded-[calc(var(--radius)*1.1)]")} />} /> : tryBox}
+        {bones ? <Row label="Check your fares" help="Before you save: the km come from the server's route, the price from the fares on this page." below={<span className={cn(BONE, "block h-[calc(var(--aw-px)*370)] w-full rounded-[calc(var(--radius)*1.1)] md:h-[calc(var(--aw-px)*155)] xl:h-[calc(var(--aw-px)*114)]")} />} /> : tryBox}
       </Section>
 
       <Section id="tf-sec-rules" title="Rules">
@@ -802,7 +802,7 @@ function Sel({ id, label, value, options, onChange, changed, invalid, disabled, 
 
 /** Two or three choices side by side ("24 hours | Set hours", "% | €"). */
 function Seg({ label, value, options, onChange, changed, disabled, bones }: { label: string; value: string; options: SelectOption[]; onChange: (v: string) => void; changed?: boolean; disabled?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*150)] rounded-(--radius-control) max-md:h-11")} />;
+  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*150)] rounded-(--radius-control) max-md:h-[calc(var(--spacing)*11+2px)]")} />;
   return (
     <span role="radiogroup" aria-label={label} className={cn("inline-flex gap-0.5 rounded-(--radius-control) border p-0.5", changed && "border-amber-500/70 ring-3 ring-amber-500/15", disabled && "opacity-50")}>
       {options.map((o) => (
