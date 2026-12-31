@@ -1,6 +1,7 @@
 // Batch 11 (design/batch-11-payments/api-contract.md §1): the deposit rule, the same shape everywhere —
-// Form settings' default rule, a product's rule and the transfer form's rule.
-// depositType "default" = use Form settings › Online payment's default (products and transfers only).
+// the booking form's default rule, a product's rule and the transfer form's rule.
+// depositType "default" = use Form settings › Booking form › Online payment's default (booking products only;
+// owner 31 Dec: the transfer form has its own rule and the server refuses "default" there).
 
 export type DepositType = "default" | "none" | "fixed" | "percent";
 export type PaymentRule = { depositType: DepositType; depositValue: number | null; allowFullPayment: boolean };

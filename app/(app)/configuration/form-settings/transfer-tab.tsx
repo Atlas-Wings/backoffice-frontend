@@ -8,7 +8,6 @@ import Link from "next/link";
 import * as Isx from "iconsax-react";
 import { RowMenu } from "@/components/app/config/kit";
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
-import { ruleOf, ruleText } from "@/lib/payment-rule";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
@@ -61,21 +60,17 @@ export const TRANSFER_DESCRIPTION = "Settings for the booking form and the trans
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
 const px = (n: number) => `calc(var(--aw-px)*${n})`;
 
-/** `payDefault`: Form settings' default deposit rule, as text (the "Use the default" note). */
-type Loaded = { settings: TransferSettings; classes: VehicleClass[]; brands: Brand[]; payDefault: string | null };
+type Loaded = { settings: TransferSettings; classes: VehicleClass[]; brands: Brand[] };
 
 /** The last answer (this browser tab): the tab opens at once from it, then asks again. */
 let cache: Loaded | null = null;
 async function loadAll(): Promise<Loaded> {
-  const [settings, classes, brands, payDefault] = await Promise.all([
+  const [settings, classes, brands] = await Promise.all([
     api<unknown>(TRANSFER_PATH).then(normalizeTransfer),
     api<unknown>(PRODUCT_PATHS.classes).then((d) => toList<VehicleClass>(d)).catch(() => cache?.classes ?? []),
     api<unknown>(CONFIG_PATHS.brands).then((d) => toList<Brand>(d)).catch(() => cache?.brands ?? []),
-    api<{ payment?: { defaultRule?: unknown } }>("/config/form-settings")
-      .then((f) => (f.payment?.defaultRule ? ruleText(ruleOf(f.payment.defaultRule, "none")) : null))
-      .catch(() => cache?.payDefault ?? null),
   ]);
-  cache = { settings, classes, brands, payDefault };
+  cache = { settings, classes, brands };
   return cache;
 }
 /** Asked when the Form settings page opens, so the tab is ready when it is picked. */
@@ -223,7 +218,6 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
           issues={shown}
           classes={classes}
           canBags={canBags}
-          payDefault={loaded.payDefault}
           tryBox={<TryPrice d={draft} saved={savedDraft} changed={n > 0} classes={classes} brand={loaded.brands.find((b) => b.active)?.publicId ?? loaded.brands[0]?.publicId ?? null} />}
         />
       </fieldset>
@@ -275,8 +269,6 @@ type BodyProps = {
   issues?: Record<string, string>;
   classes: VehicleClass[];
   canBags?: boolean;
-  /** Form settings' default deposit rule, as text. */
-  payDefault?: string | null;
   /** "Try a price", at the end of Prices. */
   tryBox?: ReactNode;
   bones?: boolean;
@@ -287,7 +279,7 @@ const STEP_OPTIONS: SelectOption[] = ROUNDING_STEPS.map((s) => ({ value: String(
 const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
 const LAST_TIME_OPTIONS: SelectOption[] = [...TIME_OPTIONS, { value: "23:59", label: "23:59" }];
 
-function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payDefault, tryBox, bones }: BodyProps) {
+function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryBox, bones }: BodyProps) {
   const ch = (k: string) => changes.has(k);
   const chAny = (k: string) => [...changes].some((c) => c === k || c.startsWith(`${k}.`));
   const err = (...keys: string[]) => {
@@ -494,8 +486,16 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
             <span>before</span>
           </span>
         </Row>
-        <Row label="Deposit" help={`What the customer pays online with Stripe. Online payment must be on in General settings.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
-          <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault defaultNote={payDefault ?? undefined} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
+      </Section>
+
+      {/* Owner (31 Dec): the transfer form's own online payment, the same section as on the Booking form tab. */}
+      <Section id="tf-payment" title="Online payment">
+        <Row label="Online payment" help="On: the transfer form asks for the deposit with Stripe. Off: it ends with “Send request”." keepInline changed={ch("payOnline")} below={err("payOnline")}>
+          {d.payOnlineKnown || bones ? <Toggle label="Online payment" checked={d.payOnline} onChange={(v) => set?.({ payOnline: v })} changed={ch("payOnline")} bones={bones} /> : <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Needs a server update.</span>}
+        </Row>
+        <Row label="Deposit" help={`What the customer pays online when booking a transfer.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
+          {/* "Use the default" is gone; an old saved "default" still shows it until another choice is picked. */}
+          <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault={d.pay.type === "default"} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
         </Row>
       </Section>
     </>

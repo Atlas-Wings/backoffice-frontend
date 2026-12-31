@@ -44,8 +44,12 @@ export type TransferSettings = {
   prices: PriceRow[];
   night: { enabled: boolean; from: string; to: string; type: "percent" | "fixed"; value: number };
   extras: Extra[];
-  /** Batch 11: `payment` = the deposit rule ("default" = Form settings › Online payment's default). */
-  rules: { flightRequiredForAirportPickup: boolean; freeCancellationHours: number | null; payment: PaymentRule };
+  /**
+   * Owner (31 Dec, payment-per-form API): the transfer form's OWN online payment switch and deposit rule
+   * (none / fixed / percent; "default" is refused now). `onlineEnabled` null = an older server without the key
+   * (the switch is locked, nothing is sent).
+   */
+  rules: { flightRequiredForAirportPickup: boolean; freeCancellationHours: number | null; onlineEnabled: boolean | null; payment: PaymentRule };
   texts: { intro: string; infoBox: string; thankYou: string; termsLegalPageId: string | null; trustLine: string };
 };
 
@@ -73,7 +77,7 @@ export const TRANSFER_DEFAULTS: TransferSettings = {
   prices: [],
   night: { enabled: false, from: "22:00", to: "06:00", type: "percent", value: 20 },
   extras: [],
-  rules: { flightRequiredForAirportPickup: true, freeCancellationHours: 24, payment: { depositType: "default", depositValue: null, allowFullPayment: true } },
+  rules: { flightRequiredForAirportPickup: true, freeCancellationHours: 24, onlineEnabled: false, payment: { depositType: "none", depositValue: null, allowFullPayment: true } },
   texts: { intro: "", infoBox: "", thankYou: "", termsLegalPageId: null, trustLine: TRUST_LINE_DEFAULT },
 };
 
@@ -144,7 +148,8 @@ export function normalizeTransfer(raw: unknown): TransferSettings {
     rules: {
       flightRequiredForAirportPickup: r.rules?.flightRequiredForAirportPickup !== false,
       freeCancellationHours: r.rules && "freeCancellationHours" in r.rules ? (r.rules.freeCancellationHours ?? null) : 24,
-      payment: ruleOf(r.rules?.payment, "default"),
+      onlineEnabled: typeof r.rules?.onlineEnabled === "boolean" ? r.rules.onlineEnabled : null,
+      payment: ruleOf(r.rules?.payment, "none"),
     },
     texts,
   };
@@ -191,7 +196,10 @@ export type TransferDraft = {
   flightRequired: boolean;
   /** "" = no free cancellation. */
   freeCancel: string;
-  /** Batch 11: the deposit rule. */
+  /** Owner (31 Dec): the transfer form's own online payment switch (false Known = older server: locked, not sent). */
+  payOnlineKnown: boolean;
+  payOnline: boolean;
+  /** Batch 11: the deposit rule (the transfer form's own since 31 Dec). */
   pay: RuleDraft;
   /** Max bags per vehicle class id (Vehicle classes API, 0..60, empty = no limit), as typed. */
   bags: Record<string, string>;
@@ -228,6 +236,8 @@ export function toTransferDraft(s: TransferSettings, bags: Record<string, number
     extras: s.extras.map((x, i) => ({ key: x.id ?? `extra-${i}`, id: x.id, name: x.name, price: money(x.price), maxQuantity: String(x.maxQuantity), active: x.active })),
     flightRequired: s.rules.flightRequiredForAirportPickup,
     freeCancel: s.rules.freeCancellationHours == null ? "" : String(s.rules.freeCancellationHours),
+    payOnlineKnown: s.rules.onlineEnabled !== null,
+    payOnline: s.rules.onlineEnabled ?? false,
     pay: ruleDraft(s.rules.payment),
     bags: Object.fromEntries(Object.entries(bags).map(([id, n]) => [id, n == null ? "" : String(n)])),
   };
@@ -270,7 +280,7 @@ export function toTransferBody(d: TransferDraft, held: TransferSettings) {
     prices: d.prices.map((p) => ({ vehicleClassId: p.vehicleClassId, baseFare: moneyOf(p.baseFare), perKm: moneyOf(p.perKm), minimumFare: moneyOf(p.minimumFare), active: p.active })),
     night: { enabled: d.nightOn, from: d.nightFrom, to: d.nightTo, type: d.nightType, value: moneyOf(d.nightValue) },
     extras: d.extras.map((x) => ({ ...(x.id ? { id: x.id } : {}), name: x.name.trim(), price: moneyOf(x.price), maxQuantity: Number(x.maxQuantity), active: x.active })),
-    rules: { flightRequiredForAirportPickup: d.flightRequired, freeCancellationHours: d.freeCancel.trim() ? Number(d.freeCancel) : null, payment: ruleBody(d.pay) },
+    rules: { flightRequiredForAirportPickup: d.flightRequired, freeCancellationHours: d.freeCancel.trim() ? Number(d.freeCancel) : null, ...(d.payOnlineKnown ? { onlineEnabled: d.payOnline } : {}), payment: ruleBody(d.pay) },
     texts,
   };
 }
@@ -376,7 +386,7 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     cash(`${at}.price`, x.price);
     whole(`${at}.maxQuantity`, x.maxQuantity, TF_LIMITS.maxQuantity, "");
   }
-  const pay = ruleProblem(d.pay);
+  const pay = d.pay.type === "default" && d.payOnlineKnown ? "Pick No deposit, Amount or Percent." : ruleProblem(d.pay);
   if (pay) p.pay = pay;
   if (d.freeCancel.trim()) whole("freeCancel", d.freeCancel, TF_LIMITS.freeCancellationHours, "hours, or leave it empty");
   if (active) {
@@ -399,6 +409,7 @@ const SECTION_PATHS: Record<string, string> = {
   "night.value": "nightValue",
   "night.to": "nightTo",
   "rules.freeCancellationHours": "freeCancel",
+  "rules.onlineEnabled": "payOnline",
   "rules.payment": "pay",
   "rules.payment.depositType": "pay",
   "rules.payment.depositValue": "pay",
