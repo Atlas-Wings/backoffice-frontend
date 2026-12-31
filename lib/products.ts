@@ -127,6 +127,8 @@ export type ProductOptionItem = {
   ribbonColor?: string | null;
   /** The strip's own font: one of the 16 Form settings font ids; null or left out = the form's font. Kept while the ribbon is off. */
   ribbonFont?: string | null;
+  /** Owner 2026-12-31: the words' own colour "#rrggbb"; null or left out = Auto (dark or white by contrast). */
+  ribbonTextColor?: string | null;
   /** Owner (spot-hold): false = not on the booking forms (staff still see it; bookings stay). Left out = true. */
   active?: boolean;
   description: string | null;

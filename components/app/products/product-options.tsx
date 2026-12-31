@@ -270,10 +270,12 @@ export function OptionsSection({ draft, set, issues, changed, bad, productId, hi
                     {/* Owner 2026-12-26: the ribbon replaces the tiers (the stored tier is kept, not shown). */}
                     <RibbonRow
                       id={`o-ribbon-${o.key}`}
-                      value={{ text: o.ribbon, color: o.ribbonColor, font: o.ribbonFont }}
-                      onChange={(v) => edit(o.key, { ...("text" in v ? { ribbon: v.text ?? null } : {}), ...("color" in v ? { ribbonColor: v.color ?? null } : {}), ...("font" in v ? { ribbonFont: v.font ?? null } : {}) })}
+                      value={{ text: o.ribbon, color: o.ribbonColor, textColor: o.ribbonTextColor, font: o.ribbonFont }}
+                      onChange={(v) => edit(o.key, { ...("text" in v ? { ribbon: v.text ?? null } : {}), ...("color" in v ? { ribbonColor: v.color ?? null } : {}), ...("textColor" in v ? { ribbonTextColor: v.textColor ?? null } : {}), ...("font" in v ? { ribbonFont: v.font ?? null } : {}) })}
                       error={e("ribbon")}
-                      colorError={e("ribbonColor") ?? e("ribbonFont")}
+                      colorError={e("ribbonColor")}
+                      textColorError={e("ribbonTextColor")}
+                      fontError={e("ribbonFont")}
                       className="col-span-3 max-md:col-span-1"
                     />
                   </div>
