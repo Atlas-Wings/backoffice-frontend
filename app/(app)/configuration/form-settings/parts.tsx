@@ -51,7 +51,7 @@ export type FormSettings = {
 /** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 50 to 150 (%) in steps of 5, font id. Left out on PUT = kept. */
 /**
  * `header`, `corners`, `background`: null = the server has no such key yet (that row is locked, nothing is sent).
- * `background` "default" = the server's null: each form keeps its own look (booking white, transfer warm).
+ * `background` "default" = the server's null: both forms are white (since 26 Dec).
  */
 export type Appearance = { accent: string; accentText: AccentText; size: FormSize; font: FormFont; header: FormHeader | null; corners: FormCorners | null; background: FormBackground | null };
 /** Owner (batch 16c): the corners of cards, chips and buttons on both forms. */
@@ -63,7 +63,7 @@ export const CORNERS = [
 export type FormCorners = (typeof CORNERS)[number]["value"];
 /** Owner (batch 16c): the page behind the form. `hex`: the swatch (the light look). */
 export const BACKGROUNDS = [
-  { value: "default", label: "Default", hex: "linear-gradient(135deg, #ffffff 50%, #f8f4ec 50%)", hint: "Booking form white, transfer form warm" },
+  { value: "default", label: "Default", hex: "#ffffff", hint: "White" },
   { value: "white", label: "White", hex: "#ffffff" },
   { value: "warm", label: "Warm", hex: "#f8f4ec" },
   { value: "grey", label: "Light grey", hex: "#f2f3f5" },
