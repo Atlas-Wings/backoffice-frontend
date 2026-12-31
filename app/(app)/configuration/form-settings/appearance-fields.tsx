@@ -337,7 +337,7 @@ export function FormPreview({
   background?: FormBackground;
   bones?: boolean;
 }) {
-  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*307)] rounded-xl")} />;
+  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*323)] rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = {
     "--fa": color,
@@ -372,6 +372,9 @@ export function FormPreview({
           <div className="flex flex-1 flex-col rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
             <p className="font-semibold">Guided group tour + lunch</p>
             <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
+            <p className="flex items-center gap-[0.4em] text-[0.85em] text-muted-foreground">
+              Guide: English
+            </p>
             <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
               <span className={line}>
                 <span className="text-muted-foreground">2 × Adult</span>
