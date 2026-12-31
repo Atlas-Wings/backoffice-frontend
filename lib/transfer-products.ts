@@ -103,7 +103,7 @@ export type TransferOptions = {
     minNoticeHours: number;
     freeCancellationHours: number | null;
     flightRequired: boolean;
-    /** Round trips on in Transfer settings (off = no round trip anywhere). */
+    /** Always true and 0 now (server 4de479d: the round trip belongs to each product); kept for old tabs. */
     roundTrip: boolean;
     roundTripDiscountPercent: number;
     roundingStep: number;
@@ -162,7 +162,7 @@ async function mockOptions(): Promise<TransferOptions> {
       freeCancellationHours: 24,
       flightRequired: true,
       roundTrip: true,
-      roundTripDiscountPercent: 10,
+      roundTripDiscountPercent: 0,
       roundingStep: 1,
       night: { enabled: true, from: "22:00", to: "06:00", type: "percent", value: 20 },
       extras: [

@@ -63,7 +63,7 @@ const SECS: (ShellSection<SecId> & { sub: string })[] = [
 const SETTINGS_HREF = "/configuration/form-settings?tab=transfer";
 
 // ---------------- draft ----------------
-type PriceDraft = { vehicleClassId: string; active: boolean; oneWay: string; /** null = follows one way × 2 − the discount. */ roundTrip: string | null };
+type PriceDraft = { vehicleClassId: string; active: boolean; oneWay: string; /** null = follows one way × 2. */ roundTrip: string | null };
 type Draft = {
   id: string | null;
   status: TransferStatus;
@@ -167,11 +167,11 @@ function missingOf(p: TransferProduct | null): Missing {
   }
   return m;
 }
-type Round = { discount: number; step: number };
-/** The round trip the form uses when the owner types none (one way × 2 − the discount, the settings rounding). */
+type Round = { step: number };
+/** The round trip the form uses when the owner types none: one way × 2 (owner 2026-12-31, server 4de479d: no discount any more). */
 const autoRound = (oneWay: string, r: Round) => {
   const n = toNum(oneWay);
-  return n == null || Number.isNaN(n) || n <= 0 ? "" : String(autoRoundTrip(n, r.discount, r.step));
+  return n == null || Number.isNaN(n) || n <= 0 ? "" : String(autoRoundTrip(n, 0, r.step));
 };
 function toBody(d: Draft, status: TransferStatus): TransferRequest {
   const r = d.route;
@@ -197,7 +197,7 @@ function toBody(d: Draft, status: TransferStatus): TransferRequest {
     route,
     zones: zonesBody(d.kind, d.zones),
     // Only the classes with a one-way price (the server wants more than €0 on every row it gets).
-    // A typed round trip is sent; an empty one = null (the form uses the settings discount).
+    // A typed round trip is sent; an empty one = null (the form uses one way × 2).
     fixedPrice: d.kind === "GOLF" ? toNum(d.fixedPrice) : null,
     prices: d.kind === "GOLF" ? [] : d.prices.filter((x) => (toNum(x.oneWay) ?? 0) > 0).map((x) => ({ vehicleClassId: x.vehicleClassId, active: x.active, oneWay: toNum(x.oneWay), roundTrip: d.roundTripOn && x.roundTrip != null && x.roundTrip.trim() ? toNum(x.roundTrip) : null })),
     roundTripOn: d.roundTripOn,
@@ -388,7 +388,7 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
   const say = (text: ReactNode) => setToast({ id: ++seq.current, text });
   const link = useBookingLink(say, { preload: true });
   const s = o.defaults;
-  const round: Round = { discount: s.roundTripDiscountPercent, step: s.roundingStep };
+  const round: Round = { step: s.roundingStep };
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setRoute = (c: Partial<Draft["route"]>) => setD((x) => ({ ...x, route: { ...x.route, ...c } }));
   const setPrice = (id: string, c: Partial<PriceDraft>) => setD((x) => ({ ...x, prices: x.prices.map((p) => (p.vehicleClassId === id ? { ...p, ...c } : p)) }));
@@ -821,8 +821,9 @@ function Editor({ o, product }: { o: TransferOptions; product: TransferProduct |
             <OptionRow
               icon={<IconRepeat className="size-4" />}
               title="Round trip"
-              line={s.roundTrip ? `Round trip prices: one way × 2 – ${s.roundTripDiscountPercent}% (Transfer settings). Type your own to change one.` : "Off in Transfer settings: no round trips on the form."}
-              control={<Switch checked={s.roundTrip && d.roundTripOn} disabled={!s.roundTrip} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
+              // The round trip belongs to each product now (server 4de479d): no setting can turn it off.
+              line={d.roundTripOn ? "Round trip prices: one way × 2, type your own to change one." : "Off: this transfer is one way only on the form."}
+              control={<Switch checked={d.roundTripOn} onCheckedChange={(v) => set("roundTripOn", v)} aria-label="Round trip" />}
             />
             <OptionRow icon={<IconMoon className="size-4" />} title="Night extra" chip line={nightLine} control={<Switch checked={s.night.enabled && d.nightExtraOn} disabled={!s.night.enabled} onCheckedChange={(v) => set("nightExtraOn", v)} aria-label="Night extra" />} />
               </>
@@ -981,7 +982,7 @@ function CityChips({ value, options, gone, onChange }: { value: string[]; option
 function PriceTable({ d, o, round, setPrice, shown, gone }: { d: Draft; o: TransferOptions; round: Round; setPrice: (id: string, c: Partial<PriceDraft>) => void; shown: Problems; gone: Set<string> }) {
   // A stored class no longer in the list (removed) still shows, so its price can be switched off.
   const rows = d.prices.map((p) => ({ p, v: o.vehicleClasses.find((v) => v.id === p.vehicleClassId) ?? { id: p.vehicleClassId, name: "Removed car class", active: false, maxPeople: null, maxBags: null, imageUrl: null } }));
-  const roundOn = d.roundTripOn && o.defaults.roundTrip;
+  const roundOn = d.roundTripOn;
   const money = (p: PriceDraft, which: "oneWay" | "roundTrip", label: string) => {
     const value = which === "oneWay" ? p.oneWay : (p.roundTrip ?? autoRound(p.oneWay, round));
     return (
