@@ -40,7 +40,17 @@ export function PaymentRuleField({
   const set = (patch: Partial<RuleDraft>) => onChange({ ...value, ...patch });
   const pick = (type: DepositType) => set({ type, value: type === value.type ? value.value : type === "percent" ? "30" : type === "fixed" ? "20" : value.value });
   const bone = "animate-pulse bg-[color-mix(in_oklab,var(--foreground)_9%,transparent)] motion-reduce:animate-none";
-  if (bones) return <span className={cn(bone, "block h-8 w-[calc(var(--aw-px)*360)] rounded-(--radius-control) max-md:h-11 max-md:w-full", className)} />;
+  // The loading shape of a rule with a value (the usual case): the choices, then the value and "Allow full payment".
+  if (bones)
+    return (
+      <div aria-hidden className={cn("flex flex-col items-end gap-2.5 max-md:items-stretch", className)}>
+        <span className={cn(bone, "block h-[calc(var(--aw-px)*26+6px)] w-[calc(var(--aw-px)*223)] rounded-(--radius-control) max-md:h-[calc(var(--spacing)*10+6px)] max-md:w-full")} />
+        <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 max-md:justify-start">
+          <span className={cn(bone, "block h-8 w-[calc(var(--aw-px)*130)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
+          <span className={cn(bone, "block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*150)] rounded-[calc(var(--aw-px)*6)]")} />
+        </span>
+      </div>
+    );
   const uses = value.type === "fixed" || value.type === "percent";
   return (
     <div className={cn("flex flex-col items-end gap-2.5 max-md:items-stretch", className)}>

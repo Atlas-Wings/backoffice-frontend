@@ -460,7 +460,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
             {bones ? (
               <span className="mr-2 flex items-center max-md:col-span-2 max-md:mr-0 max-md:h-9">
-                <span className={cn(BONE, "block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*92)] rounded-[calc(var(--aw-px)*6)]")} />
+                <span className={cn(BONE, "block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*104)] rounded-[calc(var(--aw-px)*6)]")} />
               </span>
             ) : (
               <span className={cn("mr-2 inline-flex items-center gap-2 text-foreground max-md:col-span-2 max-md:mr-0 max-md:h-9")}>
@@ -515,7 +515,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </Row>
         <Row
           label="Default deposit"
-          help={`For products set to “Use the default”. Now: ${ruleText(ruleBody(draft.payRule))}.`}
+          help={`For products set to “Use the default”. Now: ${bones ? "30% now, or the full price" : ruleText(ruleBody(draft.payRule))}.`}
           changed={ch("payRule")}
           below={below("payRule")}
         >

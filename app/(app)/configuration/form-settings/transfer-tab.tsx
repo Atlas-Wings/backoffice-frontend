@@ -544,7 +544,7 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
         <Row label="Online payment" help="On: the transfer form asks for the deposit with Stripe. Off: it ends with “Send request”." keepInline changed={ch("payOnline")} below={err("payOnline")}>
           {d.payOnlineKnown || bones ? <Toggle label="Online payment" checked={d.payOnline} onChange={(v) => set?.({ payOnline: v })} changed={ch("payOnline")} bones={bones} /> : <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Needs a server update.</span>}
         </Row>
-        <Row label="Deposit" help={`What the customer pays online when booking a transfer.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
+        <Row label="Deposit" help={`What the customer pays online when booking a transfer.${d.pay.type === "none" && !bones ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
           {/* "Use the default" is gone; an old saved "default" still shows it until another choice is picked. */}
           <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault={d.pay.type === "default"} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
         </Row>
