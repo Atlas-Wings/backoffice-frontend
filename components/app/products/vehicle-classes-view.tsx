@@ -298,13 +298,28 @@ export function VehicleClassesView({ loading: forceLoading }: { loading?: boolea
         </span>
       ),
     },
+    // Owner 2026-12-31: Min and Max passengers as two columns, numbers only. New ids, so they show also for users
+    // with saved column settings (those keep a list of hidden ones).
     {
-      id: "capacity",
-      // Owner 2026-12-31 (min passengers): "8 to 14", or "Up to 14" without a minimum.
-      label: "Passengers",
+      id: "minPassengers",
+      label: "Min passengers",
       width: "136px",
-      cell: (c) => (c.capacity ? <span className="tabular-nums">{passengersText(c.capacity, c.minCapacity)}</span> : <span className="text-amber-700 dark:text-amber-400">Not set</span>),
-      skeleton: () => <Bone w={56} h={10} />,
+      cell: (c) =>
+        c.minCapacity != null ? (
+          <span className="tabular-nums">{c.minCapacity}</span>
+        ) : (
+          <span title="No minimum, always offered" className="text-muted-foreground">
+            —
+          </span>
+        ),
+      skeleton: () => <Bone w={18} h={10} />,
+    },
+    {
+      id: "maxPassengers",
+      label: "Max passengers",
+      width: "136px",
+      cell: (c) => (c.capacity ? <span className="tabular-nums">{c.capacity}</span> : <span className="text-amber-700 dark:text-amber-400">Not set</span>),
+      skeleton: () => <Bone w={18} h={10} />,
     },
     { id: "status", label: "Active", width: "96px", cell: activeSwitch, skeleton: () => <Bone w={36} h={20} r={10} /> },
   ];
