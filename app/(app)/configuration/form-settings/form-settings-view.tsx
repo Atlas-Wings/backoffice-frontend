@@ -56,7 +56,7 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "payOnline", "payRule", "holdMinutes", "timeToPay"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "payOnline", "payRule", "holdMinutes", "timeToPay", "guideFlag"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
 export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
@@ -298,6 +298,7 @@ const PATHS: Record<string, DraftKey> = {
   "payment.defaultRule.depositType": "payRule",
   "payment.defaultRule.depositValue": "payRule",
   "payment.defaultRule.allowFullPayment": "payRule",
+  guideFlagOnReceipt: "guideFlag",
 };
 
 /** 400 {reasons: ["dates.lastSlot: must be after …"]} → { lastSlot: "Must be after …" }. */
@@ -402,7 +403,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           </div>
           {draft.appKnown && (
             <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
-              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
+              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} guideFlag={draft.guideFlag} bones={bones} />
             </div>
           )}
         </div>
@@ -423,6 +424,10 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </LanguageRow>
           );
         })}
+        {/* Owner (31 Dec): the booking form only, like "Time to pay (transfer form)". A server without the key: on (the preview shows the flag), the row is locked, nothing is sent. */}
+        <Row label="Language flag on the receipt (booking form)" help="Shows the flag of the chosen guide language next to the guide in the price summary." keepInline changed={ch("guideFlag")} below={below("guideFlag")}>
+          {draft.guideFlagKnown || bones ? <Toggle label="Language flag on the receipt" checked={draft.guideFlag} onChange={(v) => set?.("guideFlag", v)} changed={ch("guideFlag")} bones={bones} /> : <LockedNote />}
+        </Row>
       </Section>
 
       </>

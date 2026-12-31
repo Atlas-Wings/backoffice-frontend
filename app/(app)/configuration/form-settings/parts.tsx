@@ -40,6 +40,8 @@ export type FormSettings = {
   } | null;
   /** Batch 16c: the look of both public forms. null = the server has no appearance yet (the rows are locked). */
   appearance: Appearance | null;
+  /** Owner (31 Dec): the booking form's price summary shows the flag of the chosen guide language. null = the server has no key yet (on, nothing is sent). */
+  guideFlagOnReceipt: boolean | null;
   /** Read-only: onlineEnabled AND Stripe is set up on the server. */
   onlinePaymentAvailable: boolean;
   updatedAt: string | null;
@@ -123,6 +125,7 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   help: { whatsappNumber: null },
   payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
   appearance: { accent: "#008768", accentText: "white", size: 90, font: "jakarta", header: "logo_name", corners: "soft", background: "default" },
+  guideFlagOnReceipt: true,
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -188,6 +191,9 @@ export type Draft = {
   corners: FormCorners;
   backgroundKnown: boolean;
   background: FormBackground;
+  /** Owner (31 Dec): false = the server sends no guideFlagOnReceipt yet (the switch shows on, nothing is sent). */
+  guideFlagKnown: boolean;
+  guideFlag: boolean;
 };
 export type DraftKey = keyof Draft;
 
@@ -225,6 +231,7 @@ export function normalize(raw: unknown): FormSettings {
             background: !("background" in r.appearance) ? null : BACKGROUNDS.some((b) => b.value === r.appearance.background && b.value !== "default") ? r.appearance.background : "default",
           }
         : null,
+    guideFlagOnReceipt: typeof r.guideFlagOnReceipt === "boolean" ? r.guideFlagOnReceipt : null,
     onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
     updatedAt: r.updatedAt ?? null,
     updatedBy: r.updatedBy ?? null,
@@ -262,6 +269,8 @@ export function toDraft(s: FormSettings): Draft {
     corners: s.appearance?.corners ?? DEFAULTS.appearance!.corners!,
     backgroundKnown: !!s.appearance?.background,
     background: s.appearance?.background ?? DEFAULTS.appearance!.background!,
+    guideFlagKnown: s.guideFlagOnReceipt !== null,
+    guideFlag: s.guideFlagOnReceipt ?? true,
   };
 }
 
@@ -303,13 +312,14 @@ export function toBody(d: Draft) {
           },
         }
       : {}),
+    ...(d.guideFlagKnown ? { guideFlagOnReceipt: d.guideFlag } : {}),
   };
 }
 
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
   const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter(
-    (k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "cornersKnown", "backgroundKnown", "payRule", "minNoticeHours", "minNoticeUnit"].includes(k)
+    (k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "cornersKnown", "backgroundKnown", "guideFlagKnown", "payRule", "minNoticeHours", "minNoticeUnit"].includes(k)
   );
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
   // Minimum notice: the same number of hours is no change (24 hours = 1 day).
