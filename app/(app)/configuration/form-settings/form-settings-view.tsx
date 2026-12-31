@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { setFormAccent } from "@/components/app/products/car-panel";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/app/permissions";
 import { Bone } from "@/components/app/data-table/parts";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
@@ -18,6 +18,7 @@ import { BONE, NOTE_LINE, ROWS, Row, Section } from "../../settings/general/part
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { ruleText, ruleBody } from "@/lib/payment-rule";
 import { Flag } from "./flag";
+import { TransferLoader } from "./transfer-tab";
 import { NoticeField } from "./notice-field";
 import { PhoneField } from "./phone-field";
 import { AccentField, ChoiceField, CornerIcon, FontSelect, FormPreview, SizeField } from "./appearance-fields";
@@ -36,6 +37,7 @@ import {
   STEPS,
   TIMES,
   changedKeys,
+  tabOf,
   normalize,
   problems,
   toBody,
@@ -56,7 +58,7 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "payOnline", "payRule", "holdMinutes", "timeToPay"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "holdMinutes", "guideFlag"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
 export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
@@ -284,7 +286,6 @@ const PATHS: Record<string, DraftKey> = {
   "contact.languages": "languages",
   "help.whatsappNumber": "helpNumber",
   "payment.onlineEnabled": "payOnline",
-  "payment.timeToPayMinutes": "timeToPay",
   "payment.holdMinutes": "holdMinutes",
   appearance: "accent",
   "appearance.accent": "accent",
@@ -298,6 +299,7 @@ const PATHS: Record<string, DraftKey> = {
   "payment.defaultRule.depositType": "payRule",
   "payment.defaultRule.depositValue": "payRule",
   "payment.defaultRule.allowFullPayment": "payRule",
+  guideFlagOnReceipt: "guideFlag",
 };
 
 /** 400 {reasons: ["dates.lastSlot: must be after …"]} → { lastSlot: "Must be after …" }. */
@@ -326,7 +328,7 @@ type BodyProps = {
   /** Batch 11: the saved switch and whether Stripe is set up on the server. */
   online?: { savedOn: boolean; available: boolean };
   bones?: boolean;
-  /** Owner (batch 16c): General settings (shared by both forms: look, languages, help, payment and hold) or Booking form (booking form only). */
+  /** Owner (batch 16c): General settings (shared by both forms: look, languages, help and hold time) or Booking form (booking form only, with its online payment). */
   part: FormPart;
   /** A refused save (409 time_slots_conflict): shown under Time slots. */
   conflicts?: SlotConflict[];
@@ -392,7 +394,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
                 <LockedNote />
               )}
             </Row>
-            <Row label="Page background" help="The colour of the page behind both forms. Default: booking form white, transfer form warm." changed={ch("background")} below={below("background")}>
+            <Row label="Page background" help="The colour of the page behind both forms. Default: white." changed={ch("background")} below={below("background")}>
               {bones || (draft.appKnown && draft.backgroundKnown) ? (
                 <ChoiceField label="Page background" value={draft.background} options={BACKGROUNDS} onChange={(b) => set?.("background", b)} changed={ch("background")} bones={bones} boneW={356} />
               ) : (
@@ -402,7 +404,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           </div>
           {draft.appKnown && (
             <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
-              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
+              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} guideFlag={draft.guideFlag} bones={bones} />
             </div>
           )}
         </div>
@@ -423,6 +425,10 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </LanguageRow>
           );
         })}
+        {/* Owner (31 Dec): the booking form only: "(booking form)" in the label. A server without the key: on (the preview shows the flag), the row is locked, nothing is sent. */}
+        <Row label="Language flag on the receipt (booking form)" help="Shows the flag of the chosen guide language next to the guide in the price summary." keepInline changed={ch("guideFlag")} below={below("guideFlag")}>
+          {draft.guideFlagKnown || bones ? <Toggle label="Language flag on the receipt" checked={draft.guideFlag} onChange={(v) => set?.("guideFlag", v)} changed={ch("guideFlag")} bones={bones} /> : <LockedNote />}
+        </Row>
       </Section>
 
       </>
@@ -453,7 +459,9 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         >
           <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
             {bones ? (
-              <span className={cn(BONE, "mr-2 block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*92)] rounded-[calc(var(--aw-px)*6)] max-md:col-span-2")} />
+              <span className="mr-2 flex items-center max-md:col-span-2 max-md:mr-0 max-md:h-9">
+                <span className={cn(BONE, "block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*92)] rounded-[calc(var(--aw-px)*6)]")} />
+              </span>
             ) : (
               <span className={cn("mr-2 inline-flex items-center gap-2 text-foreground max-md:col-span-2 max-md:mr-0 max-md:h-9")}>
                 <span className={cn("inline-flex rounded-[calc(var(--aw-px)*10)]", (ch("firstSlot") || ch("lastSlot")) && "ring-3 ring-amber-500/25")}>
@@ -483,12 +491,38 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </Row>
       </Section>
 
+      {/* Batch 11 (design/batch-11-payments): online payment with Stripe. Owner (31 Dec): per form; this one is the booking form's. */}
+      <Section id="payment" title="Online payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
+        {draft.payKnown && online?.savedOn && !online.available && (
+          <p className={cn(NOTE_LINE, "mt-2 rounded-[calc(var(--radius)*1.1)] border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-amber-800 dark:text-amber-300")}>
+            <IconInfo className="size-4 flex-none" />
+            <span className="min-w-0">Stripe is not connected yet. The booking form ends with “Send request” until it is.</span>
+          </p>
+        )}
+        <Row label="Online payment" help="On: the booking form asks for the deposit with Stripe. Off: it ends with “Send request”." keepInline changed={ch("payOnline")} below={below("payOnline")}>
+          {draft.payKnown ? (
+            <Toggle label="Online payment" checked={draft.payOnline} onChange={(v) => set?.("payOnline", v)} changed={ch("payOnline")} bones={bones} />
+          ) : (
+            <LockedNote />
+          )}
+        </Row>
+        <Row
+          label="Default deposit"
+          help={`For products set to “Use the default”. Now: ${ruleText(ruleBody(draft.payRule))}.`}
+          changed={ch("payRule")}
+          below={below("payRule")}
+        >
+          {draft.payKnown && <PaymentRuleField id="pay-rule" value={draft.payRule} onChange={(v) => set?.("payRule", v)} changed={ch("payRule")} invalid={!!issues.payRule} bones={bones} />}
+        </Row>
+      </Section>
+
       </>
       )}
 
       {part === "general" && (
       <>
-      <Section id="help" title="Help">
+      {/* Owner (31 Dec): the help number and the hold time, both shared by both forms (online payment is on each form's tab; Time to pay is gone). */}
+      <Section id="help" title="Help and hold time">
         <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button. Empty: the form hides the button." below={below("helpNumber")}>
           {bones ? (
             <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*320)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
@@ -504,41 +538,13 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             />
           )}
         </Row>
-      </Section>
-
-      {/* Batch 11 (design/batch-11-payments): online payment with Stripe. */}
-      <Section id="payment" title="Online payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
-        {draft.payKnown && online?.savedOn && !online.available && (
-          <p className={cn(NOTE_LINE, "mt-2 rounded-[calc(var(--radius)*1.1)] border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-amber-800 dark:text-amber-300")}>
-            <IconInfo className="size-4 flex-none" />
-            <span className="min-w-0">Stripe is not connected yet. The forms end with “Send request” until it is.</span>
-          </p>
-        )}
-        <Row label="Online payment" help="On: the forms ask for the deposit with Stripe. Off: they end with “Send request”." keepInline changed={ch("payOnline")} below={below("payOnline")}>
-          {draft.payKnown ? (
-            <Toggle label="Online payment" checked={draft.payOnline} onChange={(v) => set?.("payOnline", v)} changed={ch("payOnline")} bones={bones} />
-          ) : (
-            <LockedNote />
-          )}
-        </Row>
-        <Row
-          label="Default deposit"
-          help={`For products set to “Use the default”. Now: ${ruleText(ruleBody(draft.payRule))}.`}
-          changed={ch("payRule")}
-          below={below("payRule")}
-        >
-          {draft.payKnown && <PaymentRuleField id="pay-rule" value={draft.payRule} onChange={(v) => set?.("payRule", v)} changed={ch("payRule")} invalid={!!issues.payRule} bones={bones} />}
-        </Row>
         <Row
           label="Hold time"
-          help="How long both forms keep the spots and the price while the client pays online. Booking form: a new hold starts when they change the option, date, time or tickets. Transfer form: when they change the trip or the car. 5 to 60 minutes."
+          help="How long both forms keep the seats and the price for the client, and so how long the client has to pay. 5 to 60 minutes."
           changed={ch("holdMinutes")}
           below={below("holdMinutes")}
         >
           {(draft.payKnown && draft.holdKnown) || bones ? <NumberField id="hold-time" label="Hold time" unit="minutes" value={draft.holdMinutes} onChange={(v) => set?.("holdMinutes", v)} changed={ch("holdMinutes")} invalid={!!issues.holdMinutes} bones={bones} /> : <LockedNote />}
-        </Row>
-        <Row label="Time to pay (transfer form)" help="An unpaid transfer booking is cancelled after this time, and its seats are freed. 30 to 1440 minutes." changed={ch("timeToPay")} below={below("timeToPay")}>
-          {draft.payKnown && <NumberField id="time-to-pay" label="Time to pay" unit="minutes" value={draft.timeToPay} onChange={(v) => set?.("timeToPay", v)} changed={ch("timeToPay")} invalid={!!issues.timeToPay} bones={bones} />}
         </Row>
       </Section>
       </>
@@ -673,11 +679,14 @@ function TabsBone() {
 }
 
 export function FormSettingsLoader({ tabs }: { tabs?: ReactNode } = {}) {
+  // Owner (31 Dec): each tab loads with its own sections (?tab=booking / transfer); Forms and General: General's.
+  const tab = tabOf(useSearchParams().get("tab"));
+  if (tab === "transfer") return <TransferLoader tabs={tabs ?? <TabsBone />} />;
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
       {tabs ?? <TabsBone />}
-      <Body part="general" draft={toDraft(normalize(DEFAULTS))} bones />
+      <Body part={tab === "booking" ? "booking" : "general"} draft={toDraft(normalize(DEFAULTS))} bones />
     </div>
   );
 }

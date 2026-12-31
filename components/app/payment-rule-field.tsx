@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { DEPOSIT_CHOICES, type DepositType, type RuleDraft } from "@/lib/payment-rule";
 import { cn } from "@/lib/utils";
 
-// Batch 11: one control for a deposit rule (Form settings default, product, transfer form).
+// Batch 11: one control for a deposit rule (the booking form's default, a product, the transfer form).
 // Choices in a row (Use the default · No deposit · Amount · Percent), the value under it, then
 // "Allow full payment". Phones: the choices wrap, the box is full width.
 
@@ -26,7 +26,7 @@ export function PaymentRuleField({
   id: string;
   value: RuleDraft;
   onChange: (next: RuleDraft) => void;
-  /** Products and the transfer form: "Use the default" first. */
+  /** Booking products: "Use the default" first (the booking form's rule). */
   withDefault?: boolean;
   /** Under "Use the default": what the default is now (e.g. "30% now, or the full price"). */
   defaultNote?: string;

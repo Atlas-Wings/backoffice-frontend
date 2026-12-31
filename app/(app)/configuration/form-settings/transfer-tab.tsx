@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { announceFormActive, useFormActiveListener } from "./form-active";
 import { CarThumb } from "@/components/app/products/car-panel";
 import { NoticeField } from "./notice-field";
+import { FoldSection, type FoldState } from "./fold-section";
 import Link from "next/link";
 import * as Isx from "iconsax-react";
 import { RowMenu } from "@/components/app/config/kit";
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
-import { ruleOf, ruleText } from "@/lib/payment-rule";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Truncate } from "@/components/app/data-table/truncate";
 import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
@@ -27,7 +27,6 @@ import {
   TF_LIMITS,
   TRANSFER_PATH,
   TRANSFER_DEFAULTS,
-  TYPES,
   estimateKm,
   eur,
   legPrice,
@@ -47,7 +46,7 @@ import {
   type TransferType,
 } from "@/lib/transfer-settings";
 import { cn } from "@/lib/utils";
-import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
+import { BONE, NOTE_LINE, Row } from "../../settings/general/parts";
 import { TIMES } from "./parts";
 
 // Configuration › Form settings › Transfer form (design/transfer-form/SPEC.md §3, §5–6, api-contract.md (a),
@@ -61,21 +60,17 @@ export const TRANSFER_DESCRIPTION = "Settings for the booking form and the trans
 const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:border-amber-500/70 focus-visible:ring-amber-500/25";
 const px = (n: number) => `calc(var(--aw-px)*${n})`;
 
-/** `payDefault`: Form settings' default deposit rule, as text (the "Use the default" note). */
-type Loaded = { settings: TransferSettings; classes: VehicleClass[]; brands: Brand[]; payDefault: string | null };
+type Loaded = { settings: TransferSettings; classes: VehicleClass[]; brands: Brand[] };
 
 /** The last answer (this browser tab): the tab opens at once from it, then asks again. */
 let cache: Loaded | null = null;
 async function loadAll(): Promise<Loaded> {
-  const [settings, classes, brands, payDefault] = await Promise.all([
+  const [settings, classes, brands] = await Promise.all([
     api<unknown>(TRANSFER_PATH).then(normalizeTransfer),
     api<unknown>(PRODUCT_PATHS.classes).then((d) => toList<VehicleClass>(d)).catch(() => cache?.classes ?? []),
     api<unknown>(CONFIG_PATHS.brands).then((d) => toList<Brand>(d)).catch(() => cache?.brands ?? []),
-    api<{ payment?: { defaultRule?: unknown } }>("/config/form-settings")
-      .then((f) => (f.payment?.defaultRule ? ruleText(ruleOf(f.payment.defaultRule, "none")) : null))
-      .catch(() => cache?.payDefault ?? null),
   ]);
-  cache = { settings, classes, brands, payDefault };
+  cache = { settings, classes, brands };
   return cache;
 }
 /** Asked when the Form settings page opens, so the tab is ready when it is picked. */
@@ -120,6 +115,21 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   const [done, setDone] = useState(false);
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
+  /** Owner (31 Dec): every section starts closed. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (id: string) => setOpen((o) => { const next = new Set(o); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  /** A save with problems: open the first section that has one and go to its field. */
+  const reveal = (paths: string[]) => {
+    const id = firstSection(paths);
+    if (!id) return;
+    setOpen((o) => (o.has(id) ? o : new Set([...o, id])));
+    setTimeout(() => {
+      const sec = document.getElementById(`tf-sec-${id}`);
+      const field = sec?.querySelector<HTMLElement>("[aria-invalid=true]");
+      sec?.scrollIntoView({ behavior: "smooth", block: "start" });
+      field?.focus({ preventScroll: true });
+    }, 60);
+  };
 
   // The Forms table turned the transfer form on or off: the saved value follows (the checks of an open form use it).
   useFormActiveListener((key, on) => {
@@ -151,7 +161,10 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   async function save() {
     if (pending) return;
     setTried(true);
-    if (blocked) return;
+    if (blocked) {
+      reveal(Object.keys(issues));
+      return;
+    }
     setPending(true);
     setError(null);
     try {
@@ -186,6 +199,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
     } catch (err) {
       const { fields, other } = transferServerReasons(err, draft);
       setServer(fields);
+      reveal(Object.keys(fields));
       setError(Object.keys(fields).length || other.length ? `Fix the fields in red.${other.length ? ` ${other.join(", ")}` : ""}` : errorMessage(err));
     }
     setPending(false);
@@ -199,6 +213,12 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   }
 
   const shown = { ...server, ...(tried ? issues : {}) };
+  const fold: FoldState = {
+    open,
+    toggle,
+    changed: (id) => [...changes].some((k) => sectionOf(k) === id),
+    bad: (id) => Object.keys(shown).filter((k) => shown[k] && sectionOf(k) === id).length,
+  };
   return (
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={TRANSFER_TITLE} description={TRANSFER_DESCRIPTION} />
@@ -223,7 +243,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
           issues={shown}
           classes={classes}
           canBags={canBags}
-          payDefault={loaded.payDefault}
+          fold={fold}
           tryBox={<TryPrice d={draft} saved={savedDraft} changed={n > 0} classes={classes} brand={loaded.brands.find((b) => b.active)?.publicId ?? loaded.brands[0]?.publicId ?? null} />}
         />
       </fieldset>
@@ -275,19 +295,77 @@ type BodyProps = {
   issues?: Record<string, string>;
   classes: VehicleClass[];
   canBags?: boolean;
-  /** Form settings' default deposit rule, as text. */
-  payDefault?: string | null;
   /** "Try a price", at the end of Prices. */
   tryBox?: ReactNode;
+  /** Which sections are open, and what each closed one has to show. */
+  fold: FoldState;
   bones?: boolean;
 };
 
-const TYPE_ICON: Record<TransferType, typeof Isx.Airplane> = { airport: Isx.Airplane, cityToCity: Isx.Routing2, inCity: Isx.Building, golf: Isx.Flag };
+/** Owner (31 Dec): the sections of this tab, in page order; every field path belongs to one. Add a section here and in Body. */
+const SECTIONS = ["window", "places", "prices", "rules", "payment"] as const;
+type SectionId = (typeof SECTIONS)[number];
+const SECTION_OF: Record<string, SectionId> = {
+  minNoticeHours: "window",
+  minNoticeUnit: "window",
+  maxMonthsAhead: "window",
+  allDay: "window",
+  hoursFrom: "window",
+  hoursTo: "window",
+  airports: "places",
+  golfCourses: "places",
+  serviceArea: "places",
+  inCityMaxKm: "places",
+  prices: "prices",
+  bags: "prices",
+  roundingStep: "prices",
+  nightOn: "prices",
+  nightFrom: "prices",
+  nightTo: "prices",
+  nightType: "prices",
+  nightValue: "prices",
+  extras: "prices",
+  freeCancel: "rules",
+  flightRequired: "rules",
+  payOnline: "payment",
+  pay: "payment",
+};
+/** "airports.<key>.fee" → "places". */
+const sectionOf = (path: string): SectionId | undefined => SECTION_OF[path.split(".")[0]];
+/** The section of the first problem (page order). */
+const firstSection = (paths: string[]) => SECTIONS.find((id) => paths.some((p) => sectionOf(p) === id));
+
+// One short line under each section title (owner: what is inside, cut with … when long).
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+function windowLine(d: TransferDraft) {
+  const n = Number(d.minNoticeHours);
+  const unit = d.minNoticeUnit === "days" ? "day" : "hour";
+  const notice = d.minNoticeHours.trim() ? `Notice ${plural(n, unit)}` : "No notice";
+  return `${notice} · up to ${plural(Number(d.maxMonthsAhead) || 0, "month")} · ${d.allDay ? "24 hours" : `${d.hoursFrom}–${d.hoursTo}`}`;
+}
+function placesLine(d: TransferDraft) {
+  return `${plural(d.airports.length, "airport")} · ${plural(d.golfCourses.length, "golf course")} · ${plural(d.serviceArea.length, "area")}`;
+}
+function pricesLine(d: TransferDraft, classes: VehicleClass[]) {
+  const on = d.prices.filter((p) => p.active && classes.some((c) => c.id === p.vehicleClassId && c.active)).length;
+  const night = d.nightOn ? `night ${d.nightType === "percent" ? `+${d.nightValue}%` : `+€${d.nightValue}`}` : "no night extra";
+  const step = d.roundingStep < 1 ? `€${d.roundingStep.toFixed(2)}` : `€${d.roundingStep}`;
+  return `${plural(on, "car class", "car classes")} on · ${night} · ${plural(d.extras.length, "extra")} · rounded to ${step}`;
+}
+function rulesLine(d: TransferDraft) {
+  return d.freeCancel.trim() ? `Free cancellation until ${plural(Number(d.freeCancel), "hour")} before` : "No free cancellation";
+}
+function paymentLine(d: TransferDraft) {
+  const online = d.payOnlineKnown ? `online payment ${d.payOnline ? "on" : "off"}` : "online payment needs a server update";
+  const v = d.pay.value.trim();
+  const deposit = d.pay.type === "none" ? "no deposit" : d.pay.type === "fixed" ? `€${v || 0} deposit` : d.pay.type === "percent" ? `${v || 0}% deposit` : "default deposit";
+  return `€ · ${online} · ${deposit}`;
+}
 const STEP_OPTIONS: SelectOption[] = ROUNDING_STEPS.map((s) => ({ value: String(s), label: s < 1 ? `€${s.toFixed(2)}` : `€${s}` }));
 const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
 const LAST_TIME_OPTIONS: SelectOption[] = [...TIME_OPTIONS, { value: "23:59", label: "23:59" }];
 
-function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payDefault, tryBox, bones }: BodyProps) {
+function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryBox, fold, bones }: BodyProps) {
   const ch = (k: string) => changes.has(k);
   const chAny = (k: string) => [...changes].some((c) => c === k || c.startsWith(`${k}.`));
   const err = (...keys: string[]) => {
@@ -299,48 +377,11 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
     const k = Object.keys(issues).find((x) => x === prefix || x.startsWith(`${prefix}.`));
     return k ? <ErrorLine text={issues[k]} /> : undefined;
   };
-  const counts = `${d.airports.length} ${d.airports.length === 1 ? "airport" : "airports"} · ${d.golfCourses.length} ${d.golfCourses.length === 1 ? "golf course" : "golf courses"}`;
+  const counts = placesLine(d);
 
   return (
-    <>
-      <Section id="tf-general" title="General">
-        <Row label="Transfer types" help="Turn off a type to hide it from the form." changed={chAny("types")} below={<>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            {TYPES.map((t) => {
-              const Icon = TYPE_ICON[t.id];
-              const on = d.types[t.id];
-              return (
-                <label key={t.id} className={cn("flex min-w-0 cursor-pointer items-center gap-3 rounded-[calc(var(--radius)*1.1)] border px-3 py-2.5 transition-colors has-disabled:cursor-default", on ? "bg-background" : "bg-muted/40 text-muted-foreground", ch(`types.${t.id}`) && "border-amber-500/70 ring-3 ring-amber-500/15")}>
-                  <span className={cn("grid size-[calc(var(--aw-px)*32)] flex-none place-items-center rounded-[calc(var(--radius)*0.9)] bg-muted", bones && BONE)}>{!bones && <Icon size="18" variant="Linear" color="currentColor" />}</span>
-                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                    <b className="text-[calc(var(--aw-px)*13)] font-medium text-foreground">{t.name}</b>
-                    <small className="truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground">{t.help}</small>
-                  </span>
-                  <Toggle label={`${t.name} on`} checked={on} onChange={(v) => set?.({ types: { ...d.types, [t.id]: v } }, "types")} bones={bones} />
-                </label>
-              );
-            })}
-          </div>
-          {err("types")}
-        </>} />
-        <Row label="Round trip" help="The customer can book the way back in the same request." keepInline changed={ch("roundTrip")}>
-          <Toggle label="Round trip on" checked={d.roundTrip} onChange={(v) => set?.({ roundTrip: v })} changed={ch("roundTrip")} bones={bones} />
-        </Row>
-        <Row label="Round-trip discount" help="Taken off the two legs together. 0 = no discount." changed={ch("discount")} below={err("discount")}>
-          <Num id="tf-discount" label="Round-trip discount" unit="%" value={d.discount} onChange={(v) => set?.({ discount: v })} changed={ch("discount")} invalid={!!issues.discount} disabled={!d.roundTrip} bones={bones} w={110} />
-        </Row>
-        <Row label="Currency" help="Every transfer price is set and shown in euros.">
-          <span className="inline-flex items-center gap-[calc(var(--aw-px)*5)] text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
-            <Isx.Lock1 size="12" color="currentColor" />
-            EUR · €
-          </span>
-        </Row>
-        <Row label="Round prices to" help="Each leg and the total are rounded to this step." changed={ch("roundingStep")}>
-          <Sel id="tf-step" label="Round prices to" value={String(d.roundingStep)} options={STEP_OPTIONS} onChange={(v) => set?.({ roundingStep: Number(v) })} changed={ch("roundingStep")} bones={bones} w={120} />
-        </Row>
-      </Section>
-
-      <Section id="tf-window" title="Booking window">
+    <div className="border-t">
+      <FoldSection id="window" title="Booking window" summary={windowLine(d)} fold={fold} bones={bones}>
         <Row label="Minimum notice" help="How long before the pickup a customer can still book." changed={ch("minNoticeHours")} below={err("minNoticeHours")}>
           <NoticeField id="tf-notice" label="Minimum notice" value={d.minNoticeHours} unit={d.minNoticeUnit} onValue={(v) => set?.({ minNoticeHours: v })} onUnit={(u) => set?.({ minNoticeUnit: u })} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
         </Row>
@@ -359,9 +400,9 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
             )}
           </span>
         </Row>
-      </Section>
+      </FoldSection>
 
-      <Section id="tf-places" title="Places" aside={<span className="text-[calc(var(--aw-px)*11.5)] whitespace-nowrap text-muted-foreground max-md:hidden">{counts}</span>}>
+      <FoldSection id="places" title="Places" summary={counts} fold={fold} bones={bones}>
         <Row label="Airports" help="The airport list on the form. The fee is added to every leg from or to it." changed={chAny("airports")} below={<>
           <MiniTable
             cols={[["Airport", "minmax(calc(var(--aw-px)*180),1fr)"], ["Code", px(76)], ["Map pin", px(190)], ["Airport fee", px(112)], ["On", px(56)], ["", px(36)]]}
@@ -440,13 +481,16 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
         <Row label="“In the city” up to" help="Longer “In the city” trips are refused: the customer picks “City to city”." changed={ch("inCityMaxKm")} below={err("inCityMaxKm")}>
           <Num id="tf-incity" label="In the city up to" unit="km" value={d.inCityMaxKm} onChange={(v) => set?.({ inCityMaxKm: v })} changed={ch("inCityMaxKm")} invalid={!!issues.inCityMaxKm} bones={bones} />
         </Row>
-      </Section>
+      </FoldSection>
 
-      <Section id="tf-prices" title="Prices" aside={<span className="truncate text-[calc(var(--aw-px)*11.5)] text-muted-foreground max-md:hidden">price = max(minimum, base + km × per km) + night + airport fee + extras</span>}>
-        <Row label="Price per car class" help="Car classes, photos and Max people come from Products › Vehicle classes. Here: max bags and the fares, in euros. Off = not offered." changed={chAny("prices") || chAny("bags")} below={<>
+      <FoldSection id="prices" title="Prices" summary={pricesLine(d, classes)} fold={fold} bones={bones}>
+        <Row label="Price per car class" help="Car classes, photos and Max people come from Products › Vehicle classes. Here: max bags and the fares, in euros. Off = not offered. A leg: max(minimum, base + km × per km) + night + airport fee; extras once per request." changed={chAny("prices") || chAny("bags")} below={<>
           <PriceTable d={d} set={set} ch={ch} issues={issues} classes={classes} canBags={canBags} bones={bones} />
           {tableErr("prices") ?? tableErr("bags")}
         </>} />
+        <Row label="Round prices to" help="Each leg and the total are rounded to this step." changed={ch("roundingStep")}>
+          <Sel id="tf-step" label="Round prices to" value={String(d.roundingStep)} options={STEP_OPTIONS} onChange={(v) => set?.({ roundingStep: Number(v) })} changed={ch("roundingStep")} bones={bones} w={120} />
+        </Row>
         <Row label="Night extra" help="Added to a leg when its pickup is in these hours." changed={["nightOn", "nightFrom", "nightTo", "nightType", "nightValue"].some(ch)} below={err("nightValue", "nightTo")}>
           <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:w-full">
             <Toggle label="Night extra on" checked={d.nightOn} onChange={(v) => set?.({ nightOn: v })} changed={ch("nightOn")} bones={bones} />
@@ -484,9 +528,9 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
           {tableErr("extras")}
         </>} />
         {bones ? <Row label="Try a price" help="Check your fares before you save." below={<span className={cn(BONE, "block h-[calc(var(--aw-px)*96)] w-full rounded-[calc(var(--radius)*1.1)]")} />} /> : tryBox}
-      </Section>
+      </FoldSection>
 
-      <Section id="tf-rules" title="Rules">
+      <FoldSection id="rules" title="Rules" summary={rulesLine(d)} fold={fold} bones={bones}>
         <Row label="Free cancellation" help="Shown on the form and in the summary. Empty = no free cancellation." changed={ch("freeCancel")} below={err("freeCancel")}>
           <span className="flex items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:w-full">
             <span>Until</span>
@@ -494,11 +538,25 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, payD
             <span>before</span>
           </span>
         </Row>
-        <Row label="Deposit" help={`What the customer pays online with Stripe. Online payment must be on in General settings.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
-          <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault defaultNote={payDefault ?? undefined} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
+      </FoldSection>
+
+      {/* Owner (31 Dec): the transfer form's own online payment (the same rows as on the Booking form tab), with the currency. */}
+      <FoldSection id="payment" title="Currency and payment" summary={paymentLine(d)} fold={fold} bones={bones}>
+        <Row label="Currency" help="Every transfer price is set and shown in euros.">
+          <span className="inline-flex items-center gap-[calc(var(--aw-px)*5)] text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
+            <Isx.Lock1 size="12" color="currentColor" />
+            EUR · €
+          </span>
         </Row>
-      </Section>
-    </>
+        <Row label="Online payment" help="On: the transfer form asks for the deposit with Stripe. Off: it ends with “Send request”." keepInline changed={ch("payOnline")} below={err("payOnline")}>
+          {d.payOnlineKnown || bones ? <Toggle label="Online payment" checked={d.payOnline} onChange={(v) => set?.({ payOnline: v })} changed={ch("payOnline")} bones={bones} /> : <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Needs a server update.</span>}
+        </Row>
+        <Row label="Deposit" help={`What the customer pays online when booking a transfer.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
+          {/* "Use the default" is gone; an old saved "default" still shows it until another choice is picked. */}
+          <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault={d.pay.type === "default"} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
+        </Row>
+      </FoldSection>
+    </div>
   );
 }
 
@@ -856,15 +914,16 @@ function MiniTable({ cols, rows, add, empty, bones }: { cols: [string, string][]
 }
 
 /** The tab's loader: the same header, note, sections, rows and tables; every control is a bone. */
+/** Owner (31 Dec): the skeleton is the closed state, every section head at its exact size. */
+const CLOSED: FoldState = { open: new Set(), toggle: () => {}, changed: () => false, bad: () => 0 };
+
 export function TransferLoader({ tabs }: { tabs?: ReactNode }) {
-  const d = toTransferDraft(TRANSFER_DEFAULTS);
-  const classes = [1, 2, 3, 4].map((i) => ({ id: `bone-${i}`, name: ["Sedan", "Premium sedan", "Van", "Minibus"][i - 1], description: "Mercedes or similar", displayOrder: i, active: true, capacity: 3 }) as VehicleClass);
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading transfer settings">
       <PageHeader title={TRANSFER_TITLE} description={TRANSFER_DESCRIPTION} />
       {tabs}
-      <div className="pointer-events-none select-none [&_b]:text-transparent [&_h2]:text-foreground [&_small]:text-transparent">
-        <Body d={{ ...d, golfCourses: [{ key: "g1", name: "", pin: "", active: true }, { key: "g2", name: "", pin: "", active: true }], extras: [{ key: "x1", name: "", price: "", maxQuantity: "", active: true }, { key: "x2", name: "", price: "", maxQuantity: "", active: true }] }} classes={classes} bones />
+      <div className="pointer-events-none select-none">
+        <Body d={toTransferDraft(TRANSFER_DEFAULTS)} classes={[]} fold={CLOSED} bones />
       </div>
     </div>
   );

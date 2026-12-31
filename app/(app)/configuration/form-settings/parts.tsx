@@ -33,13 +33,13 @@ export type FormSettings = {
   payment: {
     onlineEnabled: boolean;
     defaultRule: PaymentRule;
-    /** Batch 16: the transfer form only (the booking form uses holdMinutes). */
-    timeToPayMinutes: number;
-    /** Batch 16 (spot-hold-contract): booking form hold = its time to pay. null = the server has no key yet. */
+    /** Batch 16 (spot-hold-contract): the hold on both forms = their time to pay. null = the server has no key yet. Owner (31 Dec): timeToPayMinutes is not read or sent any more (left out = kept). */
     holdMinutes: number | null;
   } | null;
   /** Batch 16c: the look of both public forms. null = the server has no appearance yet (the rows are locked). */
   appearance: Appearance | null;
+  /** Owner (31 Dec): the booking form's price summary shows the flag of the chosen guide language. null = the server has no key yet (on, nothing is sent). */
+  guideFlagOnReceipt: boolean | null;
   /** Read-only: onlineEnabled AND Stripe is set up on the server. */
   onlinePaymentAvailable: boolean;
   updatedAt: string | null;
@@ -49,7 +49,7 @@ export type FormSettings = {
 /** Batch 16c (backend 79de911): accent "#rrggbb" (saved lower case), size 50 to 150 (%) in steps of 5, font id. Left out on PUT = kept. */
 /**
  * `header`, `corners`, `background`: null = the server has no such key yet (that row is locked, nothing is sent).
- * `background` "default" = the server's null: each form keeps its own look (booking white, transfer warm).
+ * `background` "default" = the server's null: both forms are white (since 26 Dec).
  */
 export type Appearance = { accent: string; accentText: AccentText; size: FormSize; font: FormFont; header: FormHeader | null; corners: FormCorners | null; background: FormBackground | null };
 /** Owner (batch 16c): the corners of cards, chips and buttons on both forms. */
@@ -61,7 +61,7 @@ export const CORNERS = [
 export type FormCorners = (typeof CORNERS)[number]["value"];
 /** Owner (batch 16c): the page behind the form. `hex`: the swatch (the light look). */
 export const BACKGROUNDS = [
-  { value: "default", label: "Default", hex: "linear-gradient(135deg, #ffffff 50%, #f8f4ec 50%)", hint: "Booking form white, transfer form warm" },
+  { value: "default", label: "Default", hex: "#ffffff", hint: "White" },
   { value: "white", label: "White", hex: "#ffffff" },
   { value: "warm", label: "Warm", hex: "#f8f4ec" },
   { value: "grey", label: "Light grey", hex: "#f2f3f5" },
@@ -121,8 +121,9 @@ export const DEFAULTS: Omit<FormSettings, "updatedAt" | "updatedBy" | "onlinePay
   tickets: { maxPerBooking: 15, infantsCountTowardMax: true },
   contact: { languages: ["en", "fr", "ar", "es"] },
   help: { whatsappNumber: null },
-  payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, timeToPayMinutes: 30, holdMinutes: 15 },
+  payment: { onlineEnabled: false, defaultRule: { depositType: "none", depositValue: null, allowFullPayment: true }, holdMinutes: 15 },
   appearance: { accent: "#008768", accentText: "white", size: 90, font: "jakarta", header: "logo_name", corners: "soft", background: "default" },
+  guideFlagOnReceipt: true,
 };
 
 // ---------- limits and choices (the backend checks the same) ----------
@@ -131,7 +132,6 @@ export const LIMITS = {
   minNoticeHours: [0, 720],
   maxMonthsAhead: [1, 24],
   maxPerBooking: [1, 50],
-  timeToPayMinutes: [30, 1440],
   holdMinutes: [5, 60],
 } as const;
 export const STEPS = [15, 30, 60] as const;
@@ -170,7 +170,6 @@ export type Draft = {
   payKnown: boolean;
   payOnline: boolean;
   payRule: RuleDraft;
-  timeToPay: string;
   /** Batch 16: false = the server has no holdMinutes yet (the row is locked, nothing is sent). */
   holdKnown: boolean;
   holdMinutes: string;
@@ -188,6 +187,9 @@ export type Draft = {
   corners: FormCorners;
   backgroundKnown: boolean;
   background: FormBackground;
+  /** Owner (31 Dec): false = the server sends no guideFlagOnReceipt yet (the switch shows on, nothing is sent). */
+  guideFlagKnown: boolean;
+  guideFlag: boolean;
 };
 export type DraftKey = keyof Draft;
 
@@ -208,7 +210,6 @@ export function normalize(raw: unknown): FormSettings {
         ? {
             onlineEnabled: Boolean(r.payment.onlineEnabled),
             defaultRule: ruleOf(r.payment.defaultRule, "none"),
-            timeToPayMinutes: typeof r.payment.timeToPayMinutes === "number" ? r.payment.timeToPayMinutes : 30,
             holdMinutes: typeof r.payment.holdMinutes === "number" ? r.payment.holdMinutes : null,
           }
         : null,
@@ -225,6 +226,7 @@ export function normalize(raw: unknown): FormSettings {
             background: !("background" in r.appearance) ? null : BACKGROUNDS.some((b) => b.value === r.appearance.background && b.value !== "default") ? r.appearance.background : "default",
           }
         : null,
+    guideFlagOnReceipt: typeof r.guideFlagOnReceipt === "boolean" ? r.guideFlagOnReceipt : null,
     onlinePaymentAvailable: Boolean(r.onlinePaymentAvailable),
     updatedAt: r.updatedAt ?? null,
     updatedBy: r.updatedBy ?? null,
@@ -248,7 +250,6 @@ export function toDraft(s: FormSettings): Draft {
     payKnown: s.payment !== null,
     payOnline: s.payment?.onlineEnabled ?? false,
     payRule: ruleDraft(s.payment?.defaultRule ?? DEFAULTS.payment!.defaultRule),
-    timeToPay: String(s.payment?.timeToPayMinutes ?? 30),
     holdKnown: typeof s.payment?.holdMinutes === "number",
     holdMinutes: String(s.payment?.holdMinutes ?? 15),
     appKnown: s.appearance !== null,
@@ -262,6 +263,8 @@ export function toDraft(s: FormSettings): Draft {
     corners: s.appearance?.corners ?? DEFAULTS.appearance!.corners!,
     backgroundKnown: !!s.appearance?.background,
     background: s.appearance?.background ?? DEFAULTS.appearance!.background!,
+    guideFlagKnown: s.guideFlagOnReceipt !== null,
+    guideFlag: s.guideFlagOnReceipt ?? true,
   };
 }
 
@@ -288,7 +291,7 @@ export function toBody(d: Draft) {
     contact: { languages: d.languages, allowPasteConfirmEmail: false },
     help: { whatsappNumber: helpE164(d) ?? null },
     ...(d.payKnown
-      ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), timeToPayMinutes: Number(d.timeToPay), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } }
+      ? { payment: { onlineEnabled: d.payOnline, defaultRule: ruleBody(d.payRule), ...(d.holdKnown ? { holdMinutes: Number(d.holdMinutes) } : {}) } }
       : {}),
     ...(d.appKnown
       ? {
@@ -303,13 +306,14 @@ export function toBody(d: Draft) {
           },
         }
       : {}),
+    ...(d.guideFlagKnown ? { guideFlagOnReceipt: d.guideFlag } : {}),
   };
 }
 
 /** The fields that differ from the saved settings (the help number counts as one). */
 export function changedKeys(d: Draft, saved: Draft): DraftKey[] {
   const keys: DraftKey[] = (Object.keys(d) as DraftKey[]).filter(
-    (k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "cornersKnown", "backgroundKnown", "payRule", "minNoticeHours", "minNoticeUnit"].includes(k)
+    (k) => !["helpCountry", "helpNumber", "payKnown", "holdKnown", "appKnown", "headerKnown", "cornersKnown", "backgroundKnown", "guideFlagKnown", "payRule", "minNoticeHours", "minNoticeUnit"].includes(k)
   );
   const out = keys.filter((k) => JSON.stringify(d[k]) !== JSON.stringify(saved[k]));
   // Minimum notice: the same number of hours is no change (24 hours = 1 day).
@@ -337,9 +341,6 @@ export function problems(d: Draft): Partial<Record<DraftKey, string>> {
   if (d.firstSlot >= d.lastSlot) p.lastSlot = "The last time must be after the first time.";
   if (d.languages.length === 0) p.languages = "Turn on at least 1 language.";
   if (d.payKnown) {
-    const n = whole(d.timeToPay);
-    const [lo, hi] = LIMITS.timeToPayMinutes;
-    if (!(n >= lo && n <= hi)) p.timeToPay = `Enter a whole number from ${lo} to ${hi} minutes.`;
     if (d.holdKnown) {
       const h = whole(d.holdMinutes);
       const [hlo, hhi] = LIMITS.holdMinutes;

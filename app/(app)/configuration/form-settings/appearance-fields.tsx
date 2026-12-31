@@ -11,6 +11,7 @@ import { useWorkspaceIcon } from "@/components/app/workspace-icon";
 import { WORKSPACE_PATH, safeFaviconUrl } from "@/lib/favicon";
 import { cn } from "@/lib/utils";
 import { BONE } from "../../settings/general/parts";
+import { Flag } from "./flag";
 import { ACCENTS, ACCENT_TEXTS, FORM_FONTS, SIZE, isHex, type AccentText, type FormBackground, type FormCorners, type FormFont, type FormHeader } from "./parts";
 
 // Batch 16c: Configuration › Form settings › Appearance (both public forms).
@@ -325,6 +326,7 @@ export function FormPreview({
   header = "logo_name",
   corners = "soft",
   background = "white",
+  guideFlag = true,
   bones,
 }: {
   accent: string;
@@ -335,9 +337,11 @@ export function FormPreview({
   header?: FormHeader;
   corners?: FormCorners;
   background?: FormBackground;
+  /** Owner (31 Dec): the flag of the guide language next to the guide (General settings › Languages). */
+  guideFlag?: boolean;
   bones?: boolean;
 }) {
-  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*307)] rounded-xl")} />;
+  if (bones) return <span className={cn(BONE, "block h-[calc(var(--aw-px)*323)] rounded-xl")} />;
   const color = isHex(accent) ? accent : ACCENTS[0].hex;
   const style = {
     "--fa": color,
@@ -372,6 +376,11 @@ export function FormPreview({
           <div className="flex flex-1 flex-col rounded-(--rb) bg-muted/60 px-[0.95em] py-[0.8em] ring-1 ring-border">
             <p className="font-semibold">Guided group tour + lunch</p>
             <p className="text-[0.85em] text-muted-foreground">Sat 12 Jul · 09:00 · Group tour</p>
+            <p className="flex items-center gap-[0.4em] text-[0.85em] text-muted-foreground">
+              Guide:
+              {guideFlag && <Flag iso="GB" className="h-[0.8em] w-[1.2em] rounded-[0.15em]" />}
+              English
+            </p>
             <div className="mt-[0.7em] flex flex-col gap-[0.3em] text-[0.92em]">
               <span className={line}>
                 <span className="text-muted-foreground">2 × Adult</span>

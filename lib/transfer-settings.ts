@@ -34,9 +34,7 @@ export type TransferSettings = {
   general: {
     active: boolean;
     offMessage: string;
-    types: Record<TransferType, boolean>;
-    roundTrip: boolean;
-    roundTripDiscountPercent: number;
+    /** Owner (31 Dec): no transfer types, round trip or round-trip discount here any more (the four types are always on; each product has its own round trip). Not read, not sent. */
     roundingStep: number;
   };
   window: { minNoticeHours: number; maxMonthsAhead: number; serviceHours: { from: string; to: string } };
@@ -44,8 +42,12 @@ export type TransferSettings = {
   prices: PriceRow[];
   night: { enabled: boolean; from: string; to: string; type: "percent" | "fixed"; value: number };
   extras: Extra[];
-  /** Batch 11: `payment` = the deposit rule ("default" = Form settings › Online payment's default). */
-  rules: { flightRequiredForAirportPickup: boolean; freeCancellationHours: number | null; payment: PaymentRule };
+  /**
+   * Owner (31 Dec, payment-per-form API): the transfer form's OWN online payment switch and deposit rule
+   * (none / fixed / percent; "default" is refused now). `onlineEnabled` null = an older server without the key
+   * (the switch is locked, nothing is sent).
+   */
+  rules: { flightRequiredForAirportPickup: boolean; freeCancellationHours: number | null; onlineEnabled: boolean | null; payment: PaymentRule };
   texts: { intro: string; infoBox: string; thankYou: string; termsLegalPageId: string | null; trustLine: string };
 };
 
@@ -55,9 +57,6 @@ export const TRANSFER_DEFAULTS: TransferSettings = {
   general: {
     active: false,
     offMessage: "Transfers are paused for now. Write to us on WhatsApp and we will help you.",
-    types: { airport: true, cityToCity: true, inCity: true, golf: true },
-    roundTrip: true,
-    roundTripDiscountPercent: 0,
     roundingStep: 1,
   },
   window: { minNoticeHours: 6, maxMonthsAhead: 12, serviceHours: { from: "00:00", to: "23:59" } },
@@ -73,14 +72,13 @@ export const TRANSFER_DEFAULTS: TransferSettings = {
   prices: [],
   night: { enabled: false, from: "22:00", to: "06:00", type: "percent", value: 20 },
   extras: [],
-  rules: { flightRequiredForAirportPickup: true, freeCancellationHours: 24, payment: { depositType: "default", depositValue: null, allowFullPayment: true } },
+  rules: { flightRequiredForAirportPickup: true, freeCancellationHours: 24, onlineEnabled: false, payment: { depositType: "none", depositValue: null, allowFullPayment: true } },
   texts: { intro: "", infoBox: "", thankYou: "", termsLegalPageId: null, trustLine: TRUST_LINE_DEFAULT },
 };
 
 // ---------- limits (the backend checks the same) ----------
 
 export const TF_LIMITS = {
-  discount: [0, 50],
   minNoticeHours: [0, 720],
   maxMonthsAhead: [1, 24],
   inCityMaxKm: [1, 200],
@@ -122,9 +120,6 @@ export function normalizeTransfer(raw: unknown): TransferSettings {
     general: {
       active: Boolean(g.active ?? d.general.active),
       offMessage: str(g.offMessage, d.general.offMessage),
-      types: { ...d.general.types, ...(g.types ?? {}) },
-      roundTrip: Boolean(g.roundTrip ?? d.general.roundTrip),
-      roundTripDiscountPercent: num(g.roundTripDiscountPercent, 0),
       roundingStep: num(g.roundingStep, 1),
     },
     window: {
@@ -144,7 +139,8 @@ export function normalizeTransfer(raw: unknown): TransferSettings {
     rules: {
       flightRequiredForAirportPickup: r.rules?.flightRequiredForAirportPickup !== false,
       freeCancellationHours: r.rules && "freeCancellationHours" in r.rules ? (r.rules.freeCancellationHours ?? null) : 24,
-      payment: ruleOf(r.rules?.payment, "default"),
+      onlineEnabled: typeof r.rules?.onlineEnabled === "boolean" ? r.rules.onlineEnabled : null,
+      payment: ruleOf(r.rules?.payment, "none"),
     },
     texts,
   };
@@ -165,9 +161,6 @@ export type DExtra = { key: string; id?: string; name: string; price: string; ma
 
 /** Owner (30 Dec): the on/off, the off message and the texts are not edited on the Transfer form tab; a save sends back what the server holds. */
 export type TransferDraft = {
-  types: Record<TransferType, boolean>;
-  roundTrip: boolean;
-  discount: string;
   roundingStep: number;
   /** In the unit shown (hours or days); saved as hours. */
   minNoticeHours: string;
@@ -191,7 +184,10 @@ export type TransferDraft = {
   flightRequired: boolean;
   /** "" = no free cancellation. */
   freeCancel: string;
-  /** Batch 11: the deposit rule. */
+  /** Owner (31 Dec): the transfer form's own online payment switch (false Known = older server: locked, not sent). */
+  payOnlineKnown: boolean;
+  payOnline: boolean;
+  /** Batch 11: the deposit rule (the transfer form's own since 31 Dec). */
   pay: RuleDraft;
   /** Max bags per vehicle class id (Vehicle classes API, 0..60, empty = no limit), as typed. */
   bags: Record<string, string>;
@@ -205,9 +201,6 @@ const ALL_DAY = (from: string, to: string) => from === "00:00" && to === "23:59"
 export function toTransferDraft(s: TransferSettings, bags: Record<string, number | null> = {}): TransferDraft {
   const hours = s.window.serviceHours;
   return {
-    types: { ...s.general.types },
-    roundTrip: s.general.roundTrip,
-    discount: String(s.general.roundTripDiscountPercent),
     roundingStep: s.general.roundingStep,
     minNoticeHours: noticeFromHours(s.window.minNoticeHours).value,
     minNoticeUnit: noticeFromHours(s.window.minNoticeHours).unit,
@@ -228,6 +221,8 @@ export function toTransferDraft(s: TransferSettings, bags: Record<string, number
     extras: s.extras.map((x, i) => ({ key: x.id ?? `extra-${i}`, id: x.id, name: x.name, price: money(x.price), maxQuantity: String(x.maxQuantity), active: x.active })),
     flightRequired: s.rules.flightRequiredForAirportPickup,
     freeCancel: s.rules.freeCancellationHours == null ? "" : String(s.rules.freeCancellationHours),
+    payOnlineKnown: s.rules.onlineEnabled !== null,
+    payOnline: s.rules.onlineEnabled ?? false,
     pay: ruleDraft(s.rules.payment),
     bags: Object.fromEntries(Object.entries(bags).map(([id, n]) => [id, n == null ? "" : String(n)])),
   };
@@ -255,7 +250,7 @@ export function toTransferBody(d: TransferDraft, held: TransferSettings) {
   const texts = held.texts;
   return {
     version: TRANSFER_VERSION,
-    general: { active: held.general.active, offMessage: held.general.offMessage, types: d.types, roundTrip: d.roundTrip, roundTripDiscountPercent: Number(d.discount), roundingStep: d.roundingStep },
+    general: { active: held.general.active, offMessage: held.general.offMessage, roundingStep: d.roundingStep },
     window: {
       minNoticeHours: noticeHours(d.minNoticeHours, d.minNoticeUnit),
       maxMonthsAhead: Number(d.maxMonthsAhead),
@@ -270,14 +265,14 @@ export function toTransferBody(d: TransferDraft, held: TransferSettings) {
     prices: d.prices.map((p) => ({ vehicleClassId: p.vehicleClassId, baseFare: moneyOf(p.baseFare), perKm: moneyOf(p.perKm), minimumFare: moneyOf(p.minimumFare), active: p.active })),
     night: { enabled: d.nightOn, from: d.nightFrom, to: d.nightTo, type: d.nightType, value: moneyOf(d.nightValue) },
     extras: d.extras.map((x) => ({ ...(x.id ? { id: x.id } : {}), name: x.name.trim(), price: moneyOf(x.price), maxQuantity: Number(x.maxQuantity), active: x.active })),
-    rules: { flightRequiredForAirportPickup: d.flightRequired, freeCancellationHours: d.freeCancel.trim() ? Number(d.freeCancel) : null, payment: ruleBody(d.pay) },
+    rules: { flightRequiredForAirportPickup: d.flightRequired, freeCancellationHours: d.freeCancel.trim() ? Number(d.freeCancel) : null, ...(d.payOnlineKnown ? { onlineEnabled: d.payOnline } : {}), payment: ruleBody(d.pay) },
     texts,
   };
 }
 
 // ---------- changes ----------
 
-/** Field paths that differ from the saved draft: "discount", "airports.<key>.fee", "airports.<key>" (added / removed). */
+/** Field paths that differ from the saved draft: "nightValue", "airports.<key>.fee", "airports.<key>" (added / removed). */
 export function transferChanges(d: TransferDraft, saved: TransferDraft): Set<string> {
   const out = new Set<string>();
   for (const k of Object.keys(d) as TKey[]) {
@@ -294,7 +289,7 @@ export function transferChanges(d: TransferDraft, saved: TransferDraft): Set<str
       for (const o of old) if (!rows.some((r) => r.key === o.key)) out.add(`${k}.${o.key}`);
     } else if (k === "pay") {
       if (ruleKey(d.pay) !== ruleKey(saved.pay)) out.add(k);
-    } else if (k === "bags" || k === "types") {
+    } else if (k === "bags") {
       const x = a as Record<string, unknown>;
       const y = b as Record<string, unknown>;
       for (const id of new Set([...Object.keys(x), ...Object.keys(y)])) if ((x[id] ?? "") !== (y[id] ?? "")) out.add(`${k}.${id}`);
@@ -325,7 +320,6 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     const n = moneyOf(v);
     if (!(n >= 0 && n <= max)) p[path] = `Enter an amount from 0 to ${max} euros, 2 decimals at most.`;
   };
-  whole("discount", d.discount, TF_LIMITS.discount, "%");
   const notice = noticeProblem(d.minNoticeHours, d.minNoticeUnit);
   if (notice) p.minNoticeHours = notice;
   whole("maxMonthsAhead", d.maxMonthsAhead, TF_LIMITS.maxMonthsAhead, "months");
@@ -376,11 +370,10 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
     cash(`${at}.price`, x.price);
     whole(`${at}.maxQuantity`, x.maxQuantity, TF_LIMITS.maxQuantity, "");
   }
-  const pay = ruleProblem(d.pay);
+  const pay = d.pay.type === "default" && d.payOnlineKnown ? "Pick No deposit, Amount or Percent." : ruleProblem(d.pay);
   if (pay) p.pay = pay;
   if (d.freeCancel.trim()) whole("freeCancel", d.freeCancel, TF_LIMITS.freeCancellationHours, "hours, or leave it empty");
   if (active) {
-    if (!Object.values(d.types).some(Boolean)) p.types = "Turn on at least 1 transfer type, or turn the form off in the Forms tab.";
     if (!d.prices.some((r) => r.active && offered(r.vehicleClassId))) p.prices = "Turn on at least 1 car class with fares, or turn the form off in the Forms tab.";
   }
   return p;
@@ -389,8 +382,6 @@ export function transferProblems(d: TransferDraft, offered: (classId: string) =>
 // ---------- server reasons ----------
 
 const SECTION_PATHS: Record<string, string> = {
-  "general.types": "types",
-  "general.roundTripDiscountPercent": "discount",
   "window.minNoticeHours": "minNoticeHours",
   "window.maxMonthsAhead": "maxMonthsAhead",
   "window.serviceHours": "hoursTo",
@@ -399,6 +390,7 @@ const SECTION_PATHS: Record<string, string> = {
   "night.value": "nightValue",
   "night.to": "nightTo",
   "rules.freeCancellationHours": "freeCancel",
+  "rules.onlineEnabled": "payOnline",
   "rules.payment": "pay",
   "rules.payment.depositType": "pay",
   "rules.payment.depositValue": "pay",
@@ -438,10 +430,6 @@ export function transferServerReasons(err: unknown, d: TransferDraft): { fields:
     // Turning the form on (backend 6db8335, "general.active: …"): each reason goes to its own section.
     if (path === "general.active" && /service area/i.test(text)) {
       fields.serviceArea = text;
-      continue;
-    }
-    if (path === "general.active" && /\btype\b/i.test(text)) {
-      fields.types = text;
       continue;
     }
     if (path === "general.active" && /price/i.test(text)) {
