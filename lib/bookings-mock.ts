@@ -925,7 +925,8 @@ export async function save(id: string | null, input: BookingInput): Promise<Book
   log(made, "BOOKING_CREATED", null, { source: "MANUAL", status: made.status });
   if (qp.customTotal != null) log(made, "BOOKING_PRICE_SET", { total: qp.computedTotal }, { total: qp.customTotal, deposit: qp.customDeposit ?? null, computedTotal: qp.computedTotal });
   DB.unshift(made);
-  return out(made);
+  // Owner 2026-12-31: the create answer says which address the client email went to (null = none, nothing sent).
+  return { ...out(made), customerEmail: made.customer.email?.trim() || null } as Booking;
 }
 
 export async function confirm(id: string): Promise<Booking> {

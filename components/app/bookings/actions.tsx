@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { ApiError, errorMessage } from "@/lib/api";
 import { bookingsApi, eur, type Booking, type Named, type PayMethod, type PaymentStatus } from "@/lib/bookings";
@@ -28,6 +28,16 @@ function paymentError(err: unknown): string {
  * phone page: confirm, assign, payment, done, cancel, copy. `onChanged` gets the
  * saved booking, so the page updates the row and the panel at once.
  */
+/** The sessionStorage key of the line the New booking page leaves for the next page (one toast, then gone). */
+export const CREATED_FLASH = "aw-booking-created";
+/** The toast after a manual create (owner 2026-12-31): the client's email goes out by itself when there is one. Only
+ *  when the server says which address it used (`customerEmail`); an older server: no toast, as before. */
+export function createdLine(saved: unknown): string | null {
+  if (!saved || typeof saved !== "object" || !("customerEmail" in saved)) return null;
+  const email = (saved as { customerEmail?: unknown }).customerEmail;
+  return typeof email === "string" && email.trim() ? "Booking created. Email sent to the client." : "Booking created. No email address, so nothing was sent.";
+}
+
 export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasses: Named[] = []) {
   const [assign, setAssign] = useState<Booking | null>(null);
   const [cancel, setCancel] = useState<Booking | null>(null);
@@ -36,6 +46,19 @@ export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasse
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
   const say = useCallback((text: ReactNode) => setToast({ id: ++seq.current, text }), []);
+  // Owner 2026-12-31: the New booking page leaves its "Booking created. Email sent…" line here; shown once.
+  useEffect(() => {
+    let text: string | null = null;
+    try {
+      text = window.sessionStorage.getItem(CREATED_FLASH);
+      if (text) window.sessionStorage.removeItem(CREATED_FLASH);
+    } catch {
+      text = null;
+    }
+    if (!text) return;
+    const t = setTimeout(() => say(text), 0);
+    return () => clearTimeout(t);
+  }, [say]);
 
   const run = async (p: Promise<Booking>, text: (b: Booking) => string, fail: (err: unknown) => string = errorMessage) => {
     try {

@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { IconAdd, IconAddedBy, IconBack, IconCalendarB, IconInfo, IconMinus, IconNextM, IconPin, IconPrevM, IconWarn, Thumb, tripDayLong } from "./parts";
 import { PhoneInput, splitPhone, toE164 } from "./phone-input";
 import { Textarea } from "@/components/app/textarea";
+import { CREATED_FLASH, createdLine } from "./actions";
 
 /**
  * Pick one guide (design/multiple-guides): "No guide" first when none is included; else the first included guide is
@@ -789,6 +790,14 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
     setPending(true);
     try {
       const saved = await bookingsApi.save(orig?.id ?? null, toInput(d, prod));
+      // A new booking: the next page says whether the client's email went out (owner 2026-12-31).
+      const line = orig ? null : createdLine(saved);
+      if (line)
+        try {
+          window.sessionStorage.setItem(CREATED_FLASH, line);
+        } catch {
+          // No storage (private mode): no toast, the booking is saved anyway.
+        }
       router.push(phone ? `/bookings/${saved.id}` : `/bookings?open=${saved.id}`);
     } catch (err) {
       setPending(false);
@@ -1306,7 +1315,7 @@ export function BookingEditor({ bookingId, me }: { bookingId?: string; me: strin
                 />
               </Field>
             </div>
-            <Field id="nb-email" label="Email" optional error={errors.email}>
+            <Field id="nb-email" label="Email" optional error={errors.email} hint={orig ? undefined : d.email.trim() ? "We send the booking to this address when you save." : "No email: the client gets nothing."}>
               <Input id="nb-email" type="email" value={d.email} onChange={(e) => set({ email: e.target.value })} maxLength={254} placeholder="name@example.com" autoComplete="off" aria-invalid={Boolean(errors.email) || undefined} className={FIELD} />
             </Field>
           </Card>
