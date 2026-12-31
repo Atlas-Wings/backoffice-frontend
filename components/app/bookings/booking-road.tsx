@@ -10,8 +10,8 @@ import type { RoadPoint } from "./road-map";
 
 // The road map of a transfer booking (owner 2026-12-31, version A of design/today-2026-12-31/booking-road-map): a wide
 // map right under Pickup and Drop-off, lined up with the values, pins A and B, then "7.8 km · about 12 min by road"
-// and "Open in Google Maps". No box around it. The road: the booking's transfer.geometry; a booking from before the
-// roads were kept asks /api/routing/preview with its two points. Never a straight line: loading = the pins and
+// and "Open in Google Maps". No box around it. The road: the booking's transfer.geometry; a booking without one (from before the
+// roads were kept, or the road service was busy) asks /api/routing/preview with its two points. Never a straight line: loading = the pins and
 // "Finding the road…", one automatic retry, then "Road not found". No points stored = no map at all.
 
 /** Same height on every screen; the skeleton uses it too. */
@@ -28,7 +28,7 @@ const point = (v: unknown): RoadPoint | null => {
 };
 
 /** The road of a transfer booking: null = no points stored (no map). geometry: a string = the road; null = none
- *  was found when booked (the pins only); undefined = an older booking (asked again). */
+ *  was found when booked; undefined = an older booking. Both ask the preview by themselves. */
 export function transferRoad(transfer: Record<string, unknown> | null | undefined): Road | null {
   if (!transfer) return null;
   const a = point(transfer.from);
@@ -68,10 +68,11 @@ const RoadMap = dynamic(() => import("./road-map"), { ssr: false, loading: () =>
 type Ask = { state: "busy" | "ok" | "failed"; route: ItineraryRoute | null };
 
 export function BookingRoad({ road: r }: { road: Road }) {
-  // An older booking (no geometry kept) asks the preview by itself; one with none found asks only on "Try again".
+  // No road kept with the booking (an older booking, or the road service was busy when the client booked): the
+  // preview is asked by itself (pilot 2026-12-31); "Try again" asks once more after a failure.
   const [retry, setRetry] = useState(0);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const needs = r.geometry === undefined || retry > 0;
+  const needs = typeof r.geometry !== "string" || retry > 0;
   const key = `${r.a.lat},${r.a.lng};${r.b.lat},${r.b.lng}`;
   useEffect(() => {
     if (!needs) return;
@@ -109,9 +110,11 @@ export function BookingRoad({ road: r }: { road: Road }) {
   const line = useMemo(() => (geometry ? decodePolyline(geometry) : null), [geometry]);
   const busy = needs && !line && ask?.state !== "failed";
   const failed = !line && !busy;
-  // The booking's own km and minutes (they match its price); else the preview's.
-  const km = r.km ?? (ask?.state === "ok" ? ask.route!.distanceKm : null);
-  const minutes = r.minutes ?? (ask?.state === "ok" ? ask.route!.durationMinutes : null);
+  // The numbers of the road that is drawn: the booking's own when its road was kept (they match its price), else
+  // the preview's (an estimate's km and minutes would not match the line on the map).
+  const own = typeof r.geometry === "string";
+  const km = own ? r.km : ask?.state === "ok" ? ask.route!.distanceKm : null;
+  const minutes = own ? r.minutes : ask?.state === "ok" ? ask.route!.durationMinutes : null;
   const leg = r.leg === "return" ? "way back" : r.roundTrip ? "way there" : null;
 
   return (
