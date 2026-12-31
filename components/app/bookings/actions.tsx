@@ -30,12 +30,13 @@ function paymentError(err: unknown): string {
  */
 /** The sessionStorage key of the line the New booking page leaves for the next page (one toast, then gone). */
 export const CREATED_FLASH = "aw-booking-created";
-/** The toast after a manual create (owner 2026-12-31): the client's email goes out by itself when there is one. Only
- *  when the server says which address it used (`customerEmail`); an older server: no toast, as before. */
+/** The toast after a manual create (owner 2026-12-31): the client's email goes out by itself when there is one.
+ *  Backend b53f94e answers `customerEmail` "queued" or "no_address"; anything else (an older server): no toast. */
 export function createdLine(saved: unknown): string | null {
-  if (!saved || typeof saved !== "object" || !("customerEmail" in saved)) return null;
-  const email = (saved as { customerEmail?: unknown }).customerEmail;
-  return typeof email === "string" && email.trim() ? "Booking created. Email sent to the client." : "Booking created. No email address, so nothing was sent.";
+  const email = saved && typeof saved === "object" ? (saved as { customerEmail?: unknown }).customerEmail : undefined;
+  if (email === "queued") return "Booking created. Email sent to the client.";
+  if (email === "no_address") return "Booking created. No email address, so nothing was sent.";
+  return null;
 }
 
 export function useBookingActions(onChanged: (b: Booking) => void, vehicleClasses: Named[] = []) {

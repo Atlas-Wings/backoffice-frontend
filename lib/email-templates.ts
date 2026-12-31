@@ -69,7 +69,7 @@ export const SUBJECT_MAX = 200;
 /** The server's 200 KB limit, as characters (close enough for the counter). */
 export const HTML_MAX = 200_000;
 /** Only these emails can be previewed and tested with a real booking. */
-export const WITH_BOOKING = ["booking_confirmed", "booking_new_staff"];
+export const WITH_BOOKING = ["booking_confirmed", "booking_received", "booking_new_staff"];
 
 /** "header" or "block.header" → "{{block.header}}". */
 export const blockTag = (name: string) => `{{block.${name.replace(/^block\./, "")}}}`;

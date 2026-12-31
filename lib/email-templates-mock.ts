@@ -87,6 +87,17 @@ const SEEDS: Seed[] = [
     updatedAt: "2026-12-20T16:42:00Z",
   },
   {
+    // Owner 2026-12-31 (Backend b53f94e): every manual booking emails the client; a request not confirmed yet gets this one.
+    key: "booking_received",
+    name: "Booking request received",
+    audience: "customer",
+    trigger: "When a booking is received and not confirmed yet",
+    vars: [...RECEIPT, ...CUSTOMER, ...BOOKING, ...BRAND],
+    blocks: BLOCKS_RECEIPT,
+    subject: "We received your booking {{booking.reference}}",
+    html: layout(null, `{{block.intro}}\n      {{block.card}}`, { label: "See my booking", href: "{{booking.link}}" }),
+  },
+  {
     key: "booking_new_staff",
     name: "New booking",
     audience: "staff",

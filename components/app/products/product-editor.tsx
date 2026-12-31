@@ -216,12 +216,10 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
             patchImage(im.key, { state: "bad", error: imageError(err) });
           }
         }
-        setDone(
-          staged.length
-            ? `${next.name} is created with ${staged.length - bad} of ${staged.length} images.`
-            : `${next.name} is created. You can add its images now.`
-        );
-      } else setDone("Saved. The booking forms use the new settings now.");
+        // Owner 2026-12-31: a plain success is a toast (it closes by itself); images that failed stay on the page.
+        if (bad) setDone(`${next.name} is created with ${staged.length - bad} of ${staged.length} images. Add the others again.`);
+        else say(staged.length ? `${next.name} is created with its ${staged.length === 1 ? "image" : `${staged.length} images`}.` : `${next.name} is created. You can add its images now.`);
+      } else say("Saved. The booking forms use the new settings now.");
     } catch (err) {
       const fields = serverProblems(err, draft);
       setServer(fields);
@@ -242,6 +240,7 @@ function Editor({ product, options, isNew, owner }: { product: Product; options:
   const props = { draft, set, issues: shown, changed };
   const [toast, setToast] = useState<ToastData | null>(null);
   const seq = useRef(0);
+  const say = (text: ReactNode) => setToast({ id: ++seq.current, text });
   const link = useBookingLink((text: ReactNode) => setToast({ id: ++seq.current, text }));
   // Settings › General › "Product page in tabs": one section at a time; the menu and the chips switch them (editor-shell.tsx).
   const editor = useEditorNav(SHELL_SECTIONS);
