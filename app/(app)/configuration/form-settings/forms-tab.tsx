@@ -96,12 +96,12 @@ export function FormSettingsTabs({ initialTab, initial }: { initialTab: Tab; ini
   return (
     <>
       <div className={tab === "general" || tab === "booking" ? "contents" : "hidden"}>
-        <FormSettingsView initial={initial} tabs={tabs} part={tab === "booking" ? "booking" : "general"} />
+        <FormSettingsView initial={initial} tabs={tabs} part={tab === "booking" ? "booking" : "general"} visible={tab === "general" || tab === "booking"} />
       </div>
       {tab === "forms" && <FormsTab tabs={tabs} />}
       {transferSeen && (
         <div className={tab === "transfer" ? "contents" : "hidden"}>
-          <TransferTab tabs={tabs} />
+          <TransferTab tabs={tabs} visible={tab === "transfer"} />
         </div>
       )}
     </>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { JSONContent } from "@tiptap/react";
@@ -8,7 +9,7 @@ import { Bone } from "@/components/app/data-table/parts";
 import { BrandLogo } from "@/components/app/config/brand-logo";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Truncate } from "@/components/app/data-table/truncate";
-import { IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconLoadError, IconRefresh } from "@/components/app/icons";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { useCan } from "@/components/app/permissions";
 import { useLoad } from "@/components/app/products/parts";
@@ -101,7 +102,9 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [server, setServer] = useState<Record<string, string>>({});
-  const [done, setDone] = useState<string | null>(null);
+  /** Owner (31 Dec): "Saved." is a toast that closes by itself (the old line stayed until a reload). */
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
 
   const changes = useMemo(() => {
     const n: string[] = [];
@@ -130,7 +133,6 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
-    setDone(null);
     setError(null);
     setServer((s) => (Object.keys(s).length ? {} : s));
   };
@@ -149,7 +151,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
       setDocKey((k) => k + 1);
       setTried(false);
       if (first) window.history.replaceState(null, "", `${LIST}/${encodeURIComponent(next.id)}`);
-      setDone(first ? `${next.title} is created and live.` : "Saved. The websites show the new text now.");
+      setToast({ id: Date.now(), text: first ? `${next.title} is created and live.` : "Saved. The websites show the new text now." });
     } catch (err) {
       const reasons = err instanceof ApiError && Array.isArray(err.data?.reasons) ? (err.data.reasons as string[]) : [];
       const out: Record<string, string> = {};
@@ -227,12 +229,7 @@ function Editor({ initial, brands }: { initial: LegalPage | null; brands: LinkBr
         )}
       </div>
 
-      {done && changes.length === 0 && (
-        <p role="status" className="mb-4 flex items-center gap-2 text-[calc(var(--aw-px)*12.5)]">
-          <IconSuccess className="size-4 text-emerald-600 dark:text-emerald-400" />
-          {done}
-        </p>
-      )}
+      <TableToast toast={toast} onClose={closeToast} />
 
       {/* Owner: the editor on the left (most of the width), the page settings in a narrow
           panel on the right, sticky under the top bar. Phones: the panel on top, full width. */}

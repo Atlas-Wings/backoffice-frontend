@@ -8,7 +8,7 @@ import { OptionSelect, type SelectOption } from "@/components/app/data-table/opt
 import { Bone } from "@/components/app/data-table/parts";
 import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { Truncate } from "@/components/app/data-table/truncate";
-import { IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconLoadError, IconRefresh } from "@/components/app/icons";
 import { useFillHeight } from "@/components/app/legal/rich-editor";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { useLoad } from "@/components/app/products/parts";
@@ -119,7 +119,6 @@ function Editor({ initial }: { initial: TemplateDetail }) {
   const [error, setError] = useState<string | null>(null);
   const [server, setServer] = useState<Problems>({});
   const [tried, setTried] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
   const [view, setView] = useState<"desktop" | "phone">("desktop");
   const [askReset, setAskReset] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -175,7 +174,6 @@ function Editor({ initial }: { initial: TemplateDetail }) {
 
   const set = (k: Field, v: string) => {
     setDraft((d) => ({ ...d, [k]: v }));
-    setDone(null);
     setError(null);
     setServer((s) => (s[k] ? { ...s, [k]: undefined } : s));
   };
@@ -194,7 +192,7 @@ function Editor({ initial }: { initial: TemplateDetail }) {
       setSaved(next);
       setDraft(contentOf(next));
       setTried(false);
-      setDone("Saved. The next emails use this version.");
+      say("Saved. The next emails use this version.");
     } catch (err) {
       const out = reasonsOf(err);
       setServer(out);
@@ -282,12 +280,6 @@ function Editor({ initial }: { initial: TemplateDetail }) {
         </div>
       </div>
 
-      {done && changes.length === 0 && (
-        <p role="status" className="mb-4 flex items-center gap-2 text-[calc(var(--aw-px)*12.5)]">
-          <IconSuccess className="size-4 text-emerald-600 dark:text-emerald-400" />
-          {done}
-        </p>
-      )}
 
       <div ref={fillNode} style={{ minHeight: fillMinH }} className={cn(SPLIT, "lg:h-px")}>
         <div className="flex min-h-0 min-w-0 flex-col gap-4">
@@ -423,7 +415,7 @@ function Editor({ initial }: { initial: TemplateDetail }) {
             setServer({});
             setTried(false);
             setError(null);
-            setDone("Back to the default. The next emails use the built-in version.");
+            say("Back to the default. The next emails use the built-in version.");
           }}
         />
       )}

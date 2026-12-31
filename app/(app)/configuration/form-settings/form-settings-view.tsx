@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { setFormAccent } from "@/components/app/products/car-panel";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/app/permissions";
 import { Bone } from "@/components/app/data-table/parts";
-import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconDanger, IconInfo, IconLoadError, IconRefresh } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { Button } from "@/components/ui/button";
@@ -63,7 +64,7 @@ const PART_NAME: Record<FormPart, string> = { general: "General settings", booki
 const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "holdMinutes"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
-export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
+export function FormSettingsView({ initial, tabs, part = "general", visible = true }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart; /** Owner (31 Dec): false while another tab is open (the saved toast goes away). */ visible?: boolean }) {
   const router = useRouter();
   // Without Form settings › Edit (permissions): read-only, no save bar.
   const canEdit = useCan("form-settings.edit");
@@ -72,7 +73,14 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
   const [draft, setDraft] = useState<Draft | null>(first ? toDraft(first) : null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  /** Owner (31 Dec): "Saved." is a toast that closes by itself (the old line stayed until a reload). A tab change removes it. */
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+  const [toastTab, setToastTab] = useState(`${part}:${visible}`);
+  if (toastTab !== `${part}:${visible}`) {
+    setToastTab(`${part}:${visible}`);
+    setToast(null);
+  }
   /** Field problems show after the first try to save (not while typing the first time). */
   const [tried, setTried] = useState(false);
   /** The server's own reasons (400 invalid_form_settings), by field, until that field changes. */
@@ -113,7 +121,6 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
 
   const set = <K extends DraftKey>(key: K, value: Draft[K]) => {
     setDraft((d) => (d ? { ...d, [key]: value } : d));
-    setDone(false);
     const k: DraftKey = key === "helpCountry" ? "helpNumber" : key;
     setServer((s) => (s[k] ? { ...s, [k]: undefined } : s));
     if (key === "firstSlot" || key === "lastSlot" || key === "slotStepMinutes") {
@@ -135,7 +142,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
       // Every vehicle class image draws its panel in this accent (car-panel.tsx): follow at once.
       if (next.appearance?.accent) setFormAccent(next.appearance.accent, next.appearance.font);
       setTried(false);
-      setDone(true);
+      setToast({ id: Date.now(), text: "Saved. All forms use the new settings now." });
       setConflicts([]);
     } catch (err) {
       if (err instanceof ApiError && err.code === "time_slots_conflict") {
@@ -171,12 +178,6 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
       {tabs}
-      {done && !n && (
-        <p role="status" className={cn(NOTE_LINE, "mb-5")}>
-          <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
-          Saved. All forms use the new settings now.
-        </p>
-      )}
       {!canEdit && (
         <p className={cn(NOTE_LINE, "mb-5")}>
           <IconInfo className="size-4 flex-none" />
@@ -215,6 +216,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
           </span>
         </div>
       )}
+      <TableToast toast={toast} onClose={closeToast} />
     </div>
   );
 }

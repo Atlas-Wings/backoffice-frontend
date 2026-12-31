@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { announceFormActive, useFormActiveListener } from "./form-active";
 import { CarThumb } from "@/components/app/products/car-panel";
 import { NoticeField } from "./notice-field";
@@ -11,7 +12,7 @@ import { RowMenu } from "@/components/app/config/kit";
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Truncate } from "@/components/app/data-table/truncate";
-import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconDanger, IconInfo, IconLoadError, IconRefresh } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { useCan } from "@/components/app/permissions";
 import { useLoad } from "@/components/app/products/parts";
@@ -79,7 +80,7 @@ export const preloadTransfer = () => loadAll().catch(() => null);
 /** Max bags per class (vehicle-classes API: 0..60, null = no limit). */
 const bagsOf = (classes: VehicleClass[]) => Object.fromEntries(classes.map((c) => [c.id, c.maxBags ?? null]));
 
-export function TransferTab({ tabs }: { tabs: ReactNode }) {
+export function TransferTab({ tabs, visible = true }: { tabs: ReactNode; /** Owner (31 Dec): false while another tab is open (the saved toast goes away). */ visible?: boolean }) {
   const res = useLoad(loadAll, [], cache);
   if (!res.data) {
     if (res.error)
@@ -100,10 +101,10 @@ export function TransferTab({ tabs }: { tabs: ReactNode }) {
       );
     return <TransferLoader tabs={tabs} />;
   }
-  return <Editor loaded={res.data} tabs={tabs} />;
+  return <Editor loaded={res.data} tabs={tabs} visible={visible} />;
 }
 
-function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
+function Editor({ loaded, tabs, visible }: { loaded: Loaded; tabs: ReactNode; visible: boolean }) {
   const canEdit = useCan("form-settings.edit");
   const canBags = useCan("vehicle-classes.edit");
   const [classes, setClasses] = useState(loaded.classes);
@@ -112,7 +113,14 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   const [draft, setDraft] = useState<TransferDraft>(savedDraft);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  /** Owner (31 Dec): "Saved." is a toast that closes by itself; leaving the tab removes it. */
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    setToast(null);
+  }
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
   /** Owner (31 Dec): Places and Prices start closed (the other sections are always open). */
@@ -153,7 +161,6 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
 
   const set = (patch: Partial<TransferDraft>, ...paths: string[]) => {
     setDraft((d) => ({ ...d, ...patch }));
-    setDone(false);
     const keys = paths.length ? paths : Object.keys(patch);
     setServer((s) => (keys.some((k) => s[k]) ? Object.fromEntries(Object.entries(s).filter(([k]) => !keys.some((p) => k === p || k.startsWith(`${p}.`)))) : s));
   };
@@ -195,7 +202,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
       setTried(false);
       setServer({});
       if (failed.length) setError(`The settings are saved, but not the max bags of ${failed.join(", ")}. Try again.`);
-      else setDone(true);
+      else setToast({ id: Date.now(), text: "Saved. The transfer form uses the new settings now." });
     } catch (err) {
       const { fields, other } = transferServerReasons(err, draft);
       setServer(fields);
@@ -223,12 +230,6 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={TRANSFER_TITLE} description={TRANSFER_DESCRIPTION} />
       {tabs}
-      {done && !n && (
-        <p role="status" className={cn(NOTE_LINE, "mb-5")}>
-          <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
-          Saved. The transfer form uses the new settings now.
-        </p>
-      )}
       {!canEdit && (
         <p className={cn(NOTE_LINE, "mb-5")}>
           <IconInfo className="size-4 flex-none" />
@@ -282,6 +283,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
           {error}
         </p>
       )}
+      <TableToast toast={toast} onClose={closeToast} />
     </div>
   );
 }
