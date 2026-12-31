@@ -59,6 +59,10 @@ function pinArt(w: number, fill: string, inner: string, shadow: boolean): PinArt
 /** A numbered pin; `on`: its row is hovered or selected (bigger, primary blue). */
 export const numberPin = (n: number, on: boolean, shadow = true) =>
   pinArt(on ? 34 : 28, on ? "#2563eb" : "#18181b", `<text x="12" y="11.6" text-anchor="middle" dominant-baseline="central" fill="#fff" style="font:700 ${n > 9 ? 8.5 : 10}px system-ui,sans-serif">${n}</text>`, shadow);
+/** A lettered pin (a transfer booking's road map: A = pickup, B = drop-off). */
+export const letterPin = (letter: string, shadow = true) =>
+  pinArt(26, "#18181b", `<text x="12" y="11.6" text-anchor="middle" dominant-baseline="central" fill="#fff" style="font:700 10px system-ui,sans-serif">${letter}</text>`, shadow);
+export const PIN_SHAPE = PIN_PATH;
 /** The radius center: a blue pin with a white dot (drag to move). */
 export const centerPin = (shadow = true) => pinArt(30, "#2563eb", `<circle cx="12" cy="11.3" r="3.6" fill="#fff"/>`, shadow);
 export const cleanLabel = (text: string) => text.replace(/[<>&"]/g, "");

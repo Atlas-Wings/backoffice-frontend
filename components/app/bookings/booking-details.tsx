@@ -69,6 +69,7 @@ import {
   waLink,
 } from "./parts";
 import { Textarea } from "@/components/app/textarea";
+import { BookingRoad, MiniPin, ROAD_GRID, ROAD_MAP_H, transferRoad } from "./booking-road";
 
 const ROW = "grid grid-cols-[calc(var(--aw-px)*136)_minmax(0,1fr)] items-start gap-x-3 py-[calc(var(--aw-px)*7)] text-[length:calc(calc(var(--aw-px)*13)*var(--aw-text-scale))] max-md:grid-cols-[calc(var(--aw-px)*128)_minmax(0,1fr)]";
 const KEY = "flex items-center gap-2 whitespace-nowrap text-muted-foreground [&_svg]:size-3.5";
@@ -500,6 +501,8 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
   const online = (b.payments ?? []).filter((p) => p.provider !== "manual");
   const customerNote = typeof b.formDetails?.note === "string" ? b.formDetails.note.trim() : "";
   const ended = b.status === "CANCELLED" || b.status === "DONE";
+  // A transfer booking with its two points: the road map under Pickup and Drop-off (none = no map, no hole).
+  const road = b.transfer ? transferRoad(b.transfer) : null;
   const left = b.price.leftToPay ?? 0;
   const source = b.source === "MANUAL" ? (
     <>
@@ -688,19 +691,22 @@ export function BookingDetails({ b, actions, onChanged, page }: { b: Booking; ac
             </Row>
           )}
           {(b.pickupAddress || b.pickupZone) && (
-            <Row k="Pickup" icon={<IconPin />}>
-              {b.pickupAddress ?? b.pickupZone?.zone ?? "Map point"}
+            <Row k="Pickup" icon={road ? <MiniPin letter="A" /> : <IconPin />}>
+              {/* A transfer with its road map: the pins' letters, one line cut with … (the full text in the tooltip). */}
+              {road && b.pickupAddress ? <Truncate text={b.pickupAddress} /> : (b.pickupAddress ?? b.pickupZone?.zone ?? "Map point")}
               {b.pickupZone && <span className="text-muted-foreground"> · zone {zoneText(b.pickupZone)}</span>}
             </Row>
           )}
           {(dropoffText(b.dropoff) || b.dropoffZone) && (
-            <Row k="Drop-off" icon={<IconPin />}>
+            <Row k="Drop-off" icon={road ? <MiniPin letter="B" /> : <IconPin />}>
               {/* Batch 13: a radius drop-off = the address given (or the map point) and its ring. */}
-              {b.dropoffZone ? (b.dropoffZone.zone ?? b.dropoff?.address ?? "Map point") : dropoffText(b.dropoff)}
+              {road && !b.dropoffZone ? <Truncate text={dropoffText(b.dropoff) ?? ""} /> : b.dropoffZone ? (b.dropoffZone.zone ?? b.dropoff?.address ?? "Map point") : dropoffText(b.dropoff)}
               {b.dropoffZone && <span className="text-muted-foreground"> · zone {zoneText(b.dropoffZone)}</span>}
               {!b.dropoffZone && b.dropoff?.mode === "other" && b.dropoff.place && b.dropoff.address == null && <span className="text-muted-foreground"> · map point</span>}
             </Row>
           )}
+          {/* Owner 2026-12-31 (version A): a transfer's road, right under Pickup and Drop-off. */}
+          {road && <BookingRoad road={road} />}
           {/* Optional on transfers (owner 2026-12-26): no line when empty; any text, cut with … when long. */}
           {b.flight?.trim() && (
             <Row k="Flight" icon={<IconPlane />}>
@@ -1245,7 +1251,8 @@ function CopyRef({ b, say }: { b: Booking; say: (t: string) => void }) {
 }
 
 /** Same size as the real panel: bones per section (design 17). */
-export function DetailsSkeleton({ page }: { page?: boolean }) {
+/** `transfer`: a transfer booking (known from its list row): the trip section has the road map's exact box. */
+export function DetailsSkeleton({ page, transfer }: { page?: boolean; transfer?: boolean }) {
   return (
     <div aria-busy className={cn("flex flex-col", !page && "h-full")}>
       <div className={cn("space-y-2.5", page ? "pb-3" : "border-b px-5 pt-4 pb-3")}>
@@ -1271,6 +1278,19 @@ export function DetailsSkeleton({ page }: { page?: boolean }) {
                 <Bone w={150 - k * 16} h={10} />
               </div>
             ))}
+            {/* The road map (156 high) and its line under Pickup and Drop-off. */}
+            {transfer && i === 0 && (
+              <div className={ROAD_GRID}>
+                <span aria-hidden className="max-md:hidden" />
+                <span className="flex min-w-0 flex-col gap-2">
+                  <span className={cn(ROAD_MAP_H, "block animate-pulse rounded-[calc(var(--radius)*1.1)] bg-muted motion-reduce:animate-none")} />
+                  <span className="flex h-[calc(var(--aw-px)*18)] items-center justify-between gap-3">
+                    <Bone w={150} h={10} />
+                    <Bone w={110} h={10} />
+                  </span>
+                </span>
+              </div>
+            )}
           </section>
         ))}
       </div>

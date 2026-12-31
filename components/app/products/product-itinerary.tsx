@@ -6,6 +6,7 @@ import { Tip } from "@/components/app/tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ADMISSIONS, ITINERARY_STOPS_MAX, STOP_ACTIVITY_MAX, STOP_NAME_MAX, productsApi, type ItineraryRoute } from "@/lib/products";
+import { decodePolyline } from "@/lib/polyline";
 import { cn } from "@/lib/utils";
 import { IconArrowDown, IconArrowUp, IconLocation, IconMore, IconRoute, IconTrash } from "./icons";
 import type { MapFound } from "./pickup-map";
@@ -21,31 +22,6 @@ import { Textarea } from "@/components/app/textarea";
 const MAP_H = "h-(--aw-map-h)";
 const PickupMap = dynamic(() => import("./pickup-map"), { ssr: false, loading: () => <span aria-hidden className={cn("h-(--aw-map-h,calc(var(--aw-px)*360))", "block w-full animate-pulse bg-muted motion-reduce:animate-none")} /> });
 const NAV_BTN = "grid size-8 place-items-center text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted disabled:pointer-events-none disabled:opacity-40 max-md:size-10";
-
-/** An encoded polyline (precision 5) → [lat, lng] points. */
-export function decodePolyline(s: string): [number, number][] {
-  const out: [number, number][] = [];
-  let i = 0;
-  let lat = 0;
-  let lng = 0;
-  const next = () => {
-    let shift = 0;
-    let result = 0;
-    let b: number;
-    do {
-      b = s.charCodeAt(i++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20 && i < s.length);
-    return result & 1 ? ~(result >> 1) : result >> 1;
-  };
-  while (i < s.length) {
-    lat += next();
-    lng += next();
-    out.push([lat / 1e5, lng / 1e5]);
-  }
-  return out;
-}
 
 const kmText = (km: number) => `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
 const timeText = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`);
