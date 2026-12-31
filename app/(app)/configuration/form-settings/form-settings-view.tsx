@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { setFormAccent } from "@/components/app/products/car-panel";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCan } from "@/components/app/permissions";
 import { Bone } from "@/components/app/data-table/parts";
-import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconDanger, IconInfo, IconLoadError, IconRefresh } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
+import { usePageCrumbs } from "@/components/app/page-crumbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
@@ -38,6 +40,7 @@ import {
   TIMES,
   changedKeys,
   tabOf,
+  TAB_LABELS,
   normalize,
   problems,
   toBody,
@@ -58,10 +61,10 @@ const CHANGED = "border-amber-500/70 ring-3 ring-amber-500/15 focus-visible:bord
 export type FormPart = "general" | "booking";
 const PART_NAME: Record<FormPart, string> = { general: "General settings", booking: "Booking form" };
 /** The fields shown on General settings; every other field is on Booking form. */
-const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "holdMinutes", "guideFlag"];
+const GENERAL_KEYS: DraftKey[] = ["accent", "accentText", "size", "font", "header", "corners", "background", "languages", "helpCountry", "helpNumber", "holdMinutes"];
 const partOf = (k: DraftKey): FormPart => (GENERAL_KEYS.includes(k) ? "general" : "booking");
 
-export function FormSettingsView({ initial, tabs, part = "general" }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart }) {
+export function FormSettingsView({ initial, tabs, part = "general", visible = true }: { initial: unknown; /** Forms | General settings | Booking form | Transfer form, under the header. */ tabs?: ReactNode; part?: FormPart; /** Owner (31 Dec): false while another tab is open (the saved toast goes away). */ visible?: boolean }) {
   const router = useRouter();
   // Without Form settings › Edit (permissions): read-only, no save bar.
   const canEdit = useCan("form-settings.edit");
@@ -70,7 +73,14 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
   const [draft, setDraft] = useState<Draft | null>(first ? toDraft(first) : null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  /** Owner (31 Dec): "Saved." is a toast that closes by itself (the old line stayed until a reload). A tab change removes it. */
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+  const [toastTab, setToastTab] = useState(`${part}:${visible}`);
+  if (toastTab !== `${part}:${visible}`) {
+    setToastTab(`${part}:${visible}`);
+    setToast(null);
+  }
   /** Field problems show after the first try to save (not while typing the first time). */
   const [tried, setTried] = useState(false);
   /** The server's own reasons (400 invalid_form_settings), by field, until that field changes. */
@@ -111,7 +121,6 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
 
   const set = <K extends DraftKey>(key: K, value: Draft[K]) => {
     setDraft((d) => (d ? { ...d, [key]: value } : d));
-    setDone(false);
     const k: DraftKey = key === "helpCountry" ? "helpNumber" : key;
     setServer((s) => (s[k] ? { ...s, [k]: undefined } : s));
     if (key === "firstSlot" || key === "lastSlot" || key === "slotStepMinutes") {
@@ -133,7 +142,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
       // Every vehicle class image draws its panel in this accent (car-panel.tsx): follow at once.
       if (next.appearance?.accent) setFormAccent(next.appearance.accent, next.appearance.font);
       setTried(false);
-      setDone(true);
+      setToast({ id: Date.now(), text: "Saved. All forms use the new settings now." });
       setConflicts([]);
     } catch (err) {
       if (err instanceof ApiError && err.code === "time_slots_conflict") {
@@ -169,12 +178,6 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
       {tabs}
-      {done && !n && (
-        <p role="status" className={cn(NOTE_LINE, "mb-5")}>
-          <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
-          Saved. All forms use the new settings now.
-        </p>
-      )}
       {!canEdit && (
         <p className={cn(NOTE_LINE, "mb-5")}>
           <IconInfo className="size-4 flex-none" />
@@ -213,6 +216,7 @@ export function FormSettingsView({ initial, tabs, part = "general" }: { initial:
           </span>
         </div>
       )}
+      <TableToast toast={toast} onClose={closeToast} />
     </div>
   );
 }
@@ -404,7 +408,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           </div>
           {draft.appKnown && (
             <div className="flex flex-col pt-5 pb-4 max-lg:border-t lg:pt-4">
-              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} guideFlag={draft.guideFlag} bones={bones} />
+              <FormPreview accent={draft.accent} accentText={draft.accentText} size={Number(draft.size)} font={draft.font} header={draft.header} corners={draft.corners} background={draft.background} bones={bones} />
             </div>
           )}
         </div>
@@ -425,10 +429,6 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
             </LanguageRow>
           );
         })}
-        {/* Owner (31 Dec): the booking form only: "(booking form)" in the label. A server without the key: on (the preview shows the flag), the row is locked, nothing is sent. */}
-        <Row label="Language flag on the receipt (booking form)" help="Shows the flag of the chosen guide language next to the guide in the price summary." keepInline changed={ch("guideFlag")} below={below("guideFlag")}>
-          {draft.guideFlagKnown || bones ? <Toggle label="Language flag on the receipt" checked={draft.guideFlag} onChange={(v) => set?.("guideFlag", v)} changed={ch("guideFlag")} bones={bones} /> : <LockedNote />}
-        </Row>
       </Section>
 
       </>
@@ -460,7 +460,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
           <span className="flex flex-wrap items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:grid max-md:grid-cols-[auto_1fr] max-md:gap-x-2.5 max-md:gap-y-2">
             {bones ? (
               <span className="mr-2 flex items-center max-md:col-span-2 max-md:mr-0 max-md:h-9">
-                <span className={cn(BONE, "block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*92)] rounded-[calc(var(--aw-px)*6)]")} />
+                <span className={cn(BONE, "block h-[calc(var(--aw-px)*18)] w-[calc(var(--aw-px)*104)] rounded-[calc(var(--aw-px)*6)]")} />
               </span>
             ) : (
               <span className={cn("mr-2 inline-flex items-center gap-2 text-foreground max-md:col-span-2 max-md:mr-0 max-md:h-9")}>
@@ -491,6 +491,13 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </Row>
       </Section>
 
+      {/* Owner (31 Dec): only the booking form has a guide, so its receipt setting is on this tab. A server without the key: on (locked, nothing is sent). */}
+      <Section id="receipt" title="Receipt">
+        <Row label="Language flag on the receipt" help="Shows the flag of the chosen guide language next to the guide in the price summary." keepInline changed={ch("guideFlag")} below={below("guideFlag")}>
+          {draft.guideFlagKnown || bones ? <Toggle label="Language flag on the receipt" checked={draft.guideFlag} onChange={(v) => set?.("guideFlag", v)} changed={ch("guideFlag")} bones={bones} /> : <LockedNote />}
+        </Row>
+      </Section>
+
       {/* Batch 11 (design/batch-11-payments): online payment with Stripe. Owner (31 Dec): per form; this one is the booking form's. */}
       <Section id="payment" title="Online payment" aside={draft.payKnown ? undefined : <ComingSoon />}>
         {draft.payKnown && online?.savedOn && !online.available && (
@@ -508,7 +515,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
         </Row>
         <Row
           label="Default deposit"
-          help={`For products set to “Use the default”. Now: ${ruleText(ruleBody(draft.payRule))}.`}
+          help={`For products set to “Use the default”. Now: ${bones ? "30% now, or the full price" : ruleText(ruleBody(draft.payRule))}.`}
           changed={ch("payRule")}
           below={below("payRule")}
         >
@@ -523,7 +530,7 @@ function Body({ draft, savedLanguages, set, changed = [], issues = {}, online, b
       <>
       {/* Owner (31 Dec): the help number and the hold time, both shared by both forms (online payment is on each form's tab; Time to pay is gone). */}
       <Section id="help" title="Help and hold time">
-        <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button. Empty: the form hides the button." below={below("helpNumber")}>
+        <Row label="Help on WhatsApp" help="The number behind the “Help on WhatsApp” button on both forms. Empty: both forms hide the button." below={below("helpNumber")}>
           {bones ? (
             <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*320)] rounded-(--radius-control) max-md:h-11 max-md:w-full")} />
           ) : (
@@ -681,6 +688,8 @@ function TabsBone() {
 export function FormSettingsLoader({ tabs }: { tabs?: ReactNode } = {}) {
   // Owner (31 Dec): each tab loads with its own sections (?tab=booking / transfer); Forms and General: General's.
   const tab = tabOf(useSearchParams().get("tab"));
+  // The breadcrumb names the tab while it loads too (the tabs page takes it over).
+  usePageCrumbs([{ label: TAB_LABELS[tab] }]);
   if (tab === "transfer") return <TransferLoader tabs={tabs ?? <TabsBone />} />;
   return (
     <div className="pb-24" aria-busy="true" aria-label="Loading form settings">

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { TableToast, type ToastData } from "@/components/app/data-table/toast";
 import { announceFormActive, useFormActiveListener } from "./form-active";
 import { CarThumb } from "@/components/app/products/car-panel";
 import { NoticeField } from "./notice-field";
@@ -11,7 +12,7 @@ import { RowMenu } from "@/components/app/config/kit";
 import { PaymentRuleField } from "@/components/app/payment-rule-field";
 import { OptionSelect, type SelectOption } from "@/components/app/data-table/option-select";
 import { Truncate } from "@/components/app/data-table/truncate";
-import { IconDanger, IconInfo, IconLoadError, IconRefresh, IconSuccess } from "@/components/app/icons";
+import { IconDanger, IconInfo, IconLoadError, IconRefresh } from "@/components/app/icons";
 import { PageHeader } from "@/components/app/page-ui";
 import { useCan } from "@/components/app/permissions";
 import { useLoad } from "@/components/app/products/parts";
@@ -46,7 +47,7 @@ import {
   type TransferType,
 } from "@/lib/transfer-settings";
 import { cn } from "@/lib/utils";
-import { BONE, NOTE_LINE, Row } from "../../settings/general/parts";
+import { BONE, NOTE_LINE, Row, Section } from "../../settings/general/parts";
 import { TIMES } from "./parts";
 
 // Configuration › Form settings › Transfer form (design/transfer-form/SPEC.md §3, §5–6, api-contract.md (a),
@@ -79,7 +80,7 @@ export const preloadTransfer = () => loadAll().catch(() => null);
 /** Max bags per class (vehicle-classes API: 0..60, null = no limit). */
 const bagsOf = (classes: VehicleClass[]) => Object.fromEntries(classes.map((c) => [c.id, c.maxBags ?? null]));
 
-export function TransferTab({ tabs }: { tabs: ReactNode }) {
+export function TransferTab({ tabs, visible = true }: { tabs: ReactNode; /** Owner (31 Dec): false while another tab is open (the saved toast goes away). */ visible?: boolean }) {
   const res = useLoad(loadAll, [], cache);
   if (!res.data) {
     if (res.error)
@@ -100,10 +101,10 @@ export function TransferTab({ tabs }: { tabs: ReactNode }) {
       );
     return <TransferLoader tabs={tabs} />;
   }
-  return <Editor loaded={res.data} tabs={tabs} />;
+  return <Editor loaded={res.data} tabs={tabs} visible={visible} />;
 }
 
-function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
+function Editor({ loaded, tabs, visible }: { loaded: Loaded; tabs: ReactNode; visible: boolean }) {
   const canEdit = useCan("form-settings.edit");
   const canBags = useCan("vehicle-classes.edit");
   const [classes, setClasses] = useState(loaded.classes);
@@ -112,19 +113,26 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
   const [draft, setDraft] = useState<TransferDraft>(savedDraft);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  /** Owner (31 Dec): "Saved." is a toast that closes by itself; leaving the tab removes it. */
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const closeToast = useCallback(() => setToast(null), []);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    setToast(null);
+  }
   const [tried, setTried] = useState(false);
   const [server, setServer] = useState<Record<string, string>>({});
-  /** Owner (31 Dec): every section starts closed. */
+  /** Owner (31 Dec): Places and Prices start closed (the other sections are always open). */
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (id: string) => setOpen((o) => { const next = new Set(o); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   /** A save with problems: open the first section that has one and go to its field. */
   const reveal = (paths: string[]) => {
     const id = firstSection(paths);
     if (!id) return;
-    setOpen((o) => (o.has(id) ? o : new Set([...o, id])));
+    if (FOLDS.includes(id)) setOpen((o) => (o.has(id) ? o : new Set([...o, id])));
     setTimeout(() => {
-      const sec = document.getElementById(`tf-sec-${id}`);
+      const sec = document.getElementById(`tf-sec-${id}-title`)?.closest("section");
       const field = sec?.querySelector<HTMLElement>("[aria-invalid=true]");
       sec?.scrollIntoView({ behavior: "smooth", block: "start" });
       field?.focus({ preventScroll: true });
@@ -153,7 +161,6 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
 
   const set = (patch: Partial<TransferDraft>, ...paths: string[]) => {
     setDraft((d) => ({ ...d, ...patch }));
-    setDone(false);
     const keys = paths.length ? paths : Object.keys(patch);
     setServer((s) => (keys.some((k) => s[k]) ? Object.fromEntries(Object.entries(s).filter(([k]) => !keys.some((p) => k === p || k.startsWith(`${p}.`)))) : s));
   };
@@ -195,7 +202,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
       setTried(false);
       setServer({});
       if (failed.length) setError(`The settings are saved, but not the max bags of ${failed.join(", ")}. Try again.`);
-      else setDone(true);
+      else setToast({ id: Date.now(), text: "Saved. The transfer form uses the new settings now." });
     } catch (err) {
       const { fields, other } = transferServerReasons(err, draft);
       setServer(fields);
@@ -223,12 +230,6 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
     <div className="pb-24 max-md:pb-36">
       <PageHeader title={TRANSFER_TITLE} description={TRANSFER_DESCRIPTION} />
       {tabs}
-      {done && !n && (
-        <p role="status" className={cn(NOTE_LINE, "mb-5")}>
-          <IconSuccess className="text-emerald-600 dark:text-emerald-400" />
-          Saved. The transfer form uses the new settings now.
-        </p>
-      )}
       {!canEdit && (
         <p className={cn(NOTE_LINE, "mb-5")}>
           <IconInfo className="size-4 flex-none" />
@@ -282,6 +283,7 @@ function Editor({ loaded, tabs }: { loaded: Loaded; tabs: ReactNode }) {
           {error}
         </p>
       )}
+      <TableToast toast={toast} onClose={closeToast} />
     </div>
   );
 }
@@ -295,7 +297,7 @@ type BodyProps = {
   issues?: Record<string, string>;
   classes: VehicleClass[];
   canBags?: boolean;
-  /** "Try a price", at the end of Prices. */
+  /** "Try a price": its own section after Prices. */
   tryBox?: ReactNode;
   /** Which sections are open, and what each closed one has to show. */
   fold: FoldState;
@@ -304,6 +306,8 @@ type BodyProps = {
 
 /** Owner (31 Dec): the sections of this tab, in page order; every field path belongs to one. Add a section here and in Body. */
 const SECTIONS = ["window", "places", "prices", "rules", "payment"] as const;
+/** Owner (31 Dec, second word): only these open and close (closed at first); the others are always open. */
+const FOLDS: readonly string[] = ["places", "prices"];
 type SectionId = (typeof SECTIONS)[number];
 const SECTION_OF: Record<string, SectionId> = {
   minNoticeHours: "window",
@@ -337,12 +341,6 @@ const firstSection = (paths: string[]) => SECTIONS.find((id) => paths.some((p) =
 
 // One short line under each section title (owner: what is inside, cut with … when long).
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-function windowLine(d: TransferDraft) {
-  const n = Number(d.minNoticeHours);
-  const unit = d.minNoticeUnit === "days" ? "day" : "hour";
-  const notice = d.minNoticeHours.trim() ? `Notice ${plural(n, unit)}` : "No notice";
-  return `${notice} · up to ${plural(Number(d.maxMonthsAhead) || 0, "month")} · ${d.allDay ? "24 hours" : `${d.hoursFrom}–${d.hoursTo}`}`;
-}
 function placesLine(d: TransferDraft) {
   return `${plural(d.airports.length, "airport")} · ${plural(d.golfCourses.length, "golf course")} · ${plural(d.serviceArea.length, "area")}`;
 }
@@ -351,15 +349,6 @@ function pricesLine(d: TransferDraft, classes: VehicleClass[]) {
   const night = d.nightOn ? `night ${d.nightType === "percent" ? `+${d.nightValue}%` : `+€${d.nightValue}`}` : "no night extra";
   const step = d.roundingStep < 1 ? `€${d.roundingStep.toFixed(2)}` : `€${d.roundingStep}`;
   return `${plural(on, "car class", "car classes")} on · ${night} · ${plural(d.extras.length, "extra")} · rounded to ${step}`;
-}
-function rulesLine(d: TransferDraft) {
-  return d.freeCancel.trim() ? `Free cancellation until ${plural(Number(d.freeCancel), "hour")} before` : "No free cancellation";
-}
-function paymentLine(d: TransferDraft) {
-  const online = d.payOnlineKnown ? `online payment ${d.payOnline ? "on" : "off"}` : "online payment needs a server update";
-  const v = d.pay.value.trim();
-  const deposit = d.pay.type === "none" ? "no deposit" : d.pay.type === "fixed" ? `€${v || 0} deposit` : d.pay.type === "percent" ? `${v || 0}% deposit` : "default deposit";
-  return `€ · ${online} · ${deposit}`;
 }
 const STEP_OPTIONS: SelectOption[] = ROUNDING_STEPS.map((s) => ({ value: String(s), label: s < 1 ? `€${s.toFixed(2)}` : `€${s}` }));
 const TIME_OPTIONS: SelectOption[] = TIMES.map((t) => ({ value: t, label: t }));
@@ -380,8 +369,8 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
   const counts = placesLine(d);
 
   return (
-    <div className="border-t">
-      <FoldSection id="window" title="Booking window" summary={windowLine(d)} fold={fold} bones={bones}>
+    <>
+      <Section id="tf-sec-window" title="Date and time">
         <Row label="Minimum notice" help="How long before the pickup a customer can still book." changed={ch("minNoticeHours")} below={err("minNoticeHours")}>
           <NoticeField id="tf-notice" label="Minimum notice" value={d.minNoticeHours} unit={d.minNoticeUnit} onValue={(v) => set?.({ minNoticeHours: v })} onUnit={(u) => set?.({ minNoticeUnit: u })} changed={ch("minNoticeHours")} invalid={!!issues.minNoticeHours} bones={bones} />
         </Row>
@@ -400,8 +389,9 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
             )}
           </span>
         </Row>
-      </FoldSection>
+      </Section>
 
+      {/* Owner (31 Dec, second word): only Places and Prices open and close; every other section is a normal flat one. */}
       <FoldSection id="places" title="Places" summary={counts} fold={fold} bones={bones}>
         <Row label="Airports" help="The airport list on the form. The fee is added to every leg from or to it." changed={chAny("airports")} below={<>
           <MiniTable
@@ -527,10 +517,13 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
           />
           {tableErr("extras")}
         </>} />
-        {bones ? <Row label="Try a price" help="Check your fares before you save." below={<span className={cn(BONE, "block h-[calc(var(--aw-px)*96)] w-full rounded-[calc(var(--radius)*1.1)]")} />} /> : tryBox}
       </FoldSection>
 
-      <FoldSection id="rules" title="Rules" summary={rulesLine(d)} fold={fold} bones={bones}>
+      <Section id="tf-sec-try" title="Try a price">
+        {bones ? <Row label="Check your fares" help="Before you save: the km come from the server's route, the price from the fares on this page." below={<span className={cn(BONE, "block h-[calc(var(--aw-px)*370)] w-full rounded-[calc(var(--radius)*1.1)] md:h-[calc(var(--aw-px)*155)] xl:h-[calc(var(--aw-px)*114)]")} />} /> : tryBox}
+      </Section>
+
+      <Section id="tf-sec-rules" title="Rules">
         <Row label="Free cancellation" help="Shown on the form and in the summary. Empty = no free cancellation." changed={ch("freeCancel")} below={err("freeCancel")}>
           <span className="flex items-center gap-2 text-[calc(var(--aw-px)*12.5)] text-muted-foreground max-md:w-full">
             <span>Until</span>
@@ -538,10 +531,10 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
             <span>before</span>
           </span>
         </Row>
-      </FoldSection>
+      </Section>
 
       {/* Owner (31 Dec): the transfer form's own online payment (the same rows as on the Booking form tab), with the currency. */}
-      <FoldSection id="payment" title="Currency and payment" summary={paymentLine(d)} fold={fold} bones={bones}>
+      <Section id="tf-sec-payment" title="Currency and payment">
         <Row label="Currency" help="Every transfer price is set and shown in euros.">
           <span className="inline-flex items-center gap-[calc(var(--aw-px)*5)] text-[calc(var(--aw-px)*11.5)] text-muted-foreground">
             <Isx.Lock1 size="12" color="currentColor" />
@@ -551,12 +544,12 @@ function Body({ d, set, changes = new Set(), issues = {}, classes, canBags, tryB
         <Row label="Online payment" help="On: the transfer form asks for the deposit with Stripe. Off: it ends with “Send request”." keepInline changed={ch("payOnline")} below={err("payOnline")}>
           {d.payOnlineKnown || bones ? <Toggle label="Online payment" checked={d.payOnline} onChange={(v) => set?.({ payOnline: v })} changed={ch("payOnline")} bones={bones} /> : <span className="text-[calc(var(--aw-px)*11.5)] text-muted-foreground">Needs a server update.</span>}
         </Row>
-        <Row label="Deposit" help={`What the customer pays online when booking a transfer.${d.pay.type === "none" ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
+        <Row label="Deposit" help={`What the customer pays online when booking a transfer.${d.pay.type === "none" && !bones ? " No deposit: the form ends with “Send request”." : ""}`} changed={ch("pay")} below={err("pay")}>
           {/* "Use the default" is gone; an old saved "default" still shows it until another choice is picked. */}
           <PaymentRuleField id="tf-pay" value={d.pay} onChange={(v) => set?.({ pay: v })} withDefault={d.pay.type === "default"} changed={ch("pay")} invalid={!!issues.pay} bones={bones} />
         </Row>
-      </FoldSection>
-    </div>
+      </Section>
+    </>
   );
 }
 
@@ -708,7 +701,7 @@ function TryPrice({ d, saved, changed, classes, brand }: { d: TransferDraft; sav
 
   const opt = (p: Place): SelectOption => ({ value: p.key, label: p.label });
   return (
-    <Row label="Try a price" help="Check your fares before you save: the km come from the server's route, the price from the fares on this page." below={
+    <Row label="Check your fares" help="Before you save: the km come from the server's route, the price from the fares on this page." below={
         places.length < 2 || !cars.length ? (
           <p className={cn(NOTE_LINE, "text-muted-foreground")}>
             <IconInfo />
@@ -809,7 +802,7 @@ function Sel({ id, label, value, options, onChange, changed, invalid, disabled, 
 
 /** Two or three choices side by side ("24 hours | Set hours", "% | €"). */
 function Seg({ label, value, options, onChange, changed, disabled, bones }: { label: string; value: string; options: SelectOption[]; onChange: (v: string) => void; changed?: boolean; disabled?: boolean; bones?: boolean }) {
-  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*150)] rounded-(--radius-control) max-md:h-11")} />;
+  if (bones) return <span className={cn(BONE, "block h-8 w-[calc(var(--aw-px)*150)] rounded-(--radius-control) max-md:h-[calc(var(--spacing)*11+2px)]")} />;
   return (
     <span role="radiogroup" aria-label={label} className={cn("inline-flex gap-0.5 rounded-(--radius-control) border p-0.5", changed && "border-amber-500/70 ring-3 ring-amber-500/15", disabled && "opacity-50")}>
       {options.map((o) => (
